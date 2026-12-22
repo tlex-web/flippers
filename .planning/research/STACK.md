@@ -1,130 +1,297 @@
 # Stack Research
 
-**Domain:** Browser-based 2D pinball game (procedural rendering, synthesized audio, physics-critical)
-**Researched:** 2026-07-15
-**Confidence:** HIGH (versions verified against live npm registry; recommendations verified against official docs + multiple sources)
+**Domain:** v1.1 "Rescale & Progression" for a shipped browser pinball game (ball rescale, drop targets, saucer, spinner, missions/ranks, ball lock, 2-ball multiball, jackpot)
+**Researched:** 2026-12-22
+**Confidence:** HIGH for physics APIs, settings and versions (source read plus executed probes); MEDIUM where marked
 
-## TL;DR Recommendation
+**How claims are marked**
+- **[V-src]** read in the installed `node_modules/planck/src` (1.5.0) or in this repo
+- **[V-run]** measured by a throwaway probe against the installed package or a scratch copy of this repo (nothing in the repo was changed)
+- **[V-doc]** official docs, npm registry or GitHub
+- **[A]** assumed or a judgement call; confirm in the phase
 
-| Concern | Pick | One-line why |
-|---------|------|--------------|
-| **Physics** | **Planck.js 1.5** | Only mainstream JS engine with native continuous collision detection (`setBullet`) — directly kills the #1 project risk (ball tunneling through thin flippers/walls). |
-| **Rendering** | **Canvas 2D** (raw `CanvasRenderingContext2D`) | A single table = a static playfield + ~5 moving objects. Canvas 2D hits 60fps easily, its gradient/path API *is* the procedural vector aesthetic, and it adds zero dependencies. |
-| **Language** | **TypeScript 7.0** | Physics code is vector/state-heavy; types catch config errors that would otherwise feel like "bad physics." |
-| **Bundler** | **Vite 8** | Instant HMR is a force-multiplier when tuning flipper torque / restitution by feel. |
-| **Audio** | **Raw Web Audio API** | Pinball SFX are short one-shots (osc + noise + filter + ADSR). Raw API = lowest latency, zero deps, and best demonstrates the "synthesized at runtime" skill. |
-| **Framework** | **None (vanilla)** | Phaser/other frameworks fight a physics-driven single-table game and would just wrap Planck anyway. |
+## Verdict
 
----
+**Add no dependencies.** Every new element is covered by Planck 1.5 calls that fit behind the existing `PhysicsWorld` interface, and missions, ranks and multiball are plain TypeScript.
+
+| Question | Answer |
+|---|---|
+| New runtime dependency? | No |
+| Two-ball contact | Works today. Both balls are bullets, and Planck does bullet-vs-bullet CCD |
+| Drop target | One fixture per target, toggled with `fixture.setFilterMaskBits(0 / 0xffff)` between steps |
+| Saucer | Sensor to capture, `body.setStatic()` to hold, `body.setDynamic()` + `applyLinearImpulse` to eject |
+| Spinner | Sensor plus simulated spin. Not a jointed body |
+| Smallest ball the engine allows | Far below anything playable (clean at r = 0.03 m). The real limits are mass-based tuning, sensor misses and sub-step count |
+| Missions / FSM / tuning library | None |
+| TypeScript 5.9.3 pin | TS 7 is still blocked by typescript-eslint. 6.0.3 is allowed but gives one compile error here. Stay on 5.9.3 |
+
+**Three things in the current code must change or be decided before multiball or the rescale:**
+1. `addBall()` steps the whole world once to "prime" CCD, so serving ball 2 makes ball 1 jump two steps' worth of travel. The priming is based on a misread issue (see below).
+2. Launch, nudge and sling thresholds are absolute impulses. Shrinking the ball at constant density multiplies the resulting speeds (4x at half the radius).
+3. Sensors get no CCD, so a smaller, faster ball can skip a thin sensor line.
 
 ## Recommended Stack
 
 ### Core Technologies
 
-| Technology | Version | Purpose | Why Recommended |
-|------------|---------|---------|-----------------|
-| **Planck.js** | `1.5.0` | 2D rigid-body physics (ball, flippers, walls, bumpers, collisions) | JS/TS rewrite of Box2D 2.4. **Native continuous collision detection** via `body.setBullet(true)` — the single most important feature for this project, because a small fast ball vs. thin fast-rotating flippers is the textbook "bullet-through-paper" tunneling case. Ships a canonical **Pinball** example and **BulletTest**. Deterministic under a fixed timestep. Pure JS, zero runtime deps, ESM + bundled `.d.ts` types → tree-shakes cleanly in Vite. Actively maintained (1.x stable line, latest April 2026). |
-| **Canvas 2D API** | Browser-native | Procedural rendering of the playfield, ball, flippers, effects | Built into every modern browser — no dependency, no WebGL boilerplate. `createLinearGradient` / `createRadialGradient` / path fills/strokes map 1:1 onto the "geometry + gradients, clean vector style" mandate. For a scene with one static playfield and a handful of dynamic objects it comfortably holds 60fps. Glow/juice is achievable via `shadowBlur`, additive compositing (`globalCompositeOperation='lighter'`), and radial gradients. |
-| **TypeScript** | `7.0.2` | Application language | This codebase is dense with 2D vectors, body/fixture configs, joint parameters, and a game-state FSM. Static types turn "why does the ball behave wrong?" bugs into compile-time errors. Planck ships first-class types, so the physics API is fully typed. (7.0 is the new native/Go compiler line — GA on npm as `latest`.) |
-| **Vite** | `8.1.4` | Dev server + production bundler | Sub-second HMR is the killer feature here: tuning flipper `maxMotorTorque`, ball `restitution`, and gravity is an iterative "change a number, feel it" loop, and Vite makes that loop instant. Uses esbuild for transpile + Rollup for build; ships a tiny, dependency-free static bundle ideal for a portfolio deploy (GitHub Pages / Netlify). |
-| **Web Audio API** | Browser-native | Runtime-synthesized SFX (bumper ping, flipper thwack, plunger, drain, bells, tilt) | The constraint is "no audio files." Web Audio's `OscillatorNode` + a noise buffer + `BiquadFilterNode` + a `GainNode` ADSR envelope produce punchy retro pinball one-shots with sub-frame latency and no assets. Idiomatic, zero-dependency, and it *is* the skill being demonstrated. |
+| Technology | Version | Purpose | Recommendation |
+|------------|---------|---------|----------------|
+| Planck.js | 1.5.0 installed; **1.5.1** latest (2026-10-12) | Physics | Bump to exactly `1.5.1` as the first, separate commit of the rescale phase. Optional: no v1.1 feature needs it |
+| TypeScript | 5.9.3 (latest 7.1.2) | Language | Keep the pin |
+| Vite | 8.1.4 installed (latest 8.4.5) | Dev server, build | Bump to exactly `8.1.7`: `npm audit` reports critical dev-server advisories for 8.0.0–8.1.6 |
+| Vitest | 4.1.10 (latest 5.1.2) | Tests | Keep. A major bump gives this milestone nothing |
+| ESLint / Prettier / jsdom | 9.39.5 / 3.9.5 / 31.0.1 | Tooling | Keep |
+| Canvas 2D, Web Audio | native | Rendering, sound | Unchanged. New elements are more draw calls and voice recipes |
+
+**Why 1.5.1 is worth taking early [V-doc, V-run].** It stops `World.step()` throwing from the TOI solver when a body goes non-finite, and fixes duplicate contact ids in edge/chain-vs-polygon manifolds (#315). Its changelog warns that such contacts may not replay bit-identically. In a scratch copy, 1.5.1 gave the same results as 1.5.0: 1,519 tests passed, plus the 4 presentation-determinism tests (run separately with a longer hook timeout) and all 4 soak gates. The rescale recalibrates the gates anyway, so this is the cheapest moment. The adapter comments and `flipper-response.test.ts` name `planck@1.5.0` and need the new version.
 
 ### Supporting Libraries
 
-| Library | Version | Purpose | When to Use |
-|---------|---------|---------|-------------|
-| **Tone.js** | `15.1.22` | Higher-level Web Audio (synths, ADSR, transport/scheduling) | Only if v-next adds **sequenced music** or you want prebuilt synth voices rather than hand-wiring nodes. Overkill for one-shot SFX; adds a sizeable dependency. Not needed for v1. |
-| **PixiJS** | `8.19.0` | WebGL/WebGPU 2D renderer with GPU filters | Only if you later want **heavy GPU glow/bloom/particle juice** or many hundreds of simultaneous particles. Note its `Graphics` objects are meant for static/semi-static geometry (don't `clear()`+redraw every frame) — you'd bake the playfield to a `RenderTexture` and animate sprites on top. Not needed to hit v1's quality bar. |
-| **poly-decomp** | `0.3.0` | Convex decomposition of concave polygons | Only if you model table walls as one big **concave** polygon. Recommended instead: build walls from Planck **chain/edge shapes** and bumpers from circles/convex polys, which sidesteps decomposition entirely. Keep as a fallback. |
-| **stats.js** *(dev)* | `0.17.x` | On-screen FPS/frame-time meter | During development, to prove the "stable 60fps" bar and catch GC/perf regressions. Strip from production. |
+None. See "What NOT to Use".
 
 ### Development Tools
 
 | Tool | Purpose | Notes |
 |------|---------|-------|
-| **Vite** | Dev server, HMR, build | `npm create vite@latest -- --template vanilla-ts`. |
-| **vite-plugin-checker** or `tsc --noEmit` | Type-checking in CI/dev | Vite transpiles with esbuild and does **not** type-check on its own — run `tsc --noEmit` (or the plugin) so TypeScript actually gates you. |
-| **ESLint + Prettier** | Lint/format | Standard portfolio hygiene; optional but expected for a shareable repo. |
-| **stats.js / Chrome DevTools Performance** | Frame budgeting | Confirm physics-step + render fit inside 16.6 ms; watch for GC spikes from per-frame allocations (reuse vectors). |
+| Vite env variable | Ball-size builds to play side by side | `BALL_RADIUS_M = Number(import.meta.env.VITE_BALL_RADIUS_M ?? <default>)`, then one `vite build --outDir dist/rNNN` per size. Type-checks and builds distinct bundles in a scratch copy [V-run]. Remove the hook once the size is picked |
+| Vite HMR constants | Feel tuning | The existing `constants.ts` / `tuning.ts` pattern is enough |
+
+## Planck APIs per Element
+
+All of these belong inside `src/physics/planck-world.ts`, the only file allowed to import `planck`. The interface names below are suggestions [A].
+
+### 1. Ball-to-ball contact (multiball)
+
+**No new API is needed.** `addBall` already sets `bullet: true`, and `normalizeContact` already emits `"ball-ball"` events.
+
+**What bullet-vs-bullet CCD does**
+- `Solver.solveWorldTOI` skips a contact only when *both* bodies are non-bullet dynamics. Two bullets, or one bullet and one plain body, both get a time-of-impact solve [V-src].
+- The Planck docs and Box2D 2.4 docs agree: "Bullets will perform CCD with both static and dynamic bodies" [V-doc].
+- **Do not apply Box2D v3 docs here.** The current box2d.org body reference says bullets do *not* do CCD against other bullets. That is v3; Planck is a 2.4 port [V-doc].
+
+Head-on passes with no contact, out of 400 [V-run]:
+
+| Radius, speed of each ball | bullet/bullet | bullet/plain | plain/plain |
+|---|---|---|---|
+| 0.2 m, ±60 m/s | 0 | 0 | 126 |
+| 0.1 m, ±30 m/s | 0 | 0 | 66 |
+| 0.0885 m, ±30 m/s | 0 | 0 | 106 |
+
+**Behaviour to expect**
+- Ball-ball restitution is the max of the pair (0.35). Below 1 m/s closing speed there is no bounce at all: 0.9 m/s in gives 0 out, 2 m/s gives 0.7 [V-run].
+- Two balls settled in a V go to sleep with zero residual speed, and a two-ball run replays identically [V-run].
+- TOI work is capped at 8 sub-steps per contact (`maxSubSteps`) [V-src].
+- Cost is not a concern: two balls with both bats flapping took under 0.5 ms per fixed step on a loaded machine [V-run].
+
+**Fix `primeBallCcd` first**
+- It calls `world.step(FIXED_DT)` on the *whole* world. With ball 1 in play, adding ball 2 moved ball 1 by 0.0300 m in that fixed step instead of 0.0151 m [V-run]. Flippers advance too. Single-ball play hides this.
+- The cited reason, planck.js issue #167, was closed after the reporter traced it to their own spawn-sensor filtering, not to CCD [V-doc].
+- Unprimed fresh balls did not tunnel: 0 of 400 in every case, r from 0.03 to 0.2 m, speeds up to 150 m/s, against a thin static edge [V-run].
+- With priming disabled in the scratch copy, one test failed: `sling-pinch.test.ts` (right bat worst ratio 1.977 against a 1.1 limit). So some calibration depends on the extra step.
+- **Recommendation:** remove priming during the rescale, when the gates are recalibrated anyway. Investigate that sling-pinch failure rather than only re-baselining it. Fallback: skip priming whenever another ball is live.
+
+### 2. Drop-target bank
+
+**Use:** one solid fixture per target on the existing static table body, toggled by filter.
+
+```typescript
+fixture.setFilterMaskBits(0);      // dropped: balls pass, contacts are destroyed
+fixture.setFilterMaskBits(0xffff); // raised (Planck's default mask)
+```
+
+| Option | Wakes a ball asleep on it? | Verdict |
+|---|---|---|
+| `fixture.setFilterMaskBits(0)` | Yes [V-run] | **Use.** Per fixture, refilters itself, keeps body and fixture order |
+| `body.setActive(false)` | Yes [V-run] | Works, but acts on a whole body, so each target needs its own. It also lacks a lock guard: called mid-step it runs anyway [V-src] |
+| `fixture.setSensor(true)` | **No. The ball hangs in mid-air** [V-run] | Avoid. It also keeps emitting begin-contact events |
+| `body.destroyFixture()` | Yes [V-run] | Avoid. Recreating changes fixture order, which the determinism proofs rely on |
+
+**Integration**
+- The adapter does not keep fixture references today. `buildTable` must store them by element id for targets.
+- Add an element kind such as `"target"` to `ElementKind`, and an interface method such as `setElementEnabled(id, enabled)`.
+- Toggle in the `service()` step, never in a bus listener. That is the project's existing rule, and it lets the ball bounce off before the target drops: one post-solve, rebound -4.2 m/s from a 12 m/s hit, next ball passes [V-run].
+- `getBoundarySegments()` feeds the containment harness and is static. A dropped target must not count as a solid boundary, or the soak reports false escapes.
+- **Raising onto a ball** is gentle: the solver pushes it out with no added speed [V-run]. That push is a position correction, so still delay the reset until no ball overlaps the bank, as real tables effectively do [A].
+
+### 3. Capture saucer (mission start, ball lock)
+
+**Use:** a circle sensor for detection, then change the body type to hold.
+
+```typescript
+// capture, between steps
+body.setTransform(Vec2(cx, cy), 0);
+body.setStatic();                 // zeroes velocity, ignores gravity and impulses
+// eject, between steps
+body.setDynamic();                // mass and bullet flag survive
+body.applyLinearImpulse(Vec2(m * vx, m * vy), body.getWorldCenter(), true);
+```
+
+| Hold method | Second ball hits it | Verdict |
+|---|---|---|
+| `setStatic()` | Bounces off, held ball moves 0 m [V-run] | **Use** |
+| `setActive(false)` | Passes straight through [V-run] | Use only if the rules want an occupied saucer to be transparent |
+| `setGravityScale(0)` | Knocks it 3.8 m away [V-run] | Avoid |
+| Weld or mouse joint | not tested | Unnecessary; adds solver state |
+
+**Integration**
+- **Ejecting re-fires the sensor.** Changing type destroys contacts, so the overlap begins again and would recapture the ball [V-run]. The saucer needs a re-arm rule: ignore it until the ball has left, or a step-counted cooldown.
+- `setStatic()` inside a contact callback is silently ignored because the world is locked [V-run]. Do it in `service()`. `world.queueUpdate()` exists, but the service step already covers this.
+- `applyImpulse` on a static body is a no-op, so a nudge cannot dislodge a held ball [V-src].
+- Gate capture on ball speed so fast shots skim over [A].
+- A held static ball is a solid obstacle. Check that a second ball cannot rest wedged between it and a wall.
+- Keep a locked ball in the world rather than using `removeBall` + `addBall`: it keeps its id and avoids the priming step.
+- Suggested interface: `holdBall(id, x, y)` and `releaseBall(id, vx, vy)`.
+
+### 4. Orbit spinner
+
+**Use:** a sensor across the lane plus a simulated angle in the rules layer.
+
+- A real spinner turns about an axis lying *in* the playfield, and the ball passes under it. A top-down 2D body can only turn about the axis *out of* the playfield, so it acts as a turnstile.
+- A pivoted bar (`RevoluteJoint`) confirmed this: a 6 m/s centred ball came back at -1.6 m/s, and off-centre hits were deflected sideways by up to 1.8 m/s [V-run]. That ruins an orbit shot.
+- Simulated: on begin-contact set spin rate from the ball's speed along the lane, decay it per fixed step, award points per half turn, and draw it as a foreshortened plate. This is a few lines of deterministic arithmetic.
+- Sensor events carry `normalImpulse: 0`. Read speed from `getBalls()` by `ballId`.
+
+### 5. Sensors and speed (rollovers, inlanes, spinner, saucer)
+
+**Sensors are skipped by the TOI solver** [V-src]. They register only if a step ends with the ball overlapping. A thin line is reliably seen up to about `(2r + 0.02) / FIXED_DT`:
+
+| Radius | Predicted safe speed | Misses at 30 m/s, of 1,000 [V-run] |
+|---|---|---|
+| 0.20 m | 50 m/s | 0 |
+| 0.12 m | 31 m/s | 0 |
+| 0.10 m | 26 m/s | 119 |
+| 0.0885 m | 24 m/s | 211 |
+
+The bat tip moves at 15 m/s, so a flipped ball can leave at roughly 20–24 m/s (tip speed plus 0.35 x closing speed) [A, arithmetic]. That is right at the limit for a real-proportion ball.
+
+**Recommendation:** give fast-lane sensors depth. A `Box` sensor 0.10 m deep had no misses up to 32 m/s at r = 0.0885 [V-run]. The spec currently builds sensors as edges, chains or circles, so either use a closed loop with care (a chain is hollow) or add a box/polygon element. A saucer circle of R = 0.06 m was fine to 28 m/s.
+
+## Settings and the Smallest Ball
+
+`Settings` is exported from `planck` with static, mutable fields. Values were read at runtime from 1.5.0 [V-run]:
+
+| Setting | Value | Effect on a smaller ball |
+|---|---|---|
+| `linearSlop` | 0.005 m | Allowed overlap. Fixed size, so relatively larger on a small ball |
+| `polygonRadius` | 0.01 m (getter, 2 x `linearSlop`) | Skin on edges, chains and boxes. A resting ball sits 0.005–0.010 m off the line at any radius: 5% of r at 0.2 m, 6–7% at 0.09–0.10 m. Watch for a visible gap |
+| `velocityThreshold` | 1.0 m/s | Below this, no bounce. Depends on speed, not size |
+| `maxTranslation` | 2.0 m per step | Caps speed at 240 m/s at 120 Hz. Never reached |
+| `maxRotation` | π/2 per step | Not relevant |
+| `aabbExtension` | 0.1 m | Slightly more broad-phase pairs. Negligible |
+| `maxLinearCorrection` | 0.2 m | Not relevant |
+| `linearSleepTolerance` / `timeToSleep` | 0.01 m/s / 0.5 s | Unchanged |
+| `maxSubSteps` / `maxTOIContacts` | 8 / 32 | Unchanged |
+| `lengthUnitsPerMeter` | 1 | Leave at 1. In 1.5.0 `polygonRadius` ignores it, so scaling is inconsistent [V-src] |
+
+**How they are configured:** `Settings.velocityThreshold = 0.5` before creating a world. They are process-wide, so a change affects every world and test in that process. **Recommendation: change none of them.**
+
+**Engine floor:** balls of r = 0.03 m did not tunnel, and balls down to r = 0.015 m rested with zero jitter [V-run]. The comment in `constants.ts` saying to keep the ball near 0.3–0.5 m of scale is not a hard limit.
+
+### What actually constrains the size
+
+Matching the real 5.6 bat-to-ball ratio with the 0.5 m bat gives r of about **0.089 m**. Computed from the current constants and formulas [V-run]:
+
+| r (m) | Ball mass (kg) | Full plunge (m/s) | Nudge Δv (m/s) | Sling minimum (m/s) | Sub-steps at flip | Sub-step cap |
+|---|---|---|---|---|---|---|
+| 0.20 (today) | 0.1257 | 11.9 | 1.19 | 0.16 | 2 | 4 |
+| 0.14 | 0.0616 | 24.4 | 2.44 | 0.32 | 2 | 6 |
+| 0.12 | 0.0452 | 33.2 | 3.32 | 0.44 | 3 | 7 |
+| 0.10 | 0.0314 | 47.7 | 4.77 | 0.64 | 3 | 8 |
+| 0.0885 | 0.0246 | 61.0 | 6.10 | 0.81 | 3 | 10 |
+
+- **Convert impulses to speeds.** `PLUNGER_MIN/MAX_IMPULSE`, `NUDGE_IMPULSE`, `BALL_SEARCH_IMPULSE` and `SLING_MIN_IMPULSE` should be a target Δv times `ballMass(BALL_RADIUS_M)`. Bumper, sling and kickback kicks are already speeds. Do this first, at r = 0.2, and prove replays unchanged.
+- Alternative: set `BALL_DENSITY` so mass stays 0.1257 kg. Fewer edits, but it hides the coupling. Prefer the conversion.
+- **The sub-step cap scales automatically** but exceeds the "N ≤ 4" in the comments and any test that asserts it. N = 3 at a normal flip is affordable.
+- **Mass ratio:** Planck's docs warn above 10:1. The bat is about 0.081 kg, so r = 0.0885 is about 3:1. Fine.
+- `BUMPER_RADIUS_M`, arc tessellation and the wedge/clearance rules derive from the ball radius. Fixed gaps (chute 0.5 m, drain, lanes) do not, and need the layout refit.
+
+## Missions, Ranks, State and Tuning
+
+**Plain TypeScript.** [A, design judgement]
+- Missions: a typed `readonly` data table (id, lit shots, goal count, award) plus one small engine class fed by the existing `RuleHooks.onSwitch`. This matches `SkillShot`, `BallSave` and `BonusCounters`.
+- State: discriminated unions with `switch`. `noFallthroughCasesInSwitch` is on; add a `never` check for exhaustiveness.
+- Timers: counted in fixed steps, never wall-clock, so replays stay bit-identical. This is the strongest argument against a library with its own scheduler.
+- Best rank: a second `localStorage` key following the guarded `flippers.hiscore.v1` pattern.
+- **Main integration cost:** `GameSession` tracks a single `active` ball and its drain listener ignores every other id. Multiball needs a set of live balls, with "ball over" only when the last one drains. `PhysicsWorld` itself is already N-ball.
+
+## TypeScript Pin
+
+- typescript-eslint 8.77.0 (latest) and its canary declare `typescript: >=4.8.4 <6.1.0` [V-doc]. **TS 7.x is still excluded.**
+- TS 7.1 support exists only as an experimental project-service backend; tracking issue #10940 is open [V-doc].
+- The exact 5.9.3 pin is therefore a choice. **6.0.3** is in range, but reports one error in this repo: `src/sandbox/main.ts(470,5)`, `HTMLElement.hidden` is now `string | boolean` and does not fit `Revealable` [V-run].
+- **Recommendation:** stay on 5.9.3 for v1.1. Update the PROJECT.md note to "TS 7 blocked; 6.0.3 possible with a one-line type fix".
 
 ## Installation
 
 ```bash
-# Scaffold (vanilla TypeScript, no framework)
-npm create vite@latest flippers -- --template vanilla-ts
-cd flippers
-
-# Core physics
-npm install planck@^1.5.0
-
-# (Rendering = Canvas 2D, Audio = Web Audio API — both browser-native, nothing to install)
-
-# Dev dependencies
-npm install -D vite@^8 typescript@^7 vite-plugin-checker stats.js @types/stats.js
-
-# Optional, only if scope grows:
-# npm install tone@^15        # sequenced music / prebuilt synths
-# npm install pixi.js@^8      # GPU glow/particle juice
+# No new packages. Optional patch bumps, each in its own commit with full gates:
+npm install --save-exact planck@1.5.1
+npm install --save-dev --save-exact vite@8.1.7
 ```
 
 ## Alternatives Considered
 
 | Recommended | Alternative | When to Use Alternative |
 |-------------|-------------|-------------------------|
-| **Planck.js** | **Custom physics loop** (swept circle-vs-segment + impulse solver, fixed timestep) | If you want zero physics deps, total determinism, and full control of flipper feel — and you accept implementing continuous collision (swept circle vs line segments/arcs) and a contact solver yourself. Highest control, **highest risk on the make-or-break feature**. Reasonable as a *learning* path or a later optimization; risky as the v1 foundation. |
-| **Planck.js** | **box2d-wasm / Box2D.js** (WASM) | If you need exact upstream Box2D parity or maximum solver throughput. Downsides: WASM load + manual memory management, heavier integration/debugging, and `box2d-wasm` is stale (7.0.0, 2022). Planck's pure-JS API is easier to wire, inspect, and ship. |
-| **Planck.js** | **Rapier2d** (`@dimforge/rapier2d` 0.19.x, Rust→WASM) | If you want a very fast, cross-platform-deterministic modern engine and are comfortable with WASM init. Excellent engine, but heavier integration than a pure-JS lib and overkill for a single table. |
-| **Canvas 2D** | **PixiJS 8** (WebGL/WebGPU) | If "portfolio juice" escalates to GPU bloom, shader effects, or 500+ particles. Buys GPU filters at the cost of a scene-graph mental model and the "don't redraw Graphics every frame" caveat. |
-| **Raw Web Audio** | **Tone.js 15** | If you add background music, sequencing, or want prebuilt synth/effect voices instead of hand-wiring nodes. |
-| **Vanilla TS** | **Phaser 4** | If you wanted an all-in-one game framework (scene manager, loader, input, tweens) and were willing to run physics through its plugins. For *this* project it's a net negative (see below). |
+| Filter-mask toggle | One static body per target with `setActive` | If targets ever need to move or animate physically |
+| `setStatic()` hold | `setActive(false)` | If an occupied saucer should let the other ball through |
+| Simulated spinner | `RevoluteJoint` bar | Only for a deliberate turnstile obstacle |
+| Box-depth sensors | Swept segment test in the adapter from previous to current position | If lanes cannot spare 0.1 m of depth |
+| Planck 1.5.1 | Stay on 1.5.0 | If the milestone wants zero engine change; nothing here depends on 1.5.1 |
 
 ## What NOT to Use
 
 | Avoid | Why | Use Instead |
 |-------|-----|-------------|
-| **Matter.js** (`0.20.0`) | **No native continuous collision detection.** Its own issue tracker documents fast objects tunneling through thin walls (the exact pinball failure mode), and workarounds are hacks: thicken walls, raycast-and-teleport, or crank sub-steps (perf cost, still not robust). Also ~40% of Box2D's perf and last published mid-2024. Using it means fighting the project's crux from day one. | **Planck.js** (native `setBullet` CCD). |
-| **Phaser 4** as the core engine | A full framework built around *its* game loop and *its* physics (Arcade = AABB-only, no CCD; Matter = the engine above). You'd wrap Planck inside Phaser's loop, inheriting indirection and weight while losing direct control of the fixed-timestep step order that flipper feel depends on. | **Vanilla TS** owning its own `requestAnimationFrame` + fixed-timestep loop, calling `world.step()` directly. |
-| **Kinematic-body flippers driven by `setAngularVelocity`** | Kinematic bodies ignore forces, so they don't transfer momentum through the solver correctly — the ball can be shoved through or launched unrealistically, and CCD interaction is worse. | **Dynamic** flipper body on a **revolute joint** with `enableMotor`, `motorSpeed`, and a high `maxMotorTorque` + `lowerAngle`/`upperAngle` limits — the canonical Box2D pinball-flipper setup; momentum transfers through the solver naturally. |
-| **A UI framework (React/Vue/Svelte) for the game itself** | The game is one `<canvas>` + a fixed loop. A component framework adds re-render/reconciliation overhead and complexity with no payoff. | Plain DOM (or a canvas overlay) for menus/score; the game renders itself. |
-| **XState / a state-machine library** for game states | Attract → Ready → Ball-in-play → Drained → Game-over is ~5 states; a library is overkill. | A hand-rolled `switch`/enum FSM (a few dozen lines). |
-| **Loading audio sample files** | Violates the "synthesized at runtime, no files" constraint and adds an asset pipeline. | **Web Audio** oscillator + noise + filter + ADSR synthesis. |
+| XState (5.33.5) | A handful of states; own scheduler and actor model fight the fixed-step clock | Discriminated unions + `switch` |
+| Tweakpane (4.0.5) / lil-gui (0.21.0) | Live sliders on module constants need a refactor, since many values derive at load | HMR constants and per-size builds |
+| ECS, event-emitter or rules-engine packages | The typed collision bus and `RuleHooks` already do this | Existing bus |
+| `fixture.setSensor()` for drop targets | Leaves a sleeping ball floating | `setFilterMaskBits` |
+| World changes in contact callbacks | Ignored or unsafe while the world is locked | The per-step `service()` |
+| Editing `Settings` | Process-wide, and invalidates every gate | Tune constants |
+| Box2D v3 docs as a reference | Different bullet rules | Planck docs or Box2D 2.4 docs |
+| TypeScript 7.x | Outside the typescript-eslint range | 5.9.3 |
 
 ## Stack Patterns by Variant
 
-**Physics stepping (do this regardless):**
-- Fixed-timestep accumulator loop (Gaffer "Fix Your Timestep"): accumulate real elapsed time, call `world.step(dt)` at a **fixed** `dt` (recommend **1/120 s**, i.e. step physics at 120 Hz even while rendering at 60 fps). A higher physics rate shrinks per-step ball travel → less tunneling and crisper flipper response. Keep Planck's `velocityIterations`/`positionIterations` at solid defaults (~8/3) and tune up if bounces feel mushy.
-- Render on `requestAnimationFrame`, **interpolate** the ball's drawn position between the last two physics states for smoothness.
-- Reuse vector objects; avoid per-frame allocations to prevent GC hitches that break the 60fps bar.
+**If the ball ends up at r ≥ 0.12 m:**
+- Existing thin sensor lines are safe to about 31 m/s and can stay
+- Because the overlap window is still longer than one step of travel
 
-**Table geometry:**
-- Walls/lanes/ramps → Planck **chain/edge** shapes (static bodies). Ball → small **dynamic circle** with `setBullet(true)`, tuned `restitution` (~0.3–0.5) and low `friction`. Bumpers → static circles with high restitution + a collision callback for score/flash/sound.
+**If the ball ends up near r = 0.09–0.10 m:**
+- Give orbit, spinner and rollover sensors depth, and add a sensor-miss check to the soak
+- Because the safe speed (24–26 m/s) is about the fastest flipped shot
 
-**If you hit the "portfolio juice" ceiling with Canvas 2D:**
-- Add **PixiJS 8** for a GPU-composited effects layer (glow/bloom/particles) over the same physics; keep the static playfield as a baked texture. Don't start here — start on Canvas 2D and escalate only if a specific effect demands it.
-
-**If audio scope grows beyond one-shots:**
-- Introduce **Tone.js** for a music/transport layer; keep hand-written Web Audio for tight gameplay SFX (lower latency, full control).
+**If two balls are locked physically rather than one:**
+- Add a second hold position; do not stack two static balls in one saucer
+- Because overlapping static bodies do not separate until released, then push apart [A]
 
 ## Version Compatibility
 
 | Package A | Compatible With | Notes |
 |-----------|-----------------|-------|
-| `planck@1.5.0` | `vite@8`, `typescript@7` | Ships ESM (`dist/planck.mjs`) + CJS + bundled `index.d.ts`, **zero runtime deps** → tree-shakes and types out-of-the-box in a Vite/TS project. |
-| `vite@8.1.4` | `typescript@7.0.2` | Vite transpiles via esbuild and does **not** type-check — pair with `tsc --noEmit` or `vite-plugin-checker` so TS actually enforces types. |
-| `typescript@7.0.x` | Editor/tooling | 7.0 is the native (Go) compiler line, GA as npm `latest`. If any tool assumes the old JS `tsc` API, pin to `typescript@5.x` — but for `--noEmit` type-checking in this project, 7.0 is fine. |
-| Web Audio `AudioContext` | All modern browsers | Must be created/`resume()`d **after a user gesture** (autoplay policy). Resume the context on first keypress/click or all SFX are silent. |
-| Canvas 2D | All modern browsers | No compatibility concerns; use `ctx.setTransform` + `devicePixelRatio` scaling for crisp rendering on HiDPI displays. |
+| `planck@1.5.1` | This repo's tests and soak gates | All pass in a scratch copy [V-run] |
+| `@typescript-eslint/*@8.77.0` | `typescript >=4.8.4 <6.1.0`, `eslint ^8.57 \|\| ^9 \|\| ^10` | Excludes TS 7 [V-doc] |
+| `typescript@6.0.3` | This repo | One type error to fix [V-run] |
+| `vite@8.1.7` | `vitest@4.1.10` | Patch bump; not run here [A] |
+
+## Limits of This Research
+
+- Probes used simple scenes. Layout, feel and traps at each radius still need the table soak and hand play.
+- Vite 8.1.7 was not installed or tested. That it clears the advisories is inferred from the audit range.
+- Two tests timed out at default limits in the scratch run under load, on both Planck versions, and passed with longer limits.
 
 ## Sources
 
-- npm registry (`npm view`) — **HIGH**: verified live latest versions — planck 1.5.0 (mod. 2026-04-07, ESM+types, 0 deps), pixi.js 8.19.0, tone 15.1.22, typescript 7.0.2 (`latest`), vite 8.1.4 (`latest`), phaser 4.2.1, matter-js 0.20.0 (mod. 2024-06), box2d-wasm 7.0.0 (2022, stale), @dimforge/rapier2d 0.19.3.
-- Planck.js docs (piqnt.com/planck.js) — **HIGH**: revolute-joint motors (`enableMotor`, `motorSpeed`, `maxMotorTorque`, limits), Body CCD (`setBullet`), kinematic-vs-dynamic semantics; ships Pinball + BulletTest examples.
-- Box2D official docs (box2d.org, Dynamics/Simulation) + iforce2d & Emanuele Feronato tutorials — **HIGH/MEDIUM**: canonical pinball flipper = dynamic body + motorized revolute joint with sufficient max torque; testbed pinball uses fast motorized flippers; bullets do CCD vs static + dynamic.
-- matter-js issue #5 "Prevent object passing through walls (implement CCD)" + comparison writeups (daily.dev "Top 9 2D Physics Engines", abratabia) — **MEDIUM**: Matter.js lacks native CCD, tunneling is a documented pinball failure; Planck offers proper iterative solver + CCD; Matter ≈ 40% of Box2D perf.
-- PixiJS 8 docs (pixijs.com — Graphics, Performance Tips, v8 launch) — **MEDIUM**: v8 adds linear-gradient fills + Canvas-like Graphics API; `Graphics` intended for static/semi-static geometry (avoid per-frame clear+redraw); WebGL/WebGPU shines at 1000+ sprites (i.e. overkill for a single table).
-- MDN Web Audio (Advanced techniques) + Tone.js docs + retro-sound.js — **HIGH/MEDIUM**: oscillator/noise/filter/ADSR one-shots for retro SFX; Tone.js is a higher-level layer best for sequencing/music.
-- Gaffer on Games "Fix Your Timestep" (fixed-timestep accumulator + render interpolation), shuntksh.com "Building a 2D Physics Engine: From Newton to Pinball" — **MEDIUM**: fixed timestep → determinism; custom swept-circle collision is feasible but non-trivial.
+- `node_modules/planck` 1.5.0: `src/Settings.ts`, `dynamics/Solver.ts`, `World.ts`, `Body.ts`, `Fixture.ts`, `Contact.ts`; `docs/pages/body.md`, `limitations.md` — HIGH
+- planck 1.5.1 tarball: changelog and full source diff against 1.5.0 — HIGH
+- [planck.js issue #167](https://github.com/piqnt/planck.js/issues/167) — cause was app-side filtering — HIGH
+- [Box2D 2.4 dynamics docs](https://box2d.org/doc_version_2_4/md__e_1_2github_2box2d__24_2docs_2dynamics.html) — bullets vs static and dynamic — HIGH
+- [Box2D v3 body reference](https://box2d.org/documentation/group__body.html) — v3 bullets skip other bullets — HIGH
+- [typescript-eslint dependency versions](https://typescript-eslint.io/users/dependency-versions/) and [issue #10940](https://github.com/typescript-eslint/typescript-eslint/issues/10940) — HIGH
+- npm registry (`npm view`, `npm audit`), 2026-12-22 — HIGH
+- Executed probes and scratch-copy test runs, 2026-12-22 — HIGH for the scenes tested
 
 ---
-*Stack research for: browser 2D pinball game (procedural render, synthesized audio, physics-critical)*
-*Researched: 2026-07-15*
+*Stack research for: v1.1 Rescale & Progression*
+*Researched: 2026-12-22*

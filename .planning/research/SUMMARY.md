@@ -1,178 +1,271 @@
 # Project Research Summary
 
-> **Superseded framing (2026-11-19):** the project is now an original table. Space Cadet-specific layout, names, and mechanics below are background only, not targets.
-
-**Project:** Space Cadet Pinball — Browser Edition
-**Domain:** Browser-based 2D pinball game (procedural rendering, synthesized audio, physics-critical)
-**Researched:** 2026-07-15
-**Confidence:** HIGH
+**Project:** Flippers, Browser Pinball (milestone v1.1, "Rescale & Progression")
+**Domain:** Original space-themed browser pinball: ball rescale, then targets, missions, ranks and 2-ball multiball on a shipped table
+**Researched:** 2026-12-22
+**Confidence:** MEDIUM overall (HIGH for what the code does today; MEDIUM for proposed designs; point values, timers and feel are untested)
 
 ## Executive Summary
 
-This is a physics-critical arcade game, not a content-heavy one. Every research pass — stack, features, architecture, pitfalls — converges on the same conclusion: the entire risk profile of this project lives in one place, the ball-vs-thin-geometry collision model, and everything else (table layout, scoring, rendering, audio, even the deferred mission/rank system) is comparatively routine engineering sitting on top of it. Experts build this class of game the same way the original Space Cadet decompilation is structured: a fixed-timestep simulation core that is deterministic and frame-rate-independent, cleanly separated from rendering and rules, with all reactive behavior (scoring, lights, sound) driven off collision events rather than polling physics internals.
+v1.1 adds standard pinball progression to a shipped, hand-calibrated table. No new dependency is needed: every new element fits behind the existing `PhysicsWorld` interface, and missions, ranks and multiball are plain TypeScript on the fixed-step clock. Planck 1.5 already handles ball-to-ball contact with CCD. The work is in two places: retuning a table whose geometry, impulses and tests all assume a 0.2 m ball radius, and removing the one-ball assumption from `GameSession`.
 
-The recommended approach is to prove the make-or-break risk — a fast ball tunneling through a thin flipper or wall — before writing a single line of table layout or art. Research surfaced two credible paths to continuous collision detection: adopt **Planck.js** (a Box2D port with native `setBullet` CCD) for a proven, well-documented solver, or hand-roll a **custom swept circle-vs-segment/arc solver** matching the original game's own architecture, trading implementation effort for total control over feel and a guaranteed structural fix for tunneling. Both approaches agree on the non-negotiables underneath them: a fixed-timestep accumulator loop with render interpolation (not raw `requestAnimationFrame` deltas), a physics rate well above 60Hz (120–240Hz), and kinematic (not force-driven) flippers that transfer contact-point velocity into the ball. Neither approach alone fully solves flipper collision — sweep-based CCD only covers *linear* motion, so a fast-rotating flipper needs its own treatment (angular sub-stepping + capsule/speculative contacts) regardless of which engine is chosen. This means flippers are architecturally distinct from "the ball vs. static geometry" problem and deserve their own dedicated phase with explicit feel-tuning time, since flipper feel is the project's stated Core Value.
+The order is decided: rescale first, then progression. Start the rescale with changes that leave r = 0.2 bit-identical, so the existing replays prove the refactor. Then shrink the ball, refit the slings, lanes, drain and hinge pockets together, and reserve space for the drop bank, saucer and spinner in that same layout pass. After that: elements, missions and ranks, then lock, multiball and jackpot.
 
-The secondary risk is scope: Space Cadet's full progression layer (9 ranks, ~20 missions, hyperspace lights, gravity well, wormholes, multiball) is well documented and faithfully reconstructable, but it is pure state-machine/scoring logic layered on collision events the core loop already emits — it carries almost no physics risk. Deferring it (as already decided in PROJECT.md) defers *content*, not *risk*, and is the correct move. The one exception is multiball, which requires ball-ball collision and CCD across multiple bodies — the only deferred feature with real physics risk — so the v1 physics architecture should stay data-structure-ready for N balls even while shipping exactly one.
+The main risks are a table that passes its gates while being unplayable (all four soak gates passed at r = 0.1 with no refit while 42 other tests failed), a rescale that does not deliver root shots because the slings were left alone, and a second ball the session never tracks. Each has a specific guard below.
 
 ## Key Findings
 
 ### Recommended Stack
 
-Two viable stacks emerged, both anchored on the same non-negotiables (fixed-timestep loop, kinematic flippers, no discrete collision for the ball). **Path A (engine-assisted):** Planck.js 1.5 for physics — the only mainstream JS 2D engine with native continuous collision detection (`body.setBullet(true)`), ships a canonical Pinball example, pure JS/TS with zero deps. **Path B (hand-rolled):** a custom swept circle-vs-segment/arc solver mirroring the original game's own `TEdgeManager`/`TBall` model — more code, but structurally cannot tunnel and gives total control over feel. Around either physics choice, the rest of the stack is uncontested: Canvas 2D for rendering (a single static playfield + ~5 moving objects easily holds 60fps; its gradient/path API *is* the procedural vector aesthetic the project wants), TypeScript for the vector/state-heavy physics code, Vite for instant-HMR iteration on feel-tuning, and the raw Web Audio API for runtime-synthesized SFX (no audio files, per constraint). No game framework (Phaser, etc.) — a single-table physics-driven game gains nothing from one and loses direct control of the fixed-timestep step order that flipper feel depends on.
+Add nothing. See `STACK.md`.
 
 **Core technologies:**
-- **Physics — Planck.js 1.5 *or* custom swept solver** (decision deferred to a Phase 1 spike, see below): either way, CCD for the ball plus a bespoke rotational-CCD treatment for flippers.
-- **Canvas 2D (browser-native):** procedural playfield/ball/flipper rendering — zero deps, gradient/path API maps directly onto the "geometry + gradients" visual mandate.
-- **TypeScript:** catches vector/config errors that would otherwise present as "bad physics."
-- **Vite:** sub-second HMR is a force-multiplier for tuning restitution/torque/gravity by feel.
-- **Web Audio API (raw, not Tone.js):** oscillator + noise + filter + ADSR one-shots — lowest latency, zero deps, matches "synthesized at runtime, no files" exactly.
-- **Explicitly avoid:** Matter.js (no native CCD — the exact tunneling failure mode this project must prevent) and any UI framework or state-machine library for the game itself (total overkill for ~5 game states and one canvas).
+- Planck.js 1.5.0: keep. An optional patch bump to 1.5.1 passed this repo's tests and soak gates in a scratch copy; take it as its own first commit or not at all.
+- Vite 8.1.4: a patch bump to 8.1.7 is recommended for critical dev-server advisories on 8.0.0 to 8.1.6. 8.1.7 was not installed or tested.
+- TypeScript 5.9.3: keep. typescript-eslint still excludes TS 7.
+- Canvas 2D, Web Audio, Vitest 4.1.10: unchanged.
+
+Not to use: `fixture.setSensor()` for drop targets, a jointed spinner, Planck `Settings` edits, XState or rules-engine packages, Box2D v3 docs.
 
 ### Expected Features
 
-Pinball's feature set splits cleanly along the v1/deferred line already drawn in PROJECT.md: the physical table + core loop is 100% table-stakes (missing any piece reads as "not pinball"), while Space Cadet's rank/mission/multiball layer is pure post-physics content. Full detail — including exact rank names, mission list, and hyperspace/gravity-well/wormhole mechanics for a faithful v2 rebuild — is preserved in FEATURES.md.
+See `FEATURES.md`.
 
-**Must have (table stakes / v1):**
-- Stable 2D ball physics with continuous collision detection (no tunneling) — HIGH complexity, THE crux
-- Plunger with hold-to-charge variable power
-- Two flippers with correct rotational physics and snappy, tunable feel
-- Space Cadet table layout: launch chute, bumper cluster, ramps, lanes, drain
-- Bumpers, slingshots/kickers, lanes/rollovers reacting with bounce + flash + sound + points
-- Drain + 3-ball game loop, live score/HUD, tilt/nudge with over-nudge penalty
-- Synthesized SFX + visual flash feedback, stable 60fps
+**Must have (table stakes):**
+- Smaller ball, refit and retune, with feel re-approved by hand; bright rim and highlight so it stays readable
+- Three-target drop bank that never rises into a ball
+- Capture saucer with a warned, safe, repeatable eject
+- Spinner plus a completion sensor on each orbit (the orbits have no switches today)
+- One mission at a time from data, lit from the first ball, with lamp guidance, status text and a step-clock timer
+- Five ranks, HUD rank line, saved best rank
+- Lock, 2-ball multiball with a ball save and auto-launch, relighting jackpot
 
-**Should have (differentiators — the "portfolio juice" that separates good from cheap pinball):**
-- Excellent flipper feel: instant response, EOS snap, ball cradle/trap — the single biggest quality differentiator in the genre
-- Ball-drop shadow, playfield shading/GI lighting, screen shake, particle bursts, layered velocity-scaled synth audio
-- Skill shot on launch (cheap — reuses plunger + lane lights already built for v1)
-- Score-count/bonus-tally animation, simple ball-save flourish
+**Should have (competitive):**
+- "First Light" finale at the top rank; rank-driven bonus multiplier
+- Inlane-lit spinner, bank sweep bonus, escalating jackpot effects, short speed trail
 
-**Defer (v2+ — Space Cadet progression milestone):**
-- Full rank/promotion system (9 ranks) and ~20-mission engine — near-zero physics risk, pure state machine/content
-- Hyperspace lights → center post / extra ball / gravity well cascade, wormholes, bonus/multiplier, extra ball
-- **Multiball** — the one deferred feature with real physics risk (ball-ball collision + multi-body CCD); keep v1 physics architecture N-ball-ready (data structures, broad-phase) so this is additive later, not a rewrite
+**Proposed original content:** missions Stoke the Coils, Crank the Dynamo, Clear the Shutters, Trace the Cable; ranks Stowaway, Wickhand, Lampwright, Skykeeper, Dawnwarden; multiball "Double Dawn". The originality check was web search only (LOW).
+
+**Defer:** extra ball, super jackpot, combos, more missions, three or more balls, mission select.
 
 ### Architecture Approach
 
-A pinball game is a soft real-time simulation with one hard rule: the physics must be deterministic and frame-rate-independent while rendering runs at display refresh. The architecture is five strictly one-directional layers — **Input → Physics/Simulation → Rules/Game State → (Render, Audio)** — connected only through an intent struct (input→physics), a read-only interpolated snapshot (physics→render), and a typed collision-event bus (physics→rules/audio/lights). This mirrors the original Space Cadet decompilation's own separation of collision (`TEdgeManager`/`TBall`/`TLine`/`TCircle`) from component behavior (`TBumper`, `TFlipper`, `TSink`) from lights/sound. A single `table/spec` coordinate source drives both the physics collision model and the render model, so what's drawn and what's hit can never drift apart.
-
-**On the one cross-document point of divergence:** STACK.md recommends Planck.js with a "bullet" ball; ARCHITECTURE.md leans toward a custom swept circle-vs-segment/arc solver matching the original's own model. Both are legitimate, well-supported paths, and both researchers agree on the binding constraint (the ball must use true continuous collision — no tunneling, non-negotiable) and on the flipper caveat (linear sweep CCD does not cover rotation regardless of engine choice, so flippers need their own angular sub-stepping / capsule-contact treatment either way). **This is a decision for Phase 1, not an unresolved conflict:** spike both a Planck.js `setBullet` ball and, if time allows, a minimal custom swept solver against one thin wall and one flipper, and lock in whichever proves easier to make tunnel-proof and to tune for feel. If Planck.js is chosen, the physics module stays isolated behind the same interfaces the custom-solver path would use (ball state, flipper state, collision events) — the rest of the architecture (event bus, table spec, rules, render, audio) is identical either way.
+Keep the existing rule: bus listeners record and award, `service()` writes the world, presentation only reads. See `ARCHITECTURE.md`.
 
 **Major components:**
-1. **Game Loop / Orchestrator** — owns time: fixed-timestep accumulator, prev/current snapshots, interpolation alpha
-2. **Physics/Simulation Core** — the ball (circle body with CCD), flippers (kinematic, angularly sub-stepped), static colliders (segments/arcs); emits typed `CollisionEvent`s and nothing else leaves this layer
-3. **Rules/Game State** — score, ball count, tilt budget, plunger FSM; mutated only by reacting to events
-4. **Render / Audio** — read-only consumers of an interpolated snapshot and the event bus; never write back into the simulation
-5. **Table Definition (`table/spec`)** — one coordinate source deriving both the collision model and the render model, so geometry never drifts between "what you see" and "what you hit"
+1. `PhysicsWorld` / `planck-world.ts`: per-world ball radius, fixtures kept by element id, enable/disable, hold/release, safe `addBall`
+2. `drop-target-bank.ts`, `saucer.ts`, `spinner.ts`: pure element state, driven by `ReactiveElements`
+3. `mission-engine.ts` + `missions.ts`: pure step-clock engine, missions and ranks as data
+4. `multiball.ts` and a ball ledger in `GameSession`: multiball is a ball count, not a new `GameState`
+5. `best-rank.ts`: separate versioned `localStorage` key, guarded like the high score
 
 ### Critical Pitfalls
 
-1. **Ball tunnels through thin walls/flippers at speed (THE #1 risk)** — a plunged/flipped ball can move 20–50+ px per frame against 2–6px-thick geometry; discrete per-frame overlap checks never see the intersection. Avoid with true swept/continuous collision (time-of-impact, advance-reflect-repeat), a high fixed sub-step rate (120–240+Hz), real thickness/capsule geometry, and a derived speed cap tied to the thinnest wall. Prove this first, in isolation, before any table or art exists.
-2. **Framerate-dependent / variable-timestep physics** — feeding raw `requestAnimationFrame` deltas into the integrator makes the game run ~2x fast on 120/144Hz displays and explode after tab-blur hitches (spiral of death). Fix with a fixed-timestep accumulator, clamped frame delta, and render interpolation — foundational, must exist before flippers or table geometry, not retrofitted later (retrofitting invalidates every feel-tuning constant found under the old loop).
-3. **A fast-rotating flipper passes through the ball (rotational CCD gap)** — linear swept CCD does not represent rotation; a flipper sweeping ~1000–1500°/s can "teleport" past a ball between physics steps even with perfect *ball* CCD. This is a documented limitation of sweep-based CCD generally (Unity, Box2D), not a defect of any one engine choice. Fix with angular sub-stepping in lockstep with the ball, capsule (not thin-line) flipper geometry, and/or speculative contacts.
-4. **Flipper feel is dead, weak, or unpredictable** — treating the flipper as a static reflector or applying a fixed impulse produces lifeless flips; no explicit state machine means a "cradled" ball buzzes instead of resting. Fix by imparting the flipper's contact-point velocity (`v = ω × r`, so tip hits launch faster than base hits) into the collision response, and building an explicit `resting → flipping-up → held-up (cradle) → returning` state machine. This is the Core Value — budget dedicated feel-tuning time, don't bolt it on.
-5. **Physics instability — jitter, corner-sticking, energy gain** — gravity and collision resolution fighting each frame causes a resting ball to vibrate or slowly gain speed forever. Fix by separating positional correction from velocity response (never turn overlap into extra speed), keeping restitution < 1 with measured energy trending down, adding a rest/sleep threshold, and rounding interior corners / using capsule-arc geometry so the ball can't lodge in acute pockets.
+See `PITFALLS.md` for all 20.
+
+1. **Gates green for the wrong reason.** `CONTACT_SLOP` is a fixed 0.05 m, several RED controls stop being red at r = 0.1, and some fixtures hardcode 0.2. Make tolerances radius-relative, re-prove each RED control at the new radius before trusting its green, triage failures one by one, and add a playability gate with non-vacuity counts.
+2. **Smaller ball alone does not fix root shots.** Refit the slings in the same change and set the acceptance number as a share of the no-sling ceiling.
+3. **Raw impulses scale with 1/r².** Plunger, nudge, ball search and sling threshold must be converted or compensated before the radius moves (see disagreement 1).
+4. **`GameSession` assumes one ball in about ten places.** Today a second ball that reaches the bottom is never drained.
+5. **`addBall()` steps the whole world.** With a live ball, it jumps forward and can lose a bumper hit (see disagreement 2).
+6. **`setSensor()` leaves a sleeping ball hanging in mid-air.** Toggle drop targets with the filter mask.
+
+## Where the Research Disagrees
+
+### 1. Ball mass: constant-mass density or impulses as speeds
+
+| File | Says | Why |
+|---|---|---|
+| ARCHITECTURE | `BALL_DENSITY = (0.2 / r) ** 2`, mass stays 0.1257 kg | Separates geometry from launch feel. With it, `game.determinism` and the skill-shot anchor passed unchanged at 0.15 and 0.125 (measured) |
+| STACK | Store speeds, multiply by `ballMass(r)`; density is the fallback | Density is fewer edits but hides the coupling |
+| PITFALLS | Store speeds; compensating density "never" | Hides mass from every later calculation |
+
+**They can be combined.** Conversion changes how a constant is expressed; density changes what the mass is. With both, speeds times mass reproduce today's impulses at every radius.
+
+- **Flipper feel:** both give the same plunge, nudge and threshold speeds, and kicks already scale with mass. The only difference is ball-to-bat mass ratio: about 1.55:1 ball-to-bat today and with constant mass, about 1:3 at r = 0.089 with density 1. The motor has about 1700 times the torque it needs, so the difference should be small (inferred; not compared head to head). PITFALLS' measured exit speeds are at density 1; no constant-mass exit speeds were measured.
+- **Replays at r = 0.2:** `(0.2 / r) ** 2` is exactly 1, so it is bit-identical (measured; `0.04 / (r * r)` is not and changed a seeded drop). For conversion, define each speed as the expression `impulse / ballMass(0.2)`, not a rounded literal. The four values 0.4, 1.5, 0.15 and 0.02 round-trip exactly (checked in Node during synthesis); the replays still have to confirm it.
+
+**Recommendation:** convert to speeds and leave density at 1. It removes the coupling instead of cancelling it, two of three files agree, and the 3:1 mass ratio is well inside Planck's guidance. Keep constant-mass density as a one-line experiment if the bats feel wrong in play. ARCHITECTURE's test counts at small radii assume constant mass, so expect to re-measure them.
+
+### 2. The hidden world step in `addBall`
+
+| File | Says | Why |
+|---|---|---|
+| STACK | Remove during the rescale; fallback: skip while another ball is live | 0 of 400 unprimed balls tunnelled. Disabling it failed `sling-pinch.test.ts` (1.977 against a 1.1 limit) |
+| PITFALLS | Remove in the Rescale phase | FLIP-04 calibration depends on the post-prime bat angle, so pay the recalibration once |
+| ARCHITECTURE | Prime only when no other ball exists | Keeps every single-ball replay bit-identical; its probe covered a static edge only |
+
+All three trace the step to planck.js issue #167, which did not reproduce (STACK and PITFALLS note the reporter traced it to their own filtering).
+
+**Recommendation:** remove it, as its own commit in the refit phase, after the bit-identical groundwork. The rescale already re-baselines seeded results, and one code path means a ball served in multiball behaves like any other. Investigate the sling-pinch failure first; if it shows a real pinch that cannot be fixed by geometry, fall back to ARCHITECTURE's conditional. Add a permanent test against the real table with moving bats; no probe covered that.
+
+### 3. Ball lock
+
+| File | Says | Why |
+|---|---|---|
+| FEATURES | One lock: hold, serve a second ball, release the first when it leaves the chute | The saucer also starts missions; a ball held through play would block them |
+| ARCHITECTURE | Ball A is captured and stays physically locked, even if ball B drains; multiball when B enters the saucer | Conventional lock; a ball count covers it |
+| PITFALLS | A lock that survives a turn is remembered as a count, not a body | Nothing to nudge, hit, search or leak |
+
+**Recommendation:** FEATURES' one-lock start. The saucer is shared, and this removes cross-ball lock state entirely. PITFALLS' "remember a flag, not a body" still applies to the lit lock, which carries across balls. Tilt during the serve ejects the held ball.
+
+### 4. Candidate radii
+
+| File | Says | Why |
+|---|---|---|
+| FEATURES | Play 0.15, 0.12, 0.10; start at 0.12 | Proportion and readability |
+| ARCHITECTURE | 0.09 is the floor; round one 0.125, 0.11, 0.09 on the current layout | Under 0.085 a ball could get behind the trough |
+| PITFALLS | Only 0.09 to 0.12 | 0.14 and up gains nothing on root shots |
+| STACK | Real ratio is 0.089; engine is clean down to 0.03 | The limits are tuning, sensors and sub-steps |
+
+**FEATURES' tip-gap figure is wrong.** It uses 0.46 m from a comment in `spec.ts`. ARCHITECTURE measured 0.585 m resting, and recomputing from `LEFT_PIVOT`, the rest angle and the tip circle gives 0.585 m. So at r = 0.12 the gap is 2.4 ball diameters, not 1.9 (the real-table figure), and today it is 1.5, not 1.15. Its reason for starting at 0.12 does not hold, and the refit will need the hinges or drain gap reviewed.
+
+**Recommendation:** play 0.12, 0.10 and 0.09. Drop 0.15: it measured no better than today on root shots, on the unrefitted table. A first round on the current layout is fine to get a sense of size, but pick nothing until the slings are refitted (PITFALLS), then check one step either side of the leader. Build variants with STACK's `VITE_BALL_RADIUS_M` hook (built in a scratch copy) rather than ARCHITECTURE's `define` (not built).
+
+### 5. When the one-ball refactor of `GameSession` lands
+
+| File | Says | Why |
+|---|---|---|
+| PITFALLS | With the saucer | "Held" first becomes a real state there; multiball then only adds a count |
+| ARCHITECTURE | Just before multiball | No player-visible change, so single-ball replays can prove it |
+
+**Recommendation:** with the saucer. Both orders can be proven with one-ball replays, but doing it later means writing held-ball exemptions (nudge, ball search, resting tests, tilt) as special cases and then rewriting them. Land the ledger (`plunger` / `inPlay` / `held`) as a one-ball refactor before the saucer. The multiball-only pieces (drain list, per-ball kick queue and cooldowns, interpolation by id, `feedBall`, two-ball soak) stay just before multiball.
+
+### Other differences found
+
+| Topic | Positions | Recommendation |
+|---|---|---|
+| Saucer hold | STACK: `setStatic()`, the other ball bounces off. ARCHITECTURE: `setActive(false)`, the other ball passes through | `setStatic()`: an occupied saucer should be solid, and passing through risks an overlap on release. Check that no ball can wedge against the held one |
+| Multiball save | FEATURES: 10 s, unlimited returns. PITFALLS: short window with a fixed number of returns | 10 s, unlimited, armed once per multiball and never by a re-feed. The time limit bounds it |
+| Sensor speed margin | STACK: flipped shots about 20 to 24 m/s (arithmetic), at the limit for a small ball. PITFALLS: play peaks near 16 m/s, so there is margin | Give orbit, spinner and rollover sensors 0.10 m of depth (STACK measured no misses to 32 m/s at r = 0.0885) and measure peak speed |
+| Spinner placement | FEATURES: open. ARCHITECTURE: right orbit. PITFALLS: other orbit, or ignore until the skill shot resolves | Right orbit, and the spinner never resolves the skill shot: weak plunges can fall back on the right |
+| Soak coverage at small radius | ARCHITECTURE: the four soaks were not run. PITFALLS: 4/4 green at r = 0.1 | No conflict: PITFALLS ran them on the unrefitted table. They still prove containment only |
+
+## Root Shots: What Was Measured
+
+A smaller ball does not by itself open up root shots; the slings must be refitted too. Both files ran the root-shot probe on the current table. ARCHITECTURE held mass constant; PITFALLS changed the radius only. The probe's window is in absolute metres, so denominators differ: compare shares.
+
+| r (m) | ARCHITECTURE, clear | PITFALLS, clear | ARCHITECTURE, slings removed | PITFALLS, slings removed |
+|---|---|---|---|---|
+| 0.20 | 7% (10/139) | 7% (10/139) | 85% | 85% |
+| 0.16 | not run | 2% | not run | 79% |
+| 0.15 | 4% (6/168) | not run | 78% | not run |
+| 0.14 | not run | 2% | not run | 77% |
+| 0.125 / 0.12 | 23% at 0.125 | 22% at 0.12 | 76% | 78% |
+| 0.10 | 32% (63/198) | 30% (60/198) | 74% | 63% |
+| 0.09 | 17% (29/168) | 22% (40/180) | 70% | 72% |
+
+The files agree on the trend: no gain at 0.14 and above, best near 0.10, and the slings block most shots at every size. The gap at 0.10 with slings removed (74% against 63%) is unexplained; mass rule and sample set both differ.
 
 ## Implications for Roadmap
 
-Based on combined research, the build order is dictated almost entirely by risk and dependency, not by feature convenience: prove the physics crux, then feel, then the real table, then reactivity/rules, then presentation, then polish. Every phase below produces something playable or observably testable.
+Six phases, in the decided order.
 
-### Phase 1: Physics Core Spike
-**Rationale:** This is the make-or-break risk called out identically across all four research files. Nothing else can be meaningfully built, tested, or felt until it's retired. This is also where the Planck.js-vs-custom-solver decision gets resolved empirically rather than debated on paper.
-**Delivers:** A fixed-timestep accumulator loop with render interpolation; one ball (circle) against a few static segment/arc walls including at least one intentionally thin wall; gravity + damping; one kinematic flipper. Locks in the physics engine decision (Planck.js `setBullet` vs. custom swept solver) based on which proves easier to make provably tunnel-proof and to tune. GOAL: fling the ball at the thin wall and the fastest flip at max speed for a 10-minute stress run — it must never escape, never jitter at rest, and must run identically at 60Hz and 120/144Hz and survive an alt-tab.
-**Addresses:** "Stable 2D ball physics — no tunneling" (FEATURES.md table stakes, P1)
-**Avoids:** Pitfall 1 (tunneling), Pitfall 2 (framerate-dependent instability), Pitfall 7 (rAF blur/spiral)
+### Phase 1: Rescale groundwork (no behaviour change)
+**Rationale:** Everything here is bit-identical at r = 0.2, so existing replays prove it.
+**Delivers:** radius build hook; impulses stored as speeds; derived `PLUNGER_REST.y`; per-world radius with the proof box pinned at 0.2; radius-relative tolerances; tests import the radius; shared composition for `main.ts` and end-to-end tests; optional dependency bumps as separate commits.
+**Avoids:** vacuous gates, raw-impulse scaling.
 
-### Phase 2: Flippers & Feel
-**Rationale:** Flippers are architecturally distinct from "ball vs. static geometry" — linear CCD doesn't cover rotation, so this is its own hard subproblem requiring angular sub-stepping regardless of which physics path Phase 1 chose. This is also the project's stated Core Value, so it earns dedicated tuning time rather than being folded into general table-building.
-**Delivers:** Both flippers with input-driven kinematic motion, angular sub-stepping matched to the ball's sub-step rate, capsule contact geometry, contact-point velocity transfer (`v = ω × r`), and an explicit resting/flipping-up/held-up-cradle/returning state machine. A key flips the ball convincingly and consistently; a ball can be trapped and held on a raised flipper without jitter; the fastest possible flip never slips through.
-**Addresses:** "Two keyboard-controlled flippers with correct rotational physics" (PROJECT.md Active requirement); "Excellent flipper feel" (FEATURES.md top differentiator)
-**Avoids:** Pitfall 3 (rotational CCD gap), Pitfall 4 (dead/unpredictable flipper feel), Pitfall 8 (input auto-repeat/stuck keys — input layer belongs here)
+### Phase 2: Rescale and refit
+**Rationale:** Every later shot depends on this geometry.
+**Delivers:** `addBall` priming removed; chosen ball size; refitted slings, lanes, drain gap, hinge pockets and chute width; fixed bumper radius (0.22 m); gap-table test and trap sweep; space reserved for bank, saucer, spinner and orbit sensors; all gates and RED controls re-proven; hand approval at 60 and 144 Hz.
+**Addresses:** smaller ball, readability.
+**Avoids:** root shot not fixed, lost "heavy" feel, new traps.
 
-### Phase 3: Table, Plunger & Event Bus
-**Rationale:** With the physics core and flipper feel proven in isolation, the real Space Cadet table geometry can be built without risking a rewrite. Defining the typed `CollisionEvent` bus and the single `table/spec` coordinate source here (rather than earlier or later) is the single biggest unblocker for the parallel rules/render/audio work in the next phases.
-**Delivers:** Full Space Cadet layout (launch chute, bumper cluster, ramps, lanes, drain) transcribed from the open-source decompilation's geometry (behavior/coordinates only, never assets); plunger charge/release FSM and launch chute physics; the `table/spec` → `collisionModel` + `renderModel` split; the `CollisionEvent` bus wired but not yet consumed.
-**Uses:** Planck chain/edge shapes or custom segment/arc colliders per the Phase 1 decision (STACK.md); `table/spec` pattern (ARCHITECTURE.md)
-**Implements:** Table Definition component; one-way event bus pattern
+### Phase 3: New elements
+**Rationale:** Missions need them as goals. Build order by rising physics risk: spinner, drop bank, ball ledger, saucer.
+**Delivers:** spinner and orbit sensors, three-target bank, one-ball ledger refactor, saucer with hold/release and swept eject, cue priority in the voice pool.
+**Avoids:** `setSensor` trap, raise onto a ball, saucer recapture, spinner disarming the skill shot.
 
-### Phase 4: Reactive Elements & Game Rules
-**Rationale:** Scoring, drain, tilt, and reactive elements are all downstream of collision events the previous phases already emit — this is the "turn the table into a game" phase, and per FEATURES.md it carries essentially zero physics risk once the event bus exists.
-**Delivers:** Bumpers/slingshots/kickers/lanes reacting with bounce + score events; drain detection and 3-ball game loop with game-over; live score/HUD; tilt/nudge with an accumulating-and-decaying tilt meter (impulse-based nudge, never a teleport) that disables flippers on tilt.
-**Addresses:** Remaining v1 table-stakes features (FEATURES.md P1 list): bumpers, slingshots, lanes/rollovers, drain+3-ball loop, score/HUD, tilt/nudge
-**Avoids:** Pitfall 5 (jitter/corner-stick, relevant to pocket/lane geometry), Pitfall 6 (nudge/tilt implemented as a hack)
+### Phase 4: Missions and ranks
+**Rationale:** Needs all three elements; the saucer starts missions.
+**Delivers:** engine, four missions, five ranks, lamps, HUD, best rank, declared state lifetimes, reachability test per mission shot. Write the full saucer priority rule here, before locks exist. Do a UI contract first.
+**Avoids:** unfinishable or leaking mission state, HUD overflow at 320 to 345 px.
 
-### Phase 5: Rendering & Audio (Presentation Layer)
-**Rationale:** Both are read-only consumers of state that already exists by this point (interpolated physics snapshot for render, collision events for audio) — low risk, well-documented patterns, and safely parallelizable against each other since neither depends on the other.
-**Delivers:** Layered Canvas 2D rendering (static playfield pre-baked to an offscreen canvas, dynamic ball/flipper layer, light/insert layer) with camera transform and HUD; synthesized Web Audio SFX (oscillator+noise+filter+ADSR one-shots) for bumper/flipper/drain/launch/tilt, wired through the shared-context, envelope-everything, resume-on-first-gesture pattern.
-**Uses:** Canvas 2D, Web Audio API (STACK.md); layered-canvas + event-driven audio patterns (ARCHITECTURE.md)
-**Avoids:** Pitfall 9 (Web Audio clicks/leaks/blocked context); rendering performance traps (redraw-every-frame, unbounded `shadowBlur`, uncapped `devicePixelRatio`)
+### Phase 5: Multi-ball groundwork
+**Rationale:** No player-visible change, so replays prove it before multiball rules arrive.
+**Delivers:** drain list, per-ball kick queue and cooldowns, interpolation by id, `feedBall` split from `serveBall`, two-ball soak and invariants.
+**Avoids:** lost drains, dead second ball on a live bumper.
 
-### Phase 6: Juice & Polish
-**Rationale:** This is the portfolio bar — the layer that separates "correctly functioning pinball" from "impressive pinball" — and per FEATURES.md it is cheap to add once the core loop and presentation layer are proven, so it belongs last.
-**Delivers:** Screen shake, particle bursts, ball-drop shadow, insert/GI lighting glow, skill shot on launch, score-count/bonus-tally animation, simple ball-save flourish, local high-score in `localStorage`.
-**Addresses:** FEATURES.md P2 differentiators (v1.x polish list)
+### Phase 6: Lock, multiball, jackpot
+**Rationale:** Needs the saucer, mission hooks and ball ledger. The finale goes last if included.
+**Delivers:** one-lock start, multiball save with auto-launch, relighting jackpot, stacking matrix under test, state-by-event table (tilt, drain, game over, restart), liveness watchdog, determinism script that asserts it contained a lock, a ball-to-ball hit and a jackpot.
+**Avoids:** soft locks, endless saves, farming, jackpot cut off by bumper cues.
 
 ### Phase Ordering Rationale
 
-- **Risk-first ordering:** Phases 1–2 exist purely to retire the two things every research file independently flagged as the project's real risk (tunneling, rotational flipper CCD / feel) before any effort is sunk into table geometry that would need to be re-tuned if the physics model changes.
-- **Dependency-driven grouping:** Phase 3's event bus and table-spec are deliberately placed before Phase 4 (rules can't score a bumper that doesn't exist yet) but as early as possible so Phases 5–6 can proceed against a stable interface.
-- **Content deferred, not risk deferred:** The Space Cadet progression system (ranks/missions/hyperspace/multiball) is not a phase in this v1 roadmap at all — per FEATURES.md it is near-zero-risk content that sits entirely on top of events v1 already emits, and PROJECT.md already places it out of scope. The one exception, multiball, needs ball-ball collision; keep the Phase 1–2 physics data structures N-ball-ready even though only one ball ships.
-- **Pitfall coverage:** Every critical/moderate pitfall in PITFALLS.md maps to exactly one phase above (see its own Pitfall-to-Phase Mapping table), confirming no phase is missing a known failure mode.
+- Refactor and retune stay in separate phases; mixing them hides bugs inside deliberate changes.
+- Phase 5 can merge into 6 if fewer phases are wanted. Phase 1 should not merge into 2.
+- v1.0 grew six inserted phases from spot-fixing geometry, HUD layout and open review rows. Gate geometry with a generated gap table and close review rows in the phase that raised them.
 
 ### Research Flags
 
-Phases likely needing deeper research during planning:
-- **Phase 1 (Physics Core Spike):** The Planck.js-vs-custom-solver decision is explicitly unresolved and should be spiked, not assumed; also warrants a closer look at Planck.js's `setBullet` behavior against thin static edges under this project's specific speed/geometry ratios before committing.
-- **Phase 2 (Flippers & Feel):** Rotational CCD (angular sub-stepping + capsule/speculative contacts) is a narrower, less-documented subproblem than linear CCD — worth a focused research pass on implementation technique before building.
-- **Phase 3 (Table, Plunger & Event Bus):** ARCHITECTURE.md itself flags MEDIUM confidence on "table-coordinate authoring" — extracting faithful Space Cadet geometry from the SpaceCadetPinball decompilation is more of a data-transcription research task than a design one; budget research time for it.
+Likely to need deeper research when planned:
+- **Phase 2:** sling and hinge refit geometry, drain rate (not explored by any file)
+- **Phase 3:** saucer capture speed, rim and eject line (no usable numbers; prototype)
+- **Phase 6:** save, lock and tilt rules (mostly design policy)
 
-Phases with standard patterns (skip research-phase):
-- **Phase 4 (Reactive Elements & Game Rules):** Bumpers/scoring/tilt are conventional event-driven state-machine work; PITFALLS.md and ARCHITECTURE.md give complete, uncontested recipes.
-- **Phase 5 (Rendering & Audio):** Canvas 2D layering and Web Audio one-shot synthesis are both HIGH-confidence, thoroughly documented patterns (MDN, Gaffer, alemangui) with no open questions.
-- **Phase 6 (Juice & Polish):** Well-understood game-feel techniques (screen shake, particle pooling, envelope-driven audio layering) with no novel risk.
+Standard patterns (skip research):
+- **Phases 1 and 5:** internal refactors with replay proof
+- **Phase 4:** follows existing module patterns; needs design discussion, not research
+
+## Decisions for You
+
+| # | Decision | Recommendation |
+|---|---|---|
+| 1 | Ball size (by playing builds) | Play 0.12, 0.10, 0.09 |
+| 2 | Lock style (disagreement 3) | One lock starts multiball; first lock needs one bank clear, later ones two |
+| 3 | Root-shot acceptance number | Set it before tuning, as a share of the no-sling ceiling |
+| 4 | Bonus multiplier from rank, not the drop bank (changes `BONUS-01`) | Yes |
+| 5 | Extra ball (`XBALL-01`) | Leave out of v1.1 |
+| 6 | "First Light" finale in v1.1 (not in your listed scope) | Include as the last item, cut first if needed |
+| 7 | Spinner side | Right orbit |
+| 8 | Names and theme (relay station, missions, ranks, Double Dawn) | Approve or replace |
+| 9 | Stacking and tilt rules (FEATURES matrix) | Approve: running mission continues in multiball with timer frozen; none starts |
+| 10 | High-score key if score scale changes | Decide after mission points are set; start `v2` if old records become meaningless |
+| 11 | Ball search during live play (today tilted only, a logged decision) | Only if the trap sweep cannot reach zero |
+| 12 | Skill-shot lamp is steady while rotating, unlike the new lamp language | Keep, as an explicit exception |
+| 13 | Bumps: planck 1.5.1, vite 8.1.7 | Take both, separate commits |
 
 ## Confidence Assessment
 
 | Area | Confidence | Notes |
 |------|------------|-------|
-| Stack | HIGH | Versions verified live against npm registry; recommendations cross-checked against official docs (Planck.js, Box2D, MDN) and multiple independent sources |
-| Features | HIGH | Core mechanics and Space Cadet-specific features cross-verified across StrategyWiki, GameFAQs, and Neoseeker rule sheets; MEDIUM only on exact point values / mission nuances within the deferred v2 layer |
-| Architecture | HIGH for loop/physics/rendering patterns (Gaffer, Erin Catto/Box2D, MDN); MEDIUM for table-coordinate authoring and build-order sequencing, per the researcher's own stated confidence |
-| Pitfalls | HIGH | Physics/loop pitfalls corroborated by canonical authoritative sources (Gaffer On Games, Erin Catto's Box2D CCD GDC talk, Unity's CCD docs, MDN); flipper-feel and Web Audio pitfalls corroborated by multiple domain sources |
+| Stack | HIGH | Source read, probes, scratch test runs; Vite bump untested |
+| Features | MEDIUM | Several rulesheets and framework docs; counts, timers and points are design; tip-gap figure corrected above |
+| Architecture | MEDIUM | HIGH on current code; proposed mechanisms probed in small worlds, not built |
+| Pitfalls | MEDIUM | HIGH on rescale and two-ball findings; element design MEDIUM; rules and HUD advice mostly inferred |
 
-**Overall confidence:** HIGH
+**Overall confidence:** MEDIUM
+
+**Measured** (scratch copies and probes, current or simple geometry): root-shot shares; plunge and nudge speeds; bat exit speeds (density 1); `addBall` lurch; second ball never draining; sensor miss speeds; sleeping ball on `setSensor`; trap counts (about 3 to 4 times more at r = 0.09, hinge pockets); soak results; physics step cost (about 0.06 ms).
+
+**Inferred or untested:** how any size feels; constant-mass versus converted flipper response; flipped-ball peak speed; drain rate with live bats; whether 8.1.7 clears the advisories; all mission, rank, scoring and save rules; exploit and HUD guidance.
 
 ### Gaps to Address
 
-- **Physics engine choice (Planck.js vs. custom solver):** Not a research gap so much as a decision deliberately deferred to empirical validation — resolve it in Phase 1 via a head-to-head spike against the same thin-wall/flipper test, per the reconciliation above, rather than picking on paper now.
-- **Exact Space Cadet table coordinates/dimensions:** ARCHITECTURE.md flags MEDIUM confidence on transcription effort from the SpaceCadetPinball decompilation. Treat Phase 3 as needing a dedicated pass through the decompilation's geometry data before layout work begins.
-- **Space Cadet mission/point values (deferred v2 layer):** FEATURES.md notes some exact values (hyperspace light rewards, mission point totals) vary between the Windows "demo" ruleset and the full *Full Tilt! Pinball* ruleset — MEDIUM confidence. Irrelevant to v1; flag for whoever plans the v2 progression milestone.
-- **Multiball's physics requirements:** Deliberately not detailed in this research round (out of v1 scope), but FEATURES.md and ARCHITECTURE.md both flag it as the one deferred feature with real physics risk (ball-ball collision, multi-body CCD, perf headroom). No action needed for v1 beyond keeping data structures N-ball-ready; revisit when scoping the v2 milestone.
+- No candidate size has been played: human test in Phase 2
+- Refit geometry unexplored: all measurements use the current table
+- Gates at the chosen radius: ARCHITECTURE could not complete `presentation.determinism` at small radii; run it and all soaks after the refit
+- Unexplained failures at small radii (`plunger-e2e` at 0.125, parts of `game-e2e`, one `sensor-event` test): triage in Phase 2
+- Frame rate, audio and layout not checked in a browser; measure worst case in Phase 6
+- Hold/release not built in the adapter; two balls on one raised bat not usefully tested
+- Median ball time unmeasured; mission count and timers depend on it
 
 ## Sources
 
 ### Primary (HIGH confidence)
-- npm registry (`npm view`) — live-verified package versions (Planck 1.5.0, Vite 8.1.4, TypeScript 7.0.2, PixiJS 8.19.0, Tone 15.1.22, Matter.js 0.20.0, box2d-wasm 7.0.0)
-- Planck.js official docs (piqnt.com/planck.js) and Box2D official docs (box2d.org) — revolute joint motors, bullet/CCD semantics
-- Glenn Fiedler, "Fix Your Timestep!" (gafferongames.com) — fixed-timestep accumulator + interpolation, spiral of death
-- Erin Catto (Box2D), "Continuous Collision" GDC 2013 talk — time-of-impact, swept collision, speculative contacts
-- Unity Manual, Continuous/Sweep-based CCD — documents that sweep CCD is linear-only, not rotational
-- MDN Web Docs — `requestAnimationFrame`, `AudioParam.linearRampToValueAtTime`, Canvas optimization guide
-- Matter.js issue #5 (GitHub, official tracker) — confirms no native CCD, documents tunneling as a known failure mode
-- k4zmu2a/SpaceCadetPinball decompilation (GitHub) — original component architecture and table geometry/behavior reference
-- StrategyWiki, GameFAQs, Neoseeker rule sheets — Space Cadet rank order, mission structure, tilt/nudge behavior
+- Repository source at `2b217ec` and installed Planck 1.5.0 source
+- Probes and scratch-copy test runs, 2026-12-22
+- npm registry, `npm audit`, planck 1.5.1 changelog and diff
+- [planck.js issue #167](https://github.com/piqnt/planck.js/issues/167), [Box2D 2.4 dynamics docs](https://box2d.org/doc_version_2_4/md__e_1_2github_2box2d__24_2docs_2dynamics.html), [typescript-eslint versions](https://typescript-eslint.io/users/dependency-versions/)
 
 ### Secondary (MEDIUM confidence)
-- Matthias Müller, "Ten Minute Physics" — custom swept collision and flipper handling technique
-- daily.dev / olegkikin.com physics engine comparisons — Matter.js vs. Planck.js performance positioning
-- GameDev.net "Flipper Physics" forum thread; MIT 6.005 Pingball spec; Voxagon Blog "Pinball physics" — contact-point velocity transfer (`v = ω × r`) technique
-- alemangui, "Web Audio: the ugly click and the human ear" — gain-ramp click-avoidance technique
-- 3dpinball-spacecadet.net "So Many Rules!" — Windows vs. Full Tilt! ruleset differences, wormhole/multiball nuance
+- [Pinball Primer glossary](https://pinballprimer.org/glossary.html), [Mission Pinball Framework](https://missionpinball.org/latest/config/multiballs/), public rulesheets (listed in `FEATURES.md`)
 
 ### Tertiary (LOW confidence)
-- The Pinball Spot, "The Physics of Pinball" — general nudge/spin/momentum intuition, not load-bearing for any decision above
+- Forum posts on ball size and visibility, a homebrew guide for real tip gap, web-search originality check
 
 ---
-*Research completed: 2026-07-15*
+*Research completed: 2026-12-22*
 *Ready for roadmap: yes*

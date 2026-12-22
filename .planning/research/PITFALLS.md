@@ -1,342 +1,566 @@
 # Pitfalls Research
 
-> **Superseded framing (2026-11-19):** the project is now an original table. Space Cadet-specific layout, names, and mechanics below are background only, not targets.
+**Domain:** Adding a ball rescale, drop targets, a saucer, a spinner, missions/ranks and 2-ball multiball to a shipped, calibrated browser pinball game (Planck.js 1.5.0, fixed 120 Hz)
+**Milestone:** v1.1 Rescale & Progression
+**Researched:** 2026-12-22, against HEAD `2b217ec`
+**Confidence:** HIGH for the rescale and two-ball findings (read in the code and measured), MEDIUM for element design, MEDIUM/LOW for rules and presentation (mostly inferred)
 
-**Domain:** Browser-based 2D pinball game — procedural rendering, custom real-time physics, Web Audio (Space Cadet clone)
-**Researched:** 2026-07-15
-**Confidence:** HIGH (physics + browser-loop pitfalls corroborated by Gaffer On Games, Box2D/Erin Catto CCD talk, Unity CCD docs, MDN; flipper-feel and Web Audio corroborated by domain sources)
+## How to read this
 
-> **Read this first.** For this project the make-or-break risk lives almost entirely in the physics core: **a fast ball tunneling through thin flippers/walls**, and **framerate-dependent instability**. Everything else (rendering, audio, scoring) is comparatively routine. The roadmap should prove the physics core as a vertical slice *before* building the table, and treat "ball can never escape and never jitters" as a hard gate.
+Every claim carries one tag:
+
+- **[Code]** read in the current source.
+- **[Measured]** run for this research in a throwaway copy of HEAD, with `BALL_RADIUS_M` overridden and nothing else changed. The project tree was not touched. Numbers describe the *unrefitted* table, so they show what breaks, not what the finished table will do.
+- **[Source]** external documentation, linked at the end.
+- **[Inferred]** design reasoning, not tested here.
+
+Phase names used below: **Rescale** (ball, refit, retune), **Elements** (drop targets, saucer, spinner), **Missions** (missions, ranks, guidance), **Multiball** (lock, 2 balls, jackpot).
+
+`r` is the ball radius in metres. Today `r = 0.2`, and the bat is 0.5 m, so a real-table ratio of 5.6 is `r ≈ 0.09`.
+
+## The five that matter most
+
+1. **The soak gates stay green on a broken table.** At `r = 0.1` with no refit, all four soak gates pass while 42 other tests fail and seeded drops trap (Pitfall 1).
+2. **Shrinking the ball does not by itself fix root shots, and a small shrink makes them worse** (Pitfall 2).
+3. **`addBall()` steps the whole world.** Harmless with one ball; with two it jumps the live ball forward a step and can swallow a hit (Pitfall 5).
+4. **`GameSession` assumes one ball in about ten places**, including a single-slot drain record. An untracked second ball never drains (Pitfall 6).
+5. **`setSensor()` is the wrong way to drop or raise a target.** A sleeping ball stays hanging in mid-air (Pitfall 9).
 
 ---
 
 ## Critical Pitfalls
 
-### Pitfall 1: Ball tunnels through thin walls/flippers at speed (THE #1 risk)
+### Pitfall 1: Tests that go green (or stay green) for the wrong reason after `BALL_RADIUS_M` changes
 
 **What goes wrong:**
-The ball is in front of a thin wall on one frame and past it on the next, so no overlap is ever detected and the ball escapes the table. This is *the* pinball failure mode. On a ~700px-tall table, a plunged or well-flipped ball can move **20–50+ px per 60fps frame**. A faithful wall or flipper edge is only **2–6px** thick. Discrete collision (check overlap once per frame) simply never sees the intersection.
+The rescale is declared safe because the headline gates pass, while the table is unplayable.
+
+- **[Measured]** `r = 0.1`, no refit: `npm run soak` 4/4 green. The normal suite has 42 new failures (36 at `r = 0.12`). One of them is a seeded drop still in play after 30 s at (2.20, 5.32).
+- **[Code]** `CONTACT_SLOP` in `src/harness/soak.ts` is a fixed 0.05 m, justified in its comment as "a quarter of the 0.2 m radius". At `r = 0.09` it is 55% of the radius, so the escape check only sees a ball whose centre comes within 4 cm of a wall.
+- **[Measured]** Several RED controls stop being red at `r = 0.1`: the CCD-off flipper negative control no longer tunnels, the pre-fix sling no longer pinches (ratio 1.000), and the un-held-flipper cradle control no longer trips. Their green partners prove nothing until re-aimed.
+- **[Measured]** The own-sling gate reports 0 failures at every radius tried, but the inlane flips it was built to test fall from 17/17 to 0/0 at `r = 0.1`. Only the liveness floor catches it.
+- **[Code]** Some fixtures hardcode the old size: `containment.test.ts` (`RADIUS = 0.2`), `reactive-elements.test.ts` (`BALL_R = 0.2`), `game-session.test.ts` and `skill-shot.test.ts` (`radius: 0.2`). They keep passing against a ball that no longer exists.
 
 **Why it happens:**
-Naive collision detection only samples position at frame boundaries. Developers test with a slow ball (works fine), ship, then discover escapes only at high speed, on slow frames, or at thin joints/corners. Thin geometry + high speed + coarse timestep is the exact combination pinball demands, so this bites *harder here than in almost any other 2D game genre*.
-
-**How to avoid (do all four; they compose):**
-1. **Swept / continuous collision (CCD), not discrete.** Model the ball as a moving circle. Expand the wall by the ball radius (Minkowski sum) so the test becomes **ray/segment vs. segment**. Compute time-of-impact (TOI) along the ball's motion this step; if TOI < 1, advance the ball to the contact point, reflect the velocity, then continue with the *remaining* time in the same step (this "advance-to-TOI, reflect, repeat" loop also handles multiple bounces per step).
-2. **Sub-step the physics.** Run the integrator at a high fixed rate (e.g. **240–480 Hz**, i.e. 4–8 sub-steps per rendered frame). Smaller displacement per step shrinks the tunneling window and keeps CCD cheap and robust.
-3. **Give collision features real thickness / use capsule geometry.** Represent walls and flipper edges as line **segments with a radius** (capsules), never zero-width polylines. Thickness alone does *not* save you at speed, but combined with swept tests it makes near-miss/grazing contacts stable.
-4. **Cap ball speed.** Enforce a max speed such that `speed * subStepDt < (featureThickness + ballRadius)` for the thinnest feature. This is the **governing invariant**: *max displacement per sub-step must stay below the smallest collision feature's half-thickness + ball radius.* Derive the speed cap and sub-step count from the thinnest wall in the table.
-
-**Warning signs:**
-Ball occasionally "disappears" or ends up outside the play area; escapes cluster at high speed, at wall joints/corners, or on frames after a hitch; ball count silently goes wrong because a "lost" ball wasn't a real drain.
-
-**Phase to address:** Physics core (the very first spike — build ball + one thin wall and try to make the ball escape at max speed before anything else exists).
-
----
-
-### Pitfall 2: Framerate-dependent physics / variable-timestep instability
-
-**What goes wrong:**
-Feeding the raw `requestAnimationFrame` delta straight into the integrator makes the simulation behave differently on every machine: it runs ~2× fast on a 120/144 Hz monitor (or, if you delta-scale but keep variable dt, springs and restitution behave inconsistently), physics "explodes" after a hitch, and results are non-deterministic. Large deltas after a stall cause the **spiral of death** (each big step needs more compute, falling further behind).
-
-**Why it happens:**
-`rAF` fires at the display refresh rate (60/75/120/144 Hz), and its callback frequency is *not* a stable physics clock. Variable-dt integration is fine for cosmetic animation but wrong for stiff collision physics, where step size changes energy and penetration behavior.
+The soak proves containment ("never escapes"), not playability. Thresholds and aim points were calibrated at `r = 0.2` and written as literals.
 
 **How to avoid:**
-Use the **fixed timestep + accumulator** loop (Glenn Fiedler, "Fix Your Timestep!"):
-- Accumulate real elapsed time each frame; consume it in **fixed** chunks (e.g. `dt = 1/120` or `1/240` s), stepping physics 0..N times per rendered frame.
-- **Clamp the frame delta** (e.g. max 0.25 s) *before* adding to the accumulator to prevent the spiral of death after tab-blur, a breakpoint, or a GC stall.
-- **Render-interpolate** between the previous and current physics state using `alpha = accumulator / dt` for smooth visuals independent of the physics rate.
-- Sub-stepping (Pitfall 1) and fixed timestep are the *same* loop — pick a fixed dt small enough to serve both stability and anti-tunneling.
+- Make every tolerance and aim point a function of the radius (`CONTACT_SLOP = min(0.05, 0.25 * r)` or tighter), and replace literal 0.2 test radii with the constant.
+- Triage the failing tests one by one into *recalibrate*, *real regression* or *obsolete*, in a table in the phase record. Never bulk-update expected values.
+- For each gate, re-prove its RED control at the new radius **before** trusting its green.
+- Add a playability gate beside the soak: N seeded dead-bat and live drops must all drain within a bound, with a non-zero count of each element hit.
+- Rule for every gate: assert a non-vacuity count (flips kept, contacts seen, kicks fired).
 
-**Note on determinism:** Full bit-exact determinism is *not* required for single-player pinball (no replays, no netcode) — don't over-invest in it. Framerate *independence* and *stability* are what matter here.
+**Warning signs:** a gate passes unchanged after the constant changes; a RED control needs loosening to stay red; "gated N" drops in a printed summary; a diff that only edits expected numbers.
 
-**Warning signs:**
-Game speed differs across monitors; ball behaves differently in DevTools (throttled) vs. normal; physics blows up after alt-tab; "feel" changes when the tab is busy.
-
-**Phase to address:** Physics core / game loop (fixed-timestep loop is foundational — build it before flippers or table).
+**Phase to address:** Rescale, as its first plan, before any tuning.
 
 ---
 
-### Pitfall 3: Fast-moving flipper passes *through* the ball (rotational CCD)
+### Pitfall 2: Assuming a smaller ball fixes the root shot
 
 **What goes wrong:**
-Even with perfect *ball* CCD, a flipper rotating at ~1000–1500 °/s sweeps a large arc between two physics steps. A ball sitting just above the flipper on one step is below the swept arc on the next — the flipper effectively "teleports" past it and never makes contact, so a fast flip whiffs or the ball slips through the flipper.
+The milestone's headline goal is missed because the size is picked by look, then the slings are left alone.
+
+**[Measured]** The existing root-shot probe on the current table, radius changed only:
+
+| r (m) | bat / r | Root-strip flips that clear | Same, slings removed |
+|---|---|---|---|
+| 0.20 (today) | 2.5 | 10/139 (7%) | 118/139 (85%) |
+| 0.16 | 3.1 | 3/154 (2%) | 122/154 (79%) |
+| 0.14 | 3.6 | 3/171 (2%) | 131/171 (77%) |
+| 0.12 | 4.2 | 43/196 (22%) | 152/196 (78%) |
+| 0.10 | 5.0 | 60/198 (30%) | 125/198 (63%) |
+| 0.09 | 5.6 | 40/180 (22%) | 130/180 (72%) |
+
+The probe's sample also shifts with radius (Pitfall 1), so treat the trend as reliable and the exact rows as rough. Two things follow: `r` of 0.14 or more gains nothing, and even at 0.10 the slings are still what blocks most shots.
 
 **Why it happens:**
-Swept/linear CCD only handles **linear** translation of a body. It cannot represent a body that *rotates* about a pivot (this is a documented limitation of sweep-based CCD in Unity, Box2D, etc.). The flipper's contact edge has high linear velocity from angular motion, but the sweep never sees it.
+The gap between bat and sling was sized for the old ball. The shot column narrows with the ball, but a root flip still rises almost vertically into the sling.
 
 **How to avoid:**
-- **Sub-step the flipper's angular motion in lockstep with the ball** (same high-rate loop). At each sub-step, integrate the flipper angle a little, then do a **closest-point-on-segment (capsule) test** between ball and flipper edge. High sub-step rate keeps the per-step arc small enough that the capsule always catches the ball.
-- Model the flipper as a **fat capsule** (segment + radius), never a thin line.
-- Alternatively/additionally use **speculative contacts**: detect the ball is within a small margin of the flipper's swept region and resolve against the predicted contact. (This is the robust production technique when pure linear CCD can't represent rotation.)
-- Make the flipper **kinematic (effectively infinite mass)** so the ball never displaces it; the flipper drives the ball, never vice versa.
+- Treat ball size and sling/hinge refit as one change, tuned together.
+- Offer hand-play candidates only in roughly `r = 0.09` to `0.12`. Do not spend a playtest round on 0.14 and up.
+- Set the acceptance number up front as a share of the no-sling ceiling, not as 100%. Real tables also block the sharpest base backhands (the pending todo says so).
+- Report the table above for each candidate build next to the by-hand verdict.
 
-**Warning signs:**
-Fast flips let the ball pass through; can't reliably "catch" a ball on the flipper; flip outcome is inconsistent for the same incoming trajectory; the faster you flip, the more often it whiffs.
+**Warning signs:** a playtest build with only `BALL_RADIUS_M` changed; a size chosen before the slings move; a success criterion of "root shots clear".
 
-**Phase to address:** Flippers (angular sub-stepping must be designed in from the start of the flipper phase, not bolted on).
+**Phase to address:** Rescale.
 
 ---
 
-### Pitfall 4: Flipper feel is dead, weak, or unpredictable
+### Pitfall 3: Raw impulses silently scale with 1/r²
 
 **What goes wrong:**
-The flip is unsatisfying: the ball dribbles off with no energy, or launches with a fixed speed regardless of where/when it was hit, or you can't hold a ball on a raised flipper ("cradle"), or a held ball jitters/sinks into the flipper. Feel is the stated core value of this project — get this wrong and "nothing else matters."
+Mass is `π r²`, so any constant stored as an impulse becomes a much larger velocity change.
 
-**Why it happens:**
-- Treating the flipper as a **static reflector** (pure bounce) adds *no* energy → dead flips. Real flippers *add* kinetic energy from the moving surface.
-- Adding a **fixed impulse** ignores the physics: launch speed should depend on contact distance from the pivot (`v = ω × r`) — hitting near the tip launches much faster than near the base.
-- No explicit **flipper state machine**, so "held up" (cradle) isn't a stable resting surface and the ball buzzes.
+**[Measured/Code]** with today's constants:
+
+| Constant | r = 0.2 | r = 0.12 | r = 0.1 | r = 0.09 |
+|---|---|---|---|---|
+| `PLUNGER_MAX_IMPULSE` 1.5 | 11.9 m/s | 33.2 | 47.7 | 58.9 |
+| `PLUNGER_MIN_IMPULSE` 0.4 (the "dribble") | 3.2 | 8.8 | 12.7 | 15.7 |
+| `NUDGE_IMPULSE` 0.15 and `BALL_SEARCH_IMPULSE` | 1.19 | 3.32 | 4.77 | 5.89 |
+| `SLING_MIN_IMPULSE` 0.02 (hit threshold) | 0.16 | 0.44 | 0.64 | 0.79 |
+
+- The threshold moves the *other* way in effect: soft sling hits stop scoring, and `src/render/contact-flash.ts` reuses it, so soft wall hits stop flashing.
+- **[Code]** Not affected: bumper, sling and post kicks. They are stored as target speeds and multiplied by `ballMass()`. Cue strength is also normalised by mass. "Fixing" these too would double-correct them.
+- **[Code]** Not affected in metres: gravity and linear damping do not depend on mass. **[Measured]** A free ball's per-step travel is identical at every radius. What changes is how it *reads*: the same m/s is twice as many ball-widths per second at half the radius.
 
 **How to avoid:**
-- On contact, **impart the flipper contact-point's linear velocity** (`v_contact = ω × r`, where `r` is the vector from pivot to contact) into the collision response, in addition to normal reflection. Farther from pivot ⇒ faster launch — this is what makes flips feel alive and skill-based.
-- Drive the flipper with a **constant high angular velocity** toward its stops (Space Cadet–style flippers swing to a fixed up position); clamp at the end stops.
-- Implement an explicit **state machine**: `resting` → `flipping-up` → `held-up (cradle)` → `returning` → `resting`. In `held-up`, the flipper is a solid kinematic surface; the ball rests on it via gravity + friction (a stable cradle), not a vibrating contact.
-- Add a little **surface friction / spin** and a restitution slightly < 1 so cradling and controlled shots feel real.
+- Store all five as speeds (m/s) and multiply by `ballMass()` at the point of use, the way the kick law already does. Do this **at `r = 0.2` first**, as a pure refactor, with the determinism replays proving bit-identical output. Then change the radius.
+- Update the worked numbers in the doc comments in the same commit; they are used as evidence by later phases.
 
-**Warning signs:**
-Flips feel mushy or weak; every flip launches the ball the same way regardless of contact point; can't trap/cradle; held ball jitters; backhand shots impossible.
+**Warning signs:** a tap launches the ball onto the playfield; one nudge crosses the table; slings feel dead on slow hits.
 
-**Phase to address:** Flippers → dedicated feel-tuning pass (budget explicit tuning time; this is the portfolio centerpiece).
+**Phase to address:** Rescale, first refactor plan, before the radius moves.
 
 ---
 
-### Pitfall 5: Physics instability — jitter, corner-sticking, energy gain/loss
+### Pitfall 4: Losing "heavy, not floaty" in the retune
 
 **What goes wrong:**
-A resting ball vibrates instead of sitting still. The ball gets stuck buzzing in an acute corner or pocket. The ball slowly *gains* energy and speeds up forever (or *loses* it and dies unrealistically). Overlap-resolution injects phantom velocity.
+The flipper feel approved by hand is replaced by one approved by numbers.
 
-**Why it happens:**
-- **Jitter:** gravity pushes the ball into a surface each step; collision pushes it out; the two fight every frame.
-- **Corner-sticking:** two collision constraints (two walls of a sharp interior corner) alternately push the ball back and forth.
-- **Energy gain:** restitution ≥ 1, or resolving penetration by adding velocity (instead of correcting position) pumps energy in each bounce; a ball that speeds up over time is a classic symptom and *also* makes tunneling worse.
+**[Measured]** Exit speed of a resting ball flipped off the open proof box, m/s:
+
+| Contact point from hinge | r = 0.2 | r = 0.14 | r = 0.1 | r = 0.09 |
+|---|---|---|---|---|
+| 0.1 m (root) | 11.3 | 8.8 | 8.6 | 8.3 |
+| 0.2 m | 14.0 | 12.6 | 12.7 | 12.5 |
+| 0.3 m | 14.5 | 13.8 | 13.3 | 13.3 |
+| 0.4 m | 13.1 | 14.0 | 13.0 | 13.0 |
+
+So the bat's real transfer barely changes from mid-bat to tip, and root shots lose about a quarter of their speed. The feel shift is mainly perceptual: at 0.3 m the ball goes from about 36 to about 67 ball-widths per second, and there is more table for it to cross. **[Inferred]** The likely complaint is "too fast / twitchy", not "too weak".
 
 **How to avoid:**
-- **Separate position correction from velocity response.** Push the ball out of penetration along the contact normal (positional correction), *then* reflect velocity — never convert overlap into extra speed.
-- Keep **restitution < 1** for walls (start ~0.4–0.6 and measure); verify total energy trends *down* absent active elements (flippers/bumpers).
-- Add a small **velocity threshold / rest state**: below a threshold, damp to zero and let the ball settle (a lightweight "sleep") to kill jitter.
-- **Round interior corners** (fillets) or build the table from **capsule/arc segments** so there are no infinitely sharp concave corners for the ball to lodge in.
-- Resolve **one collision consistently per sub-step**; avoid double-resolving the same contact.
+- Tune in this order: impulses to speeds, radius, geometry, then feel. Change `FLIPPER_UP_SPEED`, gravity and damping only if a hand test asks for it, and one at a time.
+- Keep v1.0 playable for side-by-side comparison (the deployed build or a tag).
+- Make the by-hand check blocking, and repeat it once after the last geometry change. An approval from before the refit does not carry over.
+- Do not raise bat mass or torque to compensate for a lighter ball. **[Code]** 500 N·m already exceeds need by about 1700 times.
 
-**Warning signs:**
-Resting ball vibrates; ball trapped buzzing in a pocket; ball speed trends upward over a long session; energy readout (add a debug HUD) doesn't decay when it should.
+**Warning signs:** several feel constants changed in one commit; tests updated before anyone has played it; the ball "zips" or is hard to track.
 
-**Phase to address:** Physics core (rest/jitter handling) + Table layout (corner geometry / fillets).
+**Phase to address:** Rescale, with a closing re-check at the end of Elements (new geometry changes ball speed and return paths).
 
 ---
 
-### Pitfall 6: Nudge/tilt implemented as a hack
+### Pitfall 5: `addBall()` runs a hidden step of the whole world
 
 **What goes wrong:**
-Nudge is implemented by **teleporting the ball** (breaks physics, causes tunneling), tilt is either hair-trigger or never fires, there's no accumulation/decay so nudging can be spammed to "cheat" gravity, and tilt doesn't actually penalize the player (flippers stay live).
+**[Code]** `primeBallCcd()` calls `world.step(FIXED_DT)` inside `addBall()`, with solid contact events suppressed and with no flipper sub-stepping. Today at most one ball exists, so nobody notices. With a live ball:
+
+- **[Measured]** The live ball travels 0.1008 m in the step where another ball is added, against 0.0506 m normally: a visible one-frame lurch.
+- **[Measured]** If the live ball's bumper hit falls inside that hidden step, the hit is never reported: no kick, no score (1 of 60 add timings in the probe).
+- **[Inferred]** A bat at full speed also sweeps through that step at N = 1, which is the case sub-stepping exists to prevent.
 
 **Why it happens:**
-Nudge/tilt is treated as a cosmetic afterthought rather than a physics event with its own small state, so it's bolted on with the crudest possible implementation.
+The step was added as a guard for planck.js issue 167. **[Source]** That issue was closed after the reporter concluded "its not a bug with planck"; the cause was contact filtering in their own project. **[Measured]** With priming switched off, first-step wall escapes were 0/33 and head-on balls passing through each other 0/48, at speeds of 10 to 120 m/s and at `r = 0.2` and `0.1`.
 
 **How to avoid:**
-- Model nudge as an **impulse added to the ball's velocity** (directional: left/right/up), plus a small **visual table shift with spring-back** — never a position teleport.
-- Maintain a **tilt meter** that increases with each nudge and **decays over time**. Crossing a warning threshold shows "TILT WARNING"; crossing the tilt threshold triggers **tilt**: disable flippers (they go dead), let the ball drain, and end the ball. This makes nudging a genuine risk/reward mechanic, matching the original.
-- Rate-limit / accumulate so rapid nudging escalates toward tilt rather than granting free ball control.
+- Remove the priming step, keeping those probes as permanent tests with a CCD-off RED control.
+- Do it **in the Rescale phase**. **[Code]** The FLIP-04 calibration depends on the post-prime bat angle, so removal shifts seeded results. That cost is already being paid in Rescale and would be a second full recalibration later.
+- If it must stay, step only when no other ball is live.
 
-**Warning signs:**
-Ball jumps discontinuously on nudge; players can nudge endlessly with no penalty; tilt never triggers or triggers on the first tap; flippers still work after "tilt."
+**Warning signs:** the ball in play hiccups when a ball is served; a kick goes missing only during multiball.
 
-**Phase to address:** Nudge/tilt (after the core loop feels right — this is a layer *on top of* stable physics).
+**Phase to address:** Rescale (removal). Multiball verifies with a "live ball trajectory is unchanged by an `addBall` elsewhere" test.
 
 ---
 
-### Pitfall 7: requestAnimationFrame background/blur behavior drains or explodes the game
+### Pitfall 6: Single-ball assumptions in `GameSession`
 
 **What goes wrong:**
-`rAF` is throttled/paused in background tabs. On return, the first frame's delta is huge — with an unclamped accumulator this teleports the ball (tunneling) or triggers the spiral of death. If the game doesn't pause on blur, the ball keeps draining while the player is away. The very first frame after load can also have a garbage/huge delta.
+**[Measured]** With today's session, a second ball that reaches the bottom stays there for good: state `playing`, 0 drains, the ball parked at (1.45, 6.19).
 
-**Why it happens:**
-Developers assume `rAF` ticks steadily. It doesn't when the tab is hidden, the laptop lid closes, or the machine sleeps.
+**[Code]** The places that assume one ball:
+
+| Where | Assumption | Two-ball failure |
+|---|---|---|
+| `onEvent` | only `active` can drain | the other ball is never removed |
+| `drained` (one slot) | one drain per step | two balls draining on one step: one is lost |
+| `service()` | a drain ends the ball | the first multiball drain ends the turn with a ball still up |
+| `"bonus"` state | no ball on the table | flippers cut while a ball is in play |
+| `serveBall()` | a serve is a new ball | used for a replacement ball, it wipes bonus counters, inlane flags and tilt, and re-arms the skill shot and save |
+| `BallSave.update(activeBallX)`, `trySave` | the save follows one ball | the second ball is unprotected, or the timer starts from the wrong ball |
+| `ballSearch()` | watches `active` only | a second stuck ball hangs a tilted game |
+| `restSteps`, plunger `ballId` | one ball in the lane | wrong ball launched, hint wrong |
+| `onNudge` | applies to every ball | also shoves a ball held in the saucer |
+| `onStart()` | table is empty | a leftover ball leaks into the next game |
+
+**Why it happens:** the code documents "at most one ball ever exists" as a guarantee, and later features were built on it.
 
 **How to avoid:**
-- **Clamp the per-frame delta** (Pitfall 2) — this alone prevents the teleport/spiral after a gap.
-- **Pause the simulation** on `document.visibilitychange` (hidden) and/or window `blur`; on resume, **reset the accumulator** and re-baseline the timestamp.
-- Use the **timestamp argument `rAF` provides**, not `Date.now()`/`performance.now()` snapshots taken elsewhere; guard the first frame (skip integrating on frame 0).
+- Introduce one ball ledger: each tracked id is `plunger`, `inPlay` or `held`. Everything above reads it.
+- Assert the invariant each step in tests and soaks: `world.getBalls().length === ledger.size`, `bonus` implies no ball in play, `game-over` implies an empty table.
+- Drains go into a fixed-size list, processed in ascending id order.
+- Split "new ball for the player" (`serveBall`) from "another ball on the table" (`feedBall`). Only the first resets per-ball state.
+- Land the ledger as a refactor **with one ball**, with both determinism replays bit-identical, before any second ball exists.
 
-**Warning signs:**
-Ball is gone or in a weird spot after alt-tab; game "fast-forwards" on return; ball drained while the tab was hidden; occasional huge jump right after page load.
+**Warning signs:** new code reading `activeBallId` or `getBalls()[0]`; a boolean such as `isMultiball` used in place of a count; the bonus screen appearing over a moving ball.
 
-**Phase to address:** Game loop / infrastructure (build clamping + pause-on-blur into the loop early, alongside Pitfall 2).
+**Phase to address:** the ledger refactor belongs in Elements, where the saucer first makes "held" a real state. Multiball then only adds a count.
 
 ---
 
-### Pitfall 8: Input handling — keydown auto-repeat, missed taps, page scroll, sticky keys
+### Pitfall 7: Undefined answers for a held ball when the turn ends
 
 **What goes wrong:**
-Using raw `keydown` to drive a flipper means the OS **key auto-repeat** fires repeated `keydown` events while held, re-triggering the flip continuously instead of a clean hold. Reading input only inside the render loop **misses fast taps** that happen between fixed steps. Spacebar/arrow keys **scroll the page**. After alt-tab, a `keyup` is lost and a key gets **stuck** (flipper frozen up).
+Tilt, drain, game over and restart each meet a locked ball with no rule, so the game hangs with nothing in play or leaks a ball. **[Source]** The Mission Pinball Framework docs warn about exactly this: a wrong lock/replace setting can leave "no balls active on the playfield" and the game stuck.
 
-**Why it happens:**
-Browser keyboard events are event-driven and OS-mediated (repeat, focus loss), which doesn't match the "held button" and "sampled each tick" model games need.
+**How to avoid:** write the policy before coding. Suggested defaults **[Inferred]**:
 
-**How to avoid:**
-- Maintain a **key-state set** updated on `keydown`/`keyup`; **ignore `event.repeat === true`** so auto-repeat doesn't re-trigger flips.
-- **Buffer edge events** (press/release) and **sample input at the start of each fixed physics step**, so a fast tap between renders still registers.
-- Call **`preventDefault()`** on game keys (space, arrows) to stop page scroll.
-- **Clear the key-state set on blur/visibility loss** so no key stays "held" after focus returns.
+| Event | Suggested rule |
+|---|---|
+| Ball captured for a lock | hold it, then feed one replacement to the plunger; the ball number does not change |
+| Ball in play drains, one ball locked | the turn ends as normal; the lock is remembered as a count and shown as lit on the next ball |
+| Tilt with a locked ball | the turn is over when the *in-play* ball drains; the locked ball does not need to drain; the lock is kept |
+| Tilt with a ball in a mission hold | eject it so it can drain (flippers dead) |
+| Tilt during multiball | both balls must drain or be searched before the turn ends |
+| Last ball lost with a lock | game over; clear the lock and remove the body |
+| Start pressed | assert an empty table, clear locks, missions and targets |
 
-**Warning signs:**
-Flipper stutters/retriggers while held; occasional missed flips on quick taps; page scrolls when playing; flipper stuck up after alt-tab.
+- Choose between keeping a physical body in the saucer across turns and remembering the lock as a number. The number is simpler: no body to nudge, hit, search or leak.
+- Table-test every row against every state (`playing`, `tilted`, `bonus`, `game-over`) times 0, 1 and 2 balls.
+- Add a liveness watchdog to the soak: from any state, with the flippers idle and Space pressed periodically, the game reaches game over within a bounded number of steps.
 
-**Phase to address:** Input layer (with Flippers).
+**Warning signs:** the plan says "handle tilt" with no table; any state where no ball is in play, none is on the plunger and no timer is running.
+
+**Phase to address:** decided in the Elements discussion (mission hold) and the Multiball discussion (lock); enforced by the watchdog in both.
 
 ---
 
-### Pitfall 9: Web Audio clicks/pops, node leaks, and blocked-until-gesture context
+### Pitfall 8: Gaps that change meaning, and new traps
 
 **What goes wrong:**
-Synthesized SFX **click/pop** on every hit (harsh, unprofessional). Over a long session, memory climbs from **leaked audio nodes**. On page load audio is **silent** (nothing plays) until something "unsticks" it. Too many simultaneous oscillators cause distortion and latency.
+Every clearance was chosen around a 0.4 m ball. A smaller one passes where it was blocked and stops where it used to roll.
 
-**Why it happens:**
-- Setting `gain.value` directly (or ramping to exactly `0`) creates an instantaneous discontinuity → an audible click. Exponential ramps **cannot** reach 0.
-- Creating nodes per sound and never `stop()`-ing/disconnecting leaks them.
-- Browsers start the `AudioContext` **suspended** until a user gesture (autoplay policy), so audio scheduled before the first interaction is dropped.
+- **[Measured]** Dead-bat drops still in play after 40 s: 6 of 150 at `r = 0.2`, 25 at 0.12, 19 at 0.1, 23 at 0.09. Nearly all sit in the hinge pockets near (0.70, 5.32) and (2.20, 5.32). That is the same pocket 06.2 worked around; it gets about four times worse. (The probe holds the bats at rest with no keys pressed.)
+- **[Measured]** The mean drain time of those drops halves, from 4.1 s to about 2.1 s. **[Code]** The tip gap of about 0.46 m is 1.15 ball-widths today and 2.3 at `r = 0.1`, so the centre drain becomes brutal unless the hinges move inward.
+- **[Code]** `BUMPER_RADIUS_M` is `1.1 * BALL_RADIUS_M`, so the bumpers shrink with the ball and the cluster opens up. Arc tessellation, the drain trigger depth, the chute-exit line and the soak's spawn filter also follow the radius.
+- **[Code]** `PLUNGER_REST` (y 6.2) is `HEIGHT_M` minus the old radius. A smaller ball is served in mid-air, falls and bounces.
+- **[Code]** Lane widths, the inlane passage, the post radius (0.09) and the trough gaps are plain literals that will not follow.
+- New elements add new corner pairs: target bank to wall, saucer lip to guide, and the top edge of a standing target, which can hold a ball.
+
+**Why it happens:** v1.0's history repeats: 06.1, 06.2 and 06.3 were all geometry problems fixed one spot at a time.
 
 **How to avoid:**
-- **Envelope every sound.** Use `gain.setValueAtTime(current, now)` then `linearRampToValueAtTime`/`exponentialRampToValueAtTime` — ramp *to `0.0001`, not `0`* — for both attack and release. When retriggering, `cancelScheduledValues()` first, then re-anchor with `setValueAtTime`. Never assign `gain.value` directly in the hot path.
-- **One-shot node pattern:** create oscillator + gain per hit, `start()`, schedule `stop()` at envelope end (nodes are GC'd after they stop). Keep a **single shared `AudioContext`** and a small master-gain graph; don't create a context per sound.
-- **Resume the context on the first user gesture** (`audioCtx.resume()` on first keydown/click) to satisfy the autoplay policy.
-- Budget simultaneous voices (cap concurrent oscillators; reuse a small voice pool for bumper spam) to avoid distortion/latency.
+- Generate a gap table from `resolve()`: every pair of solid supports closer than some bound, classified as *closed* (`< 2r`), *forbidden* (between `2r` and `2r + 0.05`) or *open*. Fail the build on a forbidden gap. This turns the comment-only "Rule 1" and "Wedge rule" in `spec.ts` into a test.
+- Express intent in the spec as ball-widths (`lane = 2r * k`), so the next size change moves everything.
+- Trap sweep as a gate: a grid of rest positions plus seeded drops, with live bats, dead bats, targets up and targets down. Zero stuck.
+- Reserve space for the bank, saucer and spinner during the refit, even if they are built later, so Elements does not reopen the geometry.
+- Extend ball search to live play as a safety net **[Inferred]**: a ball still for several seconds outside the plunger, not held, with no flipper key down. The key test is what separates a trap from a cradle. **[Code]** Today search runs only while tilted.
 
-**Warning signs:**
-Audible tick/click on each bumper/flipper hit; memory grows steadily during a long game; no sound until you click twice; audio distorts when many bumpers fire at once.
+**Warning signs:** a fix that moves one vertex; clearances quoted in metres rather than ball-widths; the forbidden list growing when an element is added.
 
-**Phase to address:** Audio synthesis (Web Audio) — but wire the "resume on first gesture" and shared-context pattern in from the first sound.
+**Phase to address:** Rescale (gap test, trap sweep, reserved space); Elements re-runs both.
 
 ---
+
+### Pitfall 9: Drop targets: raising onto a ball, and the `setSensor` trap
+
+**What goes wrong:**
+- **[Measured]** `fixture.setSensor(true)` on a target supporting a sleeping ball leaves the ball hanging in the air, asleep, for good. Planck wakes the fixture's own (static) body, not the ball. `setSensor(false)` under a sleeping ball likewise leaves the two overlapped. A resting ball falls asleep after about 60 steps.
+- **[Measured]** `destroyFixture()` and `setFilterData()` with a zero mask both work: the ball wakes and falls.
+- **[Measured]** Raising a target through a ball does not launch it (peak speed 0) but shoves it up to about one radius in a single step, toward whichever side its centre is on. That can push it *behind* the bank, and a one-step jump of that size can trip swept containment as a false escape.
+- **[Code]** `getBoundarySegments()` and `getElements()` are static. Soaks and drawing would go on treating a dropped target as a wall.
+
+**How to avoid:**
+- Toggle targets with the filter mask, never `setSensor`. Pin the choice with the sleeping-ball test. (`setFilterData` keeps the fixture and its order, so it is the safer of the two for replays.)
+- Raise only when clear: if any ball's disk overlaps a target's swept area, defer the reset and re-check each step. Bound nothing by a timeout; the ball always leaves or gets searched.
+- Reset per bank as one action, a fixed number of steps after completion, so a ball still touching the last target has gone.
+- Close the space behind the bank, or make sure a ball there can roll out.
+- Score on the down edge only. Two targets struck on one step both count; bank completion fires once.
+- Make the containment boundary query aware of target state, or test targets with a dedicated check.
+
+**Warning signs:** a ball motionless in open space; a soak "escape" at the moment of a reset; a bank that never resets while a ball is parked near it.
+
+**Phase to address:** Elements.
+
+---
+
+### Pitfall 10: Saucer capture that misses fast balls or re-catches its own eject
+
+**What goes wrong:**
+- **[Measured/Code]** At 14 m/s a ball moves about 0.12 m per step, so its centre is inside a 0.12 m-radius saucer for only about two steps. A rule that needs the centre inside for several steps, or that needs a low speed, feels like the saucer rejects good shots.
+- **[Code]** Sensors report only when an overlap *begins*. A ball ejected but still overlapping never re-triggers, and one that rolls straight back does. Both are bugs, in opposite directions.
+- **[Code]** `PhysicsWorld` has no way to hold a ball. Zeroing velocity from a service step each tick lets gravity move it slightly every step, and a held ball still takes nudge impulses and hits from the other ball.
+- **[Source]** Real tables have the same failure: ejects bouncing off a post straight back into the hole.
+
+**How to avoid:**
+- Decide capture on begin-overlap plus a speed limit set from *measured* shot speeds, with a rim that slows the ball. Aim for a target such as "at least 90% of on-line shots at typical flip speed are caught", tested over a grid of speeds and offsets.
+- Add an explicit hold and release to the adapter interface, giving the exact release velocity. Between hold and release the ball ignores nudges and contacts.
+- After an eject, ignore that ball until it has fully left *and* a minimum number of steps has passed. Both, not either.
+- Sweep the eject: with small variations in velocity and bats idle, it must reach a flipper, must not return to the saucer and must not go straight down the drain.
+- Decide what happens when a second ball arrives at an occupied saucer.
+- Count hold time in steps, never wall-clock.
+
+**Warning signs:** capture works in the debugger but not on hard shots; the ball "stutters" on the lip; the same mission starts twice.
+
+**Phase to address:** Elements.
+
+---
+
+### Pitfall 11: Two balls in the plunger lane
+
+**What goes wrong:**
+**[Measured]** in today's 0.5 m chute:
+
+- `r ≤ 0.125`: two balls sit *side by side* on the floor. Launching one works and leaves the other behind.
+- `r = 0.14`: they settle diagonally.
+- One on top of the other (every size): launching the lower ball passes its momentum to the upper one. The lower climbs about 1.3 m and falls back; the upper leaves. If the session launched `activeBallId`, the wrong ball is now in play.
+- Serving onto an occupied spot does not explode; it stacks the balls silently.
+
+**How to avoid:**
+- Narrow the chute to between `2r + 0.05` and well under `4r`, so balls can only stack.
+- Never feed the plunger while a ball is in `PLUNGER_ZONE` or falling in the chute; queue the feed.
+- After a launch, let the ledger follow whichever ball leaves the chute.
+- Start multiball by ejecting the locked ball from the saucer while the other is already in play, so the plunger is not needed.
+- Consider a one-way gate at the chute top so a ball in play cannot fall back in. **[Code]** The chute is currently open at the top.
+
+**Warning signs:** "Hold Space to launch" shows with a ball already in play; a full plunge gives a weak dribble.
+
+**Phase to address:** chute width in Rescale; feed queue in Multiball.
+
+---
+
+### Pitfall 12: Mission state that cannot finish, or never ends
+
+**What goes wrong:**
+An objective needs a shot the current state makes impossible, or a mission survives into the next ball or game. **[Inferred]** unless tagged.
+
+- *Unreachable:* "complete the bank" while the bank is waiting to reset; "hit the saucer" while it is lit for lock instead; a side whose shot the refit made unmakeable.
+- *Same shot, two meanings:* the saucer both starts missions and locks balls. Without a priority rule one of them silently wins.
+- *Stacked timers:* a mission timer, the ball save and the multiball window all running, with a saucer hold in the middle eating the mission's time.
+- *Leaks:* **[Code]** the codebase already has two reset scopes that differ. `resetLights()` is called from `main.ts` on start, not by the session, and rollover lights persist across balls while bonus counters do not. Each new piece of state needs a declared scope.
+- *Best rank and high score:* **[Code]** the stored score key is `flippers.hiscore.v1`. If missions and jackpots raise typical scores a lot, old records become trivial; if the rescale lowers them, they become unbeatable.
+
+**How to avoid:**
+- Missions are data; one pure engine runs them. A test enumerates every mission and drives each to complete, time-out, drain, tilt and game over, asserting the state returns to idle each time.
+- Prove reachability in the simulator: for every element a mission can ask for, some seeded flip from either bat hits it at a minimum rate. A mission using an unreachable element fails the build.
+- A single declared table of state lifetimes: *step*, *ball*, *game* or *stored*. One `resetFor(scope)` in the session clears them, so nothing depends on `main.ts` remembering.
+- One mission at a time. Timers pause while a ball is held, on the plunger or in the bonus, and count steps.
+- Define saucer priority in one function, for example: multiball ready, then lock lit, then start mission, then a plain award.
+- Decide once whether the score economy changed enough to start a `v2` high-score key.
+
+**Warning signs:** `if (mission === "...")` outside the engine; a mission that can only be ended by draining; a second game that starts with a lamp lit.
+
+**Phase to address:** Missions. The reachability test needs the refit and Elements geometry final first.
+
+---
+
+## Moderate Pitfalls
+
+### Pitfall 13: One pending kick and one cooldown per kicker
+
+**[Code]** Each kicker has one `pendingBall` and one `armedAtStep`. **[Measured]** Two balls striking bumper 202 together: one is kicked at 5.4 m/s and scores 1,000, the other drifts off at 1.0 m/s with nothing. The ball feels dead on a live bumper. Key the cooldown per ball (two slots is enough) and queue a kick per ball. The same applies to sensor cooldowns: `SENSOR_REARM_STEPS` is 30, so a second ball through a lane within 0.25 s does not count. **Phase:** Multiball.
+
+### Pitfall 14: Determinism that depends on insertion order
+
+**[Measured]** The same two-ball script replays identically, but adding the two balls in the other order gives a completely different game within 300 steps. **[Source]** Box2D bases simulation order on creation order. So:
+
+- Which ball is added first must come from simulation state, never from render timing, audio or DOM callbacks.
+- **[Code]** `removeBall` swap-removes, so array index is not identity. Always look up by id and iterate in a defined order when the order affects rules.
+- The 60/120/144 Hz replay must actually contain a lock, a multiball start, a ball-to-ball contact and a jackpot, and must assert that it did. A key script tuned for the old table may drain early and still "match". **[Measured]** At `r = 0.12`, three of the existing game and presentation replays failed outright because their scripts no longer play the same game.
+
+**Phase:** Rescale re-scripts the replays; Multiball extends them.
+
+### Pitfall 15: Sub-step count and fast-ball sensor misses
+
+- **[Measured]** The flip sub-step count rises from 2 to 3 for `r ≤ 0.12`, and the cap follows the radius (**[Code]** 4 today, about 8 at `r = 0.1`). The doc comments and `substep.test.ts` say 2 and 4. Cost is small (Performance Traps).
+- **[Measured]** A line sensor is checked once per step, so a fast ball can jump it. Misses start between 40 and 60 m/s at `r = 0.2`, and between 25 and 30 m/s at `r = 0.1`. Normal play peaks near 16 m/s, so there is margin, but about half what there was. An unscaled plunger (47 m/s, Pitfall 3) would skip rollovers.
+- **[Measured]** With CCD off, sub-stepping alone no longer holds at `r = 0.1`. With CCD on, it does. The *isolation* proof needs re-aiming; do not read it as a gameplay tunnel.
+
+**Phase:** Rescale. Keep a test that peak play speed stays below about half the miss speed.
+
+### Pitfall 16: Spinner exploits
+
+**[Inferred]**, with one code fact: **[Code]** a full plunge rides the top arc and drops down the left orbit. A spinner in that lane would pay on every plunge, and as the first switch it would *disarm the skill shot*, because any switch other than the lit rollover ends it.
+
+- Put the spinner in the other orbit, or ignore it until the skill shot is resolved.
+- Make it a sensor: it reads ball speed and never pushes the ball. No energy can come from it.
+- Set spins from the crossing speed with a hard cap, decay them on the step clock, and score per spin. A second pass sets the spin to the higher value rather than adding.
+- Require a full crossing, so a ball rocking on the line scores once.
+- Bound points per second in a test, and compare them with a jackpot.
+
+**Phase:** Elements.
+
+### Pitfall 17: Ball save during multiball
+
+**[Inferred]** Common failures: the save re-arms on every feed and becomes endless; one save covers two drains or none; it returns a ball to the plunger while the other needs the flippers; it keeps multiball alive so jackpots can be farmed. **[Source]** MPF models this as a separate, timed multiball save that starts with multiball. Use a separate short window with a fixed number of returns; re-feed from the saucer or an auto-launch, not a manual plunge; and end multiball for good when one ball remains after the window. **[Code]** `trySave()` accepts only the active ball, so the center-post kickback ignores the second ball until it is changed. **Phase:** Multiball.
+
+### Pitfall 18: Jackpot and mission farming
+
+**[Inferred]** Watch for: one easy repeatable shot being the best strategy; a jackpot that re-lights itself from the same spot; bumper objectives completing while the player does nothing; locks relit at once after multiball. Require a different shot between jackpots, re-lock with rising cost, and run a scripted "do nothing" and "spam one shot" bot, asserting that neither beats a simple aimed-play bot. **Phase:** Missions sets the point budget; Multiball checks it.
+
+### Pitfall 19: Cue overload in the 16-voice pool
+
+**[Code]** The per-kind caps of the 18 existing cues already add up to 32, twice the pool. When it is full, the *oldest* voice is stolen, with no priority. The longest and most important sounds (fanfares, a jackpot) are usually the oldest, so bumper chatter would cut them off. `CueQueue` also drops the *newest* cue on overflow.
+
+- Add a priority to each recipe: steal the lowest priority first, then the oldest. Add it before the new cues.
+- Keep new cue kinds few; reuse one "award" figure at different pitches.
+- One headline sound at a time: jackpot over mission complete over target.
+- The per-spin spinner tick needs a cap of 1 or 2.
+- Test: with both balls in the bumpers, a jackpot plays to its end.
+
+Shake, flashes and particles need the same treatment. **[Code]** Particle capacity is fixed at 160. Keep reduced motion and the flash limits intact during multiball.
+
+**Phase:** Elements for priority; Multiball for the stress test.
+
+### Pitfall 20: HUD overload and no idea what to shoot
+
+- **[Code]** There is one status line with a strict priority order and a 1.5 s hold. Mission, progress, timer, rank, lock and jackpot all want it.
+- **[Code]** Its width is reserved for 23 characters, measured once at boot to choose side or bar layout. A longer string clips, or puts the panel over the table: the exact 06.4 problem.
+- **[Code]** The v1.0 audit lists the bar as unmeasured at 320 to 345 px, with row 2 overflowing at 7-digit scores. Missions will make 7-digit scores normal.
+- **[Code]** The line is an `aria-live` region. A countdown there would be read out every second.
+- **[Inferred]** Players look at the ball, not the panel. Text alone will not teach the rules.
+
+**How to avoid:** guide on the playfield first (a lit arrow at the shot, one colour for "shoot this", at most two lit goals), and use text only to name it. Give mission progress its own fixed-height row with a tested character budget, and keep it out of the live region except on start and finish. Measure at 320, 345 and 375 px with worst-case strings before approval. Ask someone new to play and say what they should shoot for.
+
+**Phase:** Missions, with a UI contract first.
+
+## Minor Pitfalls
+
+- **Survivor stutter on a drain.** **[Code]** Interpolation pairs balls by index, and `removeBall` swaps the last ball into the gap, so the surviving ball is drawn un-interpolated for a frame. Pair by id. *Multiball.*
+- **"Ball N" during multiball.** The counter must not move when a ball is locked or fed. *Multiball.*
+- **Observer cues fire on every drain.** **[Code]** The drain sound and apron flash key on `getDrainCount()`. A first multiball drain should sound lighter than losing the ball. *Multiball.*
+- **Give-up cue in the wrong place.** Known v1.0 item (06.2 WR-01); a second ball makes it more visible. Fix it with the ledger work. *Elements.*
+- **Skill shot calibration.** **[Measured]** Nine skill-shot tests fail at the new radius: the hold-to-lane mapping is part of the plunger tune. Re-derive it last. *Rescale.*
+- **Collision kinds.** **[Code]** Anything that is not a ball or flipper is typed `ball-wall`. Branch on `elementKind`, and add the new kinds to every consumer (flash, lamps, cues, draw) in one commit. *Elements.*
 
 ## Technical Debt Patterns
 
-Shortcuts that seem reasonable but create long-term problems.
-
 | Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
 |----------|-------------------|----------------|-----------------|
-| Discrete (non-swept) collision "for now" | Fast to write; works with a slow test ball | Guarantees tunneling once speed/thin walls arrive — the exact thing this game needs; forces a physics rewrite | **Never** for the ball/flipper core. Discrete is fine only for slow cosmetic particles. |
-| Variable `rAF` delta into physics | Simplest possible loop | Framerate-dependent feel, blow-ups after hitches, 2× speed on 120/144 Hz | **Never** for physics. Fine for purely cosmetic tweens. |
-| Use a full physics engine (Matter.js / Planck / Box2D-wasm) | Get bounces fast; less math | Generic engines share the rotational-CCD weakness (Pitfall 3) and Matter.js is known to tunnel fast/thin bodies; "feel" tuning through a black box is hard; portfolio value of hand-rolled physics is lost | Acceptable *only if* you can prove the flipper/ball feel and anti-tunneling through it; otherwise hand-roll the core. Legitimate tradeoff to evaluate early, not mid-project. |
-| Redraw entire table procedurally every frame | Trivial render code | Wasted fill-rate; hard to hit 60fps once gradients/shadows are added | OK for the earliest spike; must move static geometry to a cached layer before the "juice" phase. |
-| `ctx.shadowBlur` / `createRadialGradient` per frame for glow | Instant pretty glow | Very slow; kills 60fps on HiDPI | Never in the hot loop — pre-render glows to offscreen sprites. |
-| Skip fixed-timestep, add it "later" | Ship a demo faster | Every physics tuning value you found is invalidated when you switch loops; re-tune from scratch | Never — the loop is foundational; retrofitting rebases all feel tuning. |
-| Hardcode tuning constants inline | Quick | Feel tuning becomes archaeology | OK short-term; extract to a single tunables/config object before the feel pass. |
+| Change `BALL_RADIUS_M` and patch tests until green | a playable build in an hour | gates that prove nothing (Pitfall 1) | throwaway size-picking builds only |
+| Put a compensating density on the ball instead of storing speeds | one-line fix for impulses | hides mass from every later calculation | never |
+| `isMultiball` flag beside `activeBallId` | fast first demo | every rule grows a branch; drains get lost | never |
+| Mission logic inside `GameSession` | no new module | the 1,027-line session becomes the bottleneck and the review hot spot | never |
+| Build missions before the geometry is final | visible progress | shots and reachability redone | never (already decided) |
+| Leave review findings "info, deferred" | the phase closes | v1.0 ended with 28 open rows and six extra phases | only with a named phase that will take them |
 
-## Browser API Integration Gotchas
-
-The "external services" here are browser APIs, not network services.
+## Integration Gotchas
 
 | Integration | Common Mistake | Correct Approach |
 |-------------|----------------|------------------|
-| `requestAnimationFrame` | Treating callback rate as a fixed 60Hz physics clock; using unclamped delta | Fixed-timestep accumulator; clamp delta; use the provided timestamp; pause on blur |
-| Canvas 2D | Redraw everything each frame; ignore `devicePixelRatio` (blurry on HiDPI) or blindly scale by dpr (4× fill-rate on retina) | Layer static vs. dynamic; set backing store to `cssSize * dpr` but **cap dpr** (e.g. ≤2); dirty-rect where possible |
-| Web Audio `AudioContext` | Created but suspended (autoplay policy) → silent; one context per sound | Single shared context; `resume()` on first user gesture |
-| Web Audio `AudioParam` | `gain.value = x` or ramp-to-0 → clicks | `setValueAtTime` + ramp to `0.0001`; `cancelScheduledValues` on retrigger |
-| Keyboard events | `keydown` auto-repeat retriggers actions; no `preventDefault` (page scrolls); stuck keys after blur | Ignore `event.repeat`; key-state set sampled per step; `preventDefault` game keys; clear state on blur |
-| `performance.now()` vs. `rAF` timestamp | Mixing clocks; first-frame huge delta | Use the `rAF` timestamp consistently; guard frame 0 |
+| Collision bus to world | changing targets or balls inside a listener | record in the listener, act in `service()` (existing rule) |
+| `onPostStep` order | adding a third service with an unstated order | fix and document it: dispatch, reactive, elements, missions, session, then presentation |
+| `applyImpulse` | passing speeds from tuning directly | multiply by `ballMass()`; or add a `kickTo` helper |
+| `RuleHooks.onSwitch` | new kinds end the skill shot or are missed by bonus and missions | decide per kind: ends the skill shot? counts for bonus? counts for missions? |
+| `localStorage` | best rank stored without validation | same guarded, canonical, versioned form as `high-score.ts` |
+| Presentation getters | the sim starts reading a counter meant for display | keep them read-only; the presented and bare replays must match |
 
 ## Performance Traps
 
-Patterns that work in an early spike but fail as the table, juice, and audio grow.
-
 | Trap | Symptoms | Prevention | When It Breaks |
 |------|----------|------------|----------------|
-| Per-frame allocations (new vectors/objects/arrays in the physics & render loop) | Periodic frame hitches (GC pauses); micro-stutter | Pre-allocate/mutate vectors; object pools for particles; no literals in hot loops | As soon as sub-stepping (4–8×/frame) multiplies allocations; worse with particle juice |
-| Full procedural redraw of static table every frame | Can't hold 60fps once gradients/shadows added | Cache static table to an offscreen canvas / separate layer; only redraw ball, flippers, dynamic FX | When rendering complexity or HiDPI pixel count rises |
-| `shadowBlur` / fresh gradients per frame | Sudden large frame-time spike when glow added | Pre-render glows/gradients to sprites once | Immediately on mid-range/integrated GPUs and HiDPI |
-| Ignoring / over-applying `devicePixelRatio` | Blurry on retina, *or* 4× fill-rate tanks FPS | Backing store `= cssSize * min(dpr, 2)` | On any HiDPI/retina display |
-| Unbounded simultaneous audio voices (bumper spam) | Distortion, clipping, rising latency | Cap concurrent oscillators; small voice pool | During bumper cluster hits / multiball-like moments |
-| Leaked audio nodes (never stopped/disconnected) | Memory grows over a long session; eventual slowdown | One-shot nodes with scheduled `stop()`; reuse master graph | Over minutes of continuous play |
+| Worrying about physics cost | time spent optimising the wrong thing | **[Measured]** a step with rules costs about 0.06 ms with one ball, 0.06 to 0.08 with two (p99 under 0.6 ms, desktop, Node) | not at two balls |
+| Redrawing targets and lamps with gradients or blur each frame | frame drops only in multiball | bake sprites for up, down and lit states; keep the renderer's no-`shadowBlur`, no-allocation rule | effects peak with two balls in the bumpers |
+| Re-baking the static layer when a target drops | a hitch on every hit | targets are dynamic sprites, not part of the static bake | immediately |
+| Per-event allocation in missions | GC pauses | reuse the pooled-record pattern | long sessions |
+| Catch-up steps after a stall | a burst of cues at once | existing 250 ms clamp; coalesce cues per frame | tab refocus in multiball |
 
-*Scale note: this game's "scale" is a **long single session on varied hardware (integrated GPUs, HiDPI, 60–144Hz)**, not many users. Optimize for sustained 60fps and zero GC hitches, not throughput.*
+60 fps was not measured here. Measure it in the browser at the worst moment (both balls in the bumpers, a jackpot, bar layout, high DPI).
 
-## Security / Data Mistakes
+## Security Mistakes
 
-Minimal surface (no backend, no accounts in v1), so this is short and honest — don't over-invest.
+Little new attack surface: no server, accounts or input beyond keys.
 
 | Mistake | Risk | Prevention |
 |---------|------|------------|
-| Redistributing original MS/Cinematronics art or audio | Copyright violation (explicitly out of scope in PROJECT.md) | Procedural rendering + synthesized audio only, as already decided; keep the decompilation as a *behavior reference*, never an asset source |
-| Trusting `localStorage` high scores as authoritative | Trivially editable — fine for a portfolio toy, not a leaderboard | Accept it for v1; do not build online leaderboards on unsigned client data |
+| Trusting a stored best rank | a bad value crashes boot or shows nonsense | range-check against the ladder; fall back silently |
+| Writing mission text with `innerHTML` | needless injection path | `textContent` only, as now |
+| Ripped rank or mission names | copyright problem for a portfolio piece | original names, checked in review |
 
 ## UX Pitfalls
 
 | Pitfall | User Impact | Better Approach |
 |---------|-------------|-----------------|
-| No visible plunger charge feedback | Player can't gauge launch power; feels random | Show a charging plunger/power meter while held; make power repeatable |
-| Ball drain feels arbitrary / silent | Player doesn't understand why the ball was lost | Clear drain animation + sound + ball-count decrement; distinguish drain from a stuck ball |
-| Flipper input latency | Game feels unresponsive (fatal for pinball) | Sample input at step start; keep input→flip latency to ~1 frame; resume audio context early so first hits sound |
-| No "juice" on hits (bumpers/targets) | Feels flat despite correct physics | Flash + scale-pop + synchronized SFX + score popup on every reactive element |
-| Tilt with no warning | Feels like a bug/punishment | "TILT WARNING" before the tilt threshold; visible tilt-meter feedback |
-| Page scrolls / loses focus during play | Breaks immersion, drops inputs | `preventDefault` game keys; keep canvas focused; pause+overlay on blur |
+| Ball too small to follow | the table feels random; worse on narrow windows, where everything shrinks | check on-screen ball size in bar layout; add contrast or a trail before enlarging it |
+| Saucer hold too long | the game keeps stopping | short holds (about 0.5 to 1 s) **[Inferred]**, skippable like the bonus |
+| Rank lost at game over with no record | progress feels pointless | show rank earned and best rank on the game-over screen |
+| Multiball starts with no warning | the player loses a ball at once | a clear cue, a short delay and a visible save |
+| Reward text covers the ball | drains blamed on the HUD | never over the lower third |
+| Everything lit | nothing stands out | at most two lit goals |
 
 ## "Looks Done But Isn't" Checklist
 
-- [ ] **Anti-tunneling:** Stress-test at max plunger power + fastest flips for 10+ minutes — ball **never** escapes the table; ball count never silently changes.
-- [ ] **Framerate independence:** Verified identical speed/feel on 60Hz **and** 120/144Hz displays, and after alt-tab (no fast-forward, no explosion).
-- [ ] **Flipper catch:** Ball can be **cradled/trapped** on a raised flipper without jitter, and cannot slip through on the *fastest* flip; backhand shots possible.
-- [ ] **Flipper feel:** Launch speed varies with contact distance from pivot (tip vs. base) — not a fixed impulse.
-- [ ] **Rest stability:** A ball resting in a pocket/lane sits still (no vibration) and doesn't gain energy over time.
-- [ ] **Nudge/tilt:** Nudge is an impulse (no teleport); nudging can't be spammed for free control; tilt disables flippers; warning precedes tilt.
-- [ ] **Drain reliability:** Ball resting exactly on the drain line doesn't oscillate in/out; drain fires cleanly, once.
-- [ ] **Audio hygiene:** No clicks/pops on any hit; audio works after a fresh load (context resumed on first gesture); no memory growth / node leak over a long session; no distortion during bumper spam.
-- [ ] **Input hygiene:** Held flipper doesn't retrigger (auto-repeat ignored); fast taps register; no page scroll; no stuck flipper after blur.
-- [ ] **Rendering:** Holds 60fps on an integrated GPU and on a HiDPI display; no GC hitches over minutes of play.
+- [ ] **Rescale:** every RED control is red at the *new* radius, not just every gate green.
+- [ ] **Rescale:** feel approved by hand *after* the last geometry change, at 60 and 144 Hz.
+- [ ] **Rescale:** root-strip clearance reported against its no-sling ceiling.
+- [ ] **Rescale:** no literal 0.2 radius left in tests, harness or comments.
+- [ ] **Drop targets:** a sleeping ball on a target falls when it drops; a ball in the way delays the reset.
+- [ ] **Saucer:** hard shots are caught; the eject never comes straight back and never goes straight to the drain.
+- [ ] **Spinner:** a full plunge still leaves the skill shot alive.
+- [ ] **Missions:** each one tested to completion, time-out, drain, tilt and game over; a second game starts clean.
+- [ ] **Lock:** tilt, last-ball drain and restart with a ball locked.
+- [ ] **Multiball:** both balls draining on the same step; one draining while the other is held.
+- [ ] **Multiball:** the determinism script contains a lock, a ball-to-ball hit and a jackpot, and asserts it.
+- [ ] **Multiball:** the soak runs two balls. **[Code]** `soak.ts` checks only `getBalls()[0]` today.
+- [ ] **HUD:** measured at 320, 345 and 375 px with the longest mission text and an 8-digit score.
+- [ ] **Audio:** the jackpot is not cut off by bumpers.
 
 ## Recovery Strategies
 
-When a pitfall slips through despite prevention.
-
 | Pitfall | Recovery Cost | Recovery Steps |
 |---------|---------------|----------------|
-| Discovered tunneling after the table is built | HIGH | Retrofit swept CCD + sub-stepping into the core; re-derive speed cap from thinnest wall; re-tune restitution. Costly because table geometry and feel tuning depend on the collision model — this is *why* it must be proven first. |
-| Variable-timestep loop shipped, feel is framerate-dependent | HIGH | Switch to fixed-timestep accumulator; **all** feel constants (restitution, flipper ω, gravity) must be re-tuned against the new step. |
-| Flipper whiffs fast balls | MEDIUM | Add flipper angular sub-stepping + capsule closest-point test (or speculative contacts); raise sub-step rate. Contained to the flipper module if physics is modular. |
-| Resting-ball jitter / corner-stick | MEDIUM | Add positional-correction/rest threshold; fillet the offending corners or convert to capsule/arc segments. |
-| Audio clicks/leaks | LOW | Wrap all gain changes in the envelope helper; convert to one-shot nodes with scheduled stop; add context-resume. Localized to the audio module. |
-| High-refresh 2× speed | LOW–MEDIUM | Already fixed by the accumulator; if not present, this is really the Pitfall 2 recovery. |
+| Vacuous gates found late | HIGH | freeze features, re-prove every control, re-run every phase's gates |
+| Ball size regretted after Elements | HIGH, or MEDIUM with a spec in ball-widths | change the constant, run the gap test and trap sweep, repeat the hand check |
+| Feel rejected at the end | MEDIUM | compare with v1.0 side by side; revert constants one at a time |
+| Single-ball code found in Multiball | MEDIUM | stop and land the ledger as a one-ball refactor first |
+| Soft-lock after release | LOW | live ball search frees it; then fix the geometry |
+| Mission leak | LOW | add the state to the lifetime table and `resetFor` |
 
 ## Pitfall-to-Phase Mapping
 
-Phase names are indicative (roadmap not yet created); ordering reflects "prove physics first."
-
 | Pitfall | Prevention Phase | Verification |
 |---------|------------------|--------------|
-| 1. Ball tunneling | **Physics core spike (first)** — ball + one thin wall | Ball can't escape at max speed over a 10-min stress run |
-| 2. Framerate-dependent instability | **Physics core / game loop (first)** | Identical speed on 60/120/144Hz; survives alt-tab |
-| 3. Flipper passes through ball | **Flippers** | Fastest flip always contacts; no slip-through |
-| 4. Flipper feel | **Flippers → feel-tuning pass** | Contact-point-dependent launch; stable cradle |
-| 5. Jitter / corner-stick / energy | **Physics core + Table layout** | Resting ball still; energy trends down; no pockets trap |
-| 6. Nudge/tilt hack | **Nudge/tilt (post core loop)** | Impulse not teleport; tilt disables flippers; warning shown |
-| 7. rAF blur/spiral | **Game loop / infra (early)** | Pause on blur; no teleport/fast-forward on resume |
-| 8. Input auto-repeat/scroll/stuck | **Input layer (with Flippers)** | No retrigger; taps register; no scroll; no stuck keys |
-| 9. Web Audio clicks/leaks/gesture | **Audio synthesis** | No pops; resumes on gesture; flat memory over session |
-| Rendering perf (overdraw/GC/dpr) | **Rendering + Juice phase** | 60fps on integrated GPU + HiDPI; no GC hitches |
-| Scope creep (ECS/fidelity/missions) | **All phases — roadmap discipline** | Vertical slice works before frameworks; missions stay deferred |
+| 1 Vacuous gates | Rescale, first | RED controls red at the new radius; test triage table |
+| 2 Root shot not fixed by size | Rescale | clearance share per candidate, slings refitted |
+| 3 Raw impulses | Rescale, before the radius | bit-identical replay at `r = 0.2` after the refactor |
+| 4 Feel lost | Rescale; re-check after Elements | blocking hand check against v1.0 |
+| 5 Hidden step in `addBall` | Rescale | live trajectory unchanged by an `addBall` |
+| 6 Single-ball session | Elements (ledger) | one-ball replay bit-identical; ledger invariant each step |
+| 7 Held ball at turn end | Elements and Multiball discussions | state-by-event test table; liveness watchdog |
+| 8 Gaps and traps | Rescale; re-run in Elements | gap test; zero stuck in the trap sweep |
+| 9 Drop-target toggling | Elements | sleeping-ball and blocked-reset tests |
+| 10 Saucer capture | Elements | capture grid; eject sweep |
+| 11 Two in the chute | Rescale (width), Multiball (queue) | two-ball chute test |
+| 12 Mission state | Missions | every mission times every ending; reachability |
+| 13 Shared kicker slot | Multiball | two balls on one bumper both kicked |
+| 14 Insertion order | Rescale, Multiball | non-vacuous 60/120/144 Hz replay |
+| 15 Sub-steps, sensors | Rescale | peak speed against miss speed |
+| 16 Spinner | Elements | points-per-second bound; skill shot survives |
+| 17 Multiball save | Multiball | bounded returns |
+| 18 Farming | Missions, Multiball | scripted bots compared |
+| 19 Cues | Elements, Multiball | priority steal; jackpot completes |
+| 20 HUD and guidance | Missions (UI contract) | measured widths; a new player can name the goal |
 
-## Scope & Portfolio Traps (project-specific)
+**Process warnings from v1.0:** the six inserted phases came from geometry fixed one spot at a time, HUD layout, and review findings left open. Give each phase a fixed number of review rounds, close info-level rows in the same phase, and plan one re-verification at the end of the milestone.
 
-- **Over-engineering an ECS/entity framework before the ball bounces.** A pinball table has a *fixed, small* set of entities (ball, 2 flippers, plunger, bumpers, walls). Building a generic ECS is pure ceremony. Build the **vertical slice** (ball + one wall + one flipper feeling right) first; add structure only when it earns its place.
-- **Chasing pixel-perfect XP fidelity.** Explicitly out of scope in PROJECT.md — it burns time and reintroduces the copyright risk the procedural approach was chosen to avoid. Faithful *layout and behavior*, original clean *style*.
-- **Building the mission/rank system before the core loop feels right.** Already deferred in PROJECT.md — reinforce it. The core value is the pinball loop; missions on top of mushy physics is wasted work.
-- **Premature WebGL.** Canvas 2D easily renders one ball + table + modest particles at 60fps. WebGL adds real complexity; reach for it only if the "juice" phase demands heavy particle counts — and even then, measure first.
-- **Reaching for a physics engine to skip the hard part.** Tempting, but the pinball-specific weakness (rotational flipper CCD) and the difficulty of tuning "feel" through a black box mean the engine may not save the day — and hand-rolled physics *is* the portfolio flex here. Evaluate this tradeoff **early** (Pitfall 3 / debt table), never mid-project.
+**Phases that need deeper research when planned:** Rescale (refit geometry) and Elements (hold/release API, saucer rim shape). Missions needs a design discussion rather than research. Multiball is mostly policy once the ledger exists.
+
+## Gaps
+
+- Refit geometry was not explored; the measurements use the current table with only the radius changed.
+- Two balls cradled on one raised bat were not usefully tested: the probe's balls rolled off. Two balls launched together from one bat behaved normally (exit speeds within about 15% of the single-ball case).
+- 60 fps, audio and layout were not checked in a browser.
+- The hold/release mechanism inside Planck was not prototyped.
+- Exploit and guidance advice is design judgement, not evidence. The searches found little on tilt with locked balls or stuck-reset rules.
+- In the scratch copy, one particle test also failed at the original radius, most likely a 5 s timeout under load. It is excluded from the counts above and was not investigated.
 
 ## Sources
 
-- Glenn Fiedler, "Fix Your Timestep!" — fixed timestep, accumulator, interpolation, spiral of death (canonical): https://gafferongames.com/post/fix_your_timestep/ (HIGH)
-- Erin Catto (Box2D), "Continuous Collision" (GDC 2013) — TOI, swept collision, speculative contacts: https://box2d.org/files/ErinCatto_ContinuousCollision_GDC2013.pdf (HIGH)
-- Unity Manual, Continuous Collision Detection & Sweep-based CCD — documents that sweep CCD handles linear, *not* angular (rotational) motion; recommends speculative CCD for rotation: https://docs.unity3d.com/6000.3/Documentation/Manual/sweep-based-ccd.html (HIGH)
-- MDN, `requestAnimationFrame` — callback rate matches display refresh (60/120/144Hz); use the timestamp argument: https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame (HIGH)
-- MDN, `AudioParam.linearRampToValueAtTime` — ramping to avoid discontinuities: https://developer.mozilla.org/en-US/docs/Web/API/AudioParam/linearRampToValueAtTime (HIGH)
-- Alemangui, "Web Audio: the ugly click and the human ear" — clicks from direct gain changes; ramp-to-value, ramp to a tiny non-zero value: http://alemangui.github.io/ramp-to-value (MEDIUM)
-- GameDev.net, "Flipper Physics" — imparting contact-point linear velocity (`v = ω × r`), launch speed vs. distance from pivot: https://gamedev.net/forums/topic/570191-flipper-physics/ (MEDIUM)
-- Voxagon Blog, "Pinball physics" — sliding vs. rubber friction, linear↔angular momentum, flipper energy transfer: https://blog.voxagon.se/2016/02/25/pinball-physics.html (MEDIUM)
-- The Pinball Spot, "The Physics of Pinball: Gravity, Momentum and Spin" — nudge/spin/momentum intuition: https://thepinballspot.com/pinball/physics-of-pinball/ (LOW–MEDIUM)
-- MIT 6.005 Pingball spec — flipper rotates at constant 1080°/s; contact-point linear velocity added to bounce energy: https://web.mit.edu/6.005/www/sp14/projects/gb1/pingball-phase1-spec.html (MEDIUM)
-- Domain/browser-game experience — Canvas layering, `devicePixelRatio`, per-frame allocation/GC, one-shot Web Audio node pattern, `keydown` auto-repeat & focus handling (MEDIUM, standard practice)
+- Project code at HEAD `2b217ec`: `src/physics/planck-world.ts`, `src/physics/constants.ts`, `src/table/spec.ts`, `src/table/resolve.ts`, `src/game/game-session.ts`, `reactive-elements.ts`, `tuning.ts`, `ball-save.ts`, `src/control/plunger-controller.ts`, `src/app/cue-queue.ts`, `src/audio/voice-pool.ts`, `recipes.ts`, `src/render/interpolate.ts`, `src/ui/hud.ts`, `index.html`, `src/harness/*`, `src/sandbox/main.ts` (HIGH)
+- Project history: `.planning/RETROSPECTIVE.md`, `.planning/milestones/v1.0-MILESTONE-AUDIT.md`, `.planning/todos/pending/2026-11-24-rescale-bat-to-ball-for-root-shots.md` (HIGH)
+- Planck 1.5.0 distributed source, `setSensor`, `setFilterData`, `refilter`, `solveWorldTOI` (HIGH)
+- [planck.js issue 167](https://github.com/piqnt/planck.js/issues/167): closed; the reporter found it was not a Planck bug (HIGH)
+- [Box2D simulation docs](https://box2d.org/documentation/md_simulation.html): simulation order follows creation order. These describe v3; Planck follows 2.4, so only the general principle is used, backed by the measurement in Pitfall 14 (MEDIUM)
+- [MPF multiball_locks](https://missionpinball.org/latest/config/multiball_locks/) and [multiball with a traditional ball lock](https://missionpinball.org/latest/game_logic/multiballs/multiball_with_traditional_ball_lock/): stuck game with no ball in play; balls in play unchanged by a lock (MEDIUM)
+- [MPF multiballs](https://missionpinball.org/latest/config/multiballs/): timed save that starts with multiball (MEDIUM)
+- [Pinside saucer thread](https://pinside.com/pinball/forum/topic/pulling-my-hair-out-video-to-issue?hl=boat): an eject bouncing back into the hole; seen in a search summary, not read in full (LOW)
 
 ---
-*Pitfalls research for: browser-based 2D pinball (procedural Space Cadet clone)*
-*Researched: 2026-07-15*
+*Pitfalls research for: adding rescale, targets, missions and multiball to a shipped browser pinball game*
+*Researched: 2026-12-22*
