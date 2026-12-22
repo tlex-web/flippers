@@ -3,6 +3,7 @@
 ## Milestones
 
 - ✅ **v1.0 MVP** — Phases 1-6, 06.1-06.4.1.1 (shipped 2026-11-25) — [archive](milestones/v1.0-ROADMAP.md)
+- 🚧 **v1.1 Rescale & Progression** — Phases 7-12 (in progress)
 
 ## Phases
 
@@ -24,4 +25,163 @@
 
 </details>
 
-Next milestone: not yet planned. Start it with `/gsd-new-milestone`. Continue phase numbering from 7.
+### 🚧 v1.1 Rescale & Progression (In Progress)
+
+**Milestone Goal:** Fix the bat-to-ball proportions so shots from the whole bat are usable, then build an original mission, rank and multiball game on the refitted table.
+
+The order follows what depends on what. Every shot, target and mission sits on the table geometry, so the ball shrinks and the table is refitted first. Refactoring comes before that in its own phase, where replays at today's ball size can prove it changed nothing. Targets follow, then the missions that use them, then multiball, which needs the saucer, the missions and the drop bank. The finale is last and nothing depends on it, so v1.1 can ship without it.
+
+- [ ] **Phase 7: Updates & Groundwork** - Vite and Planck updated, and the code made ready for a new ball size, with play unchanged
+- [ ] **Phase 8: Smaller Ball & Table Refit** - A smaller ball on a table refitted around it, with the feel approved by hand
+- [ ] **Phase 9: New Targets** - Drop-target bank, spinner, orbit shots, capture saucer and combo shots
+- [ ] **Phase 10: Missions & Ranks** - Four missions started at the saucer, five ranks and a rank-driven bonus
+- [ ] **Phase 11: Lock, Multiball & Jackpot** - One lock starts 2-ball multiball with a ball save and a relighting jackpot
+- [ ] **Phase 12: First Light Finale** - A two-ball finale for players who reach the top rank (first to cut)
+
+**Phase-close rule (all v1.1 phases).** v1.0 needed six inserted phases, mostly for geometry fixed one spot at a time, HUD layout, and review rows left open. So a phase closes only when:
+
+- Every review finding it raised, info-level included, is fixed, rejected with a written reason, or handed to a named later v1.1 phase. "Deferred" with no owner does not count.
+- Review rounds are capped at a number set when the phase is planned.
+- Any phase that adds or moves geometry re-runs the whole-table gap table and trap sweep, not a check of the changed spot.
+- Open v1.0 review rows come in only where the phase touches the same code. They are listed per phase below.
+
+## Phase Details
+
+### Phase 7: Updates & Groundwork
+**Goal**: The game runs on current packages and its code no longer assumes a 0.2 m ball, while the table plays exactly as it did in v1.0.
+**Depends on**: Nothing
+**Requirements**: MAINT-01, MAINT-02
+**Success Criteria** (what must be TRUE):
+  1. The game builds and runs on Vite 8.4.5 with `npm audit fix` applied, `npm audit` reports no critical or high advisory, and all tests and soak gates pass.
+  2. The game runs on Planck.js 1.5.1, updated in its own commit, with all tests, soak gates and replays passing.
+  3. The table plays exactly as before the refactor: at 0.2 m, every replay is bit-identical to the one recorded just before the change, at 60, 120 and 144 Hz.
+  4. One build setting starts a playable game at 0.12, 0.10 or 0.09 m, and a build without it still uses 0.2 m.
+  5. Test and soak tolerances follow the ball radius, every gate reports how much it actually checked (flips, contacts, kicks), and no review finding is left open without an owner (phase-close rule).
+
+**Research**: Not needed. These are internal refactors with replay proof.
+**Planning notes**:
+  - Vite 8.4.5 has not been tried in this repo; research only looked at 8.1.7. Planck 1.5.1 passed the tests and soak gates in a scratch copy.
+  - The refactor stores launch, nudge, ball-search and sling-threshold impulses as speeds, derives the plunger rest position from the radius, gives each physics world its own radius (the proof box stays at 0.2 m), and makes tests import the radius instead of repeating 0.2. Criteria 3 to 5 prepare BALL-01, BALL-03 and BALL-05.
+  - Nothing here may change play on purpose. A change that alters a replay belongs in the next phase.
+
+**Plans**: TBD
+**UI hint**: no
+
+### Phase 8: Smaller Ball & Table Refit
+**Goal**: Players can use the whole bat: a smaller ball on a table refitted around it, still heavy rather than floaty, with room kept for every new target.
+**Depends on**: Phase 7
+**Requirements**: BALL-01, BALL-02, BALL-03, BALL-04, BALL-05, BALL-06
+**Success Criteria** (what must be TRUE):
+  1. The user has played builds at 0.12, 0.10 and 0.09 m, picked the shipped size with the refitted slings in place, and can follow the ball easily against the dark playfield.
+  2. At least half of the flips from the root of the bat clear the slingshot in the 06.3 probe, and mid-bat-to-tip flips keep zero own-sling failures. A measured shortfall goes to the user as a decision (see below).
+  3. After the last geometry change, the user approves flipper feel and how often the ball drains, by hand at 60 and 144 Hz. Plunger, nudge, bumper, slingshot and kickback speeds match v1.0 unless the user retuned one.
+  4. The table is sound as a whole: a generated gap table shows no gap a ball can wedge in, idle-flipper drops still in play after 40 s are at most 6 of 150, soak gates pass, and every deliberately failing control still fails at the new size.
+  5. The refitted table has reserved, ball-tested space for the drop bank, saucer, right-orbit spinner and both orbit sensors, so the next phase adds them without moving walls. No review finding is left open without an owner (phase-close rule).
+
+**Decision point (BALL-02)**: The 50% target has not been shown to be reachable. On the v1.0 layout the candidate sizes clear 17 to 32%, and 63 to 78% with no slings at all. Set the number of refit rounds when planning. If the best refit still falls short, stop and give the user the measured share, the no-sling ceiling for that layout and the options. Do not lower the target quietly, and do not keep refitting without limit.
+**Research**: Needed when planned: sling and hinge refit geometry, and drain rate. No research file explored either.
+**Planning notes**:
+  - Ball size, slings, hinges and hinge pockets, lanes, drain gap and chute width are one change, tuned together. A first round on the old layout may narrow the range, but the size is not picked there.
+  - The drain gap is 0.585 m at rest: 1.5 ball widths today, and 2.4 to 3.3 at the candidate sizes. Left alone, the center drain gets much harsher.
+  - The chute must be narrow enough that two balls can only stack, never sit side by side; multiball needs this later. Bumpers keep their 0.22 m radius instead of shrinking with the ball.
+  - The hidden world step inside `addBall` is removed here as its own commit, before the size changes. Look into the `sling-pinch` failure it causes first; the fallback is to skip the step only while another ball is live.
+  - Re-prove each deliberately failing control at the new size before trusting its passing partner, and sort failing tests one by one (recalibrate, real regression, obsolete). Never bulk-update expected values.
+  - Keep the `v1.0` tag playable for side-by-side comparison.
+  - v1.0 review rows in reach: 06.3 IN-02 to IN-07 (sling geometry, comments and fixtures).
+
+**Plans**: TBD
+**UI hint**: no
+
+### Phase 9: New Targets
+**Goal**: Players have new things to aim at: a drop-target bank, a spinner, orbit shots, a saucer that holds the ball, and combos that reward linking them.
+**Depends on**: Phase 8
+**Requirements**: TARG-01, TARG-02, SCOOP-01, SPIN-01, SPIN-02, ORB-01, COMBO-01, COMBO-02
+**Success Criteria** (what must be TRUE):
+  1. Player can knock down each of three drop targets, earns a sweep bonus for dropping two or more with one shot, and gets a larger award for clearing the bank. The bank then resets, and resets for each new ball but not on a ball-save re-serve, and never rises into a ball.
+  2. Player can spin the right-orbit spinner, with each turn scoring and ticking and faster shots spinning it longer without slowing the ball. Rolling through an inlane lights it for higher points for a short time, and completing an orbit on either side scores.
+  3. Player can launch past the spinner and orbit sensors at any power without ending or awarding the skill shot.
+  4. Player can shoot the ball into the saucer, which holds it, warns with light and sound, then ejects it toward a flipper. Across seeded ejects none goes straight down the drain, and a tilt with a ball held never hangs the game.
+  5. With every target in place, the gap table, trap sweep and soak gates pass with targets both up and down, the user confirms the approved feel still holds, and no review finding is left open without an owner (phase-close rule).
+
+**Research**: Needed when planned: saucer capture speed, rim and eject line. Research produced no usable numbers, so prototype it.
+**Planning notes**:
+  - Build in order of rising physics risk: spinner and orbit sensors, drop bank, combos, ball ledger, saucer.
+  - The one-ball ledger in `GameSession` (each ball is on the plunger, in play or held) lands as a refactor with one ball, proven by bit-identical replays, before the saucer uses it.
+  - Switch drop targets with the collision filter, not `setSensor()`, which leaves a sleeping ball hanging in mid-air.
+  - Give sounds a priority in the 16-voice pool before adding new ones, so later fanfares are not cut off by bumpers.
+  - v1.0 review rows in reach: 06.2 WR-01 (a search give-up plays the drain cue in the wrong place), WR-03 and IN-02.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 10: Missions & Ranks
+**Goal**: Players always have a goal: they start missions at the saucer, can see what to shoot, and climb a rank ladder that pays off at the end of every ball.
+**Depends on**: Phase 9
+**Requirements**: MISS-01, MISS-02, MISS-03, MISS-04, MISS-05, MISS-06, RANK-01, RANK-02, RANK-03, BONUS-01
+**Success Criteria** (what must be TRUE):
+  1. Player can start a mission by shooting the lit saucer from the first ball on, one at a time, and can complete all four: Stoke the Coils, Crank the Dynamo, Clear the Shutters and Trace the Cable. Seeded flips show every shot a mission asks for can be made.
+  2. Player can see what to shoot: the needed shots blink, and the HUD shows mission name, count and time left in both side and bar layouts. Nothing clips or covers the playfield at 320, 345 or 375 px with the longest mission text and an 8-digit score.
+  3. Player gets a fair try: the timer pauses while the ball is held or on the plunger, warns in the last 5 s and allows a short grace. Failing costs only the attempt, a ball save keeps the mission running, and completing it pays points, sound and a lamp sweep together with any rank-up.
+  4. Player climbs from Stowaway to Dawnwarden, always sees the current rank, and gets an end-of-ball bonus multiplied from 1x to 5x by it. Rank survives a drain and resets with a new game. The best rank is still there after a page reload, and blocked storage never breaks play.
+  5. Every mission returns to idle after completion, time-out, drain, tilt and game over, a second game starts clean, and no review finding is left open without an owner (phase-close rule).
+
+**Research**: Not needed. It needs a design discussion and a UI contract (`/gsd-ui-phase 10`) first.
+**Planning notes**:
+  - RANK-01's fifth promotion, for the first jackpot of a game, cannot happen until jackpots exist. Here the ladder is proven with the four missions, which already reach all five ranks, and the jackpot promotion is tested as an input. The next phase connects it and RANK-01 is checked again there.
+  - Write the saucer priority as one function now: lock before mission, with the lock never lit yet. The finale adds its own entry later, so cutting it changes nothing here.
+  - Once mission points are set, the user decides whether the new score scale needs a fresh high-score key.
+  - v1.0 review rows in reach: 06.4 WR-01 and IN-01 (bar row 2 below about 345 px), and the bar-hint check at 320 and 345 px from the 06.4.1.1 UI review.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 11: Lock, Multiball & Jackpot
+**Goal**: Players can earn and enjoy "Double Dawn", a two-ball multiball with jackpots, and nothing they do with two balls can hang or break the game.
+**Depends on**: Phase 10
+**Requirements**: LOCK-01, MBALL-01, MBALL-02, MBALL-03, MBALL-04, MBALL-05, JACK-01
+**Success Criteria** (what must be TRUE):
+  1. Player can light the lock by clearing the drop bank (once for the first lock of a game, twice for later ones), keep it lit into the next ball, lock a ball in the saucer and launch a second. The saucer releases the first once the second leaves the chute.
+  2. For about 10 s from the start, drained balls come back and relaunch by themselves. After that, draining one of two balls costs nothing, and the turn ends only when the last ball drains.
+  3. Player can score a jackpot at the saucer as soon as multiball starts, relight it with an orbit shot and earn more for each one. The first jackpot of a game earns a promotion.
+  4. A running mission continues with its timer frozen and none can start. Tilt, drain, game over and restart with a held or second ball always lead to a playable state, proven for every combination by a state-by-event test table and a watchdog.
+  5. Two balls collide believably and never escape, at a stable 60 fps measured in the browser at the busiest moment. A replay that provably contains a lock, a ball-to-ball hit and a jackpot is bit-identical at 60, 120 and 144 Hz, and no review finding is left open without an owner (phase-close rule).
+
+**Research**: Needed when planned: save, lock and tilt rules. This is mostly design policy, to settle with the user.
+**Planning notes**:
+  - The first wave is groundwork with no visible change: a drain list instead of one slot, kicks and cooldowns kept per ball, drawing matched by ball id, a separate path for feeding an extra ball, and a two-ball soak. Single-ball replays must stay bit-identical before any multiball rule lands.
+  - That groundwork is not its own phase because no requirement belongs to it alone.
+  - Never feed the plunger while a ball is in the chute. The multiball save is armed once per multiball, never by a returned ball.
+  - Check that neither doing nothing nor repeating one shot outscores simple aimed play, and that a jackpot sound is never cut off by bumpers.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 12: First Light Finale
+**Goal**: Players who reach the top rank get a finale worth playing for: two balls, a full ball save and a jackpot on every main shot.
+**Depends on**: Phase 10, Phase 11
+**Requirements**: FINAL-01
+**Success Criteria** (what must be TRUE):
+  1. A player at Dawnwarden can start First Light at the saucer and play about 45 s with two balls and a full ball save, where every main shot scores a jackpot.
+  2. When the finale ends, missions reset with higher values and play carries on.
+  3. Tilt, drain, game over and restart during the finale never hang the game, a game that never reaches it replays bit-identically to one from before this phase, and no review finding is left open without an owner (phase-close rule).
+
+**Research**: Not needed. It reuses multiball, jackpots and lamps.
+**Planning notes**:
+  - First to cut. It has its own phase so that dropping it means removing this phase and moving FINAL-01 to Future Requirements, with no change to any other phase.
+
+**Plans**: TBD
+**UI hint**: yes
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 7. Updates & Groundwork | 0/TBD | Not started | - |
+| 8. Smaller Ball & Table Refit | 0/TBD | Not started | - |
+| 9. New Targets | 0/TBD | Not started | - |
+| 10. Missions & Ranks | 0/TBD | Not started | - |
+| 11. Lock, Multiball & Jackpot | 0/TBD | Not started | - |
+| 12. First Light Finale | 0/TBD | Not started | - |

@@ -101,16 +101,52 @@ Settled during phase discussion, not blocking the roadmap:
 
 ## Traceability
 
-Populated during roadmap creation.
+Each requirement maps to exactly one phase of `ROADMAP.md`.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| MAINT-01 | Phase 7 | Pending |
+| MAINT-02 | Phase 7 | Pending |
+| BALL-01 | Phase 8 | Pending |
+| BALL-02 | Phase 8 | Pending |
+| BALL-03 | Phase 8 | Pending |
+| BALL-04 | Phase 8 | Pending |
+| BALL-05 | Phase 8 | Pending |
+| BALL-06 | Phase 8 | Pending |
+| TARG-01 | Phase 9 | Pending |
+| TARG-02 | Phase 9 | Pending |
+| SCOOP-01 | Phase 9 | Pending |
+| SPIN-01 | Phase 9 | Pending |
+| SPIN-02 | Phase 9 | Pending |
+| ORB-01 | Phase 9 | Pending |
+| MISS-01 | Phase 10 | Pending |
+| MISS-02 | Phase 10 | Pending |
+| MISS-03 | Phase 10 | Pending |
+| MISS-04 | Phase 10 | Pending |
+| MISS-05 | Phase 10 | Pending |
+| MISS-06 | Phase 10 | Pending |
+| RANK-01 | Phase 10 | Pending |
+| RANK-02 | Phase 10 | Pending |
+| RANK-03 | Phase 10 | Pending |
+| BONUS-01 | Phase 10 | Pending |
+| LOCK-01 | Phase 11 | Pending |
+| MBALL-01 | Phase 11 | Pending |
+| MBALL-02 | Phase 11 | Pending |
+| MBALL-03 | Phase 11 | Pending |
+| MBALL-04 | Phase 11 | Pending |
+| MBALL-05 | Phase 11 | Pending |
+| JACK-01 | Phase 11 | Pending |
+| COMBO-01 | Phase 9 | Pending |
+| COMBO-02 | Phase 9 | Pending |
+| FINAL-01 | Phase 12 | Pending |
+
+RANK-01 maps to Phase 10, where the ladder is built. Its promotion for the first jackpot of a game can only be connected in Phase 11, so RANK-01 is checked again there.
 
 **Coverage:**
 - v1.1 requirements: 34 total
-- Mapped to phases: 0
-- Unmapped: 34 ⚠️
+- Mapped to phases: 34 ✓
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-22*
-*Last updated: 2026-12-22 after initial definition*
+*Last updated: 2026-12-22 after roadmap creation (Phases 7-12)*

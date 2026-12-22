@@ -6,7 +6,7 @@ last_updated: "2026-12-22T20:54:06.429Z"
 last_activity: 2026-12-22
 milestone_name: Rescale & Progression
 progress:
-  total_phases: 0
+  total_phases: 6
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,18 +17,19 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-25)
+See: .planning/PROJECT.md (updated 2026-12-22)
 
 **Core value:** The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpers — feels satisfying, weighty, and true to real pinball.
-**Current focus:** Planning next milestone (v1.0 MVP shipped 2026-11-25)
+**Current focus:** Phase 7 — Updates & Groundwork (milestone v1.1 Rescale & Progression)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-22 — Milestone v1.1 started
+Phase: 7 of 12 (Updates & Groundwork), first of six in v1.1
+Plan: — (not planned yet)
+Status: Ready to plan
+Last activity: 2026-12-22 — v1.1 roadmap created (Phases 7-12, 34 requirements mapped)
 
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
@@ -155,11 +156,24 @@ Last activity: 2026-12-22 — Milestone v1.1 started
 
 Decisions are logged in PROJECT.md Key Decisions table. The v1.0 per-plan decision log was cleared at milestone close; it lives in the archived phase SUMMARY files (`.planning/milestones/v1.0-phases/`) and in git history before the `chore: archive v1.0 milestone files` commit.
 
+Roadmap choices for v1.1 (2026-12-22):
+
+- [Phase 7]: Groundwork that must not change play is kept apart from the resize, so replays at 0.2 m can prove it.
+- [Phase 9]: Combo shots are built with the targets they use, not at the end. The one-ball ledger refactor lands before the saucer.
+- [Phase 11]: The two-ball groundwork is the first wave of this phase, because no requirement belongs to it alone.
+- [Phase 12]: The finale has its own phase and nothing depends on it, so it can be cut cleanly.
+
 ### Pending Todos
 
 - [Rescale bat to ball for root shots (backlog)](.planning/todos/pending/2026-11-24-rescale-bat-to-ball-for-root-shots.md): the root strip (d < 0.25 m) still meets the sling's inlane corner after 06.3 (10/139 clear vs 118/139 with no slings); deferred to a bat-to-ball rescale (D-03). Acknowledged at the v1.0 close and carried forward.
 
 ### Blockers/Concerns
+
+v1.1 concerns:
+
+- [Phase 8]: BALL-02's 50% root-shot target has not been shown to be reachable (17 to 32% on the v1.0 layout, 63 to 78% with no slings). A measured shortfall goes to the user as a decision.
+- [Phase 8, 9, 11]: These need research when planned: refit geometry and drain rate, saucer capture and eject, and save, lock and tilt rules.
+- [Phase 10 → 11]: RANK-01's first-jackpot promotion can only be connected in Phase 11; check RANK-01 again there.
 
 Resolved v1.0 items were cleared at milestone close. Open items carried into the next milestone (details in `.planning/milestones/v1.0-MILESTONE-AUDIT.md`):
 
@@ -186,6 +200,7 @@ Resolved v1.0 items were cleared at milestone close. Open items carried into the
 - Phase 06.4 inserted after Phase 06.3: Address tech debt: narrow-viewport HUD, sling face rim, D-13 wording (URGENT)
 - Phase 06.4.1 inserted after Phase 06.4: Address tech debt: bar-mode control hints, HUD status min-width, favicon (URGENT)
 - Phase 06.4.1.1 inserted after Phase 06.4.1: Address tech debt: ready-only bar hint, 11px type, 06.4.1 re-verify (URGENT)
+- v1.1 roadmap created 2026-12-22: Phases 7-12 (six phases, 34 requirements)
 
 ## Deferred Items
 
@@ -200,10 +215,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-25T16:40:00.000Z
-Stopped at: Milestone v1.0 MVP complete and archived (override_closeout: 3 items acknowledged, 8 stale verifications accepted against the audit at HEAD)
+Last session: 2026-12-22
+Stopped at: v1.1 roadmap approved (Phases 7-12); Phase 7 not started
 Resume file: None
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Start Phase 7 with /gsd-discuss-phase 7
