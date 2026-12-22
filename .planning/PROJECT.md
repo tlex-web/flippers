@@ -27,6 +27,18 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
   - Pre-existing moderate/high `npm audit` advisories in dev tooling.
   - 8 phase VERIFICATION reports went stale under later tech-debt phases; the milestone audit at HEAD covers them.
 
+## Current Milestone: v1.1 Rescale & Progression
+
+**Goal:** Fix the bat-to-ball proportions so shots from the whole bat are usable, then build an original mission, rank and multiball game on the refitted table.
+
+**Target features (in build order):**
+- Smaller ball, with the size picked by playing builds, and the flippers, slings, lanes and plunger retuned around it
+- New targets placed during the refit: a drop-target bank, a capture saucer and an orbit spinner
+- Data-driven missions with lit-shot guidance, and an original rank ladder
+- Ball lock, 2-ball multiball and a jackpot
+
+**Working defaults:** the saucer starts missions and locks balls; rank resets each game and the best rank is saved beside the high score; all names and rules are original; v1.0 cleanup items come in only where this work touches the same code.
+
 ## Requirements
 
 ### Validated
@@ -48,10 +60,15 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
 
 ### Active
 
-<!-- Next-milestone scope is set by /gsd-new-milestone. Candidates carried from v1.0: -->
+<!-- v1.1 scope. Atomic, testable versions live in REQUIREMENTS.md. -->
 
-- [ ] (candidate) Progression layer: original ranks/missions, a lock-and-jackpot, multiball (deferred at roadmap creation)
-- [ ] (candidate) Bat-to-ball rescale so root-strip flips clear the slingshot (todo `2026-11-24-rescale-bat-to-ball-for-root-shots`)
+- [ ] A smaller ball, so flips from the root of the bat clear the slingshot far more often (v1.0: 10 of 139), with flipper feel re-approved by hand (todo `2026-11-24-rescale-bat-to-ball-for-root-shots`)
+- [ ] A drop-target bank, a capture saucer and an orbit spinner on the refitted table
+- [ ] An original mission engine and rank ladder, with lit-shot guidance
+- [ ] Ball lock, 2-ball multiball and a jackpot
+
+Carried from v1.0, taken only where v1.1 work touches the same code:
+
 - [ ] (candidate) Triage the open v1.0 review rows and gate-robustness gaps (see the milestone audit)
 - [ ] (candidate) A ball-search coil cue through the cue queue (`getBallSearchCount()` has no consumer yet)
 
@@ -66,7 +83,7 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
 - Multiplayer, online leaderboards, accounts — not core to the feel; a localStorage high score covers v1
 - Level editor / multiple tables — a single original table; each table is a full physics and layout effort
 
-(Mission/rank progression and multiball moved from Out of Scope to Active candidates at v1.0: the core loop they were waiting on has shipped.)
+(Mission/rank progression and multiball moved from Out of Scope to Active at v1.0, and are v1.1 scope: the core loop they were waiting on has shipped.)
 
 ## Context
 
@@ -119,6 +136,8 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
 | The favicon is one inline SVG data URI in `<head>` drawn from palette.ts colours; the RND-01 gate admits exactly that one link after validating its decoded SVG with jsdom parsers, and keeps the icon-link and data-URI patterns for everything else | No icon file and no `public/` keeps the build asset-free and scanned; a narrow carve-out is safer than loosening the gate | ✓ Good (Phase 6.4.1 + quick 261125-0es) |
 | The bar hint shows only while `GameSession.isBallOnPlunger()` is true and no status shows; HudView writes a constant `data-ready` attribute on change and CSS keys `visibility` on it (D-01..D-05) | Fixes the stale "Hold Space to launch" during play with a read-only getter the sim never reads, so the change stays add-only in game-session.ts and the replays stay bit-identical | ✓ Good (Phase 6.4.1.1) |
 | `isBallOnPlunger()` reports ready only after 12 consecutive resting fixed steps (`PLUNGER_HINT_SETTLE_STEPS`, 100 ms), counted in `tick()` and reset on re-serve (D-10) | A single-step rest test was true for 2–3 steps at every bounce apex, so the hint blinked on each fall-back (CR-01); an apex rests at most ~2.6 steps, well under the window | ✓ Good (Phase 6.4.1.1) |
+| v1.1 rescales before it adds progression | The rescale moves the hinges, funnels and slings, so mission shots or a lock built first would have to be redone | — Pending (decided 2026-12-22) |
+| Rescale by shrinking the ball, not lengthening the bats | It frees playfield room for the new targets; longer bats would push the hinges outward and squeeze the inlanes on a 2.9 m playfield. The final size is picked by playing builds | — Pending (decided 2026-12-22) |
 
 ## Evolution
 
@@ -138,4 +157,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-25 after v1.0 milestone*
+*Last updated: 2026-12-22 after starting milestone v1.1*
