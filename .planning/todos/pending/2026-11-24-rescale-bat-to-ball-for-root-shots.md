@@ -2,6 +2,7 @@
 created: 2026-11-24T00:00:00Z
 title: Rescale bat length vs ball size so root shots clear the slingshot
 area: physics
+resolves_phase: 8
 severity: minor
 files:
   - src/physics/constants.ts
