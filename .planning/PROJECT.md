@@ -32,10 +32,11 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
 **Goal:** Fix the bat-to-ball proportions so shots from the whole bat are usable, then build an original mission, rank and multiball game on the refitted table.
 
 **Target features (in build order):**
-- Smaller ball, with the size picked by playing builds, and the flippers, slings, lanes and plunger retuned around it
-- New targets placed during the refit: a drop-target bank, a capture saucer and an orbit spinner
-- Data-driven missions with lit-shot guidance, and an original rank ladder
+- Smaller ball, with the size picked by playing builds, and the slings, lanes, drain gap and plunger refitted around it
+- New targets, with space reserved during the refit: a drop-target bank, a capture saucer and an orbit spinner
+- Four data-driven missions with lit-shot guidance, and an original five-rank ladder
 - Ball lock, 2-ball multiball and a jackpot
+- Extras: combo shots, a rank-driven bonus multiplier and a finale (built last, first to cut)
 
 **Working defaults:** the saucer starts missions and locks balls; rank resets each game and the best rank is saved beside the high score; all names and rules are original; v1.0 cleanup items come in only where this work touches the same code.
 
@@ -62,10 +63,11 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
 
 <!-- v1.1 scope. Atomic, testable versions live in REQUIREMENTS.md. -->
 
-- [ ] A smaller ball, so flips from the root of the bat clear the slingshot far more often (v1.0: 10 of 139), with flipper feel re-approved by hand (todo `2026-11-24-rescale-bat-to-ball-for-root-shots`)
+- [ ] A smaller ball with refitted slings, so flips from the root of the bat clear the slingshot far more often (v1.0: 10 of 139), with flipper feel re-approved by hand (todo `2026-11-24-rescale-bat-to-ball-for-root-shots`)
 - [ ] A drop-target bank, a capture saucer and an orbit spinner on the refitted table
 - [ ] An original mission engine and rank ladder, with lit-shot guidance
 - [ ] Ball lock, 2-ball multiball and a jackpot
+- [ ] Combo shots, a rank-driven bonus multiplier and a finale
 
 Carried from v1.0, taken only where v1.1 work touches the same code:
 
@@ -138,6 +140,10 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 | `isBallOnPlunger()` reports ready only after 12 consecutive resting fixed steps (`PLUNGER_HINT_SETTLE_STEPS`, 100 ms), counted in `tick()` and reset on re-serve (D-10) | A single-step rest test was true for 2–3 steps at every bounce apex, so the hint blinked on each fall-back (CR-01); an apex rests at most ~2.6 steps, well under the window | ✓ Good (Phase 6.4.1.1) |
 | v1.1 rescales before it adds progression | The rescale moves the hinges, funnels and slings, so mission shots or a lock built first would have to be redone | — Pending (decided 2026-12-22) |
 | Rescale by shrinking the ball, not lengthening the bats | It frees playfield room for the new targets; longer bats would push the hinges outward and squeeze the inlanes on a 2.9 m playfield. The final size is picked by playing builds | — Pending (decided 2026-12-22) |
+| The slings are refitted together with the smaller ball | Measured in v1.1 research: at 0.09 to 0.125 m, 17 to 32% of root flips clear the current slings (7% today), against 63 to 78% with no slings. The ball size alone does not fix root shots | — Pending (2026-12-22) |
+| One lock starts multiball: the saucer holds ball 1 until ball 2 leaves the chute | The saucer also starts missions, so a ball held through normal play would block them | — Pending (decided 2026-12-22) |
+| Relay-station theme: four missions (Stoke the Coils, Crank the Dynamo, Clear the Shutters, Trace the Cable) and five ranks (Stowaway, Wickhand, Lampwright, Skykeeper, Dawnwarden) | Original names; progress reads as lamps coming on. The originality check was a web search only, so recheck before release | — Pending (decided 2026-12-22) |
+| Update Vite to 8.4.5 and Planck to 1.5.1 before other v1.1 work | Vite 8.1.4 has a critical dev-server advisory (production dependencies audit clean). Each bump is its own commit behind the full tests, soaks and replays | — Pending (decided 2026-12-22) |
 
 ## Evolution
 
@@ -157,4 +163,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-22 after starting milestone v1.1*
+*Last updated: 2026-12-22 after defining v1.1 requirements*

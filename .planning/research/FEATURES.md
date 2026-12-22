@@ -6,6 +6,8 @@
 
 This replaces the v1.0 feature research, which is in git history. Nothing here is taken from the ruleset that file leaned on.
 
+> **Correction (2026-12-22, checked in `planck-world.ts`):** the resting gap between the bat tips is 0.585 m, not the 0.46 m used below, which came from a stale comment in `spec.ts`. The bat tip circle is centred at 0.43 m, not 0.50 m. The gap is 1.5 ball diameters today and 2.4 at r = 0.12, so the reason given for starting at 0.12 does not hold. See `SUMMARY.md`, disagreement 4.
+
 **Confidence labels**
 
 | Label | Meaning |
