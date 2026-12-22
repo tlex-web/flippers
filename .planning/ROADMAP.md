@@ -64,7 +64,36 @@ The order follows what depends on what. Every shot, target and mission sits on t
   - The refactor stores launch, nudge, ball-search and sling-threshold impulses as speeds, derives the plunger rest position from the radius, gives each physics world its own radius (the proof box stays at 0.2 m), and makes tests import the radius instead of repeating 0.2. Criteria 3 to 5 prepare BALL-01, BALL-03 and BALL-05.
   - Nothing here may change play on purpose. A change that alters a replay belongs in the next phase.
 
-**Plans**: TBD
+**Plans**: 8 plans (8 waves)
+
+Plans:
+**Wave 1**
+- [ ] 07-01-PLAN.md — Record v1.0 play as exact doubles, compare it in every test run, and add `npm run check` [wave 1]
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 07-02-PLAN.md — Vite 8.4.5, `npm audit fix` and Planck 1.5.1, one commit each [wave 2]
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 07-03-PLAN.md — Hits stored as speeds; the plunger rest height follows the ball radius [wave 3]
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 07-04-PLAN.md — Each physics world has its own ball radius; the proof box stays at 0.2 m [wave 4]
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 07-05-PLAN.md — Tests and soak tolerances follow the ball radius [wave 5]
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 07-06-PLAN.md — Every gate and probe reports what it checked and fails at zero [wave 6]
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 07-07-PLAN.md — The build setting `VITE_BALL_RADIUS_M` [wave 7]
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 07-08-PLAN.md — Size check at 0.12, 0.10 and 0.09 m: headless, then one browser game each [wave 8]
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- At 0.2 m every one of the nine v1.0 recordings still matches bit for bit, at 60, 120 and 144 Hz
+
 **UI hint**: no
 
 ### Phase 8: Smaller Ball & Table Refit
@@ -88,6 +117,7 @@ The order follows what depends on what. Every shot, target and mission sits on t
   - Re-prove each deliberately failing control at the new size before trusting its passing partner, and sort failing tests one by one (recalibrate, real regression, obsolete). Never bulk-update expected values.
   - Keep the `v1.0` tag playable for side-by-side comparison.
   - v1.0 review rows in reach: 06.3 IN-02 to IN-07 (sling geometry, comments and fixtures).
+  - Resting spots found while planning Phase 7, with idle bats on the old layout: beside the left hinge at (0.695, 5.317) for 0.10 m, and beside the right hinge near (2.20, 5.30) for 0.12 m, (2.20, 5.32) for 0.10 m and (2.21, 5.33) for 0.09 m. The refit has to clear them.
 
 **Plans**: TBD
 **UI hint**: no
@@ -179,7 +209,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 7. Updates & Groundwork | 0/TBD | Not started | - |
+| 7. Updates & Groundwork | 0/8 | Not started | - |
 | 8. Smaller Ball & Table Refit | 0/TBD | Not started | - |
 | 9. New Targets | 0/TBD | Not started | - |
 | 10. Missions & Ranks | 0/TBD | Not started | - |
