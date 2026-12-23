@@ -12,8 +12,11 @@ import { REPLAY_SCENARIOS } from "./replay-scenarios";
  * recordings are the reference that later changes are judged against. A scenario
  * is written only after it gave the same rows at every one of its render rates.
  *
- * It also refuses to record on anything but the v1.0 packages and ball, because
- * today's play is not v1.0 play. To add a scenario, record it on the v1.0 tag.
+ * It also refuses to record on other packages or another ball than v1.0 had. It
+ * cannot see a change to the game itself, so a run on later code with the old
+ * packages would store new play as v1.0. To add a scenario, record it on commit
+ * ec3f8e2, which has v1.0's packages and game and this recorder, and copy the
+ * file over. The commit tagged v1.0 has no recorder.
  */
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -43,7 +46,7 @@ function installedVersion(name: string): string {
   return manifest.version;
 }
 
-/** What this run would record on. Throws unless that is exactly v1.0. */
+/** What this run would record on. Throws unless the packages and the ball are v1.0's. */
 function v1Meta(): Record<string, string> {
   const meta = {
     planck: installedVersion("planck"),
