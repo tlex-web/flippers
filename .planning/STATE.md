@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-09-PLAN.md
-last_updated: "2026-12-23T16:50:55.698Z"
+stopped_at: Completed 08-10-PLAN.md
+last_updated: "2026-12-23T17:16:39.171Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: e58174c32ed7cbb6be6d1bd66b778e1716973139
+state_head: 6c9ceb1a2f98c97cdc536e545040c94b9d1e0fac
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 17
+  completed_plans: 18
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 10 of 18
+Plan: 11 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -172,6 +172,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P07 | 21min | 3 tasks | 9 files |
 | Phase 08 P08 | 30min | 2 tasks | 8 files |
 | Phase 08 P09 | 26min | 3 tasks | 8 files |
+| Phase 08 P10 | 23min | 2 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -223,6 +224,10 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: The tip gap of 1.7 ball widths, the small slings, the saucer place and the narrower cabinet are defaults the user has not confirmed; 08-11 asks (08-09).
 - [Phase 08]: At 0.10 and 0.09 m about 14% of the bot's balls drain without touching a bat (0.12 m 3.3%, v1.0 0.6%), and 0.12 m has the fewest orbit shots: the right orbit gets 4 of 144 flips, exactly the minimum, counted where the lane begins (08-09).
 - [Phase 08]: npm run check -- --sizes judges the whole table at each candidate size in a stage of its own, and names every missed or accepted goal in the result line (08-09).
+- [Phase 08]: The full unit suite passes at 0.12, 0.10 and 0.09 m with 24 skipped tests at each. 13 tests had failed for nine separate causes; none was a regression, no game code changed, and every failing control still fails at each size (08-10).
+- [Phase 08]: Bumper 202 at 0.09 m is explained: the solver sends the second, zero-impulse event for some hits only, and the bumper scores exactly once in every case (08-10).
+- [Phase 08]: Test launches hold the plunger for 61 steps, which reaches the middle top lane at every size; scripted-game.ts keeps 62 until 08-15, because a v1.0 recording plays it (08-10).
+- [Phase 08]: drain-bot.test.ts ran over the 5 s limit at 0.12 m and now replays shorter balls; its limit was not raised (08-10).
 
 ### Pending Todos
 
@@ -277,8 +282,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T16:50:55.054Z
-Stopped at: Completed 08-09-PLAN.md
+Last session: 2026-12-23T17:16:38.872Z
+Stopped at: Completed 08-10-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

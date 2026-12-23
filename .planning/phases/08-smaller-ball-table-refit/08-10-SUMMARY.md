@@ -47,7 +47,7 @@ key-files:
     - .planning/phases/08-smaller-ball-table-refit/08-MEASUREMENTS.md
 
 key-decisions:
-  - "All nine failing tests were recalibrated, each for its own cause; none was a regression of the game, and no game code changed"
+  - "All 13 failing tests were recalibrated, for nine separate causes; none was a regression of the game, and no game code changed"
   - "The bumper 202 failure at 0.09 m is a solver detail: the second, zero-impulse event does not come for that one drop, and the bumper scores exactly once at every offset"
   - "The drain bot test that ran over 5 s at 0.12 m replays shorter balls; its time limit was not raised"
 
@@ -118,7 +118,7 @@ status: complete
 
 # Phase 8 Plan 10: Test Triage Summary
 
-**The full unit suite now passes at 0.12, 0.10 and 0.09 m: nine tests had relied on the v1.0 table, none of the failures was a regression, and all failing controls still fail**
+**The full unit suite now passes at 0.12, 0.10 and 0.09 m: 13 tests had failed for nine separate causes, none of them a regression, and all failing controls still fail**
 
 ## Performance
 
