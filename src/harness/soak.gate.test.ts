@@ -23,7 +23,7 @@ import type { SoakConfig } from "./soak";
 
 const DEFAULT_DURATION_SECONDS = 3;
 const DEFAULT_CASES = 210; // 210 x 3s = 630s simulated (>= the 600s / 10-min floor)
-const DEFAULT_MAX_LAUNCH_SPEED = 60; // ~10x the ball's real max velocity (~6 m/s)
+const DEFAULT_MAX_LAUNCH_SPEED = 60; // about 3x the fastest ball of the play bot (18.4 m/s)
 const DEFAULT_SEED = 0x5eed;
 
 const MIN_SIMULATED_SECONDS = 600; // D-04 floor: the 10-minute minimum.

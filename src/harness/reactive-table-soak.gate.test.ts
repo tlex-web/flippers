@@ -13,7 +13,7 @@ import type { SoakConfig } from "./soak";
  * `ReactiveSoakWorld`, so every bumper and slingshot contact kicks the ball.
  * The rules join through `SoakConfig.makeWorld`; soak.ts knows nothing of them.
  * With CCD on the ball must never escape a wall, enter a bumper, or pass
- * through a bat over >= 600 SIMULATED seconds at ~10x its real max speed, and
+ * through a bat over >= 600 SIMULATED seconds at 2 to 3 times its real max speed, and
  * bumpers and slings must each be hit and kick (bumperKicks and slingKicks > 0,
  * counted apart from the post's), so the green is never vacuous. The ball save is
  * armed on every post overlap (the `ReactiveSoakWorld` default, plan 06-14,
@@ -30,7 +30,7 @@ import type { SoakConfig } from "./soak";
 
 const DEFAULT_DURATION_SECONDS = 3;
 const DEFAULT_CASES = 210; // 210 x 3s = 630s simulated (>= the 600s floor)
-const DEFAULT_MAX_LAUNCH_SPEED = 60; // ~10x the ball's real max velocity
+const DEFAULT_MAX_LAUNCH_SPEED = 60; // about 3x the fastest ball of the play bot (18.4 m/s)
 const DEFAULT_SEED = 0x5eed04;
 
 const MIN_SIMULATED_SECONDS = 600;

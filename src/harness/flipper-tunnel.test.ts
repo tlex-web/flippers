@@ -156,7 +156,7 @@ describe("FLIP-04 sampling control — the extra sample stops the ball at a stil
     for (const value of [b.id, b.x, b.y, b.vx, b.vy, b.radius, b.angle]) {
       expect(Number.isFinite(value)).toBe(true);
     }
-    // It really passed THROUGH the bat fast (past the ball's real max ~6 m/s).
+    // It really passed THROUGH the bat fast, and was not left lying behind it.
     expect(Math.hypot(b.vx, b.vy)).toBeGreaterThan(10);
 
     // Full flipper state captured — the bat the ball tunnelled.

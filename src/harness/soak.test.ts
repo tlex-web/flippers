@@ -29,7 +29,7 @@ vi.setConfig({ testTimeout: 30_000 });
 const NEGATIVE_CONTROL: SoakConfig = {
   seed: 0xdead,
   durationSeconds: 4,
-  maxLaunchSpeed: 80, // well past the ball's real max (~6 m/s)
+  maxLaunchSpeed: 80, // well past the ball's real max (18.4 m/s)
   cases: 4,
   bullet: false, // CCD OFF — the whole point of the control
   forceMode: "thin-wall", // aim every case straight at the thin wall
@@ -49,7 +49,7 @@ const NEGATIVE_CONTROL: SoakConfig = {
 const FLIPPER_NEGATIVE_CONTROL: SoakConfig = {
   seed: 0xcafe,
   durationSeconds: 1,
-  // Well past the ball's real max (~6 m/s). Retuned 80 -> 105 for the Phase-2
+  // Well past the ball's real max (18.4 m/s). Retuned 80 -> 105 for the Phase-2
   // FEEL flipper (plan 02-01): the Phase-1 stress bat swept at ~40 rad/s, fast
   // enough that a case's bat could sweep OUT of a straight-down ball's path and
   // leave a clean intra-step tunnel at 80 m/s. The feel bat sweeps slower

@@ -10,7 +10,7 @@ import type { SoakConfig } from "./soak";
  * swept-containment soak as `soak.gate.test.ts`, run on TABLE_SPEC's seams,
  * arcs and pockets with origins drawn from OPEN_FIELD_REGION. With CCD on the
  * ball must never escape a wall, enter a bumper, or pass through a bat over >= 600
- * SIMULATED seconds at ~10x its real max speed. Each case drives and aims at one
+ * SIMULATED seconds at 2 to 3 times its real max speed. Each case drives and aims at one
  * bat, about half of them the right one (`driveBothBats`). Excluded from
  * `npm test`; runs under `npm run soak` (vitest.gate.config.ts). Env vars override density for
  * CI tuning; the defaults ARE the full gate.
@@ -21,7 +21,7 @@ import type { SoakConfig } from "./soak";
 
 const DEFAULT_DURATION_SECONDS = 3;
 const DEFAULT_CASES = 210; // 210 x 3s = 630s simulated (>= the 600s floor)
-const DEFAULT_MAX_LAUNCH_SPEED = 60; // ~10x the ball's real max velocity
+const DEFAULT_MAX_LAUNCH_SPEED = 60; // about 3x the fastest ball of the play bot (18.4 m/s)
 const DEFAULT_SEED = 0x5eed;
 
 const MIN_SIMULATED_SECONDS = 600;

@@ -63,9 +63,10 @@ export interface SoakConfig {
   /** Simulated seconds each case runs at `FIXED_DT` (fixed 120 Hz steps). */
   readonly durationSeconds: number;
   /**
-   * Peak launch speed (m/s). Set PAST the ball's real max velocity (~6 m/s of
-   * in-plane fall/bounce) — the sweep draws each case's speed in
-   * [0.6, 1.0] × maxLaunchSpeed, so every launch exceeds real gameplay speed.
+   * Peak launch speed (m/s). Set PAST the ball's real max velocity: the fastest ball
+   * of the play bot reached 18.4 m/s. The sweep draws each case's speed in
+   * [0.6, 1.0] × maxLaunchSpeed, so at 60 m/s every launch exceeds real gameplay
+   * speed, at least twofold.
    */
   readonly maxLaunchSpeed: number;
   /** Number of sweep cases (angle × speed × flipper-phase). */
