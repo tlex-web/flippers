@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 import { reportActivity } from "./activity";
+import { openBoxWorlds } from "./open-proof-box";
 import { runSoak, soakCounts } from "./soak";
 import type { SoakConfig, SoakFailure } from "./soak";
 
@@ -217,5 +218,61 @@ describe("flipper-swept check honesty — CCD-off flipper negative control", () 
       ["failures"],
       replayed.setup,
     );
+  });
+});
+
+/**
+ * `driveBothBats`, the driver of the four soak gates: about half the cases use the
+ * right bat, and the driven bat keeps sweeping wherever a ball leaves it.
+ */
+describe("driving both bats", () => {
+  it("sweeps the driven bat in every case, and both bats take a turn", () => {
+    const result = runSoak({
+      seed: 0xb0a7,
+      durationSeconds: 4,
+      maxLaunchSpeed: 60,
+      cases: 8,
+      driveBothBats: true,
+    });
+
+    expect(result.failures).toEqual([]);
+    expect(result.casesRun).toBe(8);
+    expect(result.activity.sweptCases).toBe(8);
+    reportActivity(
+      "soak/both-bats",
+      soakCounts(result),
+      ["flips", "sweptBat0", "sweptBat1", "flipper0", "flipper1"],
+      result.setup,
+    );
+  });
+
+  it("sweeps a bat whose first command is a return to the rest limit it is already at", () => {
+    // A failure record names its case's first motor direction, so the CCD-off
+    // control gives the first seed that starts with a return.
+    const start = runSoak(FLIPPER_NEGATIVE_CONTROL).failures.find(
+      (f) => f.params.flipperDir === -1,
+    );
+    if (!start) throw new Error("expected a case that starts with a return");
+
+    // With CCD on, the drop knocks the held bat down to its rest limit first.
+    const drop = (extra: Partial<SoakConfig>) =>
+      runSoak({
+        ...FLIPPER_NEGATIVE_CONTROL,
+        durationSeconds: 3,
+        bullet: true,
+        seeds: [start.seed],
+        makeWorld: openBoxWorlds({ subStepping: true }).makeWorld,
+        ...extra,
+      });
+
+    // The driver without the option keeps asking for that return, so the bat stays there.
+    expect(drop({}).activity.sweptCases).toBe(0);
+
+    const result = drop({ driveBothBats: true });
+    expect(result.failures).toEqual([]);
+    expect(result.activity.sweptCases).toBe(1);
+    // It keeps going: a single sweep is what a too small turn-around band gives.
+    expect(result.activity.flips).toBeGreaterThan(30);
+    reportActivity("soak/from-rest", soakCounts(result), ["flips", "flipper"], result.setup);
   });
 });

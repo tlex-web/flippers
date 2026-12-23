@@ -67,7 +67,12 @@ describe("reportActivity", () => {
   it("fails a soak that ran no case, which the soak itself calls passed", () => {
     const result = runSoak({ seed: 1, durationSeconds: 1, maxLaunchSpeed: 60, cases: 0 });
     expect(result.passed).toBe(true);
-    expect(result.activity).toEqual({ flips: 0, sweptCases: 0, contacts: {} });
+    expect(result.activity).toEqual({
+      flips: 0,
+      sweptCases: 0,
+      sweptByBat: [0, 0],
+      contacts: {},
+    });
     expect(() => reportActivity("demo", soakCounts(result), ["flips", "wall"])).toThrow(
       /demo: "flips" is 0/,
     );

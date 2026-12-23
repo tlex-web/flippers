@@ -10,9 +10,9 @@ import type { SoakConfig } from "./soak";
  * swept-containment soak as `soak.gate.test.ts`, run on TABLE_SPEC's seams,
  * arcs and pockets with origins drawn from OPEN_FIELD_REGION. With CCD on the
  * ball must never escape a wall, enter a bumper, or pass through a bat over >= 600
- * SIMULATED seconds at ~10x its real max speed. The ball touches both bats, but
- * only the left one is driven and aimed at. Excluded from `npm test`; runs
- * under `npm run soak` (vitest.gate.config.ts). Env vars override density for
+ * SIMULATED seconds at ~10x its real max speed. Each case drives and aims at one
+ * bat, about half of them the right one (`driveBothBats`). Excluded from
+ * `npm test`; runs under `npm run soak` (vitest.gate.config.ts). Env vars override density for
  * CI tuning; the defaults ARE the full gate.
  *
  * A red run means the spec has a seam gap, a narrow wedge or a coarse arc
@@ -58,6 +58,7 @@ describe("table soak gate — >=10-minute tunnel-proof soak on TABLE_SPEC (CCD o
       maxLaunchSpeed,
       cases,
       bullet: true,
+      driveBothBats: true,
     };
 
     const result = runSoak(config);
@@ -77,7 +78,7 @@ describe("table soak gate — >=10-minute tunnel-proof soak on TABLE_SPEC (CCD o
     reportActivity(
       "table-soak",
       soakCounts(result),
-      ["flips", "wall", "flipper0", "flipper1", "bumper", "slingshot"],
+      ["flips", "sweptBat0", "sweptBat1", "wall", "flipper0", "flipper1", "bumper", "slingshot"],
       result.setup,
     );
   }, 900_000);
