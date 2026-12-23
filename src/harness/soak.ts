@@ -767,11 +767,12 @@ function runCase(
 export function runSoak(config: SoakConfig): SoakResult {
   const bullet = config.bullet ?? true;
   // Thread the sub-stepping switch into the default Planck adapter (the FLIP-04
-  // sub-stepping control passes { subStepping: false }); when undefined the adapter's
-  // default (true) applies. `bullet` is passed independently so the two switches
-  // stay orthogonal (CCD vs the rotational sub-stepping guarantee). The table is
-  // named explicitly (default PROOF_BOX_SPEC) so the calibrated gates never
-  // depend on the adapter's own default, and the box brings its own ball radius.
+  // sub-stepping control passes { subStepping: false }); when undefined the
+  // adapter's default (true) applies. `bullet` is passed independently so the two
+  // switches stay orthogonal (CCD vs the rotational sub-stepping guarantee). The
+  // table is named explicitly (default PROOF_BOX_SPEC) so the calibrated gates
+  // never depend on the adapter's own default, and the box brings its own ball
+  // radius.
   const table = config.table ?? PROOF_BOX_SPEC;
   const tableOptions = table === PROOF_BOX_SPEC ? PROOF_BOX_WORLD : { table };
   const makeWorld =

@@ -15,10 +15,11 @@ import type { SoakConfig } from "./soak";
  * pressing it against a limit it already rests on, so it stands still.
  *
  * With the SHIPPING configuration — CCD on (`bullet: true`) AND adaptive angular
- * sub-stepping on (`subStepping: true`, D-01/plan 02-04) — the ball never passes through a bat: `flipperSweptTunnel` never trips. It is
- * checked on both bats each step, but only the left one is driven and aimed at.
- * The right bat stays on its construction motor, so this gate says nothing about
- * a right bat in motion (07-REVIEW WR-03; owner: Phase 8).
+ * sub-stepping on (`subStepping: true`, D-01/plan 02-04) — the ball never passes
+ * through a bat: `flipperSweptTunnel` never trips. It is checked on both bats
+ * each step, but only the left one is driven and aimed at. The right bat stays on
+ * its construction motor, so this gate says nothing about a right bat in motion
+ * (07-REVIEW WR-03; owner: Phase 8).
  *
  * The box is PROOF_BOX_SPEC WITHOUT its thin interior wall (id 3, y = 2.0,
  * x 0.2-0.8), from `open-proof-box.ts`. The drop starts at y = 1.4, above that

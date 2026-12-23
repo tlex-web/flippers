@@ -217,7 +217,8 @@ describe("bat/sling pinch on TABLE_SPEC (WR-03, FLIP-02, ELEM-02)", () => {
       expect(worst, `${side} bat worst ratio ${worst.toFixed(3)}`).toBeLessThanOrEqual(PINCH_RATIO);
       expect(live / FLIPS, `${side} bat live ${live}/${FLIPS}`).toBeGreaterThan(LIVE_FRACTION);
       expect(missing, `${side} bat window steps with no ball: ${missing}`).toBe(0);
-      // `flips` is the length of the sweep and cannot be zero, so it is not required.
+      // `flips` is the length of the sweep and cannot be zero, so it is not
+      // required.
       reportActivity(`sling-pinch/${side}`, { flips, live }, ["live"]);
     });
 

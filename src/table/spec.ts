@@ -209,7 +209,8 @@ export function mirrorPath(path: readonly PathNode[]): PathNode[] {
 }
 
 /**
- * Inner wall of the launch chute (x). Lane width 0.5 = ball diameter + 0.1.
+ * Inner wall of the launch chute (x). Lane width 0.5 = the v1.0 ball's
+ * diameter (0.4) + 0.1.
  * Also the ball-save chute-exit test (06-07): the save timer starts on the first
  * step the ball center plus BALL_RADIUS_M is left of this line.
  */
@@ -221,7 +222,8 @@ const CHUTE_TOP_Y = 1.9;
 /**
  * Drain line (y). The drain sensor (id 600) lies on this line between the
  * trough walls and fires on begin-contact, when the ball's rim first overlaps
- * it: about one ball radius (0.2 m) before the ball's center reaches the line.
+ * it: about one ball radius (0.2 m for the v1.0 ball) before the ball's
+ * center reaches the line.
  */
 export const DRAIN_Y = 6.05;
 
@@ -240,9 +242,10 @@ export const PLUNGER_ZONE = {
 } as const;
 
 /**
- * Bumper radius (meters), ball-relative: 1.1 · BALL_RADIUS_M = 0.22 m. A pop
- * bumper reads slightly larger than the ball, and every bumper gap below is
- * sized against this value so the ball always weaves through the cluster.
+ * Bumper radius (meters), ball-relative: 1.1 · BALL_RADIUS_M, which is 0.22 m
+ * with the v1.0 ball. A pop bumper reads slightly larger than the ball, and every
+ * bumper gap below is sized against this value so the ball always weaves through
+ * the cluster.
  */
 export const BUMPER_RADIUS_M = 1.1 * BALL_RADIUS_M;
 

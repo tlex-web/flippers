@@ -15,11 +15,11 @@ import type { SoakConfig } from "./soak";
  * With CCD on the ball must never escape a wall, enter a bumper, or pass
  * through a bat over >= 600 SIMULATED seconds at ~10x its real max speed, and
  * bumpers and slings must each be hit and kick (bumperKicks and slingKicks > 0,
- * counted apart from the post's), so the green is never vacuous. The ball save is armed on every post overlap (the
- * `ReactiveSoakWorld` default, plan 06-14, D-10), so center-post kickbacks
- * join the stress, and they must fire too (summed postKicks > 0). Excluded
- * from `npm test`; runs under `npm run soak`. Env vars override density for
- * CI tuning; the defaults ARE the full gate.
+ * counted apart from the post's), so the green is never vacuous. The ball save is
+ * armed on every post overlap (the `ReactiveSoakWorld` default, plan 06-14,
+ * D-10), so center-post kickbacks join the stress, and they must fire too (summed
+ * postKicks > 0). Excluded from `npm test`; runs under `npm run soak`. Env vars
+ * override density for CI tuning; the defaults ARE the full gate.
  *
  * A red run means a kick or the table geometry lets the ball tunnel: fix the
  * rules or the spec, never the invariant or the speeds.

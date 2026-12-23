@@ -115,8 +115,10 @@ export const MAX_FRAME_MS = 250;
  * ------------------------------------------------------------------------- */
 
 /**
- * Flipper bat length (meters) from pivot to the tip of the capsule: 2.5 ×
- * BALL_RADIUS_M, i.e. a bat a little over one ball diameter beyond the hinge.
+ * Flipper bat length (meters) from pivot to the tip of the capsule. A fixed
+ * length: 2.5 radii of the v1.0 ball (V1_BALL_RADIUS_M, 0.2 m), i.e. a bat a
+ * little over one ball diameter beyond the hinge. It does not follow
+ * BALL_RADIUS_M, so a smaller ball makes it longer in ball sizes.
  * TABLE_SPEC mounts two of these as its inverted-V bats (left and mirrored
  * right) above the drain gap. Long enough that the tip carries real linear
  * speed at the raise rate below (tip speed = FLIPPER_UP_SPEED ·
@@ -128,8 +130,8 @@ export const FLIPPER_LENGTH_M = 0.5;
 /**
  * Flipper capsule core half-thickness (meters) — feel-tuned (D-07). Retuned up
  * from the Phase-1 stress value (0.04, deliberately razor-thin) to match the
- * rounded tip radius so the bat is a symmetric "stadium": the huge 0.2 m ball
- * now rides a real 14 cm-wide face instead of a sliver, giving a clean, jitter-
+ * rounded tip radius so the bat is a symmetric "stadium": the huge 0.2 m v1.0
+ * ball now rides a real 14 cm-wide face instead of a sliver, giving a clean, jitter-
  * free catch/cradle (FLIP-03). Equal to FLIPPER_TIP_RADIUS_M by construction.
  */
 export const FLIPPER_HALF_WIDTH_M = 0.07;
@@ -147,7 +149,8 @@ export const FLIPPER_TIP_RADIUS_M = 0.07;
  * Raise motor speed (rad/s) — snappy but bounded (D-04/D-05). +1 through the
  * `setFlipperMotor` hook maps to +FLIPPER_UP_SPEED. Chosen so the D-01 anti-
  * tunnel sub-step count stays tiny at this ω: N = ceil(ω · L · FIXED_DT /
- * (0.5 · r)) = ceil(30 · 0.5 · (1/120) / (0.5 · 0.2)) = 2 (plan 02-04). The
+ * (0.5 · r)) = ceil(30 · 0.5 · (1/120) / (0.5 · 0.2)) = 2 with the 0.2 m v1.0
+ * ball (plan 02-04). The
  * high maxMotorTorque below saturates the bat to this speed within ~1 fixed
  * step → sub-frame snap (FLIP-01) falls out for free.
  */
@@ -167,7 +170,8 @@ export const FLIPPER_RETURN_SPEED = 20;
  * with a large margin:
  *   1. Never yields at the limit: it must exceed the ball's gravity torque at the
  *      tip τ_g = m · g_inplane · FLIPPER_LENGTH_M, where m = BALL_DENSITY · π ·
- *      BALL_RADIUS_M² = 1 · π · 0.2² ≈ 0.126 kg and g_inplane = IN_PLANE_GRAVITY
+ *      r² = 1 · π · 0.2² ≈ 0.126 kg for the v1.0 ball (a smaller ball is lighter,
+ *      so the margin only grows) and g_inplane = IN_PLANE_GRAVITY
  *      ≈ 4.61 m/s² → τ_g ≈ 0.126 · 4.61 · 0.5 ≈ 0.29 N·m. 500 N·m exceeds this by
  *      ~1700× → the held cradle (D-06(1)) is rock-solid, the bat never sags off
  *      the upper limit under the ball's weight.
@@ -214,10 +218,11 @@ export const FLIPPER_UPPER_ANGLE = Math.PI / 8;
  *
  * Sized so `N ≤ ~4` at any ω with a 0.2 m ball (a smaller ball raises the
  * bound, see `PlanckWorld`): N = 4 corresponds to
- *   ω ≈ 4 · 0.5 · BALL_RADIUS_M / (FLIPPER_LENGTH_M · FIXED_DT)
+ *   ω ≈ 4 · 0.5 · V1_BALL_RADIUS_M / (FLIPPER_LENGTH_M · FIXED_DT)
  *     = 4 · 0.5 · 0.2 / (0.5 · 1/120) = 96 rad/s.
- * At the feel-tuned FLIPPER_UP_SPEED (30 rad/s) N = 2, far under this bound — the
- * cap never engages in normal play; it is purely the pathological-ω backstop.
+ * With the v1.0 ball N = 2 at the feel-tuned FLIPPER_UP_SPEED (30 rad/s), far
+ * under this bound — the cap never engages in normal play; it is purely the
+ * pathological-ω backstop.
  */
 export const FLIPPER_MAX_ANGULAR_SPEED = 96;
 
@@ -237,8 +242,8 @@ export const FLIPPER_MAX_ANGULAR_SPEED = 96;
 export const BALL_DENSITY = 1;
 
 /**
- * Ball mass (kg) for a given radius: m = BALL_DENSITY · π · r². At
- * `BALL_RADIUS_M` (0.2 m) that is π · 0.04 ≈ 0.1257 kg. This is the single
+ * Ball mass (kg) for a given radius: m = BALL_DENSITY · π · r². For the
+ * v1.0 ball (0.2 m) that is π · 0.04 ≈ 0.1257 kg. This is the single
  * density source shared by the adapter's ball fixture, the sandbox KE
  * readout and the rules' kick math, so an impulse j = m · Δv lands exactly the
  * velocity change it was computed for.
