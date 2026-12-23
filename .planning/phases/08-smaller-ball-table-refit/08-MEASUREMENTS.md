@@ -129,3 +129,49 @@ Every control must fail, or its partner proves nothing. All of them still fail o
 - The old sling at 0.09 m has the least room, as in 08-07 and 08-09. Its number did not move.
 - Ball search runs with the 0.2 m ball on the v1.0 hinge in every build, so its three columns are the same run.
 - With the normal kickback speed the top speed in the last test is 8.5, 7.2 and 6.9 m/s.
+
+## Session 1
+
+2026-12-23, plan 08-11. Played commit: `0ebd40d`. Four production builds side by side: v1.0 (tag `v1.0`), 0.12, 0.10 and 0.09 m.
+
+The question: "Which size do you want (0.12, 0.10, 0.09 or none yet), and does it ship as it is or what should change first? Please also say whether C and F are okay."
+
+The user's reply, word for word:
+
+> 0.10, ship, c and f ok, 144 yes can test later on a different screen with 240Hz
+
+The message before the reply showed, for each size, the root share, the bot's ball times, the balls lost untouched, the right-orbit counts, the things to look at and the six defaults. The reply does not say how long each build was played.
+
+| Question | Answer | What follows |
+|---|---|---|
+| Size | "0.10" | 0.10 m |
+| Does it ship as it is? | "ship" | Yes, with no change |
+| C. 54 to 55% counts as meeting the 50% goal | "c and f ok" | No second refit round. At 0.10 m, 83 of 152 = 55% clear, so no goal is missed and no record is needed |
+| F. The comparison with the v1.0 replays stops when the size ships | "c and f ok" | 08-13 retires it |
+| A. Difficulty, tip gap of 1.7 ball widths | Not commented | Default kept |
+| B. Small slings, face of 0.27 m | Not commented | Default kept |
+| D. The saucer goes into the open center | Not commented | Default kept |
+| E. The cabinet is narrower, 0.20 m at this size | Not commented | Default kept |
+| Feel: heavy, not floaty? | Not commented | Asked again in session 2 |
+| Drains: too often, fine, too rarely? | Not commented | Asked again in session 2. The message had said that the bot loses 14.0% of the 0.10 m balls untouched, against 0.6% on v1.0 |
+| The ball: easy to follow, also when fast? | Not commented | BALL-06 has no words of the user yet, so session 2 has to ask |
+| Narrow window: does the score bar look right? | Not commented | Nothing changes |
+| 144 Hz | "144 yes can test later on a different screen with 240Hz" | Session 2 is played on that screen, see below |
+
+"Not commented" is not an approval. "Ship" covers the table as it was played. It is not the approval that BALL-04 asks for, which is session 2 (08-18).
+
+**For session 2.** The display used in session 1 runs at 60 Hz at most (1920 x 1200, modes at 24, 30, 48 and 60 Hz). The user's other screen has 240 Hz. For the approval it has to be set to 60 Hz for one game and to 144 Hz for another; a game at 240 Hz replaces neither.
+
+### Decisions
+
+Picked size: 0.10 m
+
+Round 2: not needed, the user picked a size that meets the 50% goal and asked for no change
+
+Other changes: none
+
+Replay comparison: retire
+
+Refit cap: 2
+
+Ship verdict: yes, 0.10 m, session 1, "0.10, ship, c and f ok, 144 yes can test later on a different screen with 240Hz"
