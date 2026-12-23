@@ -17,7 +17,7 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
 **Shipped:** v1.0 MVP on 2026-11-25 (12 phases, 84 plans, 195 tasks; 2026-07-15 → 2026-11-25).
 
 - **Code:** about 15,750 lines of TypeScript source in `src/` plus about 28,400 lines of tests (69 test files, 1,523 tests, a 630 s seeded soak gate). The production build is about 311 kB (79 kB gzip), with zero image, font or audio assets.
-- **Stack:** Planck.js 1.5.0, Canvas 2D, Web Audio, Vite 8.4.5, TypeScript 5.9.3 (strict), Vitest 4, ESLint 9 + Prettier, jsdom 31.0.1 (dev only, favicon gate).
+- **Stack:** Planck.js 1.5.1, Canvas 2D, Web Audio, Vite 8.4.5, TypeScript 5.9.3 (strict), Vitest 4, ESLint 9 + Prettier, jsdom 31.0.1 (dev only, favicon gate).
 - **Audit:** v1.0 audit at e6ab1a5: requirements 28/28, integration 36/36, flows 8/8, status `tech_debt` (no gaps).
 - **Known issues and tech debt:** see `.planning/milestones/v1.0-MILESTONE-AUDIT.md`. The main items:
   - Root-strip flips (d < 0.25 m) still meet the sling's inlane corner (10/139 clear). Fixing it needs a bat-to-ball rescale (pending todo).

@@ -835,7 +835,7 @@ export class PlanckWorld implements PhysicsWorld {
    * keeps its warm-started limit impulse and stays pinned. The joint's internal
    * impulse fields are deliberately never written: only the public toggle is
    * used, and src/physics/flipper-response.test.ts pins the behavior it relies
-   * on for planck@1.5.0. (Toggling the MOTOR in the same call does nothing:
+   * on for planck@1.5.1. (Toggling the MOTOR in the same call does nothing:
    * Planck zeroes the motor impulse only when the motor is disabled at step
    * time.)
    *

@@ -15,7 +15,7 @@ import { FixedStepLoop } from "../sim/loop";
  *
  * What it pins: a bat answers a commanded direction change within 2 fixed
  * steps however long it was held into a joint limit before. This is the
- * planck@1.5.0 joint behavior the adapter's reset relies on: Planck warm-starts
+ * planck@1.5.1 joint behavior the adapter's reset relies on: Planck warm-starts
  * the revolute joint's accumulated limit impulse, so a bat held into a limit
  * carries a stale impulse reserve that a reversed motor must first unwind (the
  * ~15-step dead time). `setFlipperMotor` clears it through the public
@@ -68,7 +68,7 @@ const WORLDS = [
   },
 ] as const;
 
-describe("setFlipperMotor response latency (planck@1.5.0 joint pin, G-04-10)", () => {
+describe("setFlipperMotor response latency (planck@1.5.1 joint pin, G-04-10)", () => {
   for (const w of WORLDS) {
     const ids = w
       .make()
