@@ -23,12 +23,16 @@ describe("the drain bot", () => {
   });
 
   it("plays the seeds from firstSeed on, one after the other", () => {
-    const row = runDrainBot({ table: TABLE_SPEC, firstSeed: 1000, balls: 3 });
-    const alone = [play(1000), play(1001), play(1002)];
+    // Three seeds whose balls drain within 16 s of play altogether at every ball
+    // size. Ball 1002 lasts 59 s at 0.12 m, and playing it twice took longer than the
+    // 5 s limit when the whole suite ran (08-10).
+    const row = runDrainBot({ table: TABLE_SPEC, firstSeed: 1060, balls: 3 });
+    const alone = [play(1060), play(1061), play(1062)];
     const total = (of: (b: (typeof alone)[number]) => number) =>
       alone.reduce((sum, b) => sum + of(b), 0);
     expect(row.balls).toBe(3);
     expect(row.mean).toBeCloseTo(total((b) => b.seconds) / 3, 9);
+    expect(row.flips).toBeGreaterThan(0);
     expect(row.flips).toBe(total((b) => b.flips));
     expect(row.batHits).toBe(total((b) => b.batHits));
   });
