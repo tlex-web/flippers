@@ -64,7 +64,7 @@ The order follows what depends on what. Every shot, target and mission sits on t
   - The refactor stores launch, nudge, ball-search and sling-threshold impulses as speeds, derives the plunger rest position from the radius, gives each physics world its own radius (the proof box stays at 0.2 m), and makes tests import the radius instead of repeating 0.2. Criteria 3 to 5 prepare BALL-01, BALL-03 and BALL-05.
   - Nothing here may change play on purpose. A change that alters a replay belongs in the next phase.
 
-**Plans**: 6/8 plans executed (8 waves)
+**Plans**: 7/8 plans executed (8 waves)
 
 Plans:
 **Wave 1**
@@ -86,7 +86,7 @@ Plans:
 - [x] 07-06-PLAN.md — Every gate and probe reports what it checked and fails at zero [wave 6]
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 07-07-PLAN.md — The build setting `VITE_BALL_RADIUS_M` [wave 7]
+- [x] 07-07-PLAN.md — The build setting `VITE_BALL_RADIUS_M` [wave 7]
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 07-08-PLAN.md — Size check at 0.12, 0.10 and 0.09 m: headless, then one browser game each [wave 8]
@@ -209,7 +209,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 7. Updates & Groundwork | 6/8 | In Progress | - |
+| 7. Updates & Groundwork | 7/8 | In Progress | - |
 | 8. Smaller Ball & Table Refit | 0/TBD | Not started | - |
 | 9. New Targets | 0/TBD | Not started | - |
 | 10. Missions & Ranks | 0/TBD | Not started | - |

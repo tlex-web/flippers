@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 07
 current_phase_name: Updates & Groundwork
 status: executing
-stopped_at: Completed 07-06-PLAN.md
-last_updated: "2026-12-23T01:23:50.082Z"
+stopped_at: Completed 07-07-PLAN.md
+last_updated: "2026-12-23T01:36:49.515Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 07 execution started
-state_head: 0c981f51388405dab7fe2c0db717eb5f08d54714
+state_head: f6a1d38441177f267604070e51b5e703f468b276
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 8
-  completed_plans: 6
+  completed_plans: 7
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-22)
 ## Current Position
 
 Phase: 07 (Updates & Groundwork) — EXECUTING
-Plan: 7 of 8
+Plan: 8 of 8
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 07 execution started
 
@@ -160,6 +160,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 07 P04 | 5min | 1 tasks | 16 files |
 | Phase 07 P05 | 3min | 1 tasks | 15 files |
 | Phase 07 P06 | 9min | 1 tasks | 18 files |
+| Phase 07 P07 | 8min | 1 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -186,6 +187,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 07]: Tests take the table ball's radius and mass from BALL_RADIUS_M and ballMass; an impulse measured on the v1.0 ball is scaled by mass.
 - [Phase 07]: Every gate and probe reports its activity through reportActivity and fails at zero; npm run check also fails when one of the twelve printed no line (07-06).
 - [Phase 07]: The short FLIP-04 green runs 3 s instead of 1 s, because in 1 s no case ever reached a bat. The FLIP-04 gate's own launch is unchanged and logged in the phase's deferred-items.md.
+- [Phase 07]: VITE_BALL_RADIUS_M chooses the table ball radius: unset is exactly 0.2 m, and a blank, non-numeric or out-of-range value (0.05 to 0.2) stops the dev server and the build. The deployed site never sets it (07-07).
+- [Phase 07]: Below 0.2 m only nine real-table test files fail (12, 23 and 15 tests at 0.12, 0.10 and 0.09 m); Phase 8 refits those. The per-file list is in 07-07-SUMMARY.md.
 
 ### Pending Todos
 
@@ -240,8 +243,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T01:23:49.909Z
-Stopped at: Completed 07-06-PLAN.md
+Last session: 2026-12-23T01:36:49.420Z
+Stopped at: Completed 07-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
