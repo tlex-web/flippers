@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 import { reportActivity } from "./activity";
+import { openBoxWorlds } from "./open-proof-box";
 import { runSoak, soakCounts } from "./soak";
 import type { SoakConfig, SoakFailure } from "./soak";
 
@@ -88,16 +89,15 @@ function firstFlipperFailure(failures: readonly SoakFailure[]): SoakFailure {
 
 describe("FLIP-04 bounded green — shipping config holds the peak-ω fling", () => {
   it("CCD + sub-stepping ON: the fast bat never passes through the ball (short sweep)", () => {
+    const box = openBoxWorlds({ subStepping: true });
     const result = runSoak({
       seed: 0xb0a7,
-      // 3 s, as in the gate. With CCD on, every drop meets the thin wall above the
-      // bat first; within 1 s no case ever reached a bat (07-06).
-      durationSeconds: 3,
+      durationSeconds: 3, // as in the gate
       maxLaunchSpeed: 105, // same ~10× fling as the full gate
       cases: 12,
       bullet: true,
-      subStepping: true,
       flipperNegativeControl: true,
+      makeWorld: box.makeWorld,
     });
 
     expect(result.bullet).toBe(true);
@@ -106,7 +106,15 @@ describe("FLIP-04 bounded green — shipping config holds the peak-ω fling", ()
     // Non-vacuous: the sweep actually ran.
     expect(result.casesRun).toBe(12);
     expect(result.simulatedSeconds).toBeGreaterThan(0);
-    reportActivity("flipper-tunnel/green", soakCounts(result), ["flips", "flipper"], result.setup);
+    // Every drop reached a bat before anything else could slow it down.
+    const batFirst = box.batFirst();
+    expect(batFirst, "cases whose first contact is a bat").toBe(12);
+    reportActivity(
+      "flipper-tunnel/green",
+      { ...soakCounts(result), batFirst },
+      ["flips", "flipper", "batFirst"],
+      result.setup,
+    );
   });
 });
 
@@ -180,13 +188,13 @@ describe("FLIP-04 sub-stepping teeth — the mechanism holds it, RED when forced
     // Planck's translational CCD catches the fling regardless of sub-stepping, so
     // even sub-stepping OFF stays green (a bullet:true "teeth" control would be a
     // false green — it would prove CCD, not the sub-stepping mechanism).
-    const ccdOnSubstepOff = runSoak({
-      ...TEETH_BASE,
-      bullet: true,
-      subStepping: false,
-    });
+    // In the open box: in the full one the thin wall above the bat catches it.
+    const box = openBoxWorlds({ subStepping: false });
+    const ccdOnSubstepOff = runSoak({ ...TEETH_BASE, bullet: true, makeWorld: box.makeWorld });
     expect(ccdOnSubstepOff.passed).toBe(true);
     expect(flipperFailures(ccdOnSubstepOff.failures)).toEqual([]);
+    const ccdOnBatFirst = box.batFirst();
+    expect(ccdOnBatFirst, "cases whose first contact is a bat").toBe(TEETH_CASES);
     reportActivity(
       "flipper-tunnel/isolation",
       {
@@ -195,8 +203,9 @@ describe("FLIP-04 sub-stepping teeth — the mechanism holds it, RED when forced
         onFlipper: on.activity.contacts.flipper ?? 0,
         ccdOnFlips: ccdOnSubstepOff.activity.flips,
         ccdOnFlipper: ccdOnSubstepOff.activity.contacts.flipper ?? 0,
+        ccdOnBatFirst,
       },
-      ["failures", "onFlips", "onFlipper", "ccdOnFlips", "ccdOnFlipper"],
+      ["failures", "onFlips", "onFlipper", "ccdOnFlips", "ccdOnFlipper", "ccdOnBatFirst"],
       on.setup,
     );
   });

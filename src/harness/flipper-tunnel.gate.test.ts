@@ -1,10 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-import { PlanckWorld } from "../physics/planck-world";
-import type { CollisionEvent } from "../physics/types";
-import { PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
-import type { TableSpec } from "../table/spec";
 import { reportActivity } from "./activity";
+import { openBoxWorlds } from "./open-proof-box";
 import { describeFailure, runSoak, soakCounts } from "./soak";
 import type { SoakConfig } from "./soak";
 
@@ -22,7 +19,7 @@ import type { SoakConfig } from "./soak";
  * a right bat in motion (07-REVIEW WR-03; owner: Phase 8).
  *
  * The box is PROOF_BOX_SPEC WITHOUT its thin interior wall (id 3, y = 2.0,
- * x 0.2-0.8). The drop starts at y = 1.4, above that wall, and the wall covers
+ * x 0.2-0.8), from `open-proof-box.ts`. The drop starts at y = 1.4, above that wall, and the wall covers
  * most of the bat, so with CCD on it stopped every drop first: only 32 of the 210
  * cases ever touched a bat, at 12.8 m/s at most (07-06). In the open box the first
  * contact of every case is a bat, at 104.7 m/s, and the gate fails if that stops
@@ -41,20 +38,6 @@ import type { SoakConfig } from "./soak";
  * (headless 120 Hz stepping), so the >=600s floor completes in seconds of real
  * time; density is env-tunable for CI, defaults ARE the full gate.
  */
-
-/** The proof box without its thin interior wall (id 3), which covers the bat. */
-const OPEN_PROOF_BOX: TableSpec = PROOF_BOX_SPEC.filter((el) => el.id !== 3);
-
-/** A world that remembers what its ball touched first. */
-class FirstContactWorld extends PlanckWorld {
-  firstContact: CollisionEvent["elementKind"] | null = null;
-
-  override drainEvents(): readonly CollisionEvent[] {
-    const events = super.drainEvents();
-    this.firstContact ??= events[0]?.elementKind ?? null;
-    return events;
-  }
-}
 
 const DEFAULT_DURATION_SECONDS = 3;
 const DEFAULT_CASES = 210; // 210 × 3s = 630s simulated (>= the 600s / 10-min floor)
@@ -90,7 +73,9 @@ describe("FLIP-04 gate — >=10-minute flipper-primary peak-ω soak (sub-steppin
     // The configured sweep must cover at least the 10-minute simulated floor.
     expect(cases * durationSeconds).toBeGreaterThanOrEqual(MIN_SIMULATED_SECONDS);
 
-    const worlds: FirstContactWorld[] = []; // one per case
+    // Built here and not through `config.table`, which would bring the shipped
+    // ball: these worlds keep the proof box's own 0.2 m ball.
+    const box = openBoxWorlds({ subStepping: true }); // adaptive sub-stepping on (D-01)
     const config: SoakConfig = {
       seed,
       durationSeconds,
@@ -98,18 +83,7 @@ describe("FLIP-04 gate — >=10-minute flipper-primary peak-ω soak (sub-steppin
       cases,
       bullet: true, // CCD on — the shipping configuration
       flipperNegativeControl: true, // flipper-primary drive at peak ω (boundary isolated)
-      // Built here and not through `config.table`, which would bring the shipped
-      // ball: PROOF_BOX_WORLD keeps this gate's own 0.2 m ball.
-      makeWorld: ({ bullet }) => {
-        const world = new FirstContactWorld({
-          ...PROOF_BOX_WORLD,
-          table: OPEN_PROOF_BOX,
-          bullet,
-          subStepping: true, // adaptive angular sub-stepping on (D-01)
-        });
-        worlds.push(world);
-        return world;
-      },
+      makeWorld: box.makeWorld,
     };
 
     const result = runSoak(config);
@@ -125,7 +99,7 @@ describe("FLIP-04 gate — >=10-minute flipper-primary peak-ω soak (sub-steppin
     // Non-vacuous: the full dense sweep actually ran.
     expect(result.casesRun).toBe(cases);
     // Every drop reached a bat before anything else could slow it down.
-    const batFirst = worlds.filter((world) => world.firstContact === "flipper").length;
+    const batFirst = box.batFirst();
     expect(batFirst, "cases whose first contact is a bat").toBe(cases);
     reportActivity(
       "flipper-tunnel",

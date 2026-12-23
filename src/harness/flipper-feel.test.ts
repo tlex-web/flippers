@@ -8,14 +8,14 @@ import {
   ballMass,
 } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import { PROOF_BOX_BALL_RADIUS_M, PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
-import type { TableSpec } from "../table/spec";
+import { PROOF_BOX_BALL_RADIUS_M, PROOF_BOX_WORLD } from "../table/spec";
 import type { PhysicsWorld } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
+import { OPEN_PROOF_BOX } from "./open-proof-box";
 
-/**
- * The FLIP-02 launch rig: PROOF_BOX_SPEC without its thin interior wall (id 3,
- * y = 2.0, x 0.2-0.8). That wall sits ~0.12 m above a ball placed at rFrac 0.8
+/*
+ * The FLIP-02 launch rig is OPEN_PROOF_BOX: PROOF_BOX_SPEC without its thin
+ * interior wall (id 3, y = 2.0, x 0.2-0.8). That wall sits ~0.12 m above a ball placed at rFrac 0.8
  * on the left bat. Since 04-09 removed the ~11-step limit-impulse dead time on
  * the raise (G-04-10), the bat flings the tip ball into that wall within ~3
  * steps and the pinch between the rising bat and the wall ejects it at ~16 m/s
@@ -24,7 +24,6 @@ import { FixedStepLoop } from "../sim/loop";
  * free-flight measurement, so it runs on an unobstructed box; PROOF_BOX_SPEC
  * itself stays untouched ("Do not edit") and the FLIP-03 cradle cases keep it.
  */
-const OPEN_PROOF_BOX: TableSpec = PROOF_BOX_SPEC.filter((el) => el.id !== 3);
 
 /**
  * FLIPPER FEEL proofs — the Core-Value "fling realistically" (FLIP-02) and "heavy,
