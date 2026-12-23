@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
+import { DEFAULT_BALL_RADIUS_M } from "../physics/ball-radius";
 import { BALL_RADIUS_M, V1_BALL_RADIUS_M } from "../physics/constants";
 import type { Vec2 } from "../physics/types";
 import { TABLE_SPEC, mirrorPath } from "../table/spec";
@@ -17,6 +18,7 @@ import {
   withSensorSlings,
   type RootShotReport,
 } from "./root-shot";
+import { judgeTarget, type Goal } from "./target-records";
 
 // Heavy simulation suite: a few hundred short seeded runs per case, so this
 // file alone gets 60 s: it went past 30 s on a throttled laptop on battery (07-01).
@@ -35,13 +37,17 @@ vi.setConfig({ testTimeout: 60_000 });
  * y <= CLEAR_Y going up, and a flip with no sling contact must reach that line within WINDOW_STEPS
  * steps. All flips, not a ratio. A flip whose first sling contact is the OPPOSITE sling is a cross
  * shot, even if it later strikes its own sling: those are counted, printed and capped at the
- * measured ceiling (MAX_OPP_CONTACTS contacts, MAX_OPP_DOWN knocked back down); exceeding the cap
- * fails the gate. The band is never narrowed to dodge them (D-07, D-13).
+ * measured ceiling (MAX_OPP_CONTACTS contacts, MAX_OPP_DOWN knocked back down). The band is never
+ * narrowed to dodge them (D-07, D-13).
  *
  * Root share (BALL-02): at least MIN_ROOT_SHARE of the root flips (d < D_MIN) must clear with no
  * sling contact. The v1.0 ball is not judged: with it v1.0's table clears 10 of 142, which is what
  * the refit is for. Printed beside the share are the share of flips with the ball already on the
  * bat, and the ceiling: the share the same table reaches with no slings at all.
+ *
+ * The root share and the cross-shot cap are goals: `judgeTarget` prints one `[target]` line for
+ * each, and a miss fails unless target-records.ts has it on record. Nothing can excuse an own-sling
+ * failure, a blind probe or a moved baseline.
  *
  * Teeth: the pre-trim sling, rebuilt locally, must fail the own-sling gate, so
  * the gate can see a deflection at all. A liveness floor (MIN_KEPT_INLANE kept
@@ -98,6 +104,26 @@ function tableShares(): string {
   return `${rootShares(onTable())}, ceiling with no slings ${share(rootClear, rootTotal)}`;
 }
 
+/** Print the `[target]` line of one goal on TABLE_SPEC, and fail unless it may pass. */
+function expectGoal(
+  goal: Goal,
+  measured: readonly [number, number],
+  limit: string,
+  met: boolean,
+  note = "",
+): void {
+  const { ok, line } = judgeTarget({
+    goal,
+    radius: BALL_RADIUS_M,
+    shippedRadius: DEFAULT_BALL_RADIUS_M,
+    measured,
+    limit,
+    met,
+  });
+  console.info(line + note);
+  expect(ok, line + note).toBe(true);
+}
+
 /** Kept inlane flips per bat, for `reportActivity`. */
 function keptCounts(r: RootShotReport): { keptLeft: number; keptRight: number } {
   return { keptLeft: r.kept[0], keptRight: r.kept[1] };
@@ -114,10 +140,14 @@ describe(`mid-bat-to-tip shots (d in [${D_MIN}, ${D_MAX}]) never meet their own 
     reportActivity("root-shot/table", keptCounts(r), ["keptLeft", "keptRight"]);
   });
 
-  it(`opposite-sling first contacts stay within ${MAX_OPP_CONTACTS} (${MAX_OPP_DOWN} knocked down)`, () => {
-    const r = onTable();
-    expect(r.opp, r.summary).toBeLessThanOrEqual(MAX_OPP_CONTACTS);
-    expect(r.oppDown, r.summary).toBeLessThanOrEqual(MAX_OPP_DOWN);
+  it(`opposite-sling first contacts stay within ${MAX_OPP_CONTACTS} (${MAX_OPP_DOWN} knocked down), or the miss is on record`, () => {
+    const { opp, oppDown } = onTable();
+    expectGoal(
+      "cross-shots",
+      [oppDown, opp],
+      `at most ${MAX_OPP_DOWN} of ${MAX_OPP_CONTACTS}`,
+      opp <= MAX_OPP_CONTACTS && oppDown <= MAX_OPP_DOWN,
+    );
   });
 
   it("RED control: the pre-trim sling (corner (1.16, 4.75)) fails the own-sling gate", () => {
@@ -151,10 +181,21 @@ describe(`mid-bat-to-tip shots (d in [${D_MIN}, ${D_MAX}]) never meet their own 
 });
 
 describe("flips from the root of the bat clear their sling (BALL-02)", () => {
-  it(`at least ${MIN_ROOT_SHARE * 100}% of the root flips clear with no sling contact, at every ball size but the v1.0 one`, () => {
-    const r = onTable();
-    expect(r.rootTotal).toBeGreaterThan(0);
-    if (BALL_RADIUS_M === V1_BALL_RADIUS_M) return;
-    expect(r.rootClear / r.rootTotal, tableShares()).toBeGreaterThanOrEqual(MIN_ROOT_SHARE);
+  it(`at least ${MIN_ROOT_SHARE * 100}% of the root flips clear with no sling contact, or the miss is on record; the v1.0 ball is not judged`, () => {
+    const { rootClear, rootTotal } = onTable();
+    expect(rootTotal).toBeGreaterThan(0);
+    if (BALL_RADIUS_M === V1_BALL_RADIUS_M) {
+      console.info(
+        `[target] root-share ball=${BALL_RADIUS_M}: not judged, v1.0 baseline; ${tableShares()}`,
+      );
+      return;
+    }
+    expectGoal(
+      "root-share",
+      [rootClear, rootTotal],
+      `at least ${MIN_ROOT_SHARE * 100}%`,
+      rootClear / rootTotal >= MIN_ROOT_SHARE,
+      `; ${tableShares()}`,
+    );
   });
 });

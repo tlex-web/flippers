@@ -104,7 +104,8 @@ describe("judgeTarget: when a missed goal may pass", () => {
       { ...SHIPPED_MISS, measured: [71, 150] as const },
     ]) {
       const { ok, line } = judgeTarget(result, [ACCEPTED]);
-      expect(line).toContain("ACCEPTED");
+      expect(line).toContain("[target] root-share ball=0.1: ACCEPTED");
+      expect(line).not.toContain("MISSED");
       expect(line).toContain('"47 percent is fine"');
       expect(ok).toBe(true);
     }
