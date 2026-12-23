@@ -13,7 +13,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "soak": "vitest run --config vitest.gate.config.ts --testTimeout=900000",
-    "record:replays": "vitest run --config vitest.record.config.ts --reporter=default"
+    "record:replays": "vitest run --config vitest.record.config.ts --reporter=default",
+    "check": "node scripts/check.mjs"
   },
   "dependencies": {
     "planck": "1.5.0"
