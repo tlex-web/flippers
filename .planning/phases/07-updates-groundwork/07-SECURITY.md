@@ -54,7 +54,7 @@ Evidence is L1: grep and command results at 51fbe7a, after both rounds of review
 | T-07-19 | Repudiation | a small-size problem noticed and then lost | medium | mitigate | Four resting spots are RS-01 to RS-04 in the disposition ledger, owned by Phase 8 | closed |
 | T-07-20 | Spoofing | a size check that runs at 0.2 m | medium | mitigate | `sizeProblems` in `check.mjs:184` compares the size in each line with the one asked for; mutation in 07-08-SUMMARY | closed |
 | T-07-21 | Spoofing | a skipped comparison read as a match | high | mitigate | `--with-skipped-tests` rerun: "FAILED: 23 skipped tests", exit 1. The runner drops the size setting from its children | closed |
-| T-07-22 | Spoofing | a small-size proof that ran at 0.2 m | medium | mitigate | Each run's `[activity]` lines must name the requested size (07-07 acceptance check) | closed |
+| T-07-22 | Spoofing | a small-size proof that ran at 0.2 m | medium | mitigate | Rerun at 0.12, 0.10 and 0.09 m: the two gates on the real table name the requested size. The proof-box gates name 0.2 m, which is the ball they are built for (IN-06). `check.mjs` compares the size for the size checks | closed |
 | T-07-SC | Tampering | npm installs | high | mitigate | `package-lock.json` changed in three commits only (3439de0, 6801f09, f6dd378), all in 07-02. No new top-level package | closed |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
