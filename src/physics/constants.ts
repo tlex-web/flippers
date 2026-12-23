@@ -265,7 +265,7 @@ export function ballMass(radius: number): number {
  * impulses with the mass of the ball being launched (j = v · ballMass(radius)),
  * so a ball of any size leaves at the same speed. Climb height under linear
  * damping k = BALL_LINEAR_DAMPING and in-plane gravity g = IN_PLANE_GRAVITY is
- * h(v) = v/k − (g/k²) · ln(1 + k·v/g). The chute is ≈ 4.3 m from PLUNGER_REST
+ * h(v) = v/k − (g/k²) · ln(1 + k·v/g). The chute is ≈ 4.4 m from PLUNGER_REST
  * to its top (y 1.9), so clearing it needs v ≳ 8 m/s. Every launch stays far
  * below the 60 m/s soak ceiling.
  * ------------------------------------------------------------------------- */
@@ -295,7 +295,7 @@ export const PLUNGER_MIN_SPEED = 0.4 / ballMass(V1_BALL_RADIUS_M);
 
 /**
  * Launch speed (m/s) of a full-charge release: about 11.94 m/s, a ≈ 9 m damped
- * climb, so a full plunge clears the 4.3 m chute with margin and rides the
+ * climb, so a full plunge clears the 4.4 m chute with margin and rides the
  * top-right arc onto the playfield. Charge maps linearly between
  * PLUNGER_MIN_SPEED and this cap (threat T-03-10: the launch is bounded).
  *

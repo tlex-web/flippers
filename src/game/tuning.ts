@@ -188,8 +188,10 @@ export const WARNING_FLASH_STEPS = 120;
 // ---------------------------------------------------------------------------
 //
 // Runs only while tilted, when the flippers, nudges and kickers are all dead
-// and nothing else can free a ball resting in a dead bat's hinge pocket or on
-// a bumper apex (6590dce IN-04). Real-pinball ball-search convention: kick the
+// and nothing else can free a ball that came to rest (6590dce IN-04). On v1.0's
+// table that happened in a dead bat's hinge pocket or on a bumper apex. The refitted
+// table has no such place (table-gaps, trap-sweep), so this is a safety net now.
+// Real-pinball ball-search convention: kick the
 // ball, and if that fails, give it up and end the ball. Counted in fixed steps,
 // never a wall clock.
 
@@ -211,8 +213,8 @@ export const BALL_SEARCH_SPEED_EPS = 0.05;
  * Search kick as a velocity change (m/s), applied horizontally toward
  * PLAYFIELD_CENTER_X through `applyImpulse` as this speed times the ball's mass
  * (velocity only, never a position write). Equal to NUDGE_SPEED, about 1.19 m/s.
- * Probe: it frees both hinge pockets (drain in 101 steps) and all three bumper
- * apexes; kicks up, down or away from the centre re-trap the hinge ball, 8 of 8.
+ * Probe on v1.0's table: it frees both hinge pockets (drain in 101 steps) and all
+ * three bumper apexes; kicks up, down or away from the centre re-trap the hinge ball, 8 of 8.
  */
 export const BALL_SEARCH_KICK_SPEED = NUDGE_SPEED;
 

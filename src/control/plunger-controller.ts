@@ -126,8 +126,8 @@ export class PlungerController {
     const ball = this.restingBallInZone(ballId);
     if (ball) {
       // Blend between two impulses, not two speeds: blending the speeds rounds
-      // differently on 32 of the 81 charge steps, and v1.0 would not
-      // replay bit for bit.
+      // differently on 32 of the 81 charge steps, and those launches would no
+      // longer be v1.0's to the last bit.
       const m = ballMass(ball.radius);
       const min = PLUNGER_MIN_SPEED * m;
       const max = PLUNGER_MAX_SPEED * m;

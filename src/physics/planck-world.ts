@@ -302,8 +302,9 @@ export class PlanckWorld implements PhysicsWorld {
    * Diagnostic: the `N` chosen by the LAST `step()`'s adaptive sub-stepping
    * (D-01). A concrete-class field ONLY — deliberately NOT on the `PhysicsWorld`
    * interface, so engine internals never leak into the contract. The 02-04 unit
-   * test reads it to assert the sub-step law (1 at rest, 2 at up-speed, bounded
-   * under a hard drive, 1 when sub-stepping is disabled).
+   * test reads it to assert the sub-step law (1 at rest; at up-speed 2 with the
+   * proof box's 0.2 m ball and 3 with a 0.10 m one; bounded under a hard drive; 1
+   * when sub-stepping is disabled).
    */
   lastSubStepCount = 1;
 

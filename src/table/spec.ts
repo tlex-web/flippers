@@ -186,7 +186,7 @@ export const PROOF_BOX_WORLD = {
  *       overshoot past the raise limit included (tested in table-world.test.ts).
  * ------------------------------------------------------------------------- */
 
-/** Cabinet height (meters). Portrait ≈ 1.9 : 1. */
+/** Cabinet height (meters). Portrait, 2 : 1 with the 0.10 m ball. */
 export const HEIGHT_M = 6.4;
 
 /**
@@ -514,8 +514,8 @@ export const TABLE_SPEC: TableSpec = [
   { id: 142, kind: "wall", path: mirrorPath(LEFT_LANE_GUIDE) },
   { id: 150, kind: "wall", path: LEFT_ORBIT_GUIDE },
   { id: 151, kind: "wall", path: mirrorPath(LEFT_ORBIT_GUIDE) },
-  // Upper bumper cluster (D-06: inert solid circles, ordinary wall material,
-  // no kick and no score this phase).
+  // Upper bumper cluster (D-06): solid circles of ordinary wall material. The kick
+  // and the points come from the rules (`src/game/reactive-elements.ts`).
   { id: 200, kind: "bumper", center: BUMPER_UPPER_LEFT, radius: BUMPER_RADIUS_M },
   { id: 201, kind: "bumper", center: mirrorX(BUMPER_UPPER_LEFT), radius: BUMPER_RADIUS_M },
   { id: 202, kind: "bumper", center: BUMPER_LOWER, radius: BUMPER_RADIUS_M },
