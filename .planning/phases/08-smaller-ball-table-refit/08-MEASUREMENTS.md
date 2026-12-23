@@ -180,3 +180,17 @@ Ship verdict: yes, 0.10 m, session 1, "0.10, ship, c and f ok, 144 yes can test 
 ## Round 2
 
 Not needed, see session 1. The user said yes to the 0.10 m table as it was played, so plan 08-12 changed nothing, built nothing for play and held no session 1b.
+
+## Changes after session 1
+
+None that a player can notice. Review round 1 (08-16) moved no wall, sensor or bat and changed no speed. An unminified build before and after differs, apart from comments, only in the smallest ball radius that the setting accepts (0.09 m instead of 0.05 m). The shipped page sets no radius.
+
+The root shares, cross shots and reached places are the same as in Round 1 at all three sizes. The reach probe now leaves out the starts that lie inside the funnel wall, so it counts 132 flips per bat (129 at 0.12 m) instead of 144.
+
+Two findings about play are given to Phase 9 and not changed here, because the user decides them. The numbers come from the bot's 800 balls, and v1.0 was measured at `915f609`.
+
+| | v1.0 | 0.10 m |
+|---|---|---|
+| Drained balls that touch the center post from above | 722 of 780 = 93% | 464 of 800 = 58% |
+| The same, balls that drain within 7 s | 219 of 246 = 89% | 180 of 327 = 55% |
+| Sling kicks from the inlane face | 115 of 2,828 = 4% | 142 of 1,762 = 8% |
