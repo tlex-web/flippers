@@ -8,11 +8,14 @@ import {
   heightUnderBar,
   HUD_BAR_GAP_CSS,
   HUD_SIDE_GAP_CSS,
+  METER_MARGIN_X_M,
+  PULLBACK_MARGIN_Y_M,
   sideHudClears,
   tableBounds,
   VIEW_FILL,
   VIEW_PAD_CSS,
   type ViewTransform,
+  type WorldBounds,
 } from "./view-transform";
 
 /**
@@ -151,11 +154,57 @@ describe("narrow-viewport HUD layout (06.4; GAME-01, RND-02)", () => {
     }
   });
 
-  it("keeps the full-viewport canvas size at 375x812 in bar mode (width-bound)", () => {
-    const full = computeView(bounds, 375, 812, 1);
-    const bar = computeView(bounds, 375, heightUnderBar(812, 102), 1);
-    expect(bar.cssW).toBe(full.cssW);
-    expect(bar.cssH).toBe(full.cssH);
+  /** Which side of a vw x vh viewport limits the size of a table with bounds `b`. */
+  function limitingSide(b: WorldBounds, vw: number, vh: number): "width" | "height" {
+    const boxW = (b.maxX - b.minX) * PIXELS_PER_METER + VIEW_PAD_CSS * 2;
+    const boxH = (b.maxY - b.minY) * PIXELS_PER_METER + VIEW_PAD_CSS * 2;
+    return vw / boxW <= vh / boxH ? "width" : "height";
+  }
+
+  /**
+   * On a 375x812 phone the bar takes 110 px of the height. A table that the width
+   * still limits under the bar keeps its size. A slimmer one is limited by the
+   * height there, so it gets a little smaller and must still end above the bottom.
+   * Returns the limiting side without and with the bar.
+   */
+  function checkPhone(b: WorldBounds): string {
+    const BAR_H = 102;
+    const [vw, vh] = [375, 812];
+    const under = heightUnderBar(vh, BAR_H);
+    const full = computeView(b, vw, vh, 1);
+    const bar = computeView(b, vw, under, 1);
+    const sides = [limitingSide(b, vw, vh), limitingSide(b, vw, under)] as const;
+    if (sides[0] === "width" && sides[1] === "width") {
+      expect(bar.cssW).toBe(full.cssW);
+      expect(bar.cssH).toBe(full.cssH);
+      expect(bar.cssW).toBeCloseTo(VIEW_FILL * vw, 9);
+    } else {
+      expect(bar.cssW).toBeLessThan(full.cssW);
+      expect(bar.cssH).toBeLessThan(full.cssH);
+      expect(bar.cssH).toBeCloseTo(VIEW_FILL * under, 9);
+    }
+    expect(bar.cssW / bar.cssH).toBeCloseTo(full.cssW / full.cssH, 9);
+    expect(BAR_H + HUD_BAR_GAP_CSS + bar.cssH).toBeLessThanOrEqual(vh);
+    return sides.join(", ");
+  }
+
+  it("at 375x812 in bar mode the table keeps its size if the width limits it, else it shrinks to fit under the bar", () => {
+    checkPhone(bounds);
+  });
+
+  // Both cases on fixed bounds, so neither depends on the ball size of the build:
+  // the cabinets of the 0.2 m and the 0.10 m ball.
+  it.each([
+    { cabinetM: 3.4, limits: "width, width" },
+    { cabinetM: 3.2, limits: "width, height" },
+  ])("at 375x812 a $cabinetM m cabinet is limited by: $limits", ({ cabinetM, limits }) => {
+    const b = {
+      minX: 0,
+      minY: 0,
+      maxX: cabinetM + METER_MARGIN_X_M,
+      maxY: 6.4 + PULLBACK_MARGIN_Y_M,
+    };
+    expect(checkPhone(b)).toBe(limits);
   });
 
   it("selects the bar for a non-finite panel edge or viewport width", () => {
