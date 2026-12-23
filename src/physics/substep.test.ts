@@ -244,12 +244,14 @@ describe("sub-steps follow the smallest live ball, and addBall checks its radius
   );
 
   it("a small ball in a 0.2 m world raises the count, past the 0.2 m cap if it must", () => {
-    expect(peakSubStepsSideBySide([worldWithBalls(0.1), worldWithBalls(0.2, 0.05)])).toEqual([
-      subStepsFor(FLIPPER_UP_SPEED, 0.1),
-      subStepsFor(FLIPPER_UP_SPEED, 0.05),
+    const [small, tiny, tinyWorld] = peakSubStepsSideBySide([
+      worldWithBalls(0.1),
+      worldWithBalls(0.2, 0.05),
+      new PlanckWorld({ ...PROOF_BOX_WORLD, ballRadius: 0.05 }),
     ]);
-    expect(subStepsFor(FLIPPER_UP_SPEED, 0.1)).toBe(3);
-    expect(subStepsFor(FLIPPER_UP_SPEED, 0.05)).toBeGreaterThan(N_MAX);
+    expect(small).toBe(3);
+    expect(tiny).toBe(tinyWorld);
+    expect(tiny).toBeGreaterThan(N_MAX);
   });
 
   it("the count goes back when the small ball is removed", () => {
