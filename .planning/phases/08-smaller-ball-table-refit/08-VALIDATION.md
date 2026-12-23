@@ -39,23 +39,25 @@ created: "2026-12-23"
 
 ## Per-Task Verification Map
 
-Task IDs are filled in once the plans exist. Until then each row names the behavior that some task has to verify.
+Task IDs follow the plans as revised on 2026-12-23. The commands are the ones that show the behavior; each task's full `<automated>` block is in its plan.
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| TBD | TBD | TBD | BALL-01 | — | Each candidate size serves, launches and drains | integration | `npm run check -- --sizes` | ✅ | ⬜ pending |
-| TBD | TBD | TBD | BALL-02 | — | At least 50% of root flips clear, 0 own-sling failures mid-bat to tip, on-bat share printed | integration | `npx vitest run src/harness/root-shot.test.ts` | ✅ file, ❌ W0 assertion | ⬜ pending |
-| TBD | TBD | TBD | BALL-02 | — | Controls fail: pre-trim sling, walled-off inlane | integration | same file | ✅, re-aim | ⬜ pending |
-| TBD | TBD | TBD | BALL-03 | — | Launch, nudge, bumper, sling and kickback speeds equal v1.0 at the shipped size | unit | new speed table test | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | BALL-03 | — | The charge picks the right, middle and left lane in order | integration | `npx vitest run src/sandbox/skill-shot-e2e.test.ts` | ✅ partly | ⬜ pending |
-| TBD | TBD | TBD | BALL-04 | — | Drain rate compared with v1.0 on the same seeds | probe | new drain bot probe | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | BALL-05 | — | No forbidden gap and no resting spot; the v1.0 funnel fails | unit | new gap table test | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | BALL-05 | — | At most 6 of 150 idle drops in play after 40 s; the v1.0 hinge fails | integration | new trap sweep | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | BALL-05 | — | No escape | gate | `npm run soak` | ✅, extend | ⬜ pending |
-| TBD | TBD | TBD | BALL-05 | — | Sub-stepping protects the ball from a turning bat; fails without it | integration | `npx vitest run src/harness/flipper-tunnel.test.ts` | ✅ file, ❌ W0 control | ⬜ pending |
-| TBD | TBD | TBD | BALL-05 | — | `addBall` refuses a bad radius and leaves another ball's path unchanged | unit | `npx vitest run src/physics` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | BALL-06 | — | Ball outline contrast on background, bat and wall | unit | `npx vitest run src/render/static-layer.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | Criterion 5 | — | Reserved space is free of solids and reached by seeded flips | unit | new pads test | ❌ W0 | ⬜ pending |
+| 08-09 T3, 08-13 T1 | 09, 13 | 5, 9 | BALL-01 | T-08-17, T-08-26 | Each candidate size serves, launches and drains; the shipped size again after the switch | integration | `npm run check -- --build --sizes` | ✅ | ⬜ pending |
+| 08-07 T1 and T2, 08-09 T1 | 07, 09 | 4, 5 | BALL-02 | T-08-12, T-08-13, T-08-36 | At least 50% of root flips clear, 0 own-sling failures mid-bat to tip, on-bat share printed; a miss passes only when it is on record | integration | `npx vitest run src/harness/target-records.test.ts src/harness/root-shot.test.ts src/harness/root-shot-v1.test.ts` | ✅ probe, ❌ W0 records | ⬜ pending |
+| 08-06 T1, 08-07 T1, 08-13 T2 | 06, 07, 13 | 3, 4, 9 | BALL-02 | T-08-20 | Controls fail: pre-trim sling, walled-off inlane, slings kept as sensors | integration | `npx vitest run src/harness/sling-pinch.test.ts src/harness/root-shot.test.ts` | ✅, re-aim | ⬜ pending |
+| 08-07 T3 | 07 | 4 | BALL-03 | — | Launch, nudge, bumper, sling and kickback speeds equal v1.0 | unit | `npx vitest run src/game/v1-speeds.test.ts` | ❌ W0 | ⬜ pending |
+| 08-10 T1 | 10 | 6 | BALL-03 | T-08-19 | The charge picks the right, middle and left lane in order | integration | `npx vitest run src/sandbox/skill-shot-e2e.test.ts` | ✅ partly | ⬜ pending |
+| 08-08 T2 | 08 | 4 | BALL-04 | T-08-15 | Drain rate compared with v1.0 on the same seeds | probe | `npm run soak` | ❌ W0 | ⬜ pending |
+| 08-05 T1 | 05 | 2 | BALL-05 | T-08-07 | No forbidden gap and no resting spot; the v1.0 funnel fails | unit | `npx vitest run src/harness/table-gaps.test.ts` | ❌ W0 | ⬜ pending |
+| 08-08 T1 | 08 | 4 | BALL-05 | T-08-14 | At most 6 of 150 idle drops in play after 40 s; the v1.0 hinge fails | integration | `npx vitest run src/harness/trap-sweep.test.ts` | ❌ W0 | ⬜ pending |
+| 08-01 T1 and T2, 08-04 T2 | 01, 04 | 1, 2 | BALL-05 | T-08-01, T-08-06 | No escape, with both bats driven and the side-of-bat check | gate | `npm run soak` | ✅, extend | ⬜ pending |
+| 08-04 T1 | 04 | 2 | BALL-05 | T-08-05 | Sub-stepping protects the ball from a turning bat; fails without it | integration | `npx vitest run src/harness/flipper-tunnel.test.ts` | ✅ file, ❌ W0 control | ⬜ pending |
+| 08-06 T2 and T3 | 06 | 3 | BALL-05 | T-08-09, T-08-10, T-08-11 | `addBall` refuses a bad radius and leaves another ball's path unchanged | unit | `npx vitest run src/physics` | ❌ W0 | ⬜ pending |
+| 08-02 T2 | 02 | 1 | BALL-06 | T-08-03 | Ball outline contrast on background, bat and wall | unit | `npx vitest run src/render/static-layer.test.ts` | ❌ W0 | ⬜ pending |
+| 08-09 T2 | 09 | 5 | Criterion 5 | — | Reserved space is free of solids and reached by seeded flips | unit | `npx vitest run src/harness/pads.test.ts` | ❌ W0 | ⬜ pending |
+| 08-11 T3, 08-12 T3, 08-13 T1, 08-18 T3 | 11, 12, 13, 18 | 7, 8, 9, 14 | BALL-01, BALL-02 | T-08-22, T-08-24, T-08-37 | Nothing ships without a quoted yes from the user | record check | `node .planning/phases/08-smaller-ball-table-refit/ship-check.mjs` | n/a | ⬜ pending |
+| 08-16 T2, 08-17 T1, 08-18 T1 | 16, 17, 18 | 12, 13, 14 | Phase-close rule | T-08-29, T-08-39, T-08-40 | Review rows survive the automatic review, and each has an owner | record check | the ledger commands in those tasks | n/a | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -80,9 +82,9 @@ No framework to install.
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| The user picks the shipped size with the refitted slings in place | BALL-01 | It is the user's choice, made by playing | Session 1: play v1.0 and the refitted builds at 0.12, 0.10 and 0.09 m side by side |
-| The ball is easy to follow on the dark playfield | BALL-06 | Judged by eye | Session 1, same builds |
-| Flipper feel and how often the ball drains | BALL-04 | Feel has no automated measure | Session 2: play the shipped build at 60 Hz and at 144 Hz, after the last geometry change |
+| The user picks the shipped size with the refitted slings in place | BALL-01 | It is the user's choice, made by playing | Session 1 (08-11): play v1.0 and the refitted builds at 0.12, 0.10 and 0.09 m side by side |
+| The ball is easy to follow on the dark playfield | BALL-06 | Judged by eye | Session 1 (08-11), same builds |
+| Flipper feel and how often the ball drains | BALL-04 | Feel has no automated measure | Session 2 (08-18): play the shipped build at 60 Hz and at 144 Hz, after the last geometry change |
 
 ---
 
