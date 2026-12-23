@@ -10,7 +10,7 @@ import type {
   Vec2,
 } from "../physics/types";
 import { resolve, type ResolvedElement } from "../table/resolve";
-import { mirrorPath, TABLE_SPEC, type PathNode, type TableSpec } from "../table/spec";
+import { mirrorPath, TABLE_SPEC, type TableSpec } from "../table/spec";
 import {
   deriveKickFace,
   ReactiveElements,
@@ -322,7 +322,7 @@ const TRIMMED_LEFT_SLING: readonly Vec2[] = [
 ];
 
 /** Resolve a TABLE_SPEC slingshot with its path swapped for `path`. */
-function slingWithPath(id: number, path: readonly PathNode[]): ResolvedElement {
+function slingWithPath(id: number, path: readonly Vec2[]): ResolvedElement {
   const el = TABLE_SPEC.find((x) => x.id === id);
   if (!el || !("path" in el)) throw new Error(`polyline element ${id} missing`);
   const resolved = resolve([{ ...el, path }])[0];
@@ -372,6 +372,18 @@ describe("slingshot kick face (ELEM-02 geometry)", () => {
 
   it("an element with no segment has no face", () => {
     expect(deriveKickFace(tableElement(200))).toBeNull();
+  });
+
+  it("a slingshot without a kick face stops at construction, naming its id (06.3-REVIEW IN-07)", () => {
+    const world: ReactiveWorld = {
+      getElements: () => TABLE.map((el) => (el.id === 300 ? { ...el, kickFace: null } : el)),
+      getBalls: () => [],
+      applyImpulse: () => {},
+    };
+    const router = new CollisionRouter({ drainEvents: () => [] });
+    expect(() => new ReactiveElements(world, router, new SpyGate())).toThrow(
+      "slingshot 300 has no kick face",
+    );
   });
 });
 

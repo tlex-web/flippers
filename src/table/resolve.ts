@@ -56,7 +56,7 @@ export interface ResolvedElement {
   readonly circle: { readonly center: Vec2; readonly radius: number } | null;
   /** True for non-solid triggers (drain line, lanes, rollovers). */
   readonly sensor: boolean;
-  /** A slingshot's kick-face segment index (PolylineSpec.kickFace); null for every other element. */
+  /** A slingshot's kick-face segment index (SlingshotSpec.kickFace); null for every other element. */
   readonly kickFace: number | null;
   /**
    * Set for flipper mounts, else null. `restPose` (default false) asks the
@@ -217,10 +217,17 @@ function resolvePolyline(
   return { vertices, segments };
 }
 
+/** The optional fields of either polyline type, before the checks. */
+interface LoosePolyline {
+  readonly loop?: boolean;
+  readonly sensor?: boolean;
+  readonly kickFace?: number;
+}
+
 /**
  * Resolve a table spec into one `ResolvedElement` per descriptor, in input
  * order, ids preserved. Throws (naming the element id) on any malformed
- * descriptor.
+ * descriptor. The checks do not rely on the spec types, which a cast gets past.
  */
 export function resolve(spec: TableSpec): readonly ResolvedElement[] {
   const seen = new Set<number>();
@@ -229,19 +236,23 @@ export function resolve(spec: TableSpec): readonly ResolvedElement[] {
     if (!Number.isFinite(el.id)) fail(el, "id is not a finite number");
     if (seen.has(el.id)) fail(el, "duplicate id");
     seen.add(el.id);
+    const kind: ElementKind = el.kind;
 
     if ("path" in el) {
-      const loop = el.loop ?? false;
+      const { loop = false, sensor = false, kickFace } = el as LoosePolyline;
+      if (kind === "slingshot" && el.path.some(isArc)) {
+        fail(el, "a slingshot path takes no arc: it would move the kick face index");
+      }
       const { vertices, segments } = resolvePolyline(el, loop);
-      if (el.kind === "slingshot" && el.kickFace === undefined) {
+      if (kind === "slingshot" && kickFace === undefined) {
         fail(el, "slingshot needs a kickFace (the segment index of its kick face)");
       }
-      if (el.kickFace !== undefined) {
-        if (el.kind !== "slingshot") fail(el, "kickFace is only valid on a slingshot");
-        if (!Number.isInteger(el.kickFace) || el.kickFace < 0 || el.kickFace >= segments.length) {
+      if (kickFace !== undefined) {
+        if (kind !== "slingshot") fail(el, "kickFace is only valid on a slingshot");
+        if (!Number.isInteger(kickFace) || kickFace < 0 || kickFace >= segments.length) {
           fail(
             el,
-            `kickFace must be an integer segment index in [0, ${segments.length}), got ${el.kickFace}`,
+            `kickFace must be an integer segment index in [0, ${segments.length}), got ${kickFace}`,
           );
         }
       }
@@ -252,12 +263,12 @@ export function resolve(spec: TableSpec): readonly ResolvedElement[] {
         loop,
         segments,
         circle: null,
-        sensor: el.sensor ?? false,
-        kickFace: el.kickFace ?? null,
+        sensor,
+        kickFace: kickFace ?? null,
         mount: null,
       });
     } else if ("center" in el) {
-      if (el.kind === "slingshot") fail(el, "a slingshot must be a polyline with a kickFace");
+      if (kind === "slingshot") fail(el, "a slingshot must be a polyline with a kickFace");
       const center = checkPoint(el, el.center, "center");
       if (!Number.isFinite(el.radius) || el.radius <= 0) {
         fail(el, `radius must be a positive finite number, got ${el.radius}`);

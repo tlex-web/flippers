@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { BALL_RADIUS_M } from "../physics/constants";
 import type { Vec2 } from "../physics/types";
 import { ARC_CHORD_EPS, MIN_VERTEX_SPACING, resolve } from "./resolve";
-import type { TableSpec } from "./spec";
+import type { ElementSpec, TableSpec } from "./spec";
 
 /**
  * Contract proof of the table resolver (03-01 Task 2). Every case uses a small
@@ -200,6 +200,46 @@ describe("resolve() — arc tessellation", () => {
   });
 });
 
+/*
+ * Slingshots the types refuse. Each `@ts-expect-error` is a check of its own:
+ * `tsc` fails when the type starts to accept the line below it.
+ */
+
+// @ts-expect-error a slingshot needs a kickFace
+const SLING_WITHOUT_FACE: ElementSpec = { id: 777, kind: "slingshot", path: TRIANGLE, loop: true };
+
+const SLING_WITH_ARC: ElementSpec = {
+  id: 777,
+  kind: "slingshot",
+  path: [
+    { x: 0, y: 0 },
+    { x: 0, y: 1 },
+    // @ts-expect-error a slingshot path has no arcs
+    { center: { x: 0, y: 0 }, radius: 1, a0: 0.5 * Math.PI, a1: 0 },
+  ],
+  loop: true,
+  kickFace: 2,
+};
+
+const CIRCLE_SLING: ElementSpec = {
+  id: 777,
+  kind: "slingshot",
+  // @ts-expect-error a slingshot is never a circle
+  center: { x: 1, y: 1 },
+  radius: 0.2,
+};
+
+const WALL_WITH_FACE: ElementSpec = {
+  id: 777,
+  kind: "wall",
+  path: [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+  ],
+  // @ts-expect-error only a slingshot has a kickFace
+  kickFace: 0,
+};
+
 describe("resolve() — rejection (throws naming the element id)", () => {
   const cases: [string, TableSpec][] = [
     [
@@ -275,7 +315,8 @@ describe("resolve() — rejection (throws naming the element id)", () => {
       ],
     ],
     ["a one-vertex polyline", [{ id: 777, kind: "wall", path: [{ x: 0, y: 0 }] }]],
-    ["a slingshot without kickFace", [{ id: 777, kind: "slingshot", path: TRIANGLE, loop: true }]],
+    ["a slingshot without kickFace", [SLING_WITHOUT_FACE]],
+    ["an arc in a slingshot path", [SLING_WITH_ARC]],
     [
       "an out-of-range kickFace (3 on a triangle)",
       [{ id: 777, kind: "slingshot", path: TRIANGLE, loop: true, kickFace: 3 }],
@@ -288,30 +329,18 @@ describe("resolve() — rejection (throws naming the element id)", () => {
       "a non-integer kickFace (1.5)",
       [{ id: 777, kind: "slingshot", path: TRIANGLE, loop: true, kickFace: 1.5 }],
     ],
-    [
-      "a kickFace on a wall",
-      [
-        {
-          id: 777,
-          kind: "wall",
-          path: [
-            { x: 0, y: 0 },
-            { x: 1, y: 0 },
-          ],
-          kickFace: 0,
-        },
-      ],
-    ],
-    [
-      "a circle slingshot (no kickFace possible)",
-      [{ id: 777, kind: "slingshot", center: { x: 1, y: 1 }, radius: 0.2 }],
-    ],
+    ["a kickFace on a wall", [WALL_WITH_FACE]],
+    ["a circle slingshot (no kickFace possible)", [CIRCLE_SLING]],
   ];
   for (const [name, spec] of cases) {
     it(`throws on ${name}`, () => {
       expect(() => resolve(spec)).toThrow(/777/);
     });
   }
+
+  it("says why a slingshot path takes no arc: it would move the kick face index", () => {
+    expect(() => resolve([SLING_WITH_ARC])).toThrow(/777 \(slingshot\).*arc.*kick face index/);
+  });
 });
 
 describe("resolve() — purity", () => {

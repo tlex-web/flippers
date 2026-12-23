@@ -59,21 +59,31 @@ export type PathNode = Vec2 | ArcNode;
  * line, lane, rollover) that reports contact but never deflects the ball.
  */
 export interface PolylineSpec extends ElementBase {
-  readonly kind: Exclude<ElementKind, "flipper">;
+  readonly kind: Exclude<ElementKind, "flipper" | "slingshot">;
   readonly path: readonly PathNode[];
   readonly loop?: boolean;
   readonly sensor?: boolean;
-  /**
-   * Slingshots only: the index of the kick face in the resolved segments.
-   * Segment i runs vertex i to i + 1; on a loop the last index is the closing
-   * segment. Required on every slingshot (06.3 D-09).
-   */
-  readonly kickFace?: number;
+}
+
+/**
+ * A slingshot: a closed solid polygon with straight sides that kicks the ball
+ * off one of them, its kick face.
+ *
+ * `kickFace` is the index of that side (06.3 D-09). Segment i runs from vertex
+ * i to vertex i + 1, and the last index is the closing segment. The path takes
+ * no arcs: `resolve()` turns an arc into several segments, which would move the
+ * index to another side.
+ */
+export interface SlingshotSpec extends ElementBase {
+  readonly kind: "slingshot";
+  readonly path: readonly Vec2[];
+  readonly loop: true;
+  readonly kickFace: number;
 }
 
 /** A circle collider (bumper, post) or circular sensor (rollover button). */
 export interface CircleSpec extends ElementBase {
-  readonly kind: Exclude<ElementKind, "flipper">;
+  readonly kind: Exclude<ElementKind, "flipper" | "slingshot">;
   readonly center: Vec2;
   readonly radius: number;
   readonly sensor?: boolean;
@@ -99,7 +109,7 @@ export interface MountSpec extends ElementBase {
 }
 
 /** One table element descriptor. */
-export type ElementSpec = PolylineSpec | CircleSpec | MountSpec;
+export type ElementSpec = PolylineSpec | SlingshotSpec | CircleSpec | MountSpec;
 
 /** A whole table: an ordered descriptor list. Order is fixture-creation order. */
 export type TableSpec = readonly ElementSpec[];
@@ -193,8 +203,11 @@ export function mirrorX(p: Vec2): Vec2 {
  * Mirror a whole path across the playfield axis: a vertex maps through
  * `mirrorX`; an arc maps its center through `mirrorX` and each angle a to π − a
  * (the reflection of (cos a, sin a) about the vertical). Path order is kept, so
- * the mirrored chain traverses the reflected points in the same sequence.
+ * the mirrored chain traverses the reflected points in the same sequence. A
+ * path without arcs keeps its type, so it still fits a slingshot.
  */
+export function mirrorPath(path: readonly Vec2[]): Vec2[];
+export function mirrorPath(path: readonly PathNode[]): PathNode[];
 export function mirrorPath(path: readonly PathNode[]): PathNode[] {
   return path.map((node) =>
     "center" in node

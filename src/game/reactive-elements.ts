@@ -329,7 +329,7 @@ export class ReactiveElements {
         });
       } else if (el.kind === "slingshot") {
         const face = deriveKickFace(el);
-        if (!face) continue;
+        if (!face) throw new Error(`slingshot ${el.id} has no kick face`);
         this.addKicker({
           id: el.id,
           kind: "slingshot",
