@@ -33,9 +33,6 @@ export interface RecordingDifference {
   readonly fields: readonly FieldDifference[];
 }
 
-/** What every v1.0 recording was made on. Anything else is not v1.0 play. */
-export const V1_META = { planck: "1.5.0", vite: "8.1.4", ballRadius: "0.2" } as const;
-
 /** What every v1.1 recording is made on. `ballRadius` is the ball of the table that ships. */
 export const V11_META = { planck: "1.5.1", vite: "8.4.5", ballRadius: "0.1" } as const;
 

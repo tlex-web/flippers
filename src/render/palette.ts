@@ -131,7 +131,7 @@ export const RUBBER_LINE_M = 0.03;
 /** Slingshot passive-face rim (half of RUBBER_LINE_M, 06.4). */
 export const SLING_RIM_LINE_M = 0.015;
 
-/** Ball outline widths: a share of the ball radius, but never thinner than a floor in device pixels. */
+// Ball outline widths: a share of the ball radius, but never thinner than a floor in device pixels.
 /** Bright ball rim, as a share of the ball radius. */
 export const BALL_RIM_SHARE = 0.09;
 /** Thinnest the bright ball rim gets (device px). */
