@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-16-PLAN.md
-last_updated: "2026-12-23T19:13:36.303Z"
+stopped_at: Completed 08-17-PLAN.md
+last_updated: "2026-12-23T22:19:03.249Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: 01ad9d3a99bb87cf29ff1afdf968972c61c1c6f4
+state_head: a0caeca40df67068f1b1ca92a4f03bd8ef473ef2
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 24
+  completed_plans: 25
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 17 of 18
+Plan: 18 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -179,6 +179,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P14 | 17min | 2 tasks | 9 files |
 | Phase 08 P15 | 17min | 2 tasks | 15 files |
 | Phase 08 P16 | 31min | 2 tasks | 25 files |
+| Phase 08 P17 | 33min | 2 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -250,6 +251,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: Review round 1: all soak gates that drive a bat require 12 flips per simulated second
 - [Phase 08]: Review round 1: the center post's reach (58% of drains, 93% on v1.0) and the sling's inlane kicks (8% of sling kicks) are not changed; Phase 9 owns them and the user decides
 - [Phase 08]: The user had both fixed before session 2 after all, as refit round 2 of 2: a sling fires only on its front (addb947, 25% fewer sling kicks a minute), and the ball save's post is a wide bar that kicks through the gap (3a63008, 77% of early drains sent back; 43% before, 84% on v1.0). It replaces D-07 of Phase 6. No refit round is left
+- [Phase 08]: Review round 2 found no defect in play, so the 0.10 m table goes to session 2 as it is; only comments and records changed
+- [Phase 08]: Both review rounds are closed on 033b087; nothing in src, scripts or index.html changes until the user has played
 
 ### Pending Todos
 
@@ -304,8 +307,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T19:13:35.582Z
-Stopped at: Completed 08-16-PLAN.md
+Last session: 2026-12-23T22:19:02.086Z
+Stopped at: Completed 08-17-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
