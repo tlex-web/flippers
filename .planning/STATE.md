@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-01-PLAN.md
-last_updated: "2026-12-23T14:41:48.268Z"
+stopped_at: Completed 08-02-PLAN.md
+last_updated: "2026-12-23T14:47:26.480Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: 33b2ee30b299a7458f31a0a68130b82984902e5e
+state_head: 4ef6224bef45048a520e639111c4cc3eadf634a1
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 9
+  completed_plans: 10
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 2 of 18
+Plan: 3 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -164,6 +164,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 07 P07 | 8min | 1 tasks | 6 files |
 | Phase 07 P08 | 7min | 2 tasks | 3 files |
 | Phase 08 P01 | 9min | 2 tasks | 9 files |
+| Phase 08 P02 | 4min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -197,6 +198,7 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: All four soak gates drive and aim at both bats through the opt-in SoakConfig.driveBothBats; a soak without it plays exactly as before (08-01).
 - [Phase 08]: The soak driver turns a bat around within 0.06 rad of a limit, because a bat pressed on its rest limit settles 0.035 rad short of it (08-01).
 - [Phase 08]: The FLIP-04 gate requires swept cases in 90% of its cases, like the other three; all four measure 210 of 210 (08-01).
+- [Phase 08]: The ball has a bright rim inside its radius and a dark line outside it, because no single color shows on both the playfield and a bat. BALL-06 stays open for the user's eye (08-02).
 
 ### Pending Todos
 
@@ -253,8 +255,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T14:41:47.653Z
-Stopped at: Completed 08-01-PLAN.md
+Last session: 2026-12-23T14:47:25.957Z
+Stopped at: Completed 08-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
