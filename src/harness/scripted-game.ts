@@ -135,17 +135,13 @@ export interface ScriptedGameView {
  * Both hooks are observers and must not change the game. `onStep` runs at the
  * end of every fixed step, after `session.service()`. `onSetup` runs once
  * before the first step, so a bus listener misses no event.
- *
- * `options.primeStep` is `PlanckWorldOptions.primeStep`: temporary, and only for
- * the v1.0 replay.
  */
 export function playScriptedGame(
   frameMs: number,
   onStep?: (view: ScriptedGameView) => void,
   onSetup?: (view: ScriptedGameView) => void,
-  options: { readonly primeStep?: boolean } = {},
 ): Outcome {
-  const world = new PlanckWorld({ primeStep: options.primeStep ?? false });
+  const world = new PlanckWorld();
 
   const input = new FlipperInput();
   const controller = new FlipperController(world);

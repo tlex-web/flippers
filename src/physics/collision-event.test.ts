@@ -160,8 +160,8 @@ describe("normalizeContact (D-12): order-independent identity", () => {
 
 /**
  * v1.0's `addBall` ran a hidden step of the whole world, so every ball already in
- * play moved one step too far (08-06). `primeStep` still does that for the v1.0
- * replays; the last test here shows what it did, and goes with the option.
+ * play moved one step too far. Commit a84204e (08-06) removed the step and showed
+ * this test red with it switched on: x differed on the first step after `addBall`.
  */
 describe("addBall touches nothing but the ball it adds", () => {
   const BEFORE = 60;
@@ -176,11 +176,11 @@ describe("addBall touches nothing but the ball it adds", () => {
    * so that throws. Returns x, y, vx, vy of the first ball on each of
    * the next AFTER steps, and how many contacts it had meanwhile.
    */
-  function rollingPath(options: { addSecond: boolean; primeStep?: boolean }): {
+  function rollingPath(options: { addSecond: boolean }): {
     path: [number, number, number, number][];
     contacts: number;
   } {
-    const world = new PlanckWorld({ primeStep: options.primeStep ?? false });
+    const world = new PlanckWorld();
     for (const f of world.getFlippers()) world.setFlipperMotor(f.id, 0);
     const rolling = world.addBall({ x: 0.3, y: 4.5 });
     for (let i = 0; i < BEFORE; i++) world.step(FIXED_DT);
@@ -216,12 +216,6 @@ describe("addBall touches nothing but the ball it adds", () => {
         expect(joined.path[step]?.[k], `${name}, step ${step + 1} after addBall`).toBe(row[k]);
       });
     });
-  });
-
-  it("control: with the hidden step of v1.0 the path changes on the next step", () => {
-    const alone = rollingPath({ addSecond: false, primeStep: true });
-    const joined = rollingPath({ addSecond: true, primeStep: true });
-    expect(joined.path[0]).not.toEqual(alone.path[0]);
   });
 });
 
