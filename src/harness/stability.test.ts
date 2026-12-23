@@ -5,6 +5,7 @@ import { PlanckWorld } from "../physics/planck-world";
 import { PROOF_BOX_BALL_RADIUS_M, PROOF_BOX_WORLD } from "../table/spec";
 import type { BallState, PhysicsWorld } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
+import { reportActivity } from "./activity";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
 // this file alone gets 30 s (05-REVIEW IN-07; the fast suites keep the default).
@@ -116,12 +117,18 @@ function onlyBall(world: PhysicsWorld): BallState {
  * Drive the world one fixed 120 Hz step through the REAL production loop (so the
  * proof exercises `FixedStepLoop`, not a private stepping shortcut). Passing
  * exactly `FIXED_DT` worth of real time drains to exactly one fixed step.
+ * `contacts()` is the number of ball contacts so far.
  */
-function makeStepper(world: PhysicsWorld): () => void {
+function makeStepper(world: PhysicsWorld): { step(): void; contacts(): number } {
   const loop = new FixedStepLoop(world);
-  return () => {
-    const n = loop.advance(FIXED_DT * 1000);
-    if (n !== 1) throw new Error(`expected exactly 1 fixed step, got ${n}`);
+  let contacts = 0;
+  return {
+    step: () => {
+      const n = loop.advance(FIXED_DT * 1000);
+      if (n !== 1) throw new Error(`expected exactly 1 fixed step, got ${n}`);
+      contacts += world.drainEvents().length;
+    },
+    contacts: () => contacts,
   };
 }
 
@@ -188,7 +195,7 @@ describe("resting-ball stillness + kinetic-energy-monotonic proof", () => {
     // limit the two bats form a deep, rigid V that catches and steadies the ball.
     world.addBall({ x: 1.0, y: 0.4, vx: 0 });
     holdAllFlippers(world, -1);
-    const step = makeStepper(world);
+    const { step, contacts } = makeStepper(world);
 
     // Phase A — settle: the ball must reach true rest within the time budget.
     const settleStep = stepUntilSettled(world, step);
@@ -202,22 +209,28 @@ describe("resting-ball stillness + kinetic-energy-monotonic proof", () => {
     const restY = rest.y;
     let maxSpeed = 0;
     let maxDrift = 0;
+    let restSteps = 0;
     const window = Math.round(STILL_WINDOW_S / FIXED_DT);
     for (let s = 0; s < window; s++) {
       step();
       const b = onlyBall(world);
+      if (speedOf(b) < REST_SPEED_EPS) restSteps++;
       maxSpeed = Math.max(maxSpeed, speedOf(b));
       maxDrift = Math.max(maxDrift, Math.hypot(b.x - restX, b.y - restY));
     }
     expect(maxSpeed).toBeLessThan(REST_SPEED_EPS);
     expect(maxDrift).toBeLessThan(JITTER_EPS);
+    reportActivity("stability/dropped", { contacts: contacts(), restSteps }, [
+      "contacts",
+      "restSteps",
+    ]);
   });
 
   it("a ball seeded into a wall corner settles to rest (no corner-sticking)", () => {
     const world: PhysicsWorld = new PlanckWorld(PROOF_BOX_WORLD);
     const b = bounds(world);
     const r = PROOF_BOX_BALL_RADIUS_M;
-    const step = makeStepper(world);
+    const { step, contacts } = makeStepper(world);
 
     // Hold both flippers RAISED first — lifting the right bat's near-corner base out
     // of the bottom-right corner — THEN seed the ball there (no spawn overlap). In-
@@ -232,18 +245,25 @@ describe("resting-ball stillness + kinetic-energy-monotonic proof", () => {
 
     // And it stays at rest (no re-awakening buzz) over a follow-on window.
     let maxSpeed = 0;
+    let restSteps = 0;
     const window = Math.round(STILL_WINDOW_S / FIXED_DT);
     for (let s = 0; s < window; s++) {
       step();
-      maxSpeed = Math.max(maxSpeed, speedOf(onlyBall(world)));
+      const speed = speedOf(onlyBall(world));
+      if (speed < REST_SPEED_EPS) restSteps++;
+      maxSpeed = Math.max(maxSpeed, speed);
     }
     expect(maxSpeed).toBeLessThan(REST_SPEED_EPS);
+    reportActivity("stability/corner", { contacts: contacts(), restSteps }, [
+      "contacts",
+      "restSteps",
+    ]);
   });
 
   it("kinetic energy is monotonically non-increasing once undisturbed (never spontaneously gains speed)", () => {
     const world: PhysicsWorld = new PlanckWorld(PROOF_BOX_WORLD);
     const b = bounds(world);
-    const step = makeStepper(world);
+    const { step, contacts } = makeStepper(world);
 
     // Hold both flippers RAISED first (bats + pivot bases lifted well above the
     // floor), THEN roll a ball ALONG the floor. The centred rig fills the lower box,
@@ -276,10 +296,12 @@ describe("resting-ball stillness + kinetic-energy-monotonic proof", () => {
     for (let s = 0; s < ENERGY_WARMUP_STEPS; s++) step();
 
     const series: number[] = [];
+    let restSteps = 0;
     const samples = Math.round(ENERGY_WINDOW_S / FIXED_DT);
     for (let s = 0; s < samples; s++) {
       step();
       series.push(totalKineticEnergy(world));
+      if (speedOf(onlyBall(world)) < REST_SPEED_EPS) restSteps++;
     }
 
     // The series carried real energy and actually decayed (not a vacuous ~0 run).
@@ -294,6 +316,12 @@ describe("resting-ball stillness + kinetic-energy-monotonic proof", () => {
     // Monotonic non-increasing within the documented noise tolerance: no step
     // raises kinetic energy by more than ENERGY_NOISE_EPS.
     expect(firstMonotonicIncrease(series, ENERGY_NOISE_EPS)).toBe(-1);
+    // The ball is meant to be rolling here, so steps at rest may be zero.
+    reportActivity(
+      "stability/energy",
+      { contacts: contacts(), restSteps, energySamples: series.length },
+      ["contacts", "energySamples"],
+    );
   });
 
   it("the energy-monotonic detector rejects a synthetic speed-up (proof of teeth)", () => {

@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 
 import { OPEN_FIELD_REGION } from "../table/spec";
+import { reportActivity } from "./activity";
 import { ReactiveSoakWorld } from "./reactive-world";
-import { describeFailure, runSoak } from "./soak";
+import { describeFailure, runSoak, soakCounts } from "./soak";
 import type { SoakConfig } from "./soak";
 
 /**
@@ -88,5 +89,12 @@ describe("reactive table soak gate — >=10-minute tunnel-proof soak with kicks 
     expect(kicks).toBeGreaterThan(0);
     // The always-armed ball save kicked off the center post (D-10).
     expect(postKicks).toBeGreaterThan(0);
+    reportActivity("reactive-table-soak", { ...soakCounts(result), kicks, postKicks }, [
+      "flips",
+      "wall",
+      "flipper",
+      "kicks",
+      "postKicks",
+    ]);
   }, 900_000);
 });

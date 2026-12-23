@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
 import { FlipperController } from "../control/flipper-controller";
+import { reportActivity } from "../harness/activity";
 import { FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, BallState, Vec2 } from "../physics/types";
@@ -163,7 +164,11 @@ describe("tilted hinge-pocket ball search on TABLE_SPEC (6590dce IN-04, GAME-02,
     it(`RED control: with the ball search off, the tilted ${side} hinge-pocket ball never drains and the game stays tilted (the soft-lock)`, () => {
       const g = makePocketGame(sideIdx, { ballSaveSteps: 0, ballSearchSteps: 0 });
       tiltInPocket(g, sideIdx);
-      for (let i = 0; i < RED_RUN_STEPS; i++) g.step();
+      let stuckSteps = 0;
+      for (let i = 0; i < RED_RUN_STEPS; i++) {
+        g.step();
+        if (pocketDistance(g, sideIdx) < POCKET_TOL_M) stuckSteps++;
+      }
 
       expect(g.session.getState(), `${side}: still tilted after ${RED_RUN_STEPS} steps`).toBe(
         "tilted",
@@ -178,6 +183,7 @@ describe("tilted hinge-pocket ball search on TABLE_SPEC (6590dce IN-04, GAME-02,
       expect(speed, `${side}: ball at rest`).toBeLessThan(STILL_SPEED);
       expect(g.session.onStart(), `${side}: onStart() refused while tilted`).toBe(false);
       expect(g.session.getBall()).toBe(1);
+      reportActivity(`ball-search/${side}-search-off`, { stuckSteps }, ["stuckSteps"]);
     });
 
     it(`a tilted ${side} hinge-pocket ball is searched free, drains as a forfeit, and the next ball is served`, () => {
@@ -208,6 +214,8 @@ describe("tilted hinge-pocket ball search on TABLE_SPEC (6590dce IN-04, GAME-02,
       expect(g.session.getState(), `${side}: ${steps}`).toBe("bonus");
       expect(g.session.isBonusForfeit(), `${side}: the tilted ball is a forfeit`).toBe(true);
       expect(g.session.getNudgeCount(), `${side}: the search is not a nudge`).toBe(TILT_NUDGES);
+      const nudges = g.session.getNudgeCount();
+      const searchKicks = g.session.getBallSearchCount();
 
       let s = 0;
       while (g.session.getState() !== "playing") {
@@ -219,6 +227,12 @@ describe("tilted hinge-pocket ball search on TABLE_SPEC (6590dce IN-04, GAME-02,
         g.step();
       }
       expect(g.session.getBall(), `${side}: ball 2 served`).toBe(2);
+      const drains = g.drainedIds.length;
+      reportActivity(`ball-search/${side}`, { nudges, searchKicks, drains }, [
+        "nudges",
+        "searchKicks",
+        "drains",
+      ]);
     });
   }
 });

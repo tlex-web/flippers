@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 
 import { OPEN_FIELD_REGION, TABLE_SPEC } from "../table/spec";
-import { describeFailure, runSoak } from "./soak";
+import { reportActivity } from "./activity";
+import { describeFailure, runSoak, soakCounts } from "./soak";
 import type { SoakConfig } from "./soak";
 
 /**
@@ -66,5 +67,12 @@ describe("table soak gate — >=10-minute tunnel-proof soak on TABLE_SPEC (CCD o
     expect(result.failures).toEqual([]);
     expect(result.passed).toBe(true);
     expect(result.casesRun).toBe(cases);
+    reportActivity("table-soak", soakCounts(result), [
+      "flips",
+      "wall",
+      "flipper",
+      "bumper",
+      "slingshot",
+    ]);
   }, 900_000);
 });

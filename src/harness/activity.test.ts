@@ -1,0 +1,49 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { BALL_RADIUS_M } from "../physics/constants";
+import { reportActivity } from "./activity";
+import { runSoak, soakCounts } from "./soak";
+
+describe("reportActivity", () => {
+  // Swallow the lines: a real one from here could stand in for a missing probe
+  // when scripts/check.mjs looks for them.
+  const log = vi.spyOn(console, "log");
+  beforeEach(() => {
+    log.mockReset();
+    log.mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    expect(log, "one line, printed before any throw").toHaveBeenCalledTimes(1);
+  });
+
+  it("prints every count in the order given, with the table ball radius", () => {
+    reportActivity("demo/case", { flips: 12, wall: 340, drain: 0 }, ["flips", "wall"]);
+    expect(log.mock.calls).toEqual([
+      [`[activity] demo/case ball=${BALL_RADIUS_M}: flips=12 wall=340 drain=0`],
+    ]);
+  });
+
+  it("passes on a single contact", () => {
+    expect(() => reportActivity("demo", { wall: 1 }, ["wall"])).not.toThrow();
+  });
+
+  it.each([
+    ["zero", { flips: 3, wall: 0 }, ["flips", "wall"], /demo: "wall" is 0/],
+    ["NaN", { wall: NaN }, ["wall"], /demo: "wall" is NaN/],
+    ["infinite", { wall: Infinity }, ["wall"], /demo: "wall" is Infinity/],
+    ["negative", { wall: -1 }, ["wall"], /demo: "wall" is -1/],
+    ["a missing key", { flips: 3 }, ["flips", "wall"], /demo: "wall" was never counted/],
+    ["an empty required list", { wall: 5 }, [], /demo: no required activity/],
+  ] as const)("throws on %s", (_name, counts, required, message) => {
+    expect(() => reportActivity("demo", counts, required)).toThrow(message);
+  });
+
+  it("fails a soak that ran no case, which the soak itself calls passed", () => {
+    const result = runSoak({ seed: 1, durationSeconds: 1, maxLaunchSpeed: 60, cases: 0 });
+    expect(result.passed).toBe(true);
+    expect(result.activity).toEqual({ flips: 0, contacts: {} });
+    expect(() => reportActivity("demo", soakCounts(result), ["flips", "wall"])).toThrow(
+      /demo: "flips" is 0/,
+    );
+  });
+});

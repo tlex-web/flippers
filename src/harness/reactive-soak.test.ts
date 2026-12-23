@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 
 import { OPEN_FIELD_REGION } from "../table/spec";
+import { reportActivity } from "./activity";
 import { ReactiveSoakWorld } from "./reactive-world";
-import { runSoak } from "./soak";
+import { runSoak, soakCounts } from "./soak";
 import type { SoakConfig, SoakFailure } from "./soak";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
@@ -82,6 +83,11 @@ describe("reactive soak — swept containment on TABLE_SPEC with every kick live
     expect(tally.kicks()).toBeGreaterThan(0);
     // The always-armed ball save kicked off the center post too (D-10).
     expect(tally.postKicks()).toBeGreaterThan(0);
+    reportActivity(
+      "reactive-soak/green",
+      { ...soakCounts(result), kicks: tally.kicks(), postKicks: tally.postKicks() },
+      ["flips", "wall", "flipper", "kicks", "postKicks"],
+    );
   });
 
   it("(2) CCD-off RED control: the rules-wrapped world tunnels a real-table wall", () => {
@@ -95,6 +101,8 @@ describe("reactive soak — swept containment on TABLE_SPEC with every kick live
     expect(failure.kind).toBe("boundary");
     expect(typeof failure.seed).toBe("number");
     expect(Number.isFinite(failure.seed)).toBe(true);
+    const wallEscapes = result.failures.filter((f) => f.kind === "boundary").length;
+    reportActivity("reactive-soak/ccd-off", { failures: wallEscapes }, ["failures"]);
   });
 
   it("(3) deterministic replay: the logged seed reproduces the identical failure", () => {
@@ -114,5 +122,8 @@ describe("reactive soak — swept containment on TABLE_SPEC with every kick live
     expect(again.kind).toBe(original.kind);
     expect(again.step).toBe(original.step);
     expect(again.ballState).toEqual(original.ballState);
+    reportActivity("reactive-soak/ccd-off-replay", { failures: replayed.failures.length }, [
+      "failures",
+    ]);
   });
 });

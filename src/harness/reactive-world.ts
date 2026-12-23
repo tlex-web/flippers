@@ -23,6 +23,9 @@
  * `onSwitch` does nothing (the soak scores nothing). `saveArmed: false` gives
  * the Phase-4 wrapper back (no save hooks).
  *
+ * The soak counts contacts, but this world's events are already consumed by its
+ * router, so a second listener on that router counts them (`contactCounts`).
+ *
  * The `bullet` option passes straight through, so the CCD-off RED control
  * still works on this wrapper. No engine import: constructing `PlanckWorld` is
  * allowed here, as in soak.ts.
@@ -37,13 +40,16 @@ import type {
   BallSpec,
   BallState,
   CollisionEvent,
+  CollisionPartnerKind,
   FlipperState,
-  PhysicsWorld,
   Segment,
   Vec2,
 } from "../physics/types";
 import type { ResolvedElement } from "../table/resolve";
 import { TABLE_SPEC } from "../table/spec";
+import { countContacts } from "./activity";
+import type { ContactCounts } from "./activity";
+import type { SelfCountingWorld } from "./soak";
 
 /** A rules gate that is always live and discards points (the soak scores nothing). */
 const ALWAYS_LIVE: RulesGate = {
@@ -57,12 +63,13 @@ const ALWAYS_LIVE: RulesGate = {
  */
 const NO_EVENTS: readonly CollisionEvent[] = [];
 
-export class ReactiveSoakWorld implements PhysicsWorld {
+export class ReactiveSoakWorld implements SelfCountingWorld {
   private readonly inner: PlanckWorld;
   private readonly router: CollisionRouter;
   private readonly rules: ReactiveElements;
   private kickCount = 0;
   private postKickCount = 0;
+  private readonly contacts: Partial<Record<CollisionPartnerKind, number>> = {};
 
   /**
    * `bullet` passes through to the inner world (the CCD-off RED control);
@@ -94,6 +101,8 @@ export class ReactiveSoakWorld implements PhysicsWorld {
             },
           };
     this.rules = new ReactiveElements(slice, this.router, ALWAYS_LIVE, undefined, hooks);
+    // Registered after the rules, so they see every event first, as in the game.
+    this.router.register((e) => countContacts(this.contacts, e.elementKind));
   }
 
   get ballRadius(): number {
@@ -108,6 +117,11 @@ export class ReactiveSoakWorld implements PhysicsWorld {
   /** Center-post kickbacks the always-armed save has granted since construction. */
   get postKicks(): number {
     return this.postKickCount;
+  }
+
+  /** Ball contacts per element kind since construction. */
+  get contactCounts(): ContactCounts {
+    return this.contacts;
   }
 
   step(dtSeconds: number): void {

@@ -6,6 +6,7 @@ import type { Segment, Vec2 } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
 import { PLAYFIELD_CENTER_X, TABLE_SPEC, mirrorPath, mirrorX } from "../table/spec";
 import type { TableSpec } from "../table/spec";
+import { reportActivity } from "./activity";
 
 // Heavy simulation suite: about 450 short seeded runs, so this file alone gets
 // 60 s: one test took 26 s on a throttled laptop on battery (07-01).
@@ -181,20 +182,30 @@ function controlSpeed(id: 0 | 1, k: number): number {
  * - `worst`: the highest sustained / max(control, 1) (the pinch ratio);
  * - `live`: the flips that left at >= LIVE_SPEED_RATIO x the control (the drop
  *   reached the bat and the bat launched it);
+ * - `flips`: the flips tried;
+ * - `pinched`: the flips past PINCH_RATIO;
  * - `missing`: the window steps, summed over every flip, with no ball.
  */
-function sweep(table: TableSpec, id: 0 | 1): { worst: number; live: number; missing: number } {
+function sweep(
+  table: TableSpec,
+  id: 0 | 1,
+): { worst: number; flips: number; live: number; pinched: number; missing: number } {
   let worst = 0;
+  let flips = 0;
   let live = 0;
+  let pinched = 0;
   let missing = 0;
   for (let k = K_MIN; k <= K_MAX; k++) {
     const control = controlSpeed(id, k);
     const flip = inlaneFlip(table, id, k);
-    worst = Math.max(worst, flip.sustained / Math.max(control, 1));
+    const ratio = flip.sustained / Math.max(control, 1);
+    flips++;
+    worst = Math.max(worst, ratio);
+    if (ratio > PINCH_RATIO) pinched++;
     if (flip.sustained >= LIVE_SPEED_RATIO * control) live++;
     missing += flip.missing;
   }
-  return { worst, live, missing };
+  return { worst, flips, live, pinched, missing };
 }
 
 describe("bat/sling pinch on TABLE_SPEC (WR-03, FLIP-02, ELEM-02)", () => {
@@ -202,19 +213,23 @@ describe("bat/sling pinch on TABLE_SPEC (WR-03, FLIP-02, ELEM-02)", () => {
     const side = id === 0 ? "left" : "right";
 
     it(`an inlane flip off the ${side} bat reaches the bat and launches the ball (more than ${LIVE_FRACTION * 100}% of flips live), and leaves no faster than ${PINCH_RATIO}x the no-sling control at every step`, () => {
-      const { worst, live, missing } = sweep(TABLE_SPEC, id);
+      const { worst, flips, live, missing } = sweep(TABLE_SPEC, id);
       expect(worst, `${side} bat worst ratio ${worst.toFixed(3)}`).toBeLessThanOrEqual(PINCH_RATIO);
       expect(live / FLIPS, `${side} bat live ${live}/${FLIPS}`).toBeGreaterThan(LIVE_FRACTION);
       expect(missing, `${side} bat window steps with no ball: ${missing}`).toBe(0);
+      reportActivity(`sling-pinch/${side}`, { flips, live }, ["flips", "live"]);
     });
 
     it(`RED control: the pre-fix sling pinches the ${side} bat past ${PINCH_RATIO}x`, () => {
-      const { worst } = sweep(OLD_SLING_SPEC, id);
+      const { worst, flips, live, pinched } = sweep(OLD_SLING_SPEC, id);
       expect(worst, `${side} bat worst ratio ${worst.toFixed(3)}`).toBeGreaterThan(PINCH_RATIO);
+      reportActivity(`sling-pinch/${side}-old-sling`, { flips, live, failures: pinched }, [
+        "failures",
+      ]);
     });
 
     it(`RED control: a walled-off ${side} inlane passes the ratio check blind but fails liveness`, () => {
-      const { worst, live } = sweep(BLIND_SPEC, id);
+      const { worst, flips, live } = sweep(BLIND_SPEC, id);
       // The vacuous pass 06.1-REVIEW WR-02 found (measured 0.200 / 0.203).
       expect(worst, `${side} blind worst ratio ${worst.toFixed(3)}`).toBeLessThanOrEqual(
         PINCH_RATIO,
@@ -223,6 +238,9 @@ describe("bat/sling pinch on TABLE_SPEC (WR-03, FLIP-02, ELEM-02)", () => {
       expect(live / FLIPS, `${side} blind live ${live}/${FLIPS}`).toBeLessThanOrEqual(
         LIVE_FRACTION,
       );
+      reportActivity(`sling-pinch/${side}-blind`, { flips, live, failures: flips - live }, [
+        "failures",
+      ]);
     });
   }
 });

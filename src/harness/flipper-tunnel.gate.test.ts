@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-import { describeFailure, runSoak } from "./soak";
+import { reportActivity } from "./activity";
+import { describeFailure, runSoak, soakCounts } from "./soak";
 import type { SoakConfig } from "./soak";
 
 /**
@@ -85,5 +86,6 @@ describe("FLIP-04 gate — >=10-minute flipper-primary peak-ω soak (sub-steppin
     expect(result.passed).toBe(true);
     // Non-vacuous: the full dense sweep actually ran.
     expect(result.casesRun).toBe(cases);
+    reportActivity("flipper-tunnel", soakCounts(result), ["flips", "flipper"]);
   }, 900_000);
 });

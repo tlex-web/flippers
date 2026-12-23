@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { runSoak } from "./soak";
+import { reportActivity } from "./activity";
+import { runSoak, soakCounts } from "./soak";
 import type { SoakConfig, SoakFailure } from "./soak";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
@@ -91,6 +92,7 @@ describe("soak gate honesty — bounded green + CCD-off negative control", () =>
     // The sweep actually ran (not a vacuous pass).
     expect(result.casesRun).toBe(8);
     expect(result.simulatedSeconds).toBeGreaterThan(0);
+    reportActivity("soak/green", soakCounts(result), ["flips", "wall", "flipper"]);
   });
 
   it("negative control: CCD off + max-velocity launch at the thin wall tunnels (gate goes RED)", () => {
@@ -120,6 +122,7 @@ describe("soak gate honesty — bounded green + CCD-off negative control", () =>
 
     // The breach was the (thin) boundary wall it was aimed at.
     expect(failure.kind).toBe("boundary");
+    reportActivity("soak/ccd-off", { failures: result.failures.length }, ["failures"]);
   });
 
   it("deterministic replay: re-running the logged seed reproduces the identical failure", () => {
@@ -137,6 +140,7 @@ describe("soak gate honesty — bounded green + CCD-off negative control", () =>
     // Byte-identical ball state at the escape — the loop + PRNG are deterministic.
     expect(again.ballState).toEqual(original.ballState);
     expect(again.flipperState).toEqual(original.flipperState);
+    reportActivity("soak/ccd-off-replay", { failures: replayed.failures.length }, ["failures"]);
   });
 });
 
@@ -177,6 +181,8 @@ describe("flipper-swept check honesty — CCD-off flipper negative control", () 
     // Full flipper state captured — the bat the ball tunnelled.
     expect(failure.flipperState).not.toBeNull();
     expect(Number.isFinite(failure.flipperState?.angle ?? NaN)).toBe(true);
+    const tunnels = result.failures.filter((f) => f.kind === "flipper").length;
+    reportActivity("soak/bat-ccd-off", { failures: tunnels }, ["failures"]);
   });
 
   it("deterministic replay: re-running the logged flipper seed reproduces the identical tunnel", () => {
@@ -194,5 +200,6 @@ describe("flipper-swept check honesty — CCD-off flipper negative control", () 
     // Byte-identical ball + flipper state at the escape (deterministic loop/PRNG).
     expect(again.ballState).toEqual(original.ballState);
     expect(again.flipperState).toEqual(original.flipperState);
+    reportActivity("soak/bat-ccd-off-replay", { failures: replayed.failures.length }, ["failures"]);
   });
 });

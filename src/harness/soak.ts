@@ -22,9 +22,17 @@ import { FIXED_DT, FLIPPER_LOWER_ANGLE, FLIPPER_UPPER_ANGLE } from "../physics/c
 import { PlanckWorld } from "../physics/planck-world";
 import { PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
 import type { TableSpec } from "../table/spec";
+import { countContacts } from "./activity";
+import type { ContactCounts } from "./activity";
 import { contactSlop, flipperSweptTunnel, sweptEscaped } from "./containment";
 import { mulberry32 } from "./prng";
-import type { FlipperState, PhysicsWorld, Segment, Vec2 } from "../physics/types";
+import type {
+  CollisionPartnerKind,
+  FlipperState,
+  PhysicsWorld,
+  Segment,
+  Vec2,
+} from "../physics/types";
 
 /** An axis-aligned spawn box for launch origins (meters). */
 export interface OriginRegion {
@@ -176,6 +184,22 @@ export interface SoakFailure {
   readonly flipperState: FlipperSnapshot | null;
 }
 
+/** What a soak run really exercised, summed over all its cases. */
+export interface SoakActivity {
+  /** Bat sweeps the case driver started: from rest, or by reversing. */
+  readonly flips: number;
+  readonly contacts: ContactCounts;
+}
+
+/**
+ * A world that consumes its own collision events, so the soak must read its
+ * counts instead of draining it (a second drain would hide events from the rules).
+ */
+export interface SelfCountingWorld extends PhysicsWorld {
+  /** Ball contacts per element kind since construction. */
+  readonly contactCounts: ContactCounts;
+}
+
 /** The outcome of a soak run. */
 export interface SoakResult {
   /** TRUE iff the ball never escaped in any case. */
@@ -185,6 +209,8 @@ export interface SoakResult {
   /** Total SIMULATED fixed-step time actually run (seconds). */
   readonly simulatedSeconds: number;
   readonly bullet: boolean;
+  /** A green result means nothing unless this is above zero: see `reportActivity`. */
+  readonly activity: SoakActivity;
 }
 
 // --- Sweep tuning ---------------------------------------------------------- //
@@ -482,8 +508,12 @@ function runCase(
   config: SoakConfig,
   bullet: boolean,
   makeWorld: (options: { readonly bullet: boolean }) => PhysicsWorld,
-): { failure: SoakFailure | null; steps: number } {
+): { failure: SoakFailure | null; steps: number; activity: SoakActivity } {
   const world = makeWorld({ bullet });
+  const ownCounts = (world as Partial<SelfCountingWorld>).contactCounts;
+  const contacts: Partial<Record<CollisionPartnerKind, number>> = {};
+  let flips = 0;
+  let drivenDir = 0;
   const ballRadius = world.ballRadius;
   const boundary = world.getBoundarySegments();
   const bounds = boundsOf(boundary);
@@ -570,6 +600,10 @@ function runCase(
           flipperDir = -flipperDir; // approaching a limit → sweep back the other way
         }
         world.setFlipperMotor(flPre.id, flipperDir);
+        if (flipperDir !== drivenDir) {
+          flips++;
+          drivenDir = flipperDir;
+        }
         sweepPrevAngle = flPre.angle;
       }
     }
@@ -585,6 +619,13 @@ function runCase(
     }
 
     world.step(FIXED_DT);
+    if (ownCounts === undefined) {
+      const events = world.drainEvents();
+      for (let i = 0; i < events.length; i++) {
+        const event = events[i];
+        if (event) countContacts(contacts, event.elementKind);
+      }
+    }
 
     const ball = world.getBalls()[0];
     if (!ball) break;
@@ -669,14 +710,18 @@ function runCase(
             }
           : null,
       };
-      return { failure, steps: step };
+      return { failure, steps: step, activity: { flips, contacts: ownCounts ?? contacts } };
     }
 
     prevX = nextX;
     prevY = nextY;
   }
 
-  return { failure: null, steps: totalSteps };
+  return {
+    failure: null,
+    steps: totalSteps,
+    activity: { flips, contacts: ownCounts ?? contacts },
+  };
 }
 
 // --- Public entry ---------------------------------------------------------- //
@@ -712,11 +757,17 @@ export function runSoak(config: SoakConfig): SoakResult {
   const failures: SoakFailure[] = [];
   let casesRun = 0;
   let simulatedSteps = 0;
+  let flips = 0;
+  const contacts: Partial<Record<CollisionPartnerKind, number>> = {};
 
   for (const caseSeed of caseSeeds) {
-    const { failure, steps } = runCase(caseSeed, config, bullet, makeWorld);
+    const { failure, steps, activity } = runCase(caseSeed, config, bullet, makeWorld);
     casesRun++;
     simulatedSteps += steps;
+    flips += activity.flips;
+    for (const [kind, n] of Object.entries(activity.contacts)) {
+      countContacts(contacts, kind as CollisionPartnerKind, n);
+    }
     if (failure) {
       failures.push(failure);
       if (config.stopOnFirstFailure) break;
@@ -729,7 +780,13 @@ export function runSoak(config: SoakConfig): SoakResult {
     casesRun,
     simulatedSeconds: simulatedSteps * FIXED_DT,
     bullet,
+    activity: { flips, contacts },
   };
+}
+
+/** A run's flips and contacts as one flat record, for `reportActivity`. */
+export function soakCounts(result: SoakResult): Record<string, number> {
+  return { flips: result.activity.flips, ...result.activity.contacts };
 }
 
 /** One-line, replay-ready description of a failure (for the gate's CI log). */

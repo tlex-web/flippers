@@ -8,6 +8,7 @@ import type { Segment, Vec2 } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
 import { PLAYFIELD_CENTER_X, TABLE_SPEC, mirrorPath, mirrorX } from "../table/spec";
 import type { TableSpec } from "../table/spec";
+import { reportActivity } from "./activity";
 
 // Heavy simulation suite: a few hundred short seeded runs per case, so this
 // file alone gets 60 s: it went past 30 s on a throttled laptop on battery (07-01).
@@ -353,6 +354,11 @@ function evaluate(table: TableSpec, opts: { rest: boolean }): GateReport {
   };
 }
 
+/** Kept inlane flips per bat, for `reportActivity`. */
+function keptCounts(r: GateReport): { keptLeft: number; keptRight: number } {
+  return { keptLeft: r.kept[0], keptRight: r.kept[1] };
+}
+
 describe(`mid-bat-to-tip shots (d in [${D_MIN}, ${D_MAX}]) never meet their own sling first (06.3 D-04/D-13; FLIP-02, ELEM-02, TBL-01)`, () => {
   it(`no kept flip off either bat (d in [${D_MIN}, ${D_MAX}]) has its own sling as its first sling contact, an uncontacted flip reaches y <= ${CLEAR_Y} going up within ${WINDOW_STEPS} steps, and opposite-sling first contacts stay within ${MAX_OPP_CONTACTS} (${MAX_OPP_DOWN} knocked down)`, () => {
     const r = evaluate(TABLE_SPEC, { rest: true });
@@ -363,12 +369,14 @@ describe(`mid-bat-to-tip shots (d in [${D_MIN}, ${D_MAX}]) never meet their own 
     expect(r.gated).toBeGreaterThan(0);
     expect(r.kept[0], r.summary).toBeGreaterThanOrEqual(MIN_KEPT_INLANE);
     expect(r.kept[1], r.summary).toBeGreaterThanOrEqual(MIN_KEPT_INLANE);
+    reportActivity("root-shot/table", keptCounts(r), ["keptLeft", "keptRight"]);
   });
 
   it("RED control: the pre-trim sling (corner (1.16, 4.75)) fails the own-sling gate", () => {
     const r = evaluate(PRE_TRIM_SPEC, { rest: true });
     console.info(`[root-shot] PRE_TRIM_SPEC ${r.summary}`);
     expect(r.own, r.summary).toBeGreaterThan(0);
+    reportActivity("root-shot/pre-trim", { ...keptCounts(r), failures: r.own }, ["failures"]);
   });
 
   it(`control: with no slings every kept flip clears and the inlane sweep keeps at least ${MIN_KEPT_INLANE} flips per bat`, () => {
@@ -379,6 +387,7 @@ describe(`mid-bat-to-tip shots (d in [${D_MIN}, ${D_MAX}]) never meet their own 
     expect(r.opp, r.summary).toBe(0);
     expect(r.kept[0], r.summary).toBeGreaterThanOrEqual(MIN_KEPT_INLANE);
     expect(r.kept[1], r.summary).toBeGreaterThanOrEqual(MIN_KEPT_INLANE);
+    reportActivity("root-shot/no-sling", keptCounts(r), ["keptLeft", "keptRight"]);
   });
 
   it(`RED control: a walled-off inlane keeps fewer than ${MIN_KEPT_INLANE} inlane flips per bat, so liveness fails`, () => {
@@ -386,5 +395,9 @@ describe(`mid-bat-to-tip shots (d in [${D_MIN}, ${D_MAX}]) never meet their own 
     console.info(`[root-shot] BLIND_SPEC ${r.summary}`);
     expect(r.kept[0], r.summary).toBeLessThan(MIN_KEPT_INLANE);
     expect(r.kept[1], r.summary).toBeLessThan(MIN_KEPT_INLANE);
+    // Inlane flips tried that missed the band: with none tried, liveness would
+    // "fail" without testing anything.
+    const missed = r.offTip[0] + r.offTip[1] + r.rootTotal;
+    reportActivity("root-shot/blind", { ...keptCounts(r), failures: missed }, ["failures"]);
   });
 });

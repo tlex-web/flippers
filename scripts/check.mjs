@@ -8,6 +8,10 @@
 //   --with-failing-check   adds a check that exits 3
 //   --with-skipped-tests   adds a Vitest run that skips every v1.0 replay comparison
 //
+// The soak and test checks also fail when one of their gates or probes printed no
+// `[activity]` line (src/harness/activity.ts): a gate that says nothing may have
+// checked nothing.
+//
 // Stage 1 runs side by side. The unit suite uses every core and times out next to
 // other work, so it runs alone in stage 2, and runs even when stage 1 failed.
 
@@ -28,7 +32,7 @@ const FILE_SET_TEST = "there is exactly one recording per scenario, made on the 
 /**
  * Each check is Node running the tool's own entry file, with no shell, so it
  * behaves the same in Git Bash and PowerShell. `vitest: true` applies the two
- * extra rules of `vitestProblems`.
+ * extra rules of `vitestProblems`; `activity` names who must report activity.
  */
 const CHECKS = {
   typecheck: { stage: 1, args: ["node_modules/typescript/bin/tsc", "--noEmit"] },
@@ -38,10 +42,25 @@ const CHECKS = {
     stage: 1,
     vitest: true,
     args: [...VITEST, "--config", "vitest.gate.config.ts", "--testTimeout=900000"],
+    activity: ["soak", "table-soak", "flipper-tunnel", "reactive-table-soak"],
   },
   build: { stage: 1, optional: true, args: ["node_modules/vite/bin/vite.js", "build"] },
   "dev-server": { stage: 1, optional: true, args: [SELF, "--dev-server-probe"] },
-  test: { stage: 2, vitest: true, args: VITEST },
+  test: {
+    stage: 2,
+    vitest: true,
+    args: VITEST,
+    activity: [
+      "soak",
+      "table-soak",
+      "reactive-soak",
+      "flipper-tunnel",
+      "stability",
+      "root-shot",
+      "sling-pinch",
+      "ball-search",
+    ],
+  },
 };
 
 const RED_CONTROL = { stage: 1, args: ["-e", "process.exit(3)"] };
@@ -76,6 +95,19 @@ function vitestProblems(output) {
   return problems;
 }
 
+/** The `[activity]` lines of an output, as printed by `reportActivity`. */
+function activityLines(output) {
+  return output.match(/^\[activity\] .*$/gm) ?? [];
+}
+
+/** One problem per expected gate or probe that printed no `[activity]` line. */
+function activityProblems(lines, expected) {
+  const seen = new Set(lines.map((line) => /^\[activity\] ([^/ ]*)/.exec(line)?.[1]));
+  return expected
+    .filter((name) => !seen.has(name))
+    .map((name) => `no [activity] line from ${name}`);
+}
+
 function run(name, check) {
   return new Promise((done) => {
     const start = performance.now();
@@ -95,8 +127,11 @@ function run(name, check) {
       settled = true;
       const plain = stripVTControlCharacters(output);
       const problems = check.vitest ? vitestProblems(plain) : [];
+      const activity = check.activity ? activityLines(plain) : [];
+      if (check.activity) problems.push(...activityProblems(activity, check.activity));
       const seconds = ((performance.now() - start) / 1000).toFixed(1);
-      done({ name, exit, seconds, problems, output: plain, ok: exit === 0 && !problems.length });
+      const ok = exit === 0 && !problems.length;
+      done({ name, exit, seconds, problems, activity, output: plain, ok });
     };
     child.on("error", (error) => {
       output += `\n${error.stack}`;
@@ -191,6 +226,9 @@ async function main(argv) {
   for (const r of results) {
     const failed = r.problems.length > 0 ? ` FAILED: ${r.problems.join(", ")}` : "";
     console.log(`${r.name} exit ${r.exit} ${r.seconds}s${failed}`);
+  }
+  for (const r of results.filter((r) => r.activity.length > 0)) {
+    console.log(`\n${r.name}:\n${r.activity.join("\n")}`);
   }
   for (const r of results.filter((r) => !r.ok)) {
     console.log(`\n===== ${r.name} failed, full output =====\n${r.output.trim() || "(no output)"}`);

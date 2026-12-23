@@ -9,5 +9,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.gate.test.ts"],
+    // The agent reporter hides what passing tests print, and each gate prints
+    // how much it checked ([activity], src/harness/activity.ts).
+    reporters: ["default"],
   },
 });

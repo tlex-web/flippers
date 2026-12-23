@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-import { describeFailure, runSoak } from "./soak";
+import { reportActivity } from "./activity";
+import { describeFailure, runSoak, soakCounts } from "./soak";
 import type { SoakConfig } from "./soak";
 
 /**
@@ -67,5 +68,6 @@ describe("soak gate — >=10-minute tunnel-proof soak (CCD on)", () => {
     expect(result.simulatedSeconds).toBeGreaterThanOrEqual(MIN_SIMULATED_SECONDS);
     expect(result.failures).toEqual([]);
     expect(result.passed).toBe(true);
+    reportActivity("soak", soakCounts(result), ["flips", "wall", "flipper"]);
   }, 900_000);
 });
