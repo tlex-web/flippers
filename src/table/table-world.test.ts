@@ -5,8 +5,8 @@ import { mulberry32 } from "../harness/prng";
 import { distToSegment, gapTable, segToSegDist } from "../harness/table-gaps";
 import { BALL_RADIUS_M, FIXED_DT, FLIPPER_LENGTH_M, V1_BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { FlipperState, Segment, Vec2 } from "../physics/types";
-import { resolve } from "./resolve";
+import type { BallState, FlipperState, Segment, Vec2 } from "../physics/types";
+import { resolve, type ResolvedElement } from "./resolve";
 import {
   BUMPER_RADIUS_M,
   DRAIN_Y,
@@ -110,6 +110,30 @@ describe("TABLE_SPEC world", () => {
     expect(b.y).toBeLessThanOrEqual(PLUNGER_ZONE.maxY);
   });
 
+  it("two balls in the chute settle one above the other, never side by side", () => {
+    const world = makeTableWorld();
+    const drop = (x: number, y: number): BallState => {
+      const id = world.addBall({ x, y });
+      const ball = world.getBalls().find((b) => b.id === id);
+      if (!ball) throw new Error(`ball ${id} was not added`);
+      return ball; // the world updates it in place
+    };
+    // The second one is dropped off center, so that it slides off to a side.
+    const first = drop(PLUNGER_REST.x, PLUNGER_REST.y);
+    const second = drop(PLUNGER_REST.x + 0.01, PLUNGER_REST.y - 3 * BALL_RADIUS_M);
+    for (let i = 0; i < Math.round(5 / FIXED_DT); i++) world.step(FIXED_DT);
+
+    for (const b of [first, second]) {
+      expect(Math.hypot(b.vx, b.vy), "has settled").toBeLessThan(0.01);
+      expect(b.x).toBeGreaterThan(PLUNGER_ZONE.minX);
+      expect(b.x).toBeLessThan(PLUNGER_ZONE.maxX);
+    }
+    const lean = Math.atan2(Math.abs(second.x - first.x), first.y - second.y) * (180 / Math.PI);
+    console.info(`[table] two balls in the chute lean ${lean.toFixed(1)} deg from vertical`);
+    // The first ball is still the lower one: above 90 degrees it would not be.
+    expect(lean).toBeLessThan(30);
+  });
+
   it("excludes the drain sensor from the boundary and keeps every endpoint in bounds", () => {
     const world = makeTableWorld();
     const walls = world.getBoundarySegments();
@@ -207,7 +231,8 @@ describe("getElements() / getBoundarySegments() identity", () => {
  * `type`, `point` and `normalImpulse`, the fields that survive 03-06.
  */
 describe("TABLE_SPEC bumper cluster", () => {
-  it("has exactly three bumper circles of radius BUMPER_RADIUS_M", () => {
+  it("has exactly three bumper circles of 0.22 m, whatever the ball size", () => {
+    expect(BUMPER_RADIUS_M).toBeCloseTo(0.22, 12);
     const world = makeTableWorld();
     const bumpers = world.getElements().filter((el) => el.kind === "bumper");
     expect(bumpers.map((el) => el.id).sort((a, b) => a - b)).toEqual([200, 201, 202]);
@@ -270,6 +295,40 @@ function alongBat(f: FlipperState, d: number): Vec2 {
 /** World-space outer end of a bat, round tip included. */
 function tipOf(f: FlipperState): Vec2 {
   return alongBat(f, f.length);
+}
+
+/**
+ * The smallest gap (meters) between bat `target` and `segments` while the bat is
+ * raised and lowered in a real world. The 40 raise steps include the overshoot of
+ * about 2.76 degrees past the raise limit.
+ */
+function sweepClearance(target: number, segments: readonly Segment[]): number {
+  expect(segments.length).toBeGreaterThan(0);
+  const world = makeTableWorld();
+  let min = Infinity;
+  const sample = (): void => {
+    const f = world.getFlippers().find((x) => x.id === target);
+    if (!f) throw new Error(`no flipper ${target}`);
+    // Capsule axis: hinge-circle center to tip-circle center, radius halfWidth.
+    const axis: Segment = { a: alongBat(f, f.tipRadius), b: alongBat(f, f.length - f.tipRadius) };
+    for (const seg of segments) min = Math.min(min, segToSegDist(axis, seg) - f.halfWidth);
+  };
+  sample();
+  for (const direction of [1, -1] as const) {
+    world.setFlipperMotor(target, direction);
+    for (let i = 0; i < 40; i++) {
+      world.step(FIXED_DT);
+      sample();
+    }
+  }
+  return min;
+}
+
+/** One element of the resolved table. */
+function elementOf(id: number): ResolvedElement {
+  const el = resolve(TABLE_SPEC).find((e) => e.id === id);
+  if (!el) throw new Error(`no element ${id}`);
+  return el;
 }
 
 /**
@@ -404,61 +463,56 @@ describe("TABLE_SPEC layout", () => {
       { id: 301, kind: "slingshot", path: mirrorPath(oldLeftSling), loop: true, kickFace: 2 },
     ]).flatMap((el) => el.segments);
 
+    const slingSegments = resolve(TABLE_SPEC)
+      .filter((el) => el.kind === "slingshot")
+      .flatMap((el) => el.segments);
     for (const target of [0, 1]) {
-      const world = makeTableWorld();
-      const slingSegments = world
-        .getElements()
-        .filter((el) => el.kind === "slingshot")
-        .flatMap((el) => el.segments);
-      expect(slingSegments.length).toBeGreaterThan(0);
-      let minNew = Infinity;
-      let minOld = Infinity;
-      const sample = (): void => {
-        const f = world.getFlippers().find((x) => x.id === target);
-        if (!f) throw new Error(`no flipper ${target}`);
-        // Capsule axis: hinge-circle center to tip-circle center, radius halfWidth.
-        const axis: Segment = {
-          a: alongBat(f, f.tipRadius),
-          b: alongBat(f, f.length - f.tipRadius),
-        };
-        for (const seg of slingSegments) {
-          minNew = Math.min(minNew, segToSegDist(axis, seg) - f.halfWidth);
-        }
-        for (const seg of oldSlingSegments) {
-          minOld = Math.min(minOld, segToSegDist(axis, seg) - f.halfWidth);
-        }
-      };
-      sample();
-      // 40 raise steps include the ~2.76 deg overshoot past the raise limit.
-      world.setFlipperMotor(target, 1);
-      for (let i = 0; i < 40; i++) {
-        world.step(FIXED_DT);
-        sample();
-      }
-      world.setFlipperMotor(target, -1);
-      for (let i = 0; i < 40; i++) {
-        world.step(FIXED_DT);
-        sample();
-      }
-      expect(minNew, `bat ${target}`).toBeGreaterThanOrEqual(minGap);
+      const now = sweepClearance(target, slingSegments);
+      expect(now, `bat ${target}`).toBeGreaterThanOrEqual(minGap);
       // Teeth: the pre-fix slings break rule (1) over the same sweep.
-      expect(minOld, `bat ${target} old slings`).toBeLessThan(minGap);
+      const old = sweepClearance(target, oldSlingSegments);
+      expect(old, `bat ${target} old slings`).toBeLessThan(minGap);
     }
   });
 
-  it("(f) inlane sensors reach the funnel wall: each lane sensor's wall-side end lies within 0.02 m of its funnel wall (06.1-REVIEW WR-01)", () => {
-    const elements = resolve(TABLE_SPEC);
-    const byId = (id: number) => {
-      const el = elements.find((e) => e.id === id);
-      if (!el) throw new Error(`no element ${id}`);
-      return el;
-    };
-    for (const [id, wallId] of [
-      [500, 120],
-      [501, 121],
+  it("(g) funnel and trough walls stay >= 0.025 m from each bat over its simulated raise and return (rule (4))", () => {
+    const MIN_WALL_GAP = 0.025;
+    for (const [target, walls] of [
+      [0, [120, 130]],
+      [1, [121, 131]],
     ] as const) {
-      const sensorSegs = byId(id).segments;
-      const wallSegs = byId(wallId).segments;
+      for (const id of walls) {
+        const gap = sweepClearance(target, elementOf(id).segments);
+        console.info(`[table] bat ${target} passes wall ${id} at ${gap.toFixed(4)} m`);
+        expect(gap, `bat ${target}, wall ${id}`).toBeGreaterThanOrEqual(MIN_WALL_GAP);
+      }
+    }
+    // Teeth: a trough that runs straight from the funnel to below the hinge,
+    // without the bend, is hit by the raised bat.
+    const { x, y } = mounts().find((m) => !m.mirror)?.pivot ?? { x: NaN, y: NaN };
+    const straight = [{ a: { x: x + 0.02, y: y - 0.12 }, b: { x: x - 0.07, y: y + 0.17 } }];
+    expect(sweepClearance(0, straight)).toBeLessThan(MIN_WALL_GAP);
+  });
+
+  it("(h) the drain sensor reaches from trough wall to trough wall", () => {
+    const [drain] = elementOf(600).segments;
+    if (!drain) throw new Error("the drain has no segment");
+    for (const [end, wallId] of [
+      [drain.a, 130],
+      [drain.b, 131],
+    ] as const) {
+      const d = Math.min(...elementOf(wallId).segments.map((s) => distToSegment(end, s)));
+      expect(d, `drain end ${end.x.toFixed(4)}, wall ${wallId}`).toBeLessThanOrEqual(0.02);
+    }
+  });
+
+  it("(f) inlane sensors span the inlane: each one's wall-side end lies within 0.02 m of its funnel wall (06.1-REVIEW WR-01), and its other end 0.02 m before the sling", () => {
+    for (const [id, wallId, slingId] of [
+      [500, 120, 300],
+      [501, 121, 301],
+    ] as const) {
+      const sensorSegs = elementOf(id).segments;
+      const wallSegs = elementOf(wallId).segments;
       expect(sensorSegs).toHaveLength(1);
       expect(wallSegs).toHaveLength(1);
       const sensor = sensorSegs[0] as Segment;
@@ -467,6 +521,11 @@ describe("TABLE_SPEC layout", () => {
       const msg = `lane ${id} wall-side end ${d.toFixed(4)} m from wall ${wallId}`;
       expect(d, msg).toBeLessThanOrEqual(0.02);
       expect(d, msg).toBeGreaterThan(0);
+      const toSling = elementOf(slingId).segments.flatMap((s) => [
+        distToSegment(sensor.a, s),
+        distToSegment(sensor.b, s),
+      ]);
+      expect(Math.min(...toSling), `lane ${id} to sling ${slingId}`).toBeCloseTo(0.02, 9);
     }
   });
 

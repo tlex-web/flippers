@@ -14,7 +14,7 @@
  * already modeled as reduced in-plane gravity, so no tilt geometry lives here).
  */
 
-import { BALL_RADIUS_M } from "../physics/constants";
+import { BALL_RADIUS_M, V1_BALL_RADIUS_M } from "../physics/constants";
 import type { Vec2 } from "../physics/types";
 
 /**
@@ -171,19 +171,20 @@ export const PROOF_BOX_WORLD = {
 
 /* ------------------------------------------------------------------------- *
  * The playfield — our original table (D-03), sized from the unchanged Phase-2
- * feel constants (D-04): FLIPPER_LENGTH_M / WIDTH_M = 0.5 / 3.4 ≈ 1/6.8.
+ * feel constants (D-04): a 0.5 m bat on a 2.9 m wide playfield.
+ *
+ * The chute and the lower table (hinges, funnels, troughs, drain, slings and
+ * inlanes) follow the ball: `refitLowerTable` computes them from its radius
+ * (08-09). Everything above the slings is the same at every ball size.
  *
  * Clearance rules every tuned value must keep:
  *   (1) a gap the ball must pass is ≥ 2·BALL_RADIUS_M + 0.05; a gap it must not
  *       pass is < 2·BALL_RADIUS_M;
  *   (2) each chain is non-self-intersecting (separate chains may touch);
  *   (3) every coordinate lies inside [0, WIDTH_M] × [0, HEIGHT_M];
- *   (4) funnel and trough walls end ≥ 0.12 m from a pivot, so no static fixture
- *       overlaps a bat's hinge.
+ *   (4) static walls stay ≥ 0.025 m from a bat over its whole sweep, the
+ *       overshoot past the raise limit included (tested in table-world.test.ts).
  * ------------------------------------------------------------------------- */
-
-/** Cabinet width (meters). Playfield x ∈ [0, 2.9]; launch chute x ∈ [2.9, 3.4]. */
-export const WIDTH_M = 3.4;
 
 /** Cabinet height (meters). Portrait ≈ 1.9 : 1. */
 export const HEIGHT_M = 6.4;
@@ -222,12 +223,24 @@ export function mirrorPath(path: readonly PathNode[]): PathNode[] {
 }
 
 /**
- * Inner wall of the launch chute (x). Lane width 0.5 = the v1.0 ball's
- * diameter (0.4) + 0.1.
+ * Inner wall of the launch chute (x), and the right edge of the playfield.
  * Also the ball-save chute-exit test (06-07): the save timer starts on the first
  * step the ball center plus BALL_RADIUS_M is left of this line.
  */
 export const CHUTE_X = 2.9;
+
+/**
+ * Width of the chute lane (meters): one ball diameter + 0.1. Two balls in it can
+ * only lie on top of each other, never side by side.
+ */
+const CHUTE_LANE_M = 2 * BALL_RADIUS_M + 0.1;
+
+/**
+ * Cabinet width (meters): the 2.9 m playfield plus the chute lane, 3.4 with the
+ * v1.0 ball. A smaller ball makes the cabinet narrower and leaves the playfield
+ * where it is.
+ */
+export const WIDTH_M = CHUTE_X + CHUTE_LANE_M;
 
 /** Top of the chute's inner wall (y): where a launched ball enters the field. */
 const CHUTE_TOP_Y = 1.9;
@@ -241,10 +254,10 @@ const CHUTE_TOP_Y = 1.9;
 export const DRAIN_Y = 6.05;
 
 /**
- * Plunger rest position, centred in the 0.5 m lane. The ball rests on the chute
+ * Plunger rest position, centred in the chute lane. The ball rests on the chute
  * floor (y = HEIGHT_M), so its center is one radius above it at any ball size.
  */
-export const PLUNGER_REST: Vec2 = { x: 3.15, y: HEIGHT_M - BALL_RADIUS_M };
+export const PLUNGER_REST: Vec2 = { x: (CHUTE_X + WIDTH_M) / 2, y: HEIGHT_M - BALL_RADIUS_M };
 
 /** Region a ball parked on the plunger stays inside until launched. */
 export const PLUNGER_ZONE = {
@@ -255,12 +268,11 @@ export const PLUNGER_ZONE = {
 } as const;
 
 /**
- * Bumper radius (meters), ball-relative: 1.1 · BALL_RADIUS_M, which is 0.22 m
- * with the v1.0 ball. A pop bumper reads slightly larger than the ball, and every
- * bumper gap below is sized against this value so the ball always weaves through
- * the cluster.
+ * Bumper radius (meters): 0.22 at every ball size. It is written as 1.1 v1.0 ball
+ * radii because that is one rounding step above 0.22, and the v1.0 recordings
+ * were made with that number: with a plain 0.22 they no longer match.
  */
-export const BUMPER_RADIUS_M = 1.1 * BALL_RADIUS_M;
+export const BUMPER_RADIUS_M = 1.1 * V1_BALL_RADIUS_M;
 
 /**
  * Upper-left bumper of the three-bumper cluster. The upper-right one is its
@@ -270,7 +282,8 @@ const BUMPER_UPPER_LEFT: Vec2 = { x: 0.95, y: 2.55 };
 
 /**
  * Lower (center) bumper of the cluster, on the mirror axis. Its rim gap to each
- * upper bumper is ≈ 0.46 m, wider than the 0.40 m ball, so no wedge forms.
+ * upper bumper is ≈ 0.46 m, wide enough even for the 0.40 m v1.0 ball, so no
+ * wedge forms.
  */
 const BUMPER_LOWER: Vec2 = { x: PLAYFIELD_CENTER_X, y: 3.3 };
 
@@ -308,42 +321,16 @@ const LEFT_LANE_GUIDE: readonly Vec2[] = [
 const ROLLOVER_Y = 0.95;
 
 /**
- * Inlane exit line (y): shared by the left sling's lower-left vertex and the
- * left inlane sensor, so the two cannot drift apart.
+ * Inlane exit line (y): shared by the left sling's bottom corner and the left
+ * inlane sensor, so the two cannot drift apart.
  */
 const INLANE_Y = 4.6;
 
 /**
- * Left slingshot: a closed triangle above the left bat. Its vertical face
- * (x = 0.86) bounds the inlane. Its kick face is the hypotenuse, segment 2
- * from the lower-right corner back to the top vertex, named by
- * SLING_KICK_FACE. Phase 06.3 slid the lower-right corner up that hypotenuse
- * from (1.16, 4.75) to t = 0.28, so flips from mid-bat to the tip clear their
- * own sling (D-13, D-14); the kick normal is unchanged and the face is
- * 0.266 m. Its lower face clears the raised bat by ≈ 0.632 m over the whole
- * sweep, limit overshoot included (rule (1), WR-03; moved up-table 0.35 m in
- * phase 06.1). The passage from its lower-left corner to the funnel wall is
- * ≈ 0.65 m. Do not move it further: Δ 0.40 traps a dead-flipper ball near the
- * left hinge.
- */
-const LEFT_SLING: readonly Vec2[] = [
-  { x: 0.86, y: 3.85 },
-  { x: 0.86, y: INLANE_Y },
-  { x: 0.944, y: 4.102 }, // t = 0.28 up the pre-trim hypotenuse (06.3 D-14)
-];
-
-/**
- * LEFT_SLING's kick face: segment 2, the closing segment from the lower-right
- * corner back to the top vertex (the hypotenuse). mirrorPath keeps path order,
- * so the right sling uses the same index (06.3 D-09).
- */
-const SLING_KICK_FACE = 2;
-
-/**
  * Open mid-field below the orbit guides and lane guides, around the bumper
  * cluster: the region the 03-03 table soak and the seeded flow proof draw ball
- * drop points from. The left sling's top vertex (0.86, 3.85) and its mirror lie
- * inside the region since 06.1; callers reject points too close to a collider.
+ * drop points from. The top vertices of the slings (y 3.85) lie inside the region;
+ * callers reject points too close to a collider.
  */
 export const OPEN_FIELD_REGION = {
   minX: 0.45,
@@ -352,50 +339,153 @@ export const OPEN_FIELD_REGION = {
   maxY: 4.0,
 } as const;
 
-/** Left flipper hinge. The right hinge is its mirror. */
-const LEFT_PIVOT: Vec2 = { x: 0.69, y: 5.45 };
+/**
+ * The left half of the lower table, as far as it follows the ball. The right half
+ * is its mirror.
+ */
+interface LowerTable {
+  /** Left flipper hinge. */
+  readonly pivot: Vec2;
+  /** Funnel wall: guides a ball off the left side down onto the left bat. */
+  readonly funnel: readonly [Vec2, Vec2];
+  /**
+   * Trough wall: behind and below the left bat, closing the outlane toward the
+   * drain. It ends on the floor and crosses DRAIN_Y on its last segment.
+   */
+  readonly trough: readonly Vec2[];
+  /** Slingshot: top vertex, bottom corner (at INLANE_Y), right corner. */
+  readonly sling: readonly [Vec2, Vec2, Vec2];
+  /** Left end of the drain sensor. */
+  readonly drainX: number;
+}
 
-/** Left funnel wall: guides a ball off the left side down onto the left bat. */
-const LEFT_FUNNEL: readonly Vec2[] = [
-  { x: 0.0, y: 4.5 },
-  { x: 0.6, y: 5.37 },
-];
-
-/** x of the left funnel wall at height y (linear on its one segment). */
-function leftFunnelXAt(y: number): number {
-  const a = LEFT_FUNNEL[0] as Vec2;
-  const b = LEFT_FUNNEL[1] as Vec2;
+/** x at height y on the straight line through a and b. */
+function lineXAt(a: Vec2, b: Vec2, y: number): number {
   return a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y);
 }
 
 /**
- * Left inlane sensor: across the inlane from the funnel wall to the sling.
- * Its wall-side end is derived from the funnel line, so it follows INLANE_Y
- * (06.1-REVIEW WR-01).
+ * The lower table for a ball of radius `r` (meters), below the v1.0 size.
+ *
+ * - Hinge: puts the resting bat tips 1.7 ball widths apart (0.408 m for a 0.12 m
+ *   ball). That gap decides how soon a ball drains.
+ * - Funnel: ends above the hinge, so a ball rolls from it onto the bat. The v1.0
+ *   funnel ended beside the hinge and left a pocket in which a ball could lie.
+ * - Trough: starts where the funnel ends and bends around the hinge, so there is
+ *   no gap behind the bat. The bend keeps clear of the raised bat (rule (4)).
+ * - Sling: the v1.0 triangle, 0.3 m further out, so that a flip from the root of
+ *   the bat passes it.
+ *
+ * The 1.7 ball widths, the size of the sling and its place are defaults the user
+ * has not confirmed yet; 08-11 asks.
+ */
+function refitLowerTable(r: number): LowerTable {
+  const pivot: Vec2 = { x: 0.9827 - 1.7 * r, y: 5.45 };
+  const funnelEnd: Vec2 = { x: pivot.x + 0.02, y: pivot.y - 0.12 };
+  const troughTop: Vec2 = { x: pivot.x - 0.07, y: pivot.y + 0.17 };
+  const troughEnd: Vec2 = { x: pivot.x + 0.36, y: HEIGHT_M };
+  return {
+    pivot,
+    funnel: [{ x: 0.0, y: 4.5 }, funnelEnd],
+    trough: [funnelEnd, { x: pivot.x - 0.06, y: pivot.y - 0.05 }, troughTop, troughEnd],
+    sling: [
+      { x: 0.56, y: 3.85 },
+      { x: 0.56, y: INLANE_Y },
+      { x: 0.644, y: 4.102 },
+    ],
+    drainX: lineXAt(troughTop, troughEnd, DRAIN_Y),
+  };
+}
+
+/**
+ * The lower table of v1.0, number for number. `refitLowerTable(0.2)` would be
+ * another table, and one the 0.2 m ball does not fit.
+ */
+const V1_LOWER_TABLE: LowerTable = {
+  pivot: { x: 0.69, y: 5.45 },
+  funnel: [
+    { x: 0.0, y: 4.5 },
+    { x: 0.6, y: 5.37 },
+  ],
+  trough: [
+    { x: 0.62, y: 5.62 },
+    { x: 1.05, y: HEIGHT_M },
+  ],
+  sling: [
+    { x: 0.86, y: 3.85 },
+    { x: 0.86, y: INLANE_Y },
+    { x: 0.944, y: 4.102 }, // t = 0.28 up the pre-trim hypotenuse (06.3 D-14)
+  ],
+  drainX: 0.86,
+};
+
+/**
+ * TEMPORARY until 08-14: at exactly the v1.0 ball size the table is the v1.0
+ * table, so that a build without VITE_BALL_RADIUS_M still plays v1.0 and the nine
+ * recordings keep checking every shared line. 08-14 removes that branch and
+ * V1_LOWER_TABLE, unless the user wants to keep the comparison.
+ */
+const LOWER: LowerTable =
+  BALL_RADIUS_M === V1_BALL_RADIUS_M ? V1_LOWER_TABLE : refitLowerTable(BALL_RADIUS_M);
+
+/** Left flipper hinge. The right hinge is its mirror. */
+const LEFT_PIVOT = LOWER.pivot;
+
+/** Left funnel wall. */
+const LEFT_FUNNEL = LOWER.funnel;
+
+/** Left trough wall. */
+const LEFT_TROUGH = LOWER.trough;
+
+/**
+ * Left slingshot: a closed triangle above the left bat, 0.75 m tall. Its vertical
+ * face bounds the inlane. The right corner sits 0.252 m below the top vertex; from
+ * there the kick face runs back up to the top vertex (0.266 m long), and the
+ * inner face runs down to the bottom corner, which is a sharp 9.6° spike.
+ *
+ * The right corner was the lower-right corner of a larger triangle until phase
+ * 06.3 slid it up the kick face, so that flips from mid-bat to the tip clear
+ * their own sling (D-13, D-14); the kick normal did not change. How far the sling
+ * stays from the bats and from the funnel wall is measured by table-world.test.ts
+ * and table-gaps.test.ts.
+ */
+const LEFT_SLING = LOWER.sling;
+
+/**
+ * LEFT_SLING's kick face: segment 2, the closing segment from the right corner
+ * back to the top vertex. mirrorPath keeps path order, so the right sling uses
+ * the same index (06.3 D-09).
+ */
+const SLING_KICK_FACE = 2;
+
+/**
+ * Left inlane sensor: across the inlane from the funnel wall to 0.02 m short of
+ * the sling. Both ends are derived from their neighbour, so the sensor follows
+ * the funnel, the sling and INLANE_Y (06.1-REVIEW WR-01).
  */
 const LEFT_INLANE: readonly Vec2[] = [
-  { x: leftFunnelXAt(INLANE_Y) + 0.02, y: INLANE_Y }, // ≈ 0.0890; 0.0165 m off the wall, perpendicular
-  { x: 0.84, y: INLANE_Y },
+  { x: lineXAt(LEFT_FUNNEL[0], LEFT_FUNNEL[1], INLANE_Y) + 0.02, y: INLANE_Y },
+  { x: LEFT_SLING[1].x - 0.02, y: INLANE_Y },
 ];
 
-/** Left trough wall: below the left bat, closing the outlane toward the drain. */
-const LEFT_TROUGH: readonly Vec2[] = [
-  { x: 0.62, y: 5.62 },
-  { x: 1.05, y: HEIGHT_M },
-];
+/** Left end of the drain sensor, on the trough wall. */
+const LEFT_DRAIN_END: Vec2 = { x: LOWER.drainX, y: DRAIN_Y };
 
 /**
  * Our original table (D-03). Outer cabinet with rounded top corners, a
  * right-side launch chute, a center-bottom drain funnel, and two lower flippers
- * in a classic inverted-V whose droop-limit tip gap (~0.46 m) is wider than the
- * 0.40 m ball. Right-hand elements are derived from their left twins with
+ * in a classic inverted-V whose droop-limit tip gap is wider than the ball: 1.7
+ * ball widths on the refit, 0.585 m for the 0.40 m wide v1.0 ball. Right-hand
+ * elements are derived from their left twins with
  * `mirrorX` / `mirrorPath`. Ids: 0/1 flipper mounts, 1xx static walls, 2xx
  * bumpers, 3xx slingshots, 4xx rollover sensors, 5xx lane sensors, 600 drain,
  * 610 the virtual center post (a ball-save sensor).
  *
- * Wedge rule (the trap the flow proof hunts): under purely +y gravity a ball
- * rests stably on any two supports closer than 2·BALL_RADIUS_M. Every such pair
- * here is ≥ 0.45 m apart or fully closed; re-check it whenever a position moves.
+ * Wedge rule: a gap between one ball width and one ball width + 0.05 m can catch
+ * a ball. A closed gap is not safe either, because a ball can lie on top of it, as
+ * it did beside the v1.0 hinges. So table-gaps.test.ts looks for places where a
+ * ball could rest, not only for gaps, and trap-sweep.test.ts drops balls all over
+ * the table. Run both whenever a position moves.
  */
 export const TABLE_SPEC: TableSpec = [
   {
@@ -405,8 +495,8 @@ export const TABLE_SPEC: TableSpec = [
       { x: 0, y: HEIGHT_M },
       // Rounded top-left corner: (0, 1.0) sweeping up to (1.0, 0).
       { center: { x: 1.0, y: 1.0 }, radius: 1.0, a0: Math.PI, a1: 1.5 * Math.PI },
-      // Rounded top-right corner: (2.4, 0) sweeping down to (3.4, 1.0).
-      { center: { x: 2.4, y: 1.0 }, radius: 1.0, a0: -0.5 * Math.PI, a1: 0 },
+      // Rounded top-right corner: (WIDTH_M - 1, 0) sweeping down to (WIDTH_M, 1.0).
+      { center: { x: WIDTH_M - 1, y: 1.0 }, radius: 1.0, a0: -0.5 * Math.PI, a1: 0 },
       { x: WIDTH_M, y: HEIGHT_M },
     ],
     loop: true,
@@ -476,10 +566,7 @@ export const TABLE_SPEC: TableSpec = [
   {
     id: 600,
     kind: "drain",
-    path: [
-      { x: 0.86, y: DRAIN_Y },
-      { x: 2.04, y: DRAIN_Y },
-    ],
+    path: [LEFT_DRAIN_END, mirrorX(LEFT_DRAIN_END)],
     sensor: true,
   },
   // Virtual center post (D-06, D-07, PLSH-07): a sensor, not solid geometry,

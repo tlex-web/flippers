@@ -5,8 +5,8 @@
  * `VITE_BALL_RADIUS_M` set; the ordinary suite runs it at the default size.
  *
  * It asserts limits, not exact steps, so a small shift in the physics does not
- * fail it. Both bats flip on a fixed schedule, as a player's would: on this
- * table a 0.10 m ball comes to rest beside an idle bat's hinge and never drains.
+ * fail it. Both bats flip on a fixed schedule, as a player's would. Whether a
+ * ball drains past idle bats is for trap-sweep.test.ts.
  */
 
 import { expect, it, vi } from "vitest";
