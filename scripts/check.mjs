@@ -44,7 +44,7 @@ const DEFAULT_SIZE_TEST = "gives exactly 0.1 m when the setting is absent";
  * spell them. 0.10 is the one that ships.
  */
 const CANDIDATE_SIZES = ["0.12", "0.10", "0.09"];
-const SIZE_NOTE = `The size checks judge the whole table at the size that ships (0.10) and at the two that do not (0.12 and 0.09). The full unit suite runs at the shipped size only; it last passed at the other two in 08-10. By hand: VITE_BALL_RADIUS_M=0.12 npx vitest run`;
+const SIZE_NOTE = `The size checks judge the whole table at the size that ships (0.10) and at the two that do not (0.12 and 0.09). The full unit suite runs at the shipped size only; it last passed at the other two in 08-16. By hand: VITE_BALL_RADIUS_M=0.12 npx vitest run`;
 
 /** What a size check runs: everything that judges the table, and one played ball. */
 const SIZE_FILES = [
