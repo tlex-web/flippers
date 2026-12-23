@@ -5,8 +5,9 @@ import {
   PLUNGER_AXIS,
   PLUNGER_CHARGE_RATE,
   PLUNGER_MAX_CHARGE,
-  PLUNGER_MAX_IMPULSE,
-  PLUNGER_MIN_IMPULSE,
+  PLUNGER_MAX_SPEED,
+  PLUNGER_MIN_SPEED,
+  ballMass,
 } from "../physics/constants";
 import type { BallId, BallState } from "../physics/types";
 import { PLUNGER_REST } from "../table/spec";
@@ -25,13 +26,18 @@ interface ImpulseCall {
   readonly iy: number;
 }
 
+/** Radius of the scripted ball, and the impulses its two launch speeds come to. */
+const RADIUS = 0.2;
+const MIN_IMPULSE = PLUNGER_MIN_SPEED * ballMass(RADIUS);
+const MAX_IMPULSE = PLUNGER_MAX_SPEED * ballMass(RADIUS);
+
 class SpyWorld implements PlungerWorld {
   readonly calls: ImpulseCall[] = [];
   readonly balls: BallState[] = [];
 
-  /** Script one ball at (x, y) moving at (vx, vy); at rest by default. */
-  putBall(id: BallId, x: number, y: number, vx = 0, vy = 0): void {
-    this.balls.push({ id, x, y, vx, vy, radius: 0.2, angle: 0 });
+  /** Script one ball at (x, y) moving at (vx, vy); at rest and v1.0-sized by default. */
+  putBall(id: BallId, x: number, y: number, vx = 0, vy = 0, radius = RADIUS): void {
+    this.balls.push({ id, x, y, vx, vy, radius, angle: 0 });
   }
 
   getBalls(): readonly BallState[] {
@@ -46,15 +52,18 @@ const BALL = 7;
 const STEP = (PLUNGER_CHARGE_RATE * FIXED_DT) / PLUNGER_MAX_CHARGE;
 const STEPS_TO_CAP = Math.ceil(PLUNGER_MAX_CHARGE / (PLUNGER_CHARGE_RATE * FIXED_DT));
 
-function rig(): { world: SpyWorld; plunger: PlungerController } {
+function rig(radius = RADIUS): { world: SpyWorld; plunger: PlungerController } {
   const world = new SpyWorld();
-  world.putBall(BALL, PLUNGER_REST.x, PLUNGER_REST.y);
+  world.putBall(BALL, PLUNGER_REST.x, PLUNGER_REST.y, 0, 0, radius);
   return { world, plunger: new PlungerController(world) };
 }
 
 /** Press, run `k` updates, release `BALL`; returns the impulse magnitude applied. */
-function chargeAndRelease(k: number): { mag: number; chargeBefore: number; world: SpyWorld } {
-  const { world, plunger } = rig();
+function chargeAndRelease(
+  k: number,
+  radius = RADIUS,
+): { mag: number; chargeBefore: number; world: SpyWorld } {
+  const { world, plunger } = rig(radius);
   plunger.onPressEdge();
   for (let i = 0; i < k; i++) plunger.update();
   const chargeBefore = plunger.getCharge();
@@ -117,20 +126,26 @@ describe("PlungerController: release impulse (D-07/D-09)", () => {
     for (let i = 0; i < 20; i++) plunger.update();
     const c = plunger.getCharge();
     plunger.onReleaseEdge(BALL);
-    const mag = PLUNGER_MIN_IMPULSE + (PLUNGER_MAX_IMPULSE - PLUNGER_MIN_IMPULSE) * c;
+    const mag = MIN_IMPULSE + (MAX_IMPULSE - MIN_IMPULSE) * c;
     expect(world.calls).toEqual([
       { ballId: BALL, ix: PLUNGER_AXIS.x * mag, iy: PLUNGER_AXIS.y * mag },
     ]);
   });
 
-  it("the magnitude strictly increases across k = 0, 10, 20 and the cap; k = 0 is exactly PLUNGER_MIN_IMPULSE", () => {
+  it("the magnitude strictly increases across k = 0, 10, 20 and the cap; k = 0 is exactly PLUNGER_MIN_SPEED times the ball's mass", () => {
     const ks = [0, 10, 20, STEPS_TO_CAP];
     const mags = ks.map((k) => chargeAndRelease(k).mag);
-    expect(mags[0]).toBe(PLUNGER_MIN_IMPULSE);
+    expect(mags[0]).toBe(MIN_IMPULSE);
     for (let i = 1; i < mags.length; i++) {
       expect(mags[i]).toBeGreaterThan(mags[i - 1] ?? Infinity);
     }
-    expect(mags[mags.length - 1]).toBeCloseTo(PLUNGER_MAX_IMPULSE, 12);
+    expect(mags[mags.length - 1]).toBeCloseTo(MAX_IMPULSE, 12);
+  });
+
+  it("a 0.1 m ball leaves at the same speed as a 0.2 m ball, at charge 0 and at full charge", () => {
+    const m = ballMass(0.1);
+    expect(chargeAndRelease(0, 0.1).mag / m).toBeCloseTo(PLUNGER_MIN_SPEED, 12);
+    expect(chargeAndRelease(STEPS_TO_CAP, 0.1).mag / m).toBeCloseTo(PLUNGER_MAX_SPEED, 12);
   });
 
   it("only the in-zone charging release calls applyImpulse; every path leaves the charge at 0", () => {
@@ -247,12 +262,12 @@ describe("PlungerController: applyEdges orders same-window edges by held state (
     expect(plunger.getCharge()).toBeCloseTo(7 * STEP, 12);
   });
 
-  it("idle, then a tap shorter than one window (not held at drain): one PLUNGER_MIN_IMPULSE launch, ending idle", () => {
+  it("idle, then a tap shorter than one window (not held at drain): one PLUNGER_MIN_SPEED launch, ending idle", () => {
     const { world, plunger } = rig();
     plunger.applyEdges(true, true, false, false, BALL);
     expect(world.calls.length).toBe(1);
     const call = world.calls[0];
-    expect(call && Math.hypot(call.ix, call.iy)).toBe(PLUNGER_MIN_IMPULSE);
+    expect(call && Math.hypot(call.ix, call.iy)).toBe(MIN_IMPULSE);
     expect(plunger.getPhase()).toBe("idle");
     expect(plunger.getCharge()).toBe(0);
   });
@@ -395,7 +410,7 @@ describe("PlungerController: determinism and meter honesty (T-03-11, D-10)", () 
   it("the charge read just before release is exactly the normalized power the impulse used", () => {
     for (const k of [0, 1, 13, 40, 79, STEPS_TO_CAP, STEPS_TO_CAP + 25]) {
       const { mag, chargeBefore } = chargeAndRelease(k);
-      const used = (mag - PLUNGER_MIN_IMPULSE) / (PLUNGER_MAX_IMPULSE - PLUNGER_MIN_IMPULSE);
+      const used = (mag - MIN_IMPULSE) / (MAX_IMPULSE - MIN_IMPULSE);
       expect(Math.abs(chargeBefore - used)).toBeLessThan(1e-12);
     }
   });

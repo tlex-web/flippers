@@ -2,6 +2,12 @@ import { describe, it, expect } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
 import type { PlungerPhase } from "../control/plunger-controller";
+import {
+  PLUNGER_MAX_SPEED,
+  PLUNGER_MIN_SPEED,
+  V1_BALL_RADIUS_M,
+  ballMass,
+} from "../physics/constants";
 import type { BallId, BallSpec, BallState, CollisionEvent } from "../physics/types";
 import { PLAYFIELD_CENTER_X } from "../table/spec";
 import {
@@ -15,14 +21,15 @@ import { bonusDurationSteps } from "./bonus";
 import {
   BALL_SAVE_BLINK_STEPS,
   BALL_SAVE_STEPS,
-  BALL_SEARCH_IMPULSE,
+  BALL_SEARCH_KICK_SPEED,
   BALL_SEARCH_KICKS,
   BALL_SEARCH_SPEED_EPS,
   BALL_SEARCH_STEPS,
   KICKBACK_GRACE_STEPS,
   NUDGE_COOLDOWN_STEPS,
-  NUDGE_IMPULSE,
+  NUDGE_SPEED,
   PLUNGER_HINT_SETTLE_STEPS,
+  SLING_MIN_SPEED,
   TILT_FORFEIT_HOLD_STEPS,
   WARNING_FLASH_STEPS,
 } from "./tuning";
@@ -113,6 +120,11 @@ describe("GameSession score (GAME-01)", () => {
 /** Spawn the FSM serves to. */
 const SPAWN: BallSpec = { x: 3.15, y: 6.2 };
 
+/** Radius of the spy balls by default, and the impulses the two kicks come to on it. */
+const RADIUS = 0.2;
+const NUDGE_J = NUDGE_SPEED * ballMass(RADIUS);
+const SEARCH_J = BALL_SEARCH_KICK_SPEED * ballMass(RADIUS);
+
 /** First id the spy world hands out. */
 const FIRST_ID = 10;
 
@@ -147,6 +159,8 @@ interface Rig {
   setBallY(y: number): void;
   /** Set every spy ball's vx (default 0, at rest; vy stays 0). */
   setBallVx(vx: number): void;
+  /** Set every spy ball's radius (default RADIUS). */
+  setBallRadius(radius: number): void;
 }
 
 function drainOf(ballId: BallId): CollisionEvent {
@@ -162,10 +176,11 @@ function drainOf(ballId: BallId): CollisionEvent {
 
 /**
  * A spy ball snapshot: the id, x for the ball-save chute-exit test, and y and
- * vx for the ball-search zone and stillness tests (both 0 by default).
+ * vx for the ball-search zone and stillness tests (both 0 by default), and the
+ * radius that sets the mass of a kick.
  */
-function spyBall(id: BallId, x: number, y: number, vx: number): BallState {
-  return { id, x, y, vx, vy: 0, radius: 0.2, angle: 0 };
+function spyBall(id: BallId, x: number, y: number, vx: number, radius: number): BallState {
+  return { id, x, y, vx, vy: 0, radius, angle: 0 };
 }
 
 /** The ball save disabled: the legacy FSM cases, whose spy balls sit at x = 0. */
@@ -192,6 +207,7 @@ function makeRig(options: GameSessionOptions = {}, extraBallIds: readonly BallId
   let ballX = 0;
   let ballY = 0;
   let ballVx = 0;
+  let ballRadius = RADIUS;
   const world: GameSessionWorld = {
     addBall: (spec) => {
       calls.push({ op: "add", spec });
@@ -202,7 +218,8 @@ function makeRig(options: GameSessionOptions = {}, extraBallIds: readonly BallId
       calls.push({ op: "remove", id });
       live.delete(id);
     },
-    getBalls: () => [...live, ...extraBallIds].map((id) => spyBall(id, ballX, ballY, ballVx)),
+    getBalls: () =>
+      [...live, ...extraBallIds].map((id) => spyBall(id, ballX, ballY, ballVx, ballRadius)),
     applyImpulse: (id, ix, iy) => {
       impulses.push({ id, ix, iy });
     },
@@ -247,6 +264,9 @@ function makeRig(options: GameSessionOptions = {}, extraBallIds: readonly BallId
     },
     setBallVx: (vx) => {
       ballVx = vx;
+    },
+    setBallRadius: (radius) => {
+      ballRadius = radius;
     },
   };
 }
@@ -438,6 +458,17 @@ function nudgeTimes(r: Rig, n: number): void {
   }
 }
 
+describe("stored speeds convert back to the v1.0 impulses", () => {
+  it("on the v1.0 ball the five impulses are exactly 0.4, 1.5, 0.15, 0.15 and 0.02", () => {
+    const m = ballMass(V1_BALL_RADIUS_M);
+    expect(PLUNGER_MIN_SPEED * m).toBe(0.4);
+    expect(PLUNGER_MAX_SPEED * m).toBe(1.5);
+    expect(NUDGE_SPEED * m).toBe(0.15);
+    expect(BALL_SEARCH_KICK_SPEED * m).toBe(0.15);
+    expect(SLING_MIN_SPEED * m).toBe(0.02);
+  });
+});
+
 describe("GameSession nudge and tilt (GAME-03, R9-R11)", () => {
   it("direction table: left gives +x, right gives -x, up gives -y, to every ball", () => {
     const r = makeRig(NO_SAVE, [77]);
@@ -448,13 +479,22 @@ describe("GameSession nudge and tilt (GAME-03, R9-R11)", () => {
     r.tick(NUDGE_COOLDOWN_STEPS);
     r.session.onNudge("up");
     expect(r.impulses).toEqual([
-      { id: FIRST_ID, ix: NUDGE_IMPULSE, iy: 0 },
-      { id: 77, ix: NUDGE_IMPULSE, iy: 0 },
-      { id: FIRST_ID, ix: -NUDGE_IMPULSE, iy: 0 },
-      { id: 77, ix: -NUDGE_IMPULSE, iy: 0 },
-      { id: FIRST_ID, ix: 0, iy: -NUDGE_IMPULSE },
-      { id: 77, ix: 0, iy: -NUDGE_IMPULSE },
+      { id: FIRST_ID, ix: NUDGE_J, iy: 0 },
+      { id: 77, ix: NUDGE_J, iy: 0 },
+      { id: FIRST_ID, ix: -NUDGE_J, iy: 0 },
+      { id: 77, ix: -NUDGE_J, iy: 0 },
+      { id: FIRST_ID, ix: 0, iy: -NUDGE_J },
+      { id: 77, ix: 0, iy: -NUDGE_J },
     ]);
+  });
+
+  it("a 0.1 m ball gets the same velocity change from a nudge as a 0.2 m ball", () => {
+    const r = makeRig(NO_SAVE);
+    r.setBallRadius(0.1);
+    r.session.onStart();
+    r.session.onNudge("left");
+    expect(r.impulses).toHaveLength(1);
+    expect((r.impulses[0]?.ix ?? NaN) / ballMass(0.1)).toBeCloseTo(NUDGE_SPEED, 12);
   });
 
   it("onNudge in game-over applies nothing", () => {
@@ -599,7 +639,7 @@ describe("GameSession ball search (tilted soft-lock, 06.2)", () => {
     r.tick(BALL_SEARCH_STEPS - 1);
     expect(r.impulses.slice(mark)).toEqual([]);
     r.tick(1);
-    expect(r.impulses.slice(mark)).toEqual([{ id: active, ix: BALL_SEARCH_IMPULSE, iy: 0 }]);
+    expect(r.impulses.slice(mark)).toEqual([{ id: active, ix: SEARCH_J, iy: 0 }]);
     expect(r.session.getBallSearchCount()).toBe(1);
   });
 
@@ -610,7 +650,16 @@ describe("GameSession ball search (tilted soft-lock, 06.2)", () => {
     const mark = tiltAndMark(r);
     const active = r.session.activeBallId;
     r.tick(BALL_SEARCH_STEPS);
-    expect(r.impulses.slice(mark)).toEqual([{ id: active, ix: -BALL_SEARCH_IMPULSE, iy: 0 }]);
+    expect(r.impulses.slice(mark)).toEqual([{ id: active, ix: -SEARCH_J, iy: 0 }]);
+  });
+
+  it("a 0.1 m ball gets the same velocity change from a search kick as a 0.2 m ball", () => {
+    const r = makeRig(NO_SAVE);
+    r.setBallRadius(0.1);
+    const mark = tiltAndMark(r);
+    r.tick(BALL_SEARCH_STEPS);
+    expect(r.impulses).toHaveLength(mark + 1);
+    expect((r.impulses[mark]?.ix ?? NaN) / ballMass(0.1)).toBeCloseTo(BALL_SEARCH_KICK_SPEED, 12);
   });
 
   it("B3: after BALL_SEARCH_KICKS kicks leave it still, the next trigger forfeits the ball through service() and ball 2 is served", () => {

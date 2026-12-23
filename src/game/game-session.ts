@@ -51,11 +51,11 @@
  *   `ReactiveElements.service()`, so a queued kick lands before a drained ball
  *   is removed).
  *
- * Nudge (R9, GAME-03): an accepted nudge applies `NUDGE_IMPULSE` along
- * `NUDGE_DIRS[dir]` to every ball through `applyImpulse`, so it changes velocity
- * only and never writes a position (no teleport, no tunneling). It is accepted
- * only while playing and at least `NUDGE_COOLDOWN_STEPS` fixed steps after the
- * last accepted one. Each accepted nudge also feeds the `TiltMeter`: a warning
+ * Nudge (R9, GAME-03): an accepted nudge changes every ball's velocity by
+ * `NUDGE_SPEED` along `NUDGE_DIRS[dir]` through `applyImpulse`, so it never
+ * writes a position (no teleport, no tunneling). It is accepted only while
+ * playing and at least `NUDGE_COOLDOWN_STEPS` fixed steps after the last
+ * accepted one. Each accepted nudge also feeds the `TiltMeter`: a warning
  * opens a `WARNING_FLASH_STEPS` window read through `isWarning()`, and a tilt
  * enters `"tilted"`. Accepted nudges are counted for presentation
  * (`getNudgeCount()`, `getLastNudgeDir()`). `tick()` decays the meter. Time is the step count
@@ -68,7 +68,7 @@
  * `ballSearch()`: once the active ball has been still (speed below
  * `BALL_SEARCH_SPEED_EPS`) outside `PLUNGER_ZONE` for `ballSearchSteps`
  * consecutive steps (default `BALL_SEARCH_STEPS`), it gets one
- * `BALL_SEARCH_IMPULSE` kick, horizontally toward `PLAYFIELD_CENTER_X`
+ * `BALL_SEARCH_KICK_SPEED` kick, horizontally toward `PLAYFIELD_CENTER_X`
  * through `applyImpulse` (velocity only). After `BALL_SEARCH_KICKS` kicks that
  * leave it still, the next trigger records it as drained, and the same step's
  * `service()` forfeits it on the existing tilted path (drain counter, forfeit
@@ -150,6 +150,7 @@ import {
   type PlungerController,
   type PlungerPhase,
 } from "../control/plunger-controller";
+import { ballMass } from "../physics/constants";
 import type { BallId, BallSpec, BallState, CollisionEvent, PhysicsWorld } from "../physics/types";
 import { PLAYFIELD_CENTER_X, PLUNGER_ZONE } from "../table/spec";
 import { BallSave, type SaveLampPhase } from "./ball-save";
@@ -161,14 +162,14 @@ import { TiltMeter } from "./tilt-meter";
 import {
   BALL_SAVE_BLINK_STEPS,
   BALL_SAVE_STEPS,
-  BALL_SEARCH_IMPULSE,
+  BALL_SEARCH_KICK_SPEED,
   BALL_SEARCH_KICKS,
   BALL_SEARCH_SPEED_EPS,
   BALL_SEARCH_STEPS,
   KICKBACK_GRACE_STEPS,
   NUDGE_COOLDOWN_STEPS,
   NUDGE_DIRS,
-  NUDGE_IMPULSE,
+  NUDGE_SPEED,
   PLUNGER_HINT_SETTLE_STEPS,
   WARNING_FLASH_STEPS,
   type NudgeDir,
@@ -554,8 +555,8 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
-   * Nudge the table: while playing and outside the cooldown, apply
-   * `NUDGE_IMPULSE` along `NUDGE_DIRS[dir]` to every ball, then feed the tilt
+   * Nudge the table: while playing and outside the cooldown, change every ball's
+   * velocity by `NUDGE_SPEED` along `NUDGE_DIRS[dir]`, then feed the tilt
    * meter (a warning opens the WARNING window, a tilt enters `"tilted"`, drops
    * the flippers and disarms the skill shot).
    * Velocity only, never a position write. Call it at the top of a fixed step
@@ -569,12 +570,12 @@ export class GameSession implements RulesGate, RuleHooks {
     this.nudgeCount++;
     this.lastNudgeDir = dir;
     const d = NUDGE_DIRS[dir];
-    const ix = d.x * NUDGE_IMPULSE;
-    const iy = d.y * NUDGE_IMPULSE;
     const balls = this.world.getBalls();
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
-      if (b) this.world.applyImpulse(b.id, ix, iy);
+      if (!b) continue;
+      const j = NUDGE_SPEED * ballMass(b.radius);
+      this.world.applyImpulse(b.id, d.x * j, d.y * j);
     }
     const outcome = this.tilt.addNudge();
     if (outcome === "warning") this.warningUntilStep = this.step + WARNING_FLASH_STEPS;
@@ -624,7 +625,7 @@ export class GameSession implements RulesGate, RuleHooks {
    * `PLUNGER_ZONE` (inclusive bounds) with speed below `BALL_SEARCH_SPEED_EPS`
    * (a speed of exactly the threshold counts as moving). Any other step resets
    * the count. On the `searchSteps`-th still step the count restarts and the
-   * ball gets one `BALL_SEARCH_IMPULSE` kick, horizontally toward
+   * ball gets one `BALL_SEARCH_KICK_SPEED` kick, horizontally toward
    * `PLAYFIELD_CENTER_X` (+x left of it, -x at or right of it), while fewer
    * than `BALL_SEARCH_KICKS` were spent on this ball; after that, the trigger
    * records the ball as drained and this step's `service()` forfeits it on the
@@ -663,7 +664,8 @@ export class GameSession implements RulesGate, RuleHooks {
       this.searchKicks++;
       this.searchCount++;
       const sign = b.x < PLAYFIELD_CENTER_X ? 1 : -1;
-      this.world.applyImpulse(this.active, sign * BALL_SEARCH_IMPULSE, 0);
+      const j = BALL_SEARCH_KICK_SPEED * ballMass(b.radius);
+      this.world.applyImpulse(this.active, sign * j, 0);
     } else if (this.drained === NO_BALL) {
       this.drained = this.active;
     }

@@ -7,11 +7,12 @@
  * controller accumulates a scalar charge once per fixed 120 Hz step
  * (`PLUNGER_CHARGE_RATE · FIXED_DT`, clamped at `PLUNGER_MAX_CHARGE`). On release
  * it applies ONE impulse along `PLUNGER_AXIS` whose magnitude maps the charge
- * linearly onto [PLUNGER_MIN_IMPULSE, PLUNGER_MAX_IMPULSE], but only when the
- * named ball is resting inside the plunger zone: its center inside the zone AND
- * its speed below `PLUNGER_REST_SPEED_EPS` (IN-01). A ball falling back down the
- * chute after a weak launch, or shoved by a nudge, is not launched. There is no
- * spring body and no moving plunger body.
+ * linearly onto [PLUNGER_MIN_SPEED, PLUNGER_MAX_SPEED] times the ball's mass, so
+ * a ball of any size leaves at the same speed, but only when the named ball is
+ * resting inside the plunger zone: its center inside the zone AND its speed below
+ * `PLUNGER_REST_SPEED_EPS` (IN-01). A ball falling back down the chute after a
+ * weak launch, or shoved by a nudge, is not launched. There is no spring body and
+ * no moving plunger body.
  *
  * Observable FSM: `idle -> charging -> idle`, driven by edges drained from the
  * keyboard latch at the top of each fixed step (`onPressEdge` /
@@ -37,8 +38,9 @@ import {
   PLUNGER_AXIS,
   PLUNGER_CHARGE_RATE,
   PLUNGER_MAX_CHARGE,
-  PLUNGER_MAX_IMPULSE,
-  PLUNGER_MIN_IMPULSE,
+  PLUNGER_MAX_SPEED,
+  PLUNGER_MIN_SPEED,
+  ballMass,
 } from "../physics/constants";
 import type { BallId, BallState, PhysicsWorld } from "../physics/types";
 import { PLUNGER_ZONE } from "../table/spec";
@@ -121,9 +123,15 @@ export class PlungerController {
     if (this.phase !== "charging") return;
     this.lastReleaseCharge = this.getCharge();
     this.releaseCount++;
-    if (this.ballRestingInZone(ballId)) {
-      const mag =
-        PLUNGER_MIN_IMPULSE + (PLUNGER_MAX_IMPULSE - PLUNGER_MIN_IMPULSE) * this.getCharge();
+    const ball = this.restingBallInZone(ballId);
+    if (ball) {
+      // Blend between two impulses, not two speeds: blending the speeds rounds
+      // differently on about a third of the 81 charge steps, and v1.0 would not
+      // replay bit for bit.
+      const m = ballMass(ball.radius);
+      const min = PLUNGER_MIN_SPEED * m;
+      const max = PLUNGER_MAX_SPEED * m;
+      const mag = min + (max - min) * this.getCharge();
       this.world.applyImpulse(ballId, PLUNGER_AXIS.x * mag, PLUNGER_AXIS.y * mag);
     }
     this.reset();
@@ -144,7 +152,7 @@ export class PlungerController {
    *    starts a new one.
    *  - not held: the last edge was a release or cancel, so a press in the same
    *    window came first. Apply press, then release, then cancel. A tap shorter
-   *    than one window launches at PLUNGER_MIN_IMPULSE and ends idle instead of
+   *    than one window launches at PLUNGER_MIN_SPEED and ends idle instead of
    *    stranding a charge that never ends.
    * The review's fixed release-cancel-press order would strand that sub-window
    * tap, which is why held state decides the order. Edges that are false are
@@ -217,14 +225,14 @@ export class PlungerController {
     this.charge = 0;
   }
 
-  /** True when `ballId` is live, centered inside the zone, and at rest (IN-01). */
-  private ballRestingInZone(ballId: BallId): boolean {
+  /** The ball `ballId` if it is live, centered inside the zone and at rest (IN-01), else null. */
+  private restingBallInZone(ballId: BallId): BallState | null {
     const balls = this.world.getBalls();
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
       if (!b || b.id !== ballId) continue;
-      return isRestingInZone(b, this.zone);
+      return isRestingInZone(b, this.zone) ? b : null;
     }
-    return false;
+    return null;
   }
 }

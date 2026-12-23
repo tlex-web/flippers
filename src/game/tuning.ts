@@ -8,6 +8,7 @@
  * documented with where it came from.
  */
 
+import { BALL_RADIUS_M, V1_BALL_RADIUS_M, ballMass } from "../physics/constants";
 import type { Vec2 } from "../physics/types";
 
 /**
@@ -49,12 +50,23 @@ export const BUMPER_POINTS = 1000;
 export const SLING_KICK_SPEED = 4.5;
 
 /**
- * Minimum solver normal impulse (kg·m/s) for a slingshot contact to fire.
- * Above the probed rolling contact on the face (0.0015 per step) and a ball
- * resting on a bumper (0.0048), below a 1 m/s-class hit (0.0393), so only a
- * real strike kicks (04-RESEARCH Pitfall 2).
+ * Slowest hit that counts as a real strike, as the velocity change (m/s) the
+ * contact gives the ball: about 0.16 m/s. Contact flashes use it too.
+ *
+ * Written as the v1.0 impulse (0.02 kg·m/s) over the v1.0 ball's mass, and it
+ * stays a division: a rounded decimal would not convert back to exactly 0.02,
+ * and a hit right at the threshold would score differently from v1.0.
  */
-export const SLING_MIN_IMPULSE = 0.02;
+export const SLING_MIN_SPEED = 0.02 / ballMass(V1_BALL_RADIUS_M);
+
+/**
+ * `SLING_MIN_SPEED` as a solver normal impulse (kg·m/s) on the shipped ball,
+ * the form a collision event reports. Derived, never tuned: change the speed.
+ * On the 0.2 m ball it is 0.02, above the probed rolling contact on the face
+ * (0.0015 per step) and a ball resting on a bumper (0.0048), below a 1 m/s-class
+ * hit (0.0393), so only a real strike kicks (04-RESEARCH Pitfall 2).
+ */
+export const SLING_MIN_IMPULSE = SLING_MIN_SPEED * ballMass(BALL_RADIUS_M);
 
 /**
  * Maximum distance (m) from the contact point to the kick-face segment for a
@@ -102,13 +114,17 @@ export const INLANE_POINTS = 2000;
 export type NudgeDir = "left" | "right" | "up";
 
 /**
- * Nudge impulse (kg·m/s) applied to every live ball on an accepted nudge,
- * through `applyImpulse` (velocity only, never a position write, so a nudge can
- * never teleport the ball or carry it through a wall). On the 0.1257 kg ball
- * that is a velocity change of about 1.19 m/s: enough to save an outlane drift,
- * small enough not to become free ball control (R9, assumption A3, by-feel).
+ * Velocity change (m/s) an accepted nudge gives every live ball: about 1.19 m/s,
+ * enough to save an outlane drift, small enough not to become free ball control
+ * (R9, assumption A3, by-feel). It is applied through `applyImpulse` as this
+ * speed times the ball's mass (velocity only, never a position write, so a nudge
+ * can never teleport the ball or carry it through a wall).
+ *
+ * Written as the v1.0 impulse (0.15 kg·m/s) over the v1.0 ball's mass, and it
+ * stays a division: a rounded decimal would not convert back to exactly 0.15,
+ * and the game would stop replaying v1.0 bit for bit.
  */
-export const NUDGE_IMPULSE = 0.15;
+export const NUDGE_SPEED = 0.15 / ballMass(V1_BALL_RADIUS_M);
 
 /**
  * Minimum gap between accepted nudges, in FIXED steps (30 steps = 0.25 s at
@@ -187,13 +203,13 @@ export const BALL_SEARCH_STEPS = 240;
 export const BALL_SEARCH_SPEED_EPS = 0.05;
 
 /**
- * Search kick (kg·m/s), applied horizontally toward PLAYFIELD_CENTER_X through
- * `applyImpulse` (velocity only, never a position write). Equal to
- * NUDGE_IMPULSE. Probe: it frees both hinge pockets (drain in 101 steps) and
- * all three bumper apexes; kicks up, down or away from the centre re-trap the
- * hinge ball, 8 of 8.
+ * Search kick as a velocity change (m/s), applied horizontally toward
+ * PLAYFIELD_CENTER_X through `applyImpulse` as this speed times the ball's mass
+ * (velocity only, never a position write). Equal to NUDGE_SPEED, about 1.19 m/s.
+ * Probe: it frees both hinge pockets (drain in 101 steps) and all three bumper
+ * apexes; kicks up, down or away from the centre re-trap the hinge ball, 8 of 8.
  */
-export const BALL_SEARCH_IMPULSE = NUDGE_IMPULSE;
+export const BALL_SEARCH_KICK_SPEED = NUDGE_SPEED;
 
 /**
  * Search kicks before a still tilted ball is given up and recorded as drained

@@ -9,14 +9,13 @@ import { ReactiveElements, type RuleHooks } from "../game/reactive-elements";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
-import { BALL_SAVE_STEPS, NUDGE_COOLDOWN_STEPS, NUDGE_IMPULSE } from "../game/tuning";
+import { BALL_SAVE_STEPS, NUDGE_COOLDOWN_STEPS, NUDGE_SPEED } from "../game/tuning";
 import {
   BALL_LINEAR_DAMPING,
   BALL_RADIUS_M,
   FIXED_DT,
   PLUNGER_CHARGE_RATE,
   PLUNGER_MAX_CHARGE,
-  ballMass,
 } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, BallState } from "../physics/types";
@@ -475,7 +474,7 @@ describe("IN-02 live: a release and re-press inside one fixed-step window", () =
  * Nudge (plan 04-06 Task 1, GAME-03, R9): two identical games, A and B, run in
  * lockstep; only A gets the nudge key. An untracked free ball in open field
  * (below the bumper cluster, clear of every element) shows the nudge as a pure
- * velocity change: A minus B is one NUDGE_IMPULSE / m along +x, and the
+ * velocity change: A minus B is one NUDGE_SPEED along +x, and the
  * positions differ only by that change integrated over one step, never a jump.
  */
 
@@ -549,9 +548,9 @@ function nudgeA(t: Twins): void {
 }
 
 describe("nudge (GAME-03, R9): a velocity impulse, never a teleport", () => {
-  it("KeyX changes the free ball velocity by NUDGE_IMPULSE / m along +x, and its position only by the integrated change", () => {
+  it("KeyX changes the free ball velocity by NUDGE_SPEED along +x, and its position only by the integrated change", () => {
     const t = makeTwins(true);
-    const dvExpected = NUDGE_IMPULSE / ballMass(ballById(t.a, t.freeA).radius);
+    const dvExpected = NUDGE_SPEED;
 
     nudgeA(t);
     stepBoth(t);
@@ -570,7 +569,7 @@ describe("nudge (GAME-03, R9): a velocity impulse, never a teleport", () => {
 
   it("a second nudge inside NUDGE_COOLDOWN_STEPS does nothing; one at the cooldown adds another impulse", () => {
     const t = makeTwins(true);
-    const dvExpected = NUDGE_IMPULSE / ballMass(ballById(t.a, t.freeA).radius);
+    const dvExpected = NUDGE_SPEED;
 
     nudgeA(t);
     stepBoth(t); // the step of the first edge: accepted
