@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-05-PLAN.md
-last_updated: "2026-12-23T15:15:41.610Z"
+stopped_at: Completed 08-06-PLAN.md
+last_updated: "2026-12-23T15:26:40.954Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: 41df7a09ecd79df87dba0f07d8b727cec974cf77
+state_head: 85800abc9093be9f909d012763e9f28e4f33f9bf
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 13
+  completed_plans: 14
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 6 of 18
+Plan: 7 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -168,6 +168,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P03 | 5min | 2 tasks | 6 files |
 | Phase 08 P04 | 10min | 2 tasks | 9 files |
 | Phase 08 P05 | 7min | 2 tasks | 5 files |
+| Phase 08 P06 | 9 min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -208,6 +209,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: turningHits counts a first hit only when the bat turns the way its motor asks, because a hard hit can spin a held bat (08-04).
 - [Phase 08]: table-gaps.test.ts judges the whole table for wedge gaps and resting spots at any ball size; a spot counts unless a ball rolls off it by 12 degrees or more, and only the area below the drain line and the cradle on a raised bat are allowed (08-05).
 - [Phase 08]: v1-layout.ts keeps the v1.0 lower table and slings as frozen data for the failing controls. On that table a 0.10 or 0.09 m ball also has a weaker pocket behind the bat (0-130), which the 08-09 wall behind the hinge closes (08-05).
+- [Phase 08]: The hidden world step in addBall is gone in every world but the v1.0 replays (primeStep, deleted in 08-14) (08-06).
+- [Phase 08]: Two balls that touch the same bat do change each other's path; that is real contact, not an effect of addBall (08-06).
 
 ### Pending Todos
 
@@ -264,8 +267,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T15:15:41.217Z
-Stopped at: Completed 08-05-PLAN.md
+Last session: 2026-12-23T15:26:40.298Z
+Stopped at: Completed 08-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
