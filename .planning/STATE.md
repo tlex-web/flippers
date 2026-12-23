@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-03-PLAN.md
-last_updated: "2026-12-23T14:55:28.145Z"
+stopped_at: Completed 08-04-PLAN.md
+last_updated: "2026-12-23T15:07:14.392Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: e5807090522d33eed9803fcb804198f56d3190a0
+state_head: a4b83a789fb5401a868cbf5029569273faea0769
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 11
+  completed_plans: 12
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 4 of 18
+Plan: 5 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -166,6 +166,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P01 | 9min | 2 tasks | 9 files |
 | Phase 08 P02 | 4min | 2 tasks | 5 files |
 | Phase 08 P03 | 5min | 2 tasks | 6 files |
+| Phase 08 P04 | 10min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -202,6 +203,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: The ball has a bright rim inside its radius and a dark line outside it, because no single color shows on both the playfield and a bat. BALL-06 stays open for the user's eye (08-02).
 - [Phase 08]: A slingshot is its own spec type (SlingshotSpec) with a required kickFace and no arcs; the resolver and ReactiveElements also throw, because a cast gets past the types (08-03).
 - [Phase 08]: Hits near the ends of a sling's kick face still kick, as in v1.0: about 0.049 m down the inner face and 0.13 m down the inlane face. Both are tested and documented; the inlane one is open in 08 deferred-items.md (08-03).
+- [Phase 08]: The proof of sub-stepping is the CCD-off control on a sweeping bat (flipper-tunnel.test.ts); the FLIP-04 gate hardly notices when sub-stepping is off, because CCD covers for it (08-04).
+- [Phase 08]: turningHits counts a first hit only when the bat turns the way its motor asks, because a hard hit can spin a held bat (08-04).
 
 ### Pending Todos
 
@@ -258,8 +261,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T14:55:27.625Z
-Stopped at: Completed 08-03-PLAN.md
+Last session: 2026-12-23T15:07:13.879Z
+Stopped at: Completed 08-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

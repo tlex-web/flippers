@@ -126,7 +126,7 @@ Plans:
     - Changes to launches or bat driving in `soak.ts` must be opt-in: the `soak-cases` recording runs through it.
   - Caps set when planning (2026-12-23): 2 refit rounds and 2 review rounds. Only the user can raise one. Both review rounds come before session 2 and use their own ledger, `08-REVIEW-LEDGER.md`. The automatic review after the last plan covers what is left; the session that runs `/gsd-execute-phase 8` owns its findings.
 
-**Plans**: 3/18 plans executed in 14 waves
+**Plans**: 4/18 plans executed in 14 waves
 
 Plans:
 **Wave 1**
@@ -135,7 +135,7 @@ Plans:
 - [x] 08-03-PLAN.md — Open v1.0 review rows about slings (06.3 IN-03, IN-04, IN-06, IN-07) [wave 1]
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 08-04-PLAN.md — Bat gates see a ball that goes through a moving bat; a control shows that sub-stepping prevents it [wave 2]
+- [x] 08-04-PLAN.md — Bat gates see a ball that goes through a moving bat; a control shows that sub-stepping prevents it [wave 2]
 - [ ] 08-05-PLAN.md — Gap table and resting-spot search over the whole table, proven on the v1.0 hinge pocket [wave 2]
 
 **Wave 3** *(blocked on Wave 2 completion)*
@@ -266,7 +266,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 7. Updates & Groundwork | 8/8 | Complete    | 2026-12-23 |
-| 8. Smaller Ball & Table Refit | 3/18 | In Progress | - |
+| 8. Smaller Ball & Table Refit | 4/18 | In Progress | - |
 | 9. New Targets | 0/TBD | Not started | - |
 | 10. Missions & Ranks | 0/TBD | Not started | - |
 | 11. Lock, Multiball & Jackpot | 0/TBD | Not started | - |
