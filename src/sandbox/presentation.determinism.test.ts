@@ -30,8 +30,8 @@ import { BonusView, HINT_READY_ATTR, HudView, type AttrSink, type TextSink } fro
 import { PresentationObserver } from "./presentation-observer";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
-// this file alone gets 30 s (05-REVIEW IN-07; the fast suites keep the default).
-vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
+// this file alone gets 60 s: it took 24 s, mostly beforeAll, on a throttled laptop (07-01).
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 /**
  * The presentation layer is read-only (plan 05-06 Task 2, RND-02 integrity,

@@ -8,8 +8,8 @@ import { PLAYFIELD_CENTER_X, TABLE_SPEC, mirrorPath, mirrorX } from "../table/sp
 import type { TableSpec } from "../table/spec";
 
 // Heavy simulation suite: about 450 short seeded runs, so this file alone gets
-// 30 s (05-REVIEW IN-07; the fast suites keep the default).
-vi.setConfig({ testTimeout: 30_000 });
+// 60 s: one test took 26 s on a throttled laptop on battery (07-01).
+vi.setConfig({ testTimeout: 60_000 });
 
 /**
  * BAT/SLING PINCH proof (04-REVIEW WR-03; protects FLIP-02 and ELEM-02 on the

@@ -10,8 +10,8 @@ import { PLAYFIELD_CENTER_X, TABLE_SPEC, mirrorPath, mirrorX } from "../table/sp
 import type { TableSpec } from "../table/spec";
 
 // Heavy simulation suite: a few hundred short seeded runs per case, so this
-// file alone gets 30 s (05-REVIEW IN-07; the fast suites keep the default).
-vi.setConfig({ testTimeout: 30_000 });
+// file alone gets 60 s: it went past 30 s on a throttled laptop on battery (07-01).
+vi.setConfig({ testTimeout: 60_000 });
 
 /**
  * SHOT-CLEARANCE proof (06.3; CONTEXT D-04 as amended by D-13; protects
