@@ -28,6 +28,12 @@ const DROPS = 150;
 const SECONDS = 40;
 /** Most balls of one sweep that may still be in play. */
 const MAX_STUCK = 6;
+/**
+ * Least balls of one sweep that must drain. Balls that fall back into the chute are
+ * no trap, but a sweep in which most of them do has not tested much. Today it is 2
+ * at most.
+ */
+const MIN_DRAINED = 0.9 * DROPS;
 
 /** The playfield down to just above the hinges, without the chute. */
 const WHOLE_PLAYFIELD = { minX: 0, maxX: CHUTE_X, minY: 0, maxY: 5.4 };
@@ -71,6 +77,9 @@ describe("the shipped table", () => {
     });
     expect(r.drops).toBe(DROPS);
     expect(r.stuck.length, `stuck balls:\n${list}`).toBeLessThanOrEqual(MAX_STUCK);
+    expect(r.drained, `${r.onPlunger.length} fell into the chute`).toBeGreaterThanOrEqual(
+      MIN_DRAINED,
+    );
   });
 });
 
