@@ -22,10 +22,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-22)
+See: .planning/PROJECT.md (updated 2026-12-23)
 
 **Core value:** The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpers — feels satisfying, weighty, and true to real pinball.
-**Current focus:** Phase 07 — Updates & Groundwork
+**Current focus:** Phase 8 — Smaller Ball & Table Refit
 
 ## Current Position
 
@@ -202,7 +202,9 @@ Roadmap choices for v1.1 (2026-12-22):
 
 v1.1 concerns:
 
-- [Phase 7 → 8]: The FLIP-04 gate now flings its ball at a bat in all 210 cases (07-08), but in 205 of them the bat is still held at that first, 104.7 m/s hit. A fast ball into a bat in full sweep is barely tested (16 hits above 40 m/s). Changing that means editing the launch in `soak.ts`; the phase review gives it an owner (07 deferred-items.md).
+- [Phase 7 → 8]: The FLIP-04 gate now flings its ball at a bat in all 210 cases (07-08), but in 205 of them the bat is still held at that first, 104.7 m/s hit. A fast ball into a bat in full sweep is barely tested (16 hits above 40 m/s). Changing that means editing the launch in `soak.ts`. Phase 8 owns it (07 deferred-items.md).
+- [Phase 7 → 8]: The FLIP-04 gate misses a ball that sinks through a bat over several steps. At 0.2 m the first cases appear at 16 to 20 m/s; a full plunge is 11.9 m/s, so play is covered. Phase 8 owns the check.
+- [Phase 7 → 8]: Bumpers still shrink with the ball (`BUMPER_RADIUS_M` is 1.1 times the ball radius), and the user approved the small builds that way. Fix it before the user compares sizes for BALL-01.
 - [Phase 8]: BALL-02's 50% root-shot target has not been shown to be reachable (17 to 32% on the v1.0 layout, 63 to 78% with no slings). A measured shortfall goes to the user as a decision.
 - [Phase 8, 9, 11]: These need research when planned: refit geometry and drain rate, saucer capture and eject, and save, lock and tilt rules.
 - [Phase 10 → 11]: RANK-01's first-jackpot promotion can only be connected in Phase 11; check RANK-01 again there.
@@ -247,10 +249,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T08:59:28.627Z
+Last session: 2026-12-23T11:07:48.711Z
 Stopped at: Phase 7 complete, ready to plan Phase 8
 Resume file: None
 
 ## Operator Next Steps
 
-- Start Phase 7 with /gsd-discuss-phase 7
+- Start Phase 8 with /gsd-discuss-phase 8

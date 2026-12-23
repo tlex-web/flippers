@@ -24,7 +24,7 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
   - Open info-level review rows in the 06.2, 06.3, 06.4, 06.4.1 and 06.4.1.1 disposition ledgers.
   - TypeScript is pinned to 5.9.3, not 7.0.2, until typescript-eslint supports TS 7.
   - Phases 1 and 2 have no VALIDATION.md.
-  - Pre-existing moderate/high `npm audit` advisories in dev tooling.
+  - Pre-existing moderate/high `npm audit` advisories in dev tooling (cleared in Phase 7).
   - 8 phase VERIFICATION reports went stale under later tech-debt phases; the milestone audit at HEAD covers them.
 
 ## Current Milestone: v1.1 Rescale & Progression
@@ -58,6 +58,8 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
 - ✓ The HUD never covers the playfield (a measured side/bar switch), and the sling passive faces are visible. — v1.0 (Phase 6.4)
 - ✓ A shared link works in a narrow window and boots with a clean console (bar-mode control hint, a procedural SVG favicon). — v1.0 (Phase 6.4.1)
 - ✓ The bar hint shows only while the ball has settled on the plunger, and no HUD text is below 12 px. — v1.0 (Phase 6.4.1.1)
+- ✓ Current packages: Vite 8.4.5 and Planck.js 1.5.1, no `npm audit` advisories, and play bit-identical to v1.0 at 60, 120 and 144 Hz, proven by nine recordings. — v1.1 (Phase 7)
+- ✓ The code no longer assumes a 0.2 m ball: `VITE_BALL_RADIUS_M` starts a playable game at 0.12, 0.10 or 0.09 m, and a build without it still uses 0.2 m. — v1.1 (Phase 7)
 
 ### Active
 
@@ -110,7 +112,7 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 |----------|-----------|---------|
 | Browser (HTML5) over Windows native | Simplest to build and share; no install; portfolio-friendly | ✓ Good (v1.0: full feel at 60/144 Hz in Chrome and Firefox) |
 | Planck.js 1.5 (`setBullet` + `continuousPhysics`), dynamic flippers on motorized revolute joints, fixed 120 Hz step | The only mainstream JS engine with native CCD; dynamic bats transfer momentum through the solver | ✓ Good (Phase 1 lock; soak gates green through v1.0) |
-| Adaptive angular sub-stepping sized from the live flipper speed (N ≤ 4) | Planck CCD does not cover a fast-rotating bat sweeping the ball | ✓ Good (Phase 2; proven-red control) |
+| Adaptive angular sub-stepping sized from the live flipper speed (N ≤ 4) | Planck CCD does not cover a fast-rotating bat sweeping the ball | ⚠️ Revisit in Phase 8 (Phase 7 WR-01: its red control works through the wrong bat, so nothing yet shows that it protects the ball from a rotating bat) |
 | TypeScript pinned to 5.9.3 instead of 7.0.2 | `@typescript-eslint` 8 peer range is < 6.1.0 | ⚠️ Revisit when typescript-eslint supports TS 7 |
 | Procedural runtime rendering over baked/ripped art | Near-zero assets; avoids copyright; enables an own clean style | ✓ Good (Phase 5: Canvas 2D, asset-free gate) |
 | Original table design (not a recreation of any existing table) | Avoids copying another game's layout, names, or signature mechanics; standard pinball elements arranged for good ball flow | ✓ Good (decided 2026-11-19) |
@@ -143,7 +145,11 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 | The slings are refitted together with the smaller ball | Measured in v1.1 research: at 0.09 to 0.125 m, 17 to 32% of root flips clear the current slings (7% today), against 63 to 78% with no slings. The ball size alone does not fix root shots | — Pending (2026-12-22) |
 | One lock starts multiball: the saucer holds ball 1 until ball 2 leaves the chute | The saucer also starts missions, so a ball held through normal play would block them | — Pending (decided 2026-12-22) |
 | Relay-station theme: four missions (Stoke the Coils, Crank the Dynamo, Clear the Shutters, Trace the Cable) and five ranks (Stowaway, Wickhand, Lampwright, Skykeeper, Dawnwarden) | Original names; progress reads as lamps coming on. The originality check was a web search only, so recheck before release | — Pending (decided 2026-12-22) |
-| Update Vite to 8.4.5 and Planck to 1.5.1 before other v1.1 work | Vite 8.1.4 has a critical dev-server advisory (production dependencies audit clean). Each bump is its own commit behind the full tests, soaks and replays | — Pending (decided 2026-12-22) |
+| Update Vite to 8.4.5 and Planck to 1.5.1 before other v1.1 work | Vite 8.1.4 has a critical dev-server advisory (production dependencies audit clean). Each bump is its own commit behind the full tests, soaks and replays | ✓ Good (Phase 7) |
+| v1.0 play is pinned by nine plain-text recordings compared bit for bit in every test run, and they are never regenerated to make a check pass | A refactor or package bump that must not change play needs proof stronger than tolerances; one double of difference fails | ✓ Good (Phase 7) |
+| Hits are stored as speeds, and each physics world has its own ball radius; the proof box stays at 0.2 m | A smaller ball then launches, nudges and kicks at the same speed, while the physics proofs keep their calibrated ball | ✓ Good (Phase 7) |
+| `VITE_BALL_RADIUS_M` picks the ball size at build time; a bad value stops the dev server and the build, and the deployed site never sets it | Sizes can be compared by playing builds, with no silent fallback to 0.2 m | ✓ Good (Phase 7; the shipped size is picked in Phase 8) |
+| Every soak gate and probe reports what it checked and fails at zero; `npm run check` also fails when one is silent or a test is skipped | The FLIP-04 gate passed while its ball hit a wall instead of a bat | ✓ Good (Phase 7) |
 
 ## Evolution
 
@@ -163,4 +169,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-22 after defining v1.1 requirements*
+*Last updated: 2026-12-23 after Phase 7*
