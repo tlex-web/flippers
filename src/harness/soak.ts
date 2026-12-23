@@ -67,13 +67,11 @@ export interface SoakConfig {
   readonly bullet?: boolean;
   /**
    * Adaptive angular sub-stepping on/off (D-01, plan 02-04). Default TRUE (the
-   * PlanckWorld default). Set FALSE **only** for plan 02-05's FLIP-04 TEETH
-   * negative control: at the feel-tuned peak ω the D-01 formula gives N ≥ 2, so
-   * forcing N = 1 (sub-stepping OFF) lets one 120 Hz step rotate the bat past ~2×
-   * the safe arc — the whipping bat then skips the ball and the swept check goes
-   * RED, proving the ROTATIONAL guarantee is held by the sub-stepping MECHANISM,
-   * not by luck or by the ball's translational CCD (which is left ON: `bullet`
-   * is independent of this switch).
+   * PlanckWorld default). Set FALSE **only** for the FLIP-04 sub-stepping control
+   * (`flipper-tunnel.test.ts`, with CCD off): forcing N = 1 lets a very fast ball
+   * jump over the bat in one 120 Hz step and turns the swept check RED. The bat is
+   * held still at that moment, so this is no proof of the ROTATIONAL guarantee
+   * (07-REVIEW WR-01). `bullet` is independent of this switch.
    */
   readonly subStepping?: boolean;
   /**
@@ -769,7 +767,7 @@ function runCase(
 export function runSoak(config: SoakConfig): SoakResult {
   const bullet = config.bullet ?? true;
   // Thread the sub-stepping switch into the default Planck adapter (the FLIP-04
-  // teeth control passes { subStepping: false }); when undefined the adapter's
+  // sub-stepping control passes { subStepping: false }); when undefined the adapter's
   // default (true) applies. `bullet` is passed independently so the two switches
   // stay orthogonal (CCD vs the rotational sub-stepping guarantee). The table is
   // named explicitly (default PROOF_BOX_SPEC) so the calibrated gates never
@@ -782,7 +780,7 @@ export function runSoak(config: SoakConfig): SoakResult {
       new PlanckWorld(
         // Omit `subStepping` entirely when unset so the adapter default (true)
         // applies (exactOptionalPropertyTypes forbids passing an explicit
-        // `undefined`); pass the concrete boolean only for the teeth control.
+        // `undefined`); pass the concrete boolean only for that control.
         config.subStepping === undefined
           ? { ...tableOptions, bullet: options.bullet }
           : { ...tableOptions, bullet: options.bullet, subStepping: config.subStepping },

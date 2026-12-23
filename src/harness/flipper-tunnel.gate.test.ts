@@ -41,10 +41,9 @@ import type { SoakConfig } from "./soak";
 
 const DEFAULT_DURATION_SECONDS = 3;
 const DEFAULT_CASES = 210; // 210 × 3s = 630s simulated (>= the 600s / 10-min floor)
-// ~10× the ball's real max velocity (~6 m/s). At this fling the ball would punch
-// straight through the bat in a single 120 Hz step WITHOUT the mechanisms
-// (see flipper-tunnel.test.ts's sub-stepping teeth control); the gate proves the
-// shipping config holds it anyway.
+// ~10× the ball's real max velocity (~6 m/s). At this fling the ball jumps over
+// the bat in a single 120 Hz step when CCD is off (soak.test.ts's flipper
+// negative control); the gate proves the shipping config holds it.
 const DEFAULT_MAX_LAUNCH_SPEED = 105;
 const DEFAULT_SEED = 0x5eed;
 

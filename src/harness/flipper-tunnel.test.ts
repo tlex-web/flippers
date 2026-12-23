@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { reportActivity } from "./activity";
 import { openBoxWorlds } from "./open-proof-box";
 import { runSoak, soakCounts } from "./soak";
-import type { SoakConfig, SoakFailure } from "./soak";
+import type { SoakConfig, SoakFailure, SoakResult } from "./soak";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
 // this file alone gets 30 s (05-REVIEW IN-07; the fast suites keep the default).
@@ -13,57 +13,47 @@ vi.setConfig({ testTimeout: 30_000 });
  * FLIP-04 honesty tests — the fast, bounded counterparts of the full
  * `npm run soak` FLIP-04 gate, that DO run in the default `npm test`:
  *
- *   1. Bounded GREEN — the shipping config (CCD on + sub-stepping on) drives the
- *      flipper at PEAK ω and flings the ball straight through it; no bat ever
- *      sweeps through the ball across a short seeded sweep.
- *   2. SUB-STEPPING TEETH — the adaptive angular sub-stepping mechanism (D-01) is
- *      shown to actually HOLD the flipper non-penetration property: with it OFF a
- *      seeded case tunnels a FLIPPER; with it ON (same config) none do. A green
- *      gate therefore means "the mechanism holds it", not "the check never fires".
+ *   1. Bounded GREEN — the shipping config (CCD on + sub-stepping on) flings the
+ *      ball straight at the left bat; no bat ever passes through the ball across a
+ *      short seeded sweep.
+ *   2. SUB-STEPPING CONTROL — with CCD off, the same fling tunnels a bat when
+ *      sub-stepping is off and does not when it is on. The flipper check can
+ *      therefore fail, and sub-stepping has an effect. See below for what this does
+ *      not show.
  *   3. Deterministic REPLAY — re-running the logged flipper seed reproduces the
  *      identical failure (same step, byte-identical ball + flipper state).
  *
- * ── Why the teeth control turns CCD OFF (bullet:false) to isolate sub-stepping ──
+ * ── What the sub-stepping control shows, and what it does not (07-REVIEW WR-01) ──
  *
- * The plan's first design toggled sub-stepping with `bullet` LEFT ON. Calibration
- * proved that is VACUOUS in this rig: `flipperSweptTunnel` only registers a
- * pass-through when the ball's per-step chord spans both sides of the (radius +
- * tipRadius ≈ 0.27 m) capsule band — i.e. a ball moving faster than ~96 m/s — and
- * Planck's translational CCD (`bullet:true`) catches EVERY such ball regardless of
- * sub-stepping (measured: 0 flipper tunnels at every speed 60–160 m/s, both
- * sub-stepping ON and OFF). At the feel-tuned peak ω=30 the bat tip travels only
- * ω·L·dt = 30·0.5/120 ≈ 0.125 m per 120 Hz step — it physically CANNOT skip the
- * huge 0.2 m ball rotationally — so no `bullet:true` case ever tunnels, and a
- * `bullet:true` "teeth" control would be a false green (it proves CCD, not the
- * sub-stepping mechanism the gate exists to validate).
+ * It does NOT show that sub-stepping protects the ball from a rotating bat. In all
+ * 32 cases the ball reaches the left bat on step 2, before the driver starts it, so
+ * that bat is held still. Sub-stepping picks N = 2 there only because the RIGHT
+ * bat, which this harness never drives, still runs on its construction motor. The
+ * extra sample splits the ball's own 92 m/s path in two, and the ball no longer
+ * jumps over the still bat. With the right bat's motor stopped, the sub-stepping-on
+ * arm tunnels in 32 of 32 cases too.
  *
- * To isolate the SUB-STEPPING mechanism we therefore hold CCD OFF in BOTH arms of
- * the control and vary ONLY `subStepping`. With CCD off the ball's translation is
- * unprotected, so the D-01 sub-step count N = ceil(ω·L·dt / (0.5·r)) = 2 at peak
- * ω becomes load-bearing: N=2 adds a mid-step narrow-phase sample that catches the
- * ball straddling the bat, whereas N=1 (sub-stepping OFF) lets the full chord clear
- * both sides of the bat in one uninterrupted step → a genuine rotational-era
- * pass-through. Because CCD is off in BOTH runs, the ONLY differentiator is
- * sub-stepping — a STRICTER proof of its teeth than the original design (which we
- * now know CCD would have masked). This is a documented deviation from the plan's
- * "bullet left true" wording, made to satisfy its explicit intent: "prove the
- * mechanism has teeth" (threat T-02-10).
+ * So what it shows is that N = 2 halves the ball's step and the check sees the
+ * difference. A regression in the guard against a sweeping bat would not turn this
+ * file red; `src/physics/substep.test.ts` only checks the count N. A control with a
+ * bat that is already sweeping when the ball arrives is Phase 8 work.
  *
- * The launch speed (92 m/s) sits in the tunnel window so N=2's extra sample cleanly
- * closes it (0 tunnels) while N=1 opens it (deterministic tunnels). It was retuned
- * 96 → 92 (gap 01): correcting the mirror raise sign made the aimed bat's FAST leg
- * (FLIPPER_UP_SPEED) sweep DOWN-slope instead of up, shifting the N=2 onset down to
- * ~96; 92 sits safely inside the clean 89–95 window (measured ON=0, OFF=32/32).
+ * CCD is off in both arms because with it on this check never trips, sub-stepping
+ * or not (210 of 210 cases green at 92, 105 and 130 m/s in the open proof box):
+ * Planck's translational CCD catches the ball.
+ *
+ * The launch speed (92 m/s) sits in the window (89-95 m/s) where a whole step
+ * carries the ball past the bat and half a step does not.
  */
 
 const TEETH_SEED = 0xf11;
-const TEETH_SPEED = 92; // in the tunnel window: N=2 closes it, N=1 opens it
+const TEETH_SPEED = 92; // in the window: half a step meets the bat, a whole one jumps it
 const TEETH_CASES = 32; // pinned: OFF yields 32/32 flipper tunnels, ON yields 0
 
 /**
- * The shared sub-stepping teeth base: flipper-primary drive (drop the ball
- * straight through the peak-ω bat, boundary check suppressed to isolate the
- * flipper) with CCD OFF. Only `subStepping` differs between the two arms.
+ * The shared base of the control: drop the ball straight at the left bat, which
+ * is still held when the ball arrives, with the boundary check suppressed and CCD
+ * OFF. Only `subStepping` differs between the two arms.
  */
 const TEETH_BASE: SoakConfig = {
   seed: TEETH_SEED,
@@ -71,7 +61,7 @@ const TEETH_BASE: SoakConfig = {
   maxLaunchSpeed: TEETH_SPEED,
   cases: TEETH_CASES,
   bullet: false, // CCD off in BOTH arms → sub-stepping is the sole differentiator
-  flipperNegativeControl: true, // flipper-primary straight-through drive at peak ω
+  flipperNegativeControl: true, // drop the ball at the bat, ignore the boundary
 };
 
 const SUBSTEP_ON: SoakConfig = { ...TEETH_BASE, subStepping: true };
@@ -81,14 +71,18 @@ function flipperFailures(failures: readonly SoakFailure[]): SoakFailure[] {
   return failures.filter((f) => f.kind === "flipper");
 }
 
+function batContacts(result: SoakResult): number {
+  return result.activity.contacts.flipper ?? 0;
+}
+
 function firstFlipperFailure(failures: readonly SoakFailure[]): SoakFailure {
   const f = failures.find((x) => x.kind === "flipper");
   if (!f) throw new Error("expected at least one flipper escape record");
   return f;
 }
 
-describe("FLIP-04 bounded green — shipping config holds the peak-ω fling", () => {
-  it("CCD + sub-stepping ON: the fast bat never passes through the ball (short sweep)", () => {
+describe("FLIP-04 bounded green — shipping config holds the fling at the bat", () => {
+  it("CCD + sub-stepping ON: no bat ever passes through the ball (short sweep)", () => {
     const box = openBoxWorlds({ subStepping: true });
     const result = runSoak({
       seed: 0xb0a7,
@@ -118,11 +112,11 @@ describe("FLIP-04 bounded green — shipping config holds the peak-ω fling", ()
   });
 });
 
-describe("FLIP-04 sub-stepping teeth — the mechanism holds it, RED when forced OFF", () => {
-  it("sub-stepping ON (CCD off) holds the flipper: no case tunnels", () => {
+describe("FLIP-04 sub-stepping control — the extra sample stops the ball at a still bat, RED when forced OFF", () => {
+  it("sub-stepping ON (CCD off): no case tunnels", () => {
     const result = runSoak(SUBSTEP_ON);
 
-    // With CCD off, sub-stepping ALONE (N=2 at peak ω) closes the tunnel.
+    // N = 2, from the right bat's speed, halves the ball's step (see the header).
     expect(result.passed).toBe(true);
     expect(flipperFailures(result.failures)).toEqual([]);
     expect(result.casesRun).toBe(TEETH_CASES);
@@ -134,7 +128,7 @@ describe("FLIP-04 sub-stepping teeth — the mechanism holds it, RED when forced
     );
   });
 
-  it("sub-stepping OFF (CCD off) tunnels the moving bat with a replayable seed + full state (gate goes RED)", () => {
+  it("sub-stepping OFF (CCD off) tunnels the bat with a replayable seed + full state (gate goes RED)", () => {
     const result = runSoak(SUBSTEP_OFF);
 
     expect(result.bullet).toBe(false);
@@ -170,12 +164,19 @@ describe("FLIP-04 sub-stepping teeth — the mechanism holds it, RED when forced
       expect(Number.isFinite(value)).toBe(true);
     }
     const tunnels = flipperFailures(result.failures).length;
-    reportActivity("flipper-tunnel/substep-off", { failures: tunnels }, ["failures"], result.setup);
+    // Flips and bat contacts are printed, not required: both are 0, because every
+    // case ends on step 2, before the driver starts the bat.
+    reportActivity(
+      "flipper-tunnel/substep-off",
+      { failures: tunnels, flips: result.activity.flips, flipper: batContacts(result) },
+      ["failures"],
+      result.setup,
+    );
   });
 
   it("isolation: only sub-stepping flips the outcome — CCD is off in BOTH arms, and with CCD ON the same fling stays green", () => {
     // The two arms differ ONLY in `subStepping` (CCD off in both), yet ON holds
-    // it and OFF tunnels — so sub-stepping, not CCD or luck, is the mechanism.
+    // and OFF tunnels: the extra sample on the ball's path makes the difference.
     const on = runSoak(SUBSTEP_ON);
     const off = runSoak(SUBSTEP_OFF);
     expect(on.passed).toBe(true);
@@ -186,8 +187,7 @@ describe("FLIP-04 sub-stepping teeth — the mechanism holds it, RED when forced
 
     // And the reason the control must turn CCD OFF to see this: with CCD ON,
     // Planck's translational CCD catches the fling regardless of sub-stepping, so
-    // even sub-stepping OFF stays green (a bullet:true "teeth" control would be a
-    // false green — it would prove CCD, not the sub-stepping mechanism).
+    // even sub-stepping OFF stays green (a bullet:true control could never go red).
     // In the open box: in the full one the thin wall above the bat catches it.
     const box = openBoxWorlds({ subStepping: false });
     const ccdOnSubstepOff = runSoak({ ...TEETH_BASE, bullet: true, makeWorld: box.makeWorld });
@@ -199,10 +199,12 @@ describe("FLIP-04 sub-stepping teeth — the mechanism holds it, RED when forced
       "flipper-tunnel/isolation",
       {
         failures: flipperFailures(off.failures).length,
+        offFlips: off.activity.flips,
+        offFlipper: batContacts(off),
         onFlips: on.activity.flips,
-        onFlipper: on.activity.contacts.flipper ?? 0,
+        onFlipper: batContacts(on),
         ccdOnFlips: ccdOnSubstepOff.activity.flips,
-        ccdOnFlipper: ccdOnSubstepOff.activity.contacts.flipper ?? 0,
+        ccdOnFlipper: batContacts(ccdOnSubstepOff),
         ccdOnBatFirst,
       },
       ["failures", "onFlips", "onFlipper", "ccdOnFlips", "ccdOnFlipper", "ccdOnBatFirst"],
