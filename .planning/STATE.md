@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 07
 current_phase_name: Updates & Groundwork
 status: executing
-stopped_at: Completed 07-02-PLAN.md
-last_updated: "2026-12-23T00:49:26.989Z"
+stopped_at: Completed 07-03-PLAN.md
+last_updated: "2026-12-23T00:58:50.083Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 07 execution started
-state_head: 98befdea54f338954cbb88d0fe69529c013cc68b
+state_head: c771bb20df13730e1aa3fb846778193ca0836bc0
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 8
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-22)
 ## Current Position
 
 Phase: 07 (Updates & Groundwork) — EXECUTING
-Plan: 3 of 8
+Plan: 4 of 8
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 07 execution started
 
@@ -156,6 +156,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 06.4.1.1 P07 | 3 min | 2 tasks | 2 files |
 | Phase 07 P01 | 33min | 3 tasks | 24 files |
 | Phase 07 P02 | 9min | 3 tasks | 5 files |
+| Phase 07 P03 | 6min | 2 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -174,6 +175,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 07]: npm run check proves a commit: the unit suite runs alone after the other checks, and a skipped test fails it.
 - [Phase 07]: Vite 8.4.5 and Planck 1.5.1 are exact pins and npm audit is clean; all nine v1.0 recordings match bit for bit on both (07-02).
 - [Phase 07]: The replay tests keep naming Planck 1.5.0 and Vite 8.1.4, because they state what the recordings were made on.
+- [Phase 07]: Launch, nudge, ball-search and sling-threshold values are stored as speeds, written as the v1.0 impulse over the v1.0 ball's mass (V1_BALL_RADIUS_M, which never follows BALL_RADIUS_M); all nine recordings still match (07-03).
+- [Phase 07]: The plunger blends between two impulses, not two speeds, and its rest height is HEIGHT_M - BALL_RADIUS_M.
 
 ### Pending Todos
 
@@ -227,8 +230,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T00:49:26.847Z
-Stopped at: Completed 07-02-PLAN.md
+Last session: 2026-12-23T00:58:50.038Z
+Stopped at: Completed 07-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
