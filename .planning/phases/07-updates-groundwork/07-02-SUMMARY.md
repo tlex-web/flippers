@@ -131,8 +131,8 @@ The JavaScript bundle is 309.04 kB on Vite 8.4.5 and 309.44 kB with Planck 1.5.1
 
 `replay-v1.test.ts` passed 24 of 24 straight after the install, before any other edit, and again on the final commit.
 
-- At 60, 120 and 144 Hz: game, proof-box-loop, flipper-loop, plunger-steps, nudge, ball-search, sling-threshold
-- Once each: proof-box-flippers, soak-cases
+- At 60, 120 and 144 Hz: game, proof-box-loop, flipper-loop, plunger-steps, nudge, ball-search, proof-box-flippers
+- Once each: sling-threshold, soak-cases
 
 No recording was modified, deleted or renamed. `flipper-response.test.ts` passed 20 of 20, so the hinge-reset comment in `planck-world.ts` holds for 1.5.1.
 

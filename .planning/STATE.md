@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 07
 current_phase_name: Updates & Groundwork
 status: executing
-stopped_at: Completed 07-01-PLAN.md
-last_updated: "2026-12-23T00:36:20.191Z"
+stopped_at: Completed 07-02-PLAN.md
+last_updated: "2026-12-23T00:49:26.989Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 07 execution started
-state_head: ab597c2f80c6706eca1b67ef33253cf0c7f3d733
+state_head: 98befdea54f338954cbb88d0fe69529c013cc68b
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 8
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-22)
 ## Current Position
 
 Phase: 07 (Updates & Groundwork) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 07 execution started
 
@@ -155,6 +155,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 06.4.1.1 P06 | 4min | 2 tasks | 4 files |
 | Phase 06.4.1.1 P07 | 3 min | 2 tasks | 2 files |
 | Phase 07 P01 | 33min | 3 tasks | 24 files |
+| Phase 07 P02 | 9min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -171,6 +172,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 07]: v1.0 play is pinned by nine plain-text recordings compared bit for bit; they are never regenerated to make a check pass.
 - [Phase 07]: root-shot, sling-pinch and presentation.determinism have their own 60 s limit (user decision, 07-01). Global limits are unchanged; any other test file that times out is reported, not raised.
 - [Phase 07]: npm run check proves a commit: the unit suite runs alone after the other checks, and a skipped test fails it.
+- [Phase 07]: Vite 8.4.5 and Planck 1.5.1 are exact pins and npm audit is clean; all nine v1.0 recordings match bit for bit on both (07-02).
+- [Phase 07]: The replay tests keep naming Planck 1.5.0 and Vite 8.1.4, because they state what the recordings were made on.
 
 ### Pending Todos
 
@@ -193,7 +196,7 @@ Resolved v1.0 items were cleared at milestone close. Open items carried into the
 - [Phase 06.4]: 06.4-REVIEW-DISPOSITION.md has 6 open rows. WR-01: the `apply-view.test.ts` boot-call guard can't fail. IN-01: bar row 2 may overflow below about 345 px with a 7-digit muted score (unmeasured).
 - [Phase 06.4.1]: 06.4.1-REVIEW-DISPOSITION.md has 4 rows deferred under 06.4.1.1 D-09. There are also favicon-gate residuals (a `rel=manifest` data: JSON case; jsdom vs browser XML parity), and `06.4.1-02-SUMMARY.md` frontmatter is not parseable YAML.
 - [Phase 06.4.1.1]: 06.4.1.1-REVIEW-DISPOSITION.md has 6 open info rows (IN-01..IN-06). The UI review asks to measure the bar hint at 320 and 345 px, where it may clip to "…← →…".
-- [Tooling]: TypeScript is pinned to 5.9.3, not 7.0.2. `npm audit` reports pre-existing moderate/high advisories in dev tooling.
+- [Tooling]: TypeScript is pinned to 5.9.3, not 7.0.2. (The `npm audit` advisories were cleared in 07-02.)
 
 ### Quick Tasks Completed
 
@@ -224,8 +227,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T00:36:20.045Z
-Stopped at: Completed 07-01-PLAN.md
+Last session: 2026-12-23T00:49:26.847Z
+Stopped at: Completed 07-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
