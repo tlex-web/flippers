@@ -45,6 +45,10 @@ vi.setConfig({ testTimeout: 60_000 });
  * below it, so a probe whose drop never reaches the bat is seen. The root strip
  * (d < D_MIN) is measured and printed as the share that clears with no sling
  * contact, and never gated (D-06, D-03).
+ *
+ * The no-sling control keeps both slings as sensors instead of leaving them out.
+ * Removing elements changes the order in which Planck solves simultaneous
+ * contacts, and the two tables then see two different shots.
  */
 
 /**
@@ -65,8 +69,12 @@ const PRE_TRIM_SPEC: TableSpec = TABLE_SPEC.map((e) => {
   return e;
 });
 
-/** The no-sling control: TABLE_SPEC without slingshots 300/301. */
-const NO_SLING_SPEC: TableSpec = TABLE_SPEC.filter((e) => e.id !== 300 && e.id !== 301);
+/** The no-sling control: slings 300/301 are sensors, so the ball passes through them. */
+const NO_SLING_SPEC: TableSpec = TABLE_SPEC.map((e) =>
+  "path" in e && (e.id === 300 || e.id === 301)
+    ? { id: e.id, kind: "lane", path: e.path, loop: true, sensor: true }
+    : e,
+);
 
 /**
  * A wall across the left inlane above the bat: it closes the inlane, so the

@@ -16,7 +16,7 @@ vi.setConfig({ testTimeout: 60_000 });
  * BAT/SLING PINCH proof (04-REVIEW WR-03; protects FLIP-02 and ELEM-02 on the
  * real table). A ball fed down an inlane onto the resting bat, then flipped,
  * must leave no faster than the identical flip on the same table with the two
- * slingshots removed. Before 06.1 the raised bat came within 0.129 m of the
+ * slingshots turned into sensors. Before 06.1 the raised bat came within 0.129 m of the
  * sling's lower corner, and a base or mid-bat flip could squeeze the ball
  * between them and fire it sideways at up to 2.6x the no-sling speed.
  *
@@ -28,6 +28,10 @@ vi.setConfig({ testTimeout: 60_000 });
  * The flip is fired on EVERY fixed step k in K_MIN..K_MAX. The pinch lives in
  * windows a few steps wide: sampling every 3rd step under-reports it (13.1 /
  * 17.9 m/s measured against 22.6 / 27.9 m/s on the every-step sweep).
+ *
+ * The control keeps both slings as sensors instead of leaving them out. Removing
+ * elements changes the order in which Planck solves simultaneous contacts, and
+ * the two tables then see two different shots.
  *
  * Teeth: two RED controls per bat. (1) The pre-fix sling, rebuilt locally,
  * must still pinch, so the ratio check can see a pinch at all. (2) A walled-off
@@ -54,8 +58,12 @@ const OLD_SLING_SPEC: TableSpec = TABLE_SPEC.map((e) => {
   return e;
 });
 
-/** The no-sling control: TABLE_SPEC without slingshots 300/301. */
-const NO_SLING_SPEC: TableSpec = TABLE_SPEC.filter((e) => e.id !== 300 && e.id !== 301);
+/** The no-sling control: slings 300/301 are sensors, so the ball passes through them. */
+const NO_SLING_SPEC: TableSpec = TABLE_SPEC.map((e) =>
+  "path" in e && (e.id === 300 || e.id === 301)
+    ? { id: e.id, kind: "lane", path: e.path, loop: true, sensor: true }
+    : e,
+);
 
 /** Consecutive steps a speed must hold to count (flipper-feel idiom). */
 const SUSTAIN_STEPS = 3;
@@ -214,6 +222,7 @@ describe("bat/sling pinch on TABLE_SPEC (WR-03, FLIP-02, ELEM-02)", () => {
 
     it(`an inlane flip off the ${side} bat reaches the bat and launches the ball (more than ${LIVE_FRACTION * 100}% of flips live), and leaves no faster than ${PINCH_RATIO}x the no-sling control at every step`, () => {
       const { worst, flips, live, missing } = sweep(TABLE_SPEC, id);
+      console.info(`[sling-pinch] TABLE_SPEC ${side} bat worst ratio ${worst.toFixed(3)}`);
       expect(worst, `${side} bat worst ratio ${worst.toFixed(3)}`).toBeLessThanOrEqual(PINCH_RATIO);
       expect(live / FLIPS, `${side} bat live ${live}/${FLIPS}`).toBeGreaterThan(LIVE_FRACTION);
       expect(missing, `${side} bat window steps with no ball: ${missing}`).toBe(0);
@@ -224,6 +233,7 @@ describe("bat/sling pinch on TABLE_SPEC (WR-03, FLIP-02, ELEM-02)", () => {
 
     it(`RED control: the pre-fix sling pinches the ${side} bat past ${PINCH_RATIO}x`, () => {
       const { worst, flips, live, pinched } = sweep(OLD_SLING_SPEC, id);
+      console.info(`[sling-pinch] OLD_SLING_SPEC ${side} bat worst ratio ${worst.toFixed(3)}`);
       expect(worst, `${side} bat worst ratio ${worst.toFixed(3)}`).toBeGreaterThan(PINCH_RATIO);
       reportActivity(`sling-pinch/${side}-old-sling`, { flips, live, failures: pinched }, [
         "failures",
