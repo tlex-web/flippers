@@ -2,13 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { contactSlop, sweptEscaped } from "../harness/containment";
 import { mulberry32 } from "../harness/prng";
-import {
-  BALL_RADIUS_M,
-  FIXED_DT,
-  FLIPPER_LENGTH_M,
-  FLIPPER_TIP_RADIUS_M,
-  V1_BALL_RADIUS_M,
-} from "../physics/constants";
+import { distToSegment, gapTable, segToSegDist } from "../harness/table-gaps";
+import { BALL_RADIUS_M, FIXED_DT, FLIPPER_LENGTH_M, V1_BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { FlipperState, Segment, Vec2 } from "../physics/types";
 import { resolve } from "./resolve";
@@ -267,46 +262,14 @@ describe("TABLE_SPEC bumper cluster", () => {
   });
 });
 
-/** World-space tip of a bat: pivot + length·(cos, sin)(angle). */
+/** World-space point `d` meters from the pivot along a bat. */
+function alongBat(f: FlipperState, d: number): Vec2 {
+  return { x: f.pivotX + d * Math.cos(f.angle), y: f.pivotY + d * Math.sin(f.angle) };
+}
+
+/** World-space outer end of a bat, round tip included. */
 function tipOf(f: FlipperState): Vec2 {
-  return {
-    x: f.pivotX + f.length * Math.cos(f.angle),
-    y: f.pivotY + f.length * Math.sin(f.angle),
-  };
-}
-
-/** Distance from point p to segment s. */
-function distToSegment(p: Vec2, s: Segment): number {
-  const dx = s.b.x - s.a.x;
-  const dy = s.b.y - s.a.y;
-  const len2 = dx * dx + dy * dy;
-  const t =
-    len2 > 0 ? Math.max(0, Math.min(1, ((p.x - s.a.x) * dx + (p.y - s.a.y) * dy) / len2)) : 0;
-  return Math.hypot(p.x - (s.a.x + t * dx), p.y - (s.a.y + t * dy));
-}
-
-/** 2D cross product (q - p) x (r - p): its sign says which side of line pq r is on. */
-function cross(p: Vec2, q: Vec2, r: Vec2): number {
-  return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-}
-
-/**
- * Distance between segments a and b, exact for every pair (06.1-REVIEW IN-01):
- * 0 when they properly cross (each segment's endpoints lie strictly on opposite
- * sides of the other's line), else the min of the four endpoint-to-segment
- * distances. Touching and collinear-overlap pairs get 0 from the endpoints.
- */
-function segToSegDist(a: Segment, b: Segment): number {
-  const crosses =
-    cross(a.a, a.b, b.a) * cross(a.a, a.b, b.b) < 0 &&
-    cross(b.a, b.b, a.a) * cross(b.a, b.b, a.b) < 0;
-  if (crosses) return 0;
-  return Math.min(
-    distToSegment(a.a, b),
-    distToSegment(a.b, b),
-    distToSegment(b.a, a),
-    distToSegment(b.b, a),
-  );
+  return alongBat(f, f.length);
 }
 
 /**
@@ -376,8 +339,21 @@ describe("TABLE_SPEC layout", () => {
     const [t0, t1] = tips;
     if (!t0 || !t1) throw new Error("missing tip");
     expect(Math.abs(t0.y - t1.y)).toBeLessThan(1e-6);
-    const gap = Math.hypot(t0.x - t1.x, t0.y - t1.y) - 2 * FLIPPER_TIP_RADIUS_M;
+
+    // Between the round tips: a tip circle's center lies one tip radius inside
+    // the bat's length. Measuring from the outer ends and then taking off two
+    // radii counted the tips twice, 0.456 m instead of 0.585 m on the v1.0
+    // table. That would fail a 0.09 m ball on a table that is fine for it.
+    const [c0, c1] = flippers.map((f) => alongBat(f, f.length - f.tipRadius));
+    if (!c0 || !c1) throw new Error("missing tip circle");
+    const tipRadii = flippers.reduce((total, f) => total + f.tipRadius, 0);
+    const gap = Math.hypot(c0.x - c1.x, c0.y - c1.y) - tipRadii;
     expect(gap).toBeGreaterThan(2 * BALL_RADIUS_M);
+    // The gap table must measure the bats the game really builds.
+    const row = gapTable(TABLE_SPEC, { pose: "rest", ballRadius: BALL_RADIUS_M }).find(
+      ({ a, b }) => a === 0 && b === 1,
+    );
+    expect(Math.abs((row?.gap ?? NaN) - gap)).toBeLessThan(1e-9);
 
     // The pose holds: one simulated second at motor 0 leaves both bats at rest.
     const before = flippers.map((f) => f.angle);
@@ -441,14 +417,9 @@ describe("TABLE_SPEC layout", () => {
         const f = world.getFlippers().find((x) => x.id === target);
         if (!f) throw new Error(`no flipper ${target}`);
         // Capsule axis: hinge-circle center to tip-circle center, radius halfWidth.
-        const c = Math.cos(f.angle);
-        const s = Math.sin(f.angle);
         const axis: Segment = {
-          a: { x: f.pivotX + f.tipRadius * c, y: f.pivotY + f.tipRadius * s },
-          b: {
-            x: f.pivotX + (f.length - f.tipRadius) * c,
-            y: f.pivotY + (f.length - f.tipRadius) * s,
-          },
+          a: alongBat(f, f.tipRadius),
+          b: alongBat(f, f.length - f.tipRadius),
         };
         for (const seg of slingSegments) {
           minNew = Math.min(minNew, segToSegDist(axis, seg) - f.halfWidth);
@@ -497,19 +468,6 @@ describe("TABLE_SPEC layout", () => {
       expect(d, msg).toBeLessThanOrEqual(0.02);
       expect(d, msg).toBeGreaterThan(0);
     }
-  });
-
-  it("segToSegDist (06.1-REVIEW IN-01): crossing segments are at distance 0; touching 0; parallel at their gap", () => {
-    const seg = (ax: number, ay: number, bx: number, by: number): Segment => ({
-      a: { x: ax, y: ay },
-      b: { x: bx, y: by },
-    });
-    // Proper crossing (an X): every endpoint is ~0.7071 from the other segment.
-    expect(segToSegDist(seg(0, 0, 1, 1), seg(0, 1, 1, 0))).toBe(0);
-    // T: one segment's endpoint lies on the other.
-    expect(segToSegDist(seg(0, 0, 1, 0), seg(0.5, 0, 0.5, 1))).toBe(0);
-    // Parallel: the gap between them.
-    expect(segToSegDist(seg(0, 0, 1, 0), seg(0, 0.3, 1, 0.3))).toBeCloseTo(0.3, 12);
   });
 
   it("(d) drains seeded open-field drops within 30 s with no trap and no escape", () => {
