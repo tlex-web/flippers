@@ -154,3 +154,61 @@ No check fails: the run as a whole has 10,465 real sweeps. Fixing it changes mot
 _Fixed: 2026-12-23T09:44:33Z_
 _Fixer: Claude (gsd-executor)_
 _Iteration: 1_
+
+---
+
+# Round 2
+
+**Source review:** .planning/phases/07-updates-groundwork/07-REVIEW-ROUND2.md
+**Findings in scope:** 5
+**Fixed:** 5
+
+No change to how the game plays, and none to launches, seeds, draw order or motor commands. The four gates print the same counts as before, and no recording changed.
+
+**Verification:** on the main working tree, at `b23abce`, `npm run check -- --build --sizes` exits 0 with all ten lines 0. The mutations ran in copies outside the repo.
+
+## Round 2 fixes
+
+#### WR-07: The recorder names a commit where a new v1.0 replay can be recorded
+
+**Files modified:** `src/harness/replays.record.ts`
+**Commit:** 299c606
+**Applied fix:** The comment names `ec3f8e2` and says that the commit tagged `v1.0` has no recorder. Both comments now say that the guard checks the packages and the ball, not the game. Comments only.
+**Checked:** `ec3f8e2` has the recorder, Planck 1.5.0 and Vite 8.1.4. Its game source equals `be2a2e4`; besides what the review lists, only `.github/workflows/deploy.yml` and `vitest.record.config.ts` are new. It is not the last commit with v1.0's packages (`6d61e11` is), so the comment leaves out the review's "the last one".
+
+#### IN-12: A gate needs a real sweep in most of its cases
+
+**Files modified:** `src/harness/activity.ts`, `src/harness/activity.test.ts`, `src/harness/soak.ts` and the four gate files
+**Commit:** 0b281cc
+**Applied fix:** The proof-box, table and rules-live gates require a sweep in 90% of their cases (207, 210 and 210 of 210 today). FLIP-04 requires 70% (160 of 210 today), and its comment says that Phase 8 raises this once the driver is fixed. Every soak's activity line prints `cases=`. The floor is a soft assertion, so the activity line still prints when it fails.
+**Proof:** With a left bat that can never be raised, all four gates fail on the floor: 6, 1 and 0 swept cases against 189, and 0 against 147 for FLIP-04. Unchanged code passes.
+
+#### IN-13: The FLIP-04 header gives both causes of the stalled bat
+
+**Files modified:** `src/harness/flipper-tunnel.gate.test.ts`
+**Commit:** a23f0a0
+**Applied fix:** The header says that the bat sweeps at least once in 160 cases and stands still for more than half a second in 22 of them. It gives both causes for the other 50. Comments only; the driver goes to Phase 8.
+**Checked:** Measured again. In 44 cases the bat lies on its rest limit when the driver first asks it to return. In the other 6 the ball pushes it there while a raise is commanded.
+
+#### IN-14: The FLIP-04 tests no longer claim to prove sub-stepping
+
+**Files modified:** `src/harness/soak.test.ts`, `src/harness/flipper-tunnel.gate.test.ts`, `src/harness/soak.ts`, `src/physics/substep.test.ts`, `src/harness/replay-scenarios.ts`
+**Commit:** f4afe90
+**Applied fix:** All listed places are corrected, and two more comments in `soak.ts` that gave the same wrong reason. The gate's header says that it also passes with sub-stepping off. Three test names changed, no activity label did. With comments stripped, only those names differ.
+**Checked:** Measured again. The gate passes with sub-stepping off. All 47 tunnels of the CCD-off control happen on step 2, in 43 of them with the bat slower than 2 rad/s.
+
+#### IN-15: The env-file stop leaves out checks with their own ball size
+
+**Files modified:** `scripts/check.mjs`
+**Commit:** b23abce
+**Applied fix:** Checks that set their own ball size are left out of the stop.
+**Proof:** In a copy whose loader reports a ball size, `--only size-0.10` runs and exits 0. `--only soak`, `test`, `build` and `size-0.10,soak` still stop with exit 1. **Not run:** the case with a real file, because the secret-file guard blocks it.
+
+## Left as it is
+
+`src/harness/soak.ts` and `src/harness/containment.ts` still say that a bat turns up to about 19 degrees per step. That was the Phase 1 bat; at today's 30 rad/s it is about 14. No finding names it.
+
+---
+
+_Round 2 fixed: 2026-12-23T10:15:07Z_
+_Fixer: Claude (gsd-executor)_
