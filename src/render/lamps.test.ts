@@ -549,11 +549,15 @@ describe("buildLampShapes (D-21 lamp table)", () => {
     }
   });
 
-  it("builds the two inlane arrows: a 0.16 x 0.12 head plus a 0.05 x 0.08 stem at (0.4645, 4.37) and its mirror", () => {
-    for (const [lamp, cx] of [
-      [LAMP_INLANE_500, 0.4644827586206895],
-      [LAMP_INLANE_501, 2.4355172413793102],
+  it("builds the two inlane arrows: a 0.16 x 0.12 head plus a 0.05 x 0.08 stem at y 4.37, over the middle of each inlane sensor", () => {
+    for (const [lamp, id] of [
+      [LAMP_INLANE_500, 500],
+      [LAMP_INLANE_501, 501],
     ] as const) {
+      // The inlane moves with the ball size (08-09), and the arrow with it.
+      const [a, b] = elements.find((e) => e.id === id)?.vertices ?? [];
+      if (!a || !b) throw new Error(`inlane sensor ${id} missing`);
+      const cx = (a.x + b.x) / 2;
       const s = shapes.find((x) => x.lamp === lamp);
       expect(s).toBeDefined();
       if (!s) continue;
