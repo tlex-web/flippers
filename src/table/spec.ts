@@ -472,6 +472,31 @@ const LEFT_INLANE: readonly Vec2[] = [
 const LEFT_DRAIN_END: Vec2 = { x: LOWER.drainX, y: DRAIN_Y };
 
 /**
+ * Space kept free for the targets of Phase 9 (08-09). Plain data and no part of
+ * TABLE_SPEC: nothing here is solid yet. pads.test.ts checks that no solid of the
+ * table lies in it, and that flips from the bats reach every part of it.
+ *
+ * The place of the saucer is a default the user has not confirmed yet; 08-11 asks.
+ */
+export const RESERVED_SPACE = {
+  /**
+   * Drop-target bank on the left wall, hit from the right bat. Keep it at most
+   * 0.07 m deep: the top edge of a deeper one could hold a 0.09 m ball.
+   */
+  dropBank: { minX: 0, maxX: 0.07, minY: 2.18, maxY: 2.84 },
+  /** Capture saucer in the open center. Nothing solid within 0.8 m of its center. */
+  saucer: { center: { x: PLAYFIELD_CENTER_X, y: 4.35 }, radius: 0.15 },
+  /**
+   * Orbit lanes with their sensors. The rounded corner of the cabinet cuts about
+   * 0.03 m off the top left corner of the left one.
+   */
+  leftOrbit: { minX: 0, maxX: 0.7, minY: 0.75, maxY: 1.9 },
+  rightOrbit: { minX: 2.2, maxX: 2.9, minY: 0.75, maxY: 1.9 },
+  /** Height (y) of the spinner, across the whole right orbit lane. */
+  spinnerY: 1.6,
+} as const;
+
+/**
  * Our original table (D-03). Outer cabinet with rounded top corners, a
  * right-side launch chute, a center-bottom drain funnel, and two lower flippers
  * in a classic inverted-V whose droop-limit tip gap is wider than the ball: 1.7
