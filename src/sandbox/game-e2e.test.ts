@@ -71,8 +71,10 @@ const FRAME_120_HZ = 1000 / 120;
  * Ball 1's plunger hold: a part charge that sends the ball through top rollover
  * 401 (lighting it) and then on to the drain on this table, so the restart's
  * light reset has a lit rollover to clear. Balls 2 and 3 use a full charge.
+ * Holds that reach 401 first: 61 to 64 steps with the 0.2 m ball, 60 to 62 on the
+ * refits (08-10).
  */
-const LIGHTING_HOLD_STEPS = 62;
+const LIGHTING_HOLD_STEPS = 61;
 
 /** A full-charge hold: past the cap, so the charge is clamped at 1. */
 const FULL_HOLD_STEPS = STEPS_TO_CAP + 10;
@@ -959,7 +961,9 @@ describe("G-04-11: a stale Shift is not re-raised on the next serve", () => {
 
 describe("end-of-ball bonus (PLSH-06): a drained ball's tally is counted, then credited before the next serve", () => {
   it("a launch that lights a rollover drains into a bonusDurationSteps tally and the score rises by its total before ball 2", () => {
-    const g = makeGame();
+    // Without the ball save: on a refitted table this ball drains inside the save
+    // window, and a saved ball gets no tally. The cases below cover the save.
+    const g = makeGame(NO_SAVE);
     pressEnter(g);
     launchAndDrain(g, LIGHTING_HOLD_STEPS);
     expect(g.reactive.isLit(401)).toBe(true);
