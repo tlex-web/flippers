@@ -110,25 +110,26 @@ One step is 8.3 ms, so the middle lane is open for three steps, 25 ms, on the re
 
 Every control must fail, or its partner proves nothing. All of them still fail on the refitted tables, so none had to be aimed again. Numbers from the full suites above; the top speeds of the last row were printed by a temporary copy of the test.
 
-| Control | What must go wrong | 0.12 m | 0.10 m | 0.09 m |
-|---|---|---|---|---|
-| Pre-trim sling (`root-shot`) | own-sling failures, more than 0 | 26 | 12 | 12 |
-| Old sling (`sling-pinch`), left and right bat | speed ratio above 1.1 | 1.890, 1.890 | 1.893, 1.426 | **1.311, 1.311** |
-| the same | flips past the limit, of 75 | 9, 9 | 3, 7 | 6, 6 |
-| Walled-off inlane (`root-shot`) | kept flips under 6 per bat | 0, 0 | 0, 0 | 0, 0 |
-| Walled-off inlane (`sling-pinch`), left and right bat | live flips at most 60 of 75 | 0, 0 | 0, 0 | 0, 0 |
-| CCD off on the table (`table-soak`) | cases through a wall, of 4 | 2 | 2 | 2 |
-| CCD off at bumper 202 (`table-soak`) | cases through the bumper, of 6 | 5 | 4 | 4 |
-| CCD off with the kicks live (`reactive-soak`) | failures in 4 cases | 2 | 2 | 2 |
-| v1.0 hinge (`table-gaps`) | pocket beside the hinge, held by | 18.3° | 23.4° | 26.8° |
-| v1.0 hinge (`trap-sweep`), seeds 1, 2, 3 | more than 6 of 150 stuck | 16, 22, 19 | 40, 31, 26 | 42, 35, 30 |
-| Sub-stepping off (`flipper-tunnel`, sweeping bat) | balls through the bat, of 1,000 | 75 | 140 | 185 |
-| Ball search off (`ball-search`), left and right pocket | steps stuck, of 3,000 | 3,000, 3,000 | 3,000, 3,000 | 3,000, 3,000 |
-| `kickbackSpeed: 20` (`reactive-table`) | top speed above 15 m/s | 20.0 | 20.1 | 20.0 |
+| Control | What must go wrong | 0.12 m | 0.10 m | 0.09 m | shipped |
+|---|---|---|---|---|---|
+| Pre-trim sling (`root-shot`) | own-sling failures, more than 0 | 26 | 12 | 12 | 12 |
+| Old sling (`sling-pinch`), left and right bat | speed ratio above 1.1 | 1.890, 1.890 | 1.893, 1.426 | **1.311, 1.311** | 1.893, 1.426 |
+| the same | flips past the limit, of 75 | 9, 9 | 3, 7 | 6, 6 | 3, 7 |
+| Walled-off inlane (`root-shot`) | kept flips under 6 per bat | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| Walled-off inlane (`sling-pinch`), left and right bat | live flips at most 60 of 75 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| CCD off on the table (`table-soak`) | cases through a wall, of 4 | 2 | 2 | 2 | 2 |
+| CCD off at bumper 202 (`table-soak`) | cases through the bumper, of 6 | 5 | 4 | 4 | 4 |
+| CCD off with the kicks live (`reactive-soak`) | failures in 4 cases | 2 | 2 | 2 | 2 |
+| v1.0 hinge (`table-gaps`) | pocket beside the hinge, held by | 18.3° | 23.4° | 26.8° | 23.4° |
+| v1.0 hinge (`trap-sweep`), seeds 1, 2, 3 | more than 6 of 150 stuck | 16, 22, 19 | 40, 31, 26 | 42, 35, 30 | 40, 31, 26 |
+| Sub-stepping off (`flipper-tunnel`, sweeping bat) | balls through the bat, of 1,000 | 75 | 140 | 185 | 140 |
+| Ball search off (`ball-search`), left and right pocket | steps stuck, of 3,000 | 3,000, 3,000 | 3,000, 3,000 | 3,000, 3,000 | 3,000, 3,000 |
+| `kickbackSpeed: 20` (`reactive-table`) | top speed above 15 m/s | 20.0 | 20.1 | 20.0 | 20.1 |
 
 - The old sling at 0.09 m has the least room, as in 08-07 and 08-09. Its number did not move.
 - Ball search runs with the 0.2 m ball on the v1.0 hinge in every build, so its three columns are the same run.
 - With the normal kickback speed the top speed in the last test is 8.5, 7.2 and 6.9 m/s.
+- "shipped" is a run of its own in plan 08-13, on `0be3140`: a build with no setting, so the 0.10 m ball comes from the default. Every number was read from that run's output, and each equals the 0.10 m column. The suite prints no top speed for the last row; it comes from a copy of the test outside the repo that prints it (20.07 m/s, and 7.24 m/s with the normal kickback).
 
 ## Session 1
 
