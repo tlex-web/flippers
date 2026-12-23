@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { BALL_RADIUS_M } from "../physics/constants";
 import { reportActivity } from "./activity";
 import { openBoxWorlds } from "./open-proof-box";
-import { describeFailure, runSoak, soakCounts } from "./soak";
+import { MIN_FLIPS_PER_SECOND, describeFailure, runSoak, soakCounts } from "./soak";
 import type { SoakConfig } from "./soak";
 
 /**
@@ -126,6 +126,9 @@ describe("FLIP-04 gate — >=10-minute soaks of drops onto a sweeping bat (CCD a
       expect
         .soft(result.activity.sweptCases, "cases in which the driven bat swept")
         .toBeGreaterThanOrEqual(cases * MIN_SWEPT_SHARE);
+      expect
+        .soft(result.activity.flips, "flips of the driven bat")
+        .toBeGreaterThanOrEqual(result.simulatedSeconds * MIN_FLIPS_PER_SECOND);
       expect
         .soft(result.activity.turningHits, "cases whose first hit meets a turning bat")
         .toBeGreaterThanOrEqual(cases * minTurningShare);

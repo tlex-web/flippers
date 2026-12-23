@@ -288,6 +288,14 @@ const FLIPPER_LIMIT_EPS = 0.02;
  */
 const DRIVER_LIMIT_TOLERANCE = 0.06;
 
+/**
+ * Least mean number of flips per simulated second that a soak gate accepts. The
+ * driven bat makes 22 to 27 when it never rests. `sweptCases` alone would accept a
+ * bat that stops after its first sweep: with the tolerance above at 0.02 the
+ * proof-box gate counts 192 swept cases of 210, but 0.5 flips per second (R1-WR-02).
+ */
+export const MIN_FLIPS_PER_SECOND = 12;
+
 /** A bat that turns faster than this (rad/s) is in mid-sweep. It raises at 30, returns at 20. */
 const TURNING_SPEED = 15;
 

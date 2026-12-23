@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { reportActivity } from "./activity";
-import { describeFailure, runSoak, soakCounts } from "./soak";
+import { MIN_FLIPS_PER_SECOND, describeFailure, runSoak, soakCounts } from "./soak";
 import type { SoakConfig } from "./soak";
 
 /**
@@ -72,10 +72,14 @@ describe("soak gate — >=10-minute tunnel-proof soak (CCD on)", () => {
     expect(result.simulatedSeconds).toBeGreaterThanOrEqual(MIN_SIMULATED_SECONDS);
     expect(result.failures).toEqual([]);
     expect(result.passed).toBe(true);
-    // Nearly every case must sweep the bat. Soft, so the counts below still print.
+    // Nearly every case must sweep the bat, and keep sweeping it. Soft, so the counts
+    // below still print.
     expect
       .soft(result.activity.sweptCases, "cases in which the driven bat swept")
       .toBeGreaterThanOrEqual(cases * MIN_SWEPT_SHARE);
+    expect
+      .soft(result.activity.flips, "flips of the driven bat")
+      .toBeGreaterThanOrEqual(result.simulatedSeconds * MIN_FLIPS_PER_SECOND);
     reportActivity(
       "soak",
       soakCounts(result),
