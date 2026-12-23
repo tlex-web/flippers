@@ -10,9 +10,26 @@
  * reference for how v1.0 plays.
  */
 
-import type { GameState } from "../game/game-session";
+import { CollisionRouter } from "../app/collision-router";
+import { FlipperController } from "../control/flipper-controller";
+import { PlungerController } from "../control/plunger-controller";
+import { GameSession, type GameSessionOptions, type GameState } from "../game/game-session";
+import { ReactiveElements } from "../game/reactive-elements";
+import { NUDGE_COOLDOWN_STEPS, type NudgeDir } from "../game/tuning";
+import { PlanckWorld } from "../physics/planck-world";
+import type { BallId, BallState, CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
 import { ContactFlash } from "../render/contact-flash";
+import { FixedStepLoop } from "../sim/loop";
+import { resolve } from "../table/resolve";
+import {
+  OPEN_FIELD_REGION,
+  PLAYFIELD_CENTER_X,
+  PLUNGER_REST,
+  PROOF_BOX_SPEC,
+  TABLE_SPEC,
+} from "../table/spec";
 import { playScriptedGame } from "./scripted-game";
+import { runSoak, type EscapeKind, type LaunchMode, type SoakConfig } from "./soak";
 
 export interface ReplayScenario {
   readonly name: string;
@@ -38,6 +55,121 @@ function stateIndex(state: GameState): number {
 /** Throw when `count` is zero: a replay in which nothing happened proves nothing. */
 function requireActivity(scenario: string, what: string, count: number): void {
   if (!(count > 0)) throw new Error(`${scenario}: no ${what}, so the replay proves nothing`);
+}
+
+/** The rate named for replays that never touch the render loop. */
+const RUN_ONCE: readonly number[] = [120];
+
+/** Give up on a replay that has not finished after this many fixed steps. */
+const STEP_CAP = 20_000;
+
+/**
+ * Drive `world` through the real `FixedStepLoop` in render frames of `frameMs`.
+ * `before` and `after` get the 0-based fixed-step index; `after` returns false
+ * after the last step it wants. A frame may hold more fixed steps than are left:
+ * the hooks are not called for those, so the rows do not depend on the rate.
+ */
+function drive(
+  world: PhysicsWorld,
+  frameMs: number,
+  before: (step: number) => void,
+  after: (step: number) => boolean,
+): void {
+  const loop = new FixedStepLoop(world);
+  let step = 0;
+  let running = true;
+  while (running) {
+    if (step > STEP_CAP) throw new Error(`replay did not finish within ${STEP_CAP} fixed steps`);
+    loop.advance(
+      frameMs,
+      () => {
+        if (running) before(step);
+      },
+      () => {
+        if (!running) return;
+        running = after(step);
+        step++;
+      },
+    );
+  }
+}
+
+/** What the rules may do to the world, minus stepping it. */
+type RulesWorld = Pick<
+  PhysicsWorld,
+  "addBall" | "removeBall" | "getBalls" | "getElements" | "applyImpulse"
+>;
+
+/** `world`, forwarding every call and reporting each applied impulse first. */
+function watchImpulses(
+  world: PhysicsWorld,
+  onImpulse: (ballId: BallId, ix: number, iy: number) => void,
+): RulesWorld {
+  return {
+    addBall: (spec) => world.addBall(spec),
+    removeBall: (id) => world.removeBall(id),
+    getBalls: () => world.getBalls(),
+    getElements: () => world.getElements(),
+    applyImpulse(ballId, ix, iy) {
+      onImpulse(ballId, ix, iy);
+      world.applyImpulse(ballId, ix, iy);
+    },
+  };
+}
+
+/** Both bats' ids, left first. */
+function batIds(world: PhysicsWorld): { left: number; right: number } {
+  const [left, right] = [...world.getFlippers()].sort((a, b) => a.pivotX - b.pivotX);
+  if (!left || !right) throw new Error("expected two flippers");
+  return { left: left.id, right: right.id };
+}
+
+function ballById(world: PhysicsWorld, id: BallId): BallState | undefined {
+  return world.getBalls().find((b) => b.id === id);
+}
+
+/** The `main.ts` rules composition without its input devices. */
+interface RulesRig {
+  readonly world: PlanckWorld;
+  readonly session: GameSession;
+  /** Top of a fixed step: flippers, an optional nudge, then the session clock. */
+  before(nudge?: NudgeDir): void;
+  /** Bottom of a fixed step: dispatch, kick, serve. */
+  after(): void;
+}
+
+function makeRules(
+  spawn: Vec2,
+  options: GameSessionOptions,
+  onImpulse: (ballId: BallId, ix: number, iy: number) => void,
+): RulesRig {
+  const world = new PlanckWorld();
+  const watched = watchImpulses(world, onImpulse);
+  const controller = new FlipperController(world);
+  const plunger = new PlungerController(watched);
+  const router = new CollisionRouter(world);
+  const session = new GameSession(
+    watched,
+    router,
+    spawn,
+    { setEnabled: (on) => controller.setEnabled(on) },
+    { plunger, ...options },
+  );
+  const reactive = new ReactiveElements(watched, router, session, undefined, session);
+  return {
+    world,
+    session,
+    before(nudge) {
+      controller.update();
+      if (nudge) session.onNudge(nudge);
+      session.tick();
+    },
+    after() {
+      router.dispatch();
+      reactive.service();
+      session.service();
+    },
+  };
 }
 
 /** The whole scripted game, one row per fixed step. */
@@ -109,4 +241,559 @@ const game: ReplayScenario = {
   },
 };
 
-export const REPLAY_SCENARIOS: readonly ReplayScenario[] = [game];
+/** The bouncing ball of `src/sim/loop.determinism.test.ts`. */
+const proofBoxLoop: ReplayScenario = {
+  name: "proof-box-loop",
+  columns: ["x", "y", "vx", "vy", "angle", "contacts"],
+  cadences: RENDER_RATES,
+  run(frameMs) {
+    const steps = 1200;
+    const world = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const id = world.addBall({ x: 1.0, y: 0.4, vx: 1.6, vy: 0.5 });
+    const rows: number[][] = [];
+    let contacts = 0;
+    drive(
+      world,
+      frameMs,
+      () => {},
+      (step) => {
+        contacts += world.drainEvents().length;
+        const b = ballById(world, id);
+        if (!b) throw new Error("proof-box-loop: the ball vanished");
+        rows.push([b.x, b.y, b.vx, b.vy, b.angle, contacts]);
+        return step + 1 < steps;
+      },
+    );
+    requireActivity("proof-box-loop", "contacts", contacts);
+    return rows;
+  },
+};
+
+/** The numeric fields of a `FlipperState`, in stored order. */
+const BAT_FIELDS = [
+  "id",
+  "pivotX",
+  "pivotY",
+  "angle",
+  "length",
+  "halfWidth",
+  "tipRadius",
+  "restLimitAngle",
+] as const;
+
+/** Which bats go down and up on which fixed step. */
+const BAT_SCRIPT: readonly { step: number; bat: "left" | "right"; down: boolean }[] = [
+  { step: 10, bat: "left", down: true },
+  { step: 40, bat: "left", down: false },
+  { step: 30, bat: "right", down: true },
+  { step: 70, bat: "right", down: false },
+  { step: 100, bat: "left", down: true },
+  { step: 100, bat: "right", down: true },
+  { step: 130, bat: "left", down: false },
+  { step: 130, bat: "right", down: false },
+];
+
+/** Both bats pressed and released through the real flipper controller. */
+const flipperLoop: ReplayScenario = {
+  name: "flipper-loop",
+  columns: [
+    ...BAT_FIELDS.map((f) => `left_${f}`),
+    ...BAT_FIELDS.map((f) => `right_${f}`),
+    "subSteps",
+  ],
+  cadences: RENDER_RATES,
+  run(frameMs) {
+    const steps = 300;
+    const world = new PlanckWorld({ table: TABLE_SPEC });
+    const controller = new FlipperController(world);
+    const ids = batIds(world);
+    const rows: number[][] = [];
+    let fastSteps = 0;
+    drive(
+      world,
+      frameMs,
+      (step) => {
+        for (const key of BAT_SCRIPT) {
+          if (key.step !== step) continue;
+          if (key.down) controller.onPressEdge(ids[key.bat]);
+          else controller.onReleaseEdge(ids[key.bat]);
+        }
+        controller.update();
+      },
+      (step) => {
+        const flippers = world.getFlippers();
+        const row: number[] = [];
+        for (const id of [ids.left, ids.right]) {
+          const bat = flippers.find((f) => f.id === id);
+          for (const field of BAT_FIELDS) row.push(bat ? bat[field] : NaN);
+        }
+        rows.push([...row, world.lastSubStepCount]);
+        if (world.lastSubStepCount > 1) fastSteps++;
+        return step + 1 < steps;
+      },
+    );
+    requireActivity("flipper-loop", "steps with a bat at speed", fastSteps);
+    return rows;
+  },
+};
+
+/** Charging steps from an instant tap to the cap (80 * 1.5 / 120 = 1). */
+const MAX_CHARGE_STEPS = 80;
+
+/** One launch per possible charge step: the impulse, then the ball's first steps. */
+const plungerSteps: ReplayScenario = {
+  name: "plunger-steps",
+  columns: ["k", "step", "ix", "iy", "x", "y", "vx", "vy"],
+  cadences: RENDER_RATES,
+  run(frameMs) {
+    const settle = 120;
+    const followed = 12;
+    const rows: number[][] = [];
+    for (let k = 0; k <= MAX_CHARGE_STEPS; k++) {
+      const world = new PlanckWorld({ table: TABLE_SPEC });
+      const id = world.addBall({ x: PLUNGER_REST.x, y: PLUNGER_REST.y });
+      let impulses = 0;
+      let ix = NaN;
+      let iy = NaN;
+      const plunger = new PlungerController(
+        watchImpulses(world, (_id, x, y) => {
+          impulses++;
+          ix = x;
+          iy = y;
+        }),
+      );
+      const release = settle + k;
+      drive(
+        world,
+        frameMs,
+        (step) => {
+          // main.ts order: this step's edges, then one charge update.
+          const press = step === settle;
+          const released = step === release;
+          plunger.applyEdges(press, released, false, press && !released, id);
+          plunger.update();
+        },
+        (step) => {
+          if (step < release) return true;
+          const b = ballById(world, id);
+          if (!b) throw new Error("plunger-steps: the ball vanished");
+          const n = step - release + 1;
+          rows.push([k, n, ix, iy, b.x, b.y, b.vx, b.vy]);
+          return n < followed;
+        },
+      );
+      if (impulses !== 1) throw new Error(`plunger-steps: k=${k} applied ${impulses} impulses`);
+    }
+    return rows;
+  },
+};
+
+const NUDGES: readonly NudgeDir[] = ["left", "right", "up"];
+
+/** One nudge of a started game, seen on the served ball and on a free ball. */
+const nudge: ReplayScenario = {
+  name: "nudge",
+  columns: [
+    "dir",
+    "step",
+    "impulses",
+    "servedIx",
+    "servedIy",
+    "freeIx",
+    "freeIy",
+    "servedX",
+    "servedY",
+    "servedVx",
+    "servedVy",
+    "freeX",
+    "freeY",
+    "freeVx",
+    "freeVy",
+  ],
+  cadences: RENDER_RATES,
+  run(frameMs) {
+    const settle = 120;
+    const followed = 40;
+    const rows: number[][] = [];
+    NUDGES.forEach((dir, dirIndex) => {
+      let impulses = 0;
+      const last = new Map<BallId, readonly [number, number]>();
+      const rig = makeRules(PLUNGER_REST, {}, (id, ix, iy) => {
+        impulses++;
+        last.set(id, [ix, iy]);
+      });
+      if (!rig.session.onStart()) throw new Error("nudge: the game did not start");
+      const served = rig.session.activeBallId;
+      let free: BallId = -1;
+      drive(
+        rig.world,
+        frameMs,
+        (step) => rig.before(step === settle ? dir : undefined),
+        (step) => {
+          rig.after();
+          if (step === settle - 1) free = rig.world.addBall({ x: 1.2, y: 3.8 });
+          if (step < settle) return true;
+          const s = ballById(rig.world, served);
+          const f = ballById(rig.world, free);
+          if (!s || !f) throw new Error("nudge: a ball vanished");
+          const n = step - settle + 1;
+          rows.push([
+            dirIndex,
+            n,
+            impulses,
+            ...(last.get(served) ?? [NaN, NaN]),
+            ...(last.get(free) ?? [NaN, NaN]),
+            s.x,
+            s.y,
+            s.vx,
+            s.vy,
+            f.x,
+            f.y,
+            f.vx,
+            f.vy,
+          ]);
+          return n < followed;
+        },
+      );
+      requireActivity("nudge", `impulses for "${dir}"`, impulses);
+    });
+    return rows;
+  },
+};
+
+/** Spawn that settles into the left hinge pocket (`ball-search.table.test.ts`). */
+const POCKET_SPAWN: Vec2 = { x: 0.741, y: 5.206 };
+
+/**
+ * A ball stuck in each hinge pocket of a tilted table: four nudges tilt it, the
+ * ball search kicks it free, it drains, and the next ball is served.
+ */
+const ballSearch: ReplayScenario = {
+  name: "ball-search",
+  columns: [
+    "side",
+    "step",
+    "impulses",
+    "ix",
+    "iy",
+    "ballId",
+    "x",
+    "y",
+    "vx",
+    "vy",
+    "angle",
+    "state",
+    "searches",
+    "ballNumber",
+  ],
+  cadences: RENDER_RATES,
+  run(frameMs) {
+    const settle = 300;
+    const nudges = 4;
+    const afterServe = 30;
+    const rows: number[][] = [];
+    for (const side of [0, 1]) {
+      const x = side === 0 ? POCKET_SPAWN.x : 2 * PLAYFIELD_CENTER_X - POCKET_SPAWN.x;
+      // Away from the centre, which pins the ball into its pocket.
+      const away: NudgeDir = side === 0 ? "right" : "left";
+      let impulses = 0;
+      let ix = NaN;
+      let iy = NaN;
+      const rig = makeRules({ x, y: POCKET_SPAWN.y }, { ballSaveSteps: 0 }, (_id, jx, jy) => {
+        impulses++;
+        ix = jx;
+        iy = jy;
+      });
+      if (!rig.session.onStart()) throw new Error("ball-search: the game did not start");
+      let sawTilt = false;
+      let left = afterServe;
+      drive(
+        rig.world,
+        frameMs,
+        (step) => {
+          const n = (step - settle) / NUDGE_COOLDOWN_STEPS;
+          rig.before(Number.isInteger(n) && n >= 0 && n < nudges ? away : undefined);
+        },
+        (step) => {
+          rig.after();
+          const { session, world } = rig;
+          const b = world.getBalls()[0];
+          rows.push([
+            side,
+            step,
+            impulses,
+            ix,
+            iy,
+            b?.id ?? -1,
+            b?.x ?? NaN,
+            b?.y ?? NaN,
+            b?.vx ?? NaN,
+            b?.vy ?? NaN,
+            b?.angle ?? NaN,
+            stateIndex(session.getState()),
+            session.getBallSearchCount(),
+            session.getBall(),
+          ]);
+          if (session.getState() === "tilted") sawTilt = true;
+          if (session.getBall() < 2) return true;
+          return left-- > 0;
+        },
+      );
+      requireActivity("ball-search", "ball searches", rig.session.getBallSearchCount());
+      if (!sawTilt) throw new Error("ball-search: the table never tilted");
+    }
+    return rows;
+  },
+};
+
+/** A ball dropped onto bats whose motors keep reversing, in the proof box. */
+const proofBoxFlippers: ReplayScenario = {
+  name: "proof-box-flippers",
+  columns: [
+    "x",
+    "y",
+    "vx",
+    "vy",
+    "angle",
+    "leftAngle",
+    "rightAngle",
+    "subSteps",
+    "flipperContacts",
+  ],
+  cadences: RENDER_RATES,
+  run(frameMs) {
+    const steps = 1200;
+    const reverseEvery = 24;
+    const world = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const ids = batIds(world);
+    const id = world.addBall({ x: 1.3, y: 1.6 });
+    const rows: number[][] = [];
+    let contacts = 0;
+    drive(
+      world,
+      frameMs,
+      (step) => {
+        const direction = Math.floor(step / reverseEvery) % 2 === 0 ? 1 : -1;
+        world.setFlipperMotor(ids.left, direction);
+        world.setFlipperMotor(ids.right, direction);
+      },
+      (step) => {
+        for (const e of world.drainEvents()) if (e.elementKind === "flipper") contacts++;
+        const b = ballById(world, id);
+        if (!b) throw new Error("proof-box-flippers: the ball vanished");
+        const angle = (bat: number): number =>
+          world.getFlippers().find((f) => f.id === bat)?.angle ?? NaN;
+        rows.push([
+          b.x,
+          b.y,
+          b.vx,
+          b.vy,
+          b.angle,
+          angle(ids.left),
+          angle(ids.right),
+          world.lastSubStepCount,
+          contacts,
+        ]);
+        return step + 1 < steps;
+      },
+    );
+    requireActivity("proof-box-flippers", "flipper contacts", contacts);
+    return rows;
+  },
+};
+
+/** The kick threshold 0.02 and the doubles next to it on either side. */
+const THRESHOLD_IMPULSES = [0.019999999999999997, 0.02, 0.020000000000000004] as const;
+
+/**
+ * Slingshot 300 struck on its face at the threshold, with the same impulse on a
+ * wall in the same batch: slings flash through the rules, so the wall is what
+ * `ContactFlash`, which shares the threshold, can react to.
+ */
+const slingThreshold: ReplayScenario = {
+  name: "sling-threshold",
+  columns: ["impulse", "points", "ix", "iy", "flashes"],
+  cadences: RUN_ONCE,
+  run() {
+    const elements = resolve(TABLE_SPEC);
+    const wall = elements.find((el) => el.kind === "wall");
+    if (!wall) throw new Error("sling-threshold: no wall on the table");
+    const ball: BallState = { id: 0, x: 1.15, y: 4.07, vx: 0, vy: 0, radius: 0.2, angle: 0 };
+    const rows = THRESHOLD_IMPULSES.map((normalImpulse) => {
+      // The face strike of reactive-elements.test.ts.
+      const strike: CollisionEvent = {
+        type: "ball-wall",
+        ballId: 0,
+        elementKind: "slingshot",
+        elementId: 300,
+        point: { x: 0.911, y: 3.973 },
+        normalImpulse,
+      };
+      const batch = [strike, { ...strike, elementKind: "wall", elementId: wall.id } as const];
+      let points = 0;
+      let ix = 0;
+      let iy = 0;
+      let flashes = 0;
+      const router = new CollisionRouter({ drainEvents: () => batch });
+      const reactive = new ReactiveElements(
+        {
+          getElements: () => elements,
+          getBalls: () => [ball],
+          applyImpulse(_id, jx, jy) {
+            ix += jx;
+            iy += jy;
+          },
+        },
+        router,
+        {
+          isLive: () => true,
+          award(n) {
+            points += n;
+          },
+        },
+      );
+      new ContactFlash(router, {
+        record() {
+          flashes++;
+        },
+      });
+      router.dispatch();
+      reactive.service();
+      return [normalImpulse, points, ix, iy, flashes];
+    });
+    requireActivity("sling-threshold", "kicks and flashes", rows.filter((r) => r[4] === 1).length);
+    return rows;
+  },
+};
+
+const ESCAPE_KINDS: readonly EscapeKind[] = ["boundary", "circle", "flipper"];
+const LAUNCH_MODES: readonly LaunchMode[] = ["thin-wall", "flipper", "free"];
+
+/** The red controls of the soak tests, and one green sweep, in stored order. */
+const SOAK_CASES: readonly SoakConfig[] = [
+  // soak.test.ts: CCD off, straight at the proof box's thin wall. Every case runs.
+  {
+    seed: 0xdead,
+    durationSeconds: 4,
+    maxLaunchSpeed: 80,
+    cases: 4,
+    bullet: false,
+    forceMode: "thin-wall",
+  },
+  // flipper-tunnel.test.ts: sub-stepping off, straight through the moving bat.
+  {
+    seed: 0xf11,
+    durationSeconds: 1,
+    maxLaunchSpeed: 92,
+    cases: 32,
+    bullet: false,
+    flipperNegativeControl: true,
+    subStepping: false,
+  },
+  // table-soak.test.ts: CCD off on the real table. Every case runs.
+  {
+    table: TABLE_SPEC,
+    originRegion: OPEN_FIELD_REGION,
+    seed: 0xdead,
+    durationSeconds: 4,
+    maxLaunchSpeed: 80,
+    cases: 4,
+    bullet: false,
+    forceMode: "thin-wall",
+  },
+  // soak.test.ts: the bounded green sweep.
+  { seed: 0xb0a7, durationSeconds: 4, maxLaunchSpeed: 60, cases: 8, bullet: true },
+];
+
+/** Every number the soak reports, one row per failure (or one row for a green sweep). */
+const soakCases: ReplayScenario = {
+  name: "soak-cases",
+  columns: [
+    "config",
+    "casesRun",
+    "simulatedSeconds",
+    "failure",
+    "seed",
+    "kind",
+    "step",
+    "simTime",
+    "originX",
+    "originY",
+    "launchAngle",
+    "speed",
+    "mode",
+    "flipperDir",
+    "flipperPhaseSteps",
+    "ballId",
+    "x",
+    "y",
+    "vx",
+    "vy",
+    "radius",
+    "angle",
+    "batId",
+    "pivotX",
+    "pivotY",
+    "batAngle",
+    "batLength",
+    "batHalfWidth",
+  ],
+  cadences: RUN_ONCE,
+  run() {
+    const rows: number[][] = [];
+    let failures = 0;
+    SOAK_CASES.forEach((config, c) => {
+      const result = runSoak(config);
+      const head = [c, result.casesRun, result.simulatedSeconds];
+      if (result.failures.length === 0) {
+        rows.push([...head, -1, ...new Array<number>(24).fill(NaN)]);
+      }
+      result.failures.forEach((f, i) => {
+        failures++;
+        const { params: p, ballState: b, flipperState: bat } = f;
+        rows.push([
+          ...head,
+          i,
+          f.seed,
+          ESCAPE_KINDS.indexOf(f.kind),
+          f.step,
+          f.simTime,
+          p.originX,
+          p.originY,
+          p.angle,
+          p.speed,
+          LAUNCH_MODES.indexOf(p.mode),
+          p.flipperDir,
+          p.flipperPhaseSteps,
+          b.id,
+          b.x,
+          b.y,
+          b.vx,
+          b.vy,
+          b.radius,
+          b.angle,
+          bat?.id ?? NaN,
+          bat?.pivotX ?? NaN,
+          bat?.pivotY ?? NaN,
+          bat?.angle ?? NaN,
+          bat?.length ?? NaN,
+          bat?.halfWidth ?? NaN,
+        ]);
+      });
+    });
+    requireActivity("soak-cases", "failures", failures);
+    return rows;
+  },
+};
+
+export const REPLAY_SCENARIOS: readonly ReplayScenario[] = [
+  game,
+  proofBoxLoop,
+  flipperLoop,
+  plungerSteps,
+  nudge,
+  ballSearch,
+  slingThreshold,
+  proofBoxFlippers,
+  soakCases,
+];
