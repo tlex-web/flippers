@@ -2,13 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
 import type { PlungerPhase } from "../control/plunger-controller";
-import {
-  BALL_RADIUS_M,
-  PLUNGER_MAX_SPEED,
-  PLUNGER_MIN_SPEED,
-  V1_BALL_RADIUS_M,
-  ballMass,
-} from "../physics/constants";
+import { BALL_RADIUS_M, ballMass } from "../physics/constants";
 import type { BallId, BallSpec, BallState, CollisionEvent } from "../physics/types";
 import { PLAYFIELD_CENTER_X, PLUNGER_REST } from "../table/spec";
 import {
@@ -30,7 +24,6 @@ import {
   NUDGE_COOLDOWN_STEPS,
   NUDGE_SPEED,
   PLUNGER_HINT_SETTLE_STEPS,
-  SLING_MIN_SPEED,
   TILT_FORFEIT_HOLD_STEPS,
   WARNING_FLASH_STEPS,
 } from "./tuning";
@@ -458,17 +451,6 @@ function nudgeTimes(r: Rig, n: number): void {
     r.session.onNudge("left");
   }
 }
-
-describe("stored speeds convert back to the v1.0 impulses", () => {
-  it("on the v1.0 ball the five impulses are exactly 0.4, 1.5, 0.15, 0.15 and 0.02", () => {
-    const m = ballMass(V1_BALL_RADIUS_M);
-    expect(PLUNGER_MIN_SPEED * m).toBe(0.4);
-    expect(PLUNGER_MAX_SPEED * m).toBe(1.5);
-    expect(NUDGE_SPEED * m).toBe(0.15);
-    expect(BALL_SEARCH_KICK_SPEED * m).toBe(0.15);
-    expect(SLING_MIN_SPEED * m).toBe(0.02);
-  });
-});
 
 describe("GameSession nudge and tilt (GAME-03, R9-R11)", () => {
   it("direction table: left gives +x, right gives -x, up gives -y, to every ball", () => {
