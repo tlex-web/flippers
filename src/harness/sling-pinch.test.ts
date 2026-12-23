@@ -2,11 +2,12 @@ import { describe, it, expect, vi } from "vitest";
 
 import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { Segment, Vec2 } from "../physics/types";
+import type { Vec2 } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { PLAYFIELD_CENTER_X, TABLE_SPEC, mirrorPath, mirrorX } from "../table/spec";
+import { TABLE_SPEC, mirrorPath } from "../table/spec";
 import type { TableSpec } from "../table/spec";
 import { reportActivity } from "./activity";
+import { BLIND_SPEC, dropDownInlane, withSensorSlings } from "./root-shot";
 
 // Heavy simulation suite: about 450 short seeded runs, so this file alone gets
 // 60 s: one test took 26 s on a throttled laptop on battery (07-01).
@@ -58,13 +59,6 @@ const OLD_SLING_SPEC: TableSpec = TABLE_SPEC.map((e) => {
   return e;
 });
 
-/** The no-sling control: slings 300/301 are sensors, so the ball passes through them. */
-const NO_SLING_SPEC: TableSpec = TABLE_SPEC.map((e) =>
-  "path" in e && (e.id === 300 || e.id === 301)
-    ? { id: e.id, kind: "lane", path: e.path, loop: true, sensor: true }
-    : e,
-);
-
 /** Consecutive steps a speed must hold to count (flipper-feel idiom). */
 const SUSTAIN_STEPS = 3;
 /** Steps recorded after the raise starts. */
@@ -81,40 +75,8 @@ const LIVE_FRACTION = 0.8;
 /** Flips tried per bat: every step k in K_MIN..K_MAX. */
 const FLIPS = K_MAX - K_MIN + 1;
 
-/**
- * A wall across the left inlane above the bat: it closes the inlane, so the
- * drop never reaches the bat and every flip sees an idle ball. This is the
- * blind probe 06.1-REVIEW WR-02 described (measured worst ratio 0.200 / 0.203,
- * 0/75 live), kept as a permanent RED control for the liveness check.
- */
-const BLIND_LEFT_WALL: readonly Vec2[] = [
-  { x: 0.0, y: 4.85 },
-  { x: 0.86, y: 4.85 },
-];
-
-/** TABLE_SPEC with both inlanes walled off above the bats (walls 190/191). */
-const BLIND_SPEC: TableSpec = [
-  ...TABLE_SPEC,
-  { id: 190, kind: "wall", path: BLIND_LEFT_WALL },
-  { id: 191, kind: "wall", path: BLIND_LEFT_WALL.map(mirrorX) },
-];
-
 /** Steps both bats droop before the ball is added. */
 const SETTLE_STEPS = 30;
-/** Inlane drop point (left side; mirrored for the right bat). */
-const DROP_X = 0.6;
-const DROP_Y = 4.5;
-const DROP_VY = 1.0;
-
-/** Distance from point p to segment s. */
-function distToSegment(p: Vec2, s: Segment): number {
-  const dx = s.b.x - s.a.x;
-  const dy = s.b.y - s.a.y;
-  const len2 = dx * dx + dy * dy;
-  const t =
-    len2 > 0 ? Math.max(0, Math.min(1, ((p.x - s.a.x) * dx + (p.y - s.a.y) * dy) / len2)) : 0;
-  return Math.hypot(p.x - (s.a.x + t * dx), p.y - (s.a.y + t * dy));
-}
 
 /**
  * Inlane drop onto bat `id`, then a flip: both bats droop (motor -1) for
@@ -140,16 +102,7 @@ function inlaneFlip(
   };
   for (let i = 0; i < SETTLE_STEPS; i++) step(droop);
 
-  const spawn: Vec2 = { x: id === 0 ? DROP_X : 2 * PLAYFIELD_CENTER_X - DROP_X, y: DROP_Y };
-  // A spawn overlapping a collider would be pushed out by the solver and fake a
-  // launch (research Pitfall 2), so the drop must start in open space.
-  for (const s of world.getBoundarySegments()) {
-    const d = distToSegment(spawn, s);
-    if (d < BALL_RADIUS_M) {
-      throw new Error(`spawn (${spawn.x}, ${spawn.y}) is ${d.toFixed(4)} m from a wall`);
-    }
-  }
-  world.addBall({ x: spawn.x, y: spawn.y, vx: 0, vy: DROP_VY, radius: BALL_RADIUS_M });
+  dropDownInlane(world, table, id, BALL_RADIUS_M);
   for (let i = 0; i < k; i++) step(droop);
 
   const raise = (): void => {
@@ -171,22 +124,29 @@ function inlaneFlip(
   return { sustained, missing };
 }
 
-/** No-sling control speeds, cached per (bat, k) so the RED controls reuse them. */
-const controlCache = new Map<string, number>();
+/**
+ * Speeds on the control tables, cached per table, bat and k. The table is part of
+ * the key because the drop point follows the sling: the old sling needs a control
+ * with the same drop, and that is not always TABLE_SPEC's.
+ */
+const controlCache = new Map<TableSpec, Map<string, number>>();
 
-function controlSpeed(id: 0 | 1, k: number): number {
+function controlSpeed(control: TableSpec, id: 0 | 1, k: number): number {
+  let speeds = controlCache.get(control);
+  if (!speeds) controlCache.set(control, (speeds = new Map()));
   const key = `${id}:${k}`;
-  let v = controlCache.get(key);
-  if (v === undefined) {
-    v = inlaneFlip(NO_SLING_SPEC, id, k).sustained;
-    controlCache.set(key, v);
-  }
+  let v = speeds.get(key);
+  if (v === undefined) speeds.set(key, (v = inlaneFlip(control, id, k).sustained));
   return v;
 }
 
+/** The no-sling controls: the table under test with its slings as sensors. */
+const NO_SLING_SPEC = withSensorSlings(TABLE_SPEC);
+const NO_OLD_SLING_SPEC = withSensorSlings(OLD_SLING_SPEC);
+
 /**
  * Every flip k in K_MIN..K_MAX off bat `id` on `table`, against the no-sling
- * control at the same k:
+ * table `control` at the same k:
  * - `worst`: the highest sustained / max(control, 1) (the pinch ratio);
  * - `live`: the flips that left at >= LIVE_SPEED_RATIO x the control (the drop
  *   reached the bat and the bat launched it);
@@ -196,6 +156,7 @@ function controlSpeed(id: 0 | 1, k: number): number {
  */
 function sweep(
   table: TableSpec,
+  control: TableSpec,
   id: 0 | 1,
 ): { worst: number; flips: number; live: number; pinched: number; missing: number } {
   let worst = 0;
@@ -204,13 +165,13 @@ function sweep(
   let pinched = 0;
   let missing = 0;
   for (let k = K_MIN; k <= K_MAX; k++) {
-    const control = controlSpeed(id, k);
+    const free = controlSpeed(control, id, k);
     const flip = inlaneFlip(table, id, k);
-    const ratio = flip.sustained / Math.max(control, 1);
+    const ratio = flip.sustained / Math.max(free, 1);
     flips++;
     worst = Math.max(worst, ratio);
     if (ratio > PINCH_RATIO) pinched++;
-    if (flip.sustained >= LIVE_SPEED_RATIO * control) live++;
+    if (flip.sustained >= LIVE_SPEED_RATIO * free) live++;
     missing += flip.missing;
   }
   return { worst, flips, live, pinched, missing };
@@ -221,7 +182,7 @@ describe("bat/sling pinch on TABLE_SPEC (WR-03, FLIP-02, ELEM-02)", () => {
     const side = id === 0 ? "left" : "right";
 
     it(`an inlane flip off the ${side} bat reaches the bat and launches the ball (more than ${LIVE_FRACTION * 100}% of flips live), and leaves no faster than ${PINCH_RATIO}x the no-sling control at every step`, () => {
-      const { worst, flips, live, missing } = sweep(TABLE_SPEC, id);
+      const { worst, flips, live, missing } = sweep(TABLE_SPEC, NO_SLING_SPEC, id);
       console.info(`[sling-pinch] TABLE_SPEC ${side} bat worst ratio ${worst.toFixed(3)}`);
       expect(worst, `${side} bat worst ratio ${worst.toFixed(3)}`).toBeLessThanOrEqual(PINCH_RATIO);
       expect(live / FLIPS, `${side} bat live ${live}/${FLIPS}`).toBeGreaterThan(LIVE_FRACTION);
@@ -232,7 +193,7 @@ describe("bat/sling pinch on TABLE_SPEC (WR-03, FLIP-02, ELEM-02)", () => {
     });
 
     it(`RED control: the pre-fix sling pinches the ${side} bat past ${PINCH_RATIO}x`, () => {
-      const { worst, flips, live, pinched } = sweep(OLD_SLING_SPEC, id);
+      const { worst, flips, live, pinched } = sweep(OLD_SLING_SPEC, NO_OLD_SLING_SPEC, id);
       console.info(`[sling-pinch] OLD_SLING_SPEC ${side} bat worst ratio ${worst.toFixed(3)}`);
       expect(worst, `${side} bat worst ratio ${worst.toFixed(3)}`).toBeGreaterThan(PINCH_RATIO);
       reportActivity(`sling-pinch/${side}-old-sling`, { flips, live, failures: pinched }, [
@@ -241,7 +202,8 @@ describe("bat/sling pinch on TABLE_SPEC (WR-03, FLIP-02, ELEM-02)", () => {
     });
 
     it(`RED control: a walled-off ${side} inlane passes the ratio check blind but fails liveness`, () => {
-      const { worst, flips, live } = sweep(BLIND_SPEC, id);
+      // Against the open table: the wall itself must not count as the control.
+      const { worst, flips, live } = sweep(BLIND_SPEC, NO_SLING_SPEC, id);
       // The vacuous pass 06.1-REVIEW WR-02 found (measured 0.200 / 0.203).
       expect(worst, `${side} blind worst ratio ${worst.toFixed(3)}`).toBeLessThanOrEqual(
         PINCH_RATIO,
