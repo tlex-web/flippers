@@ -43,11 +43,11 @@ export const G_FULL = 9.81;
 export const IN_PLANE_GRAVITY = Math.sin((INCLINE_DEG * Math.PI) / 180) * G_FULL;
 
 /**
- * Radius (meters) of the ball the table is played with. The build setting
+ * Radius (meters) of the ball the table is played with. Unset, it is the size the
+ * user picked by playing in Phase 8 (`DEFAULT_BALL_RADIUS_M`). The build setting
  * `VITE_BALL_RADIUS_M` changes it, so another size can be tried without editing
- * code. Unset, it is 0.2 m, the v1.0 ball on the v1.0 table. At a smaller size
- * `src/table/spec.ts` builds the lower table and the chute around the ball.
- * Limits and errors: `parseBallRadius`.
+ * code. The table is built around this radius: `src/table/spec.ts` works out the
+ * lower table and the chute from it. Limits and errors: `parseBallRadius`.
  */
 export const BALL_RADIUS_M = parseBallRadius(import.meta.env.VITE_BALL_RADIUS_M);
 

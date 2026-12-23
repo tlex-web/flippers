@@ -4,8 +4,8 @@ import { parseBallRadius } from "./ball-radius";
 import { BALL_RADIUS_M } from "./constants";
 
 describe("parseBallRadius (VITE_BALL_RADIUS_M)", () => {
-  it("gives exactly 0.2 m when the setting is absent", () => {
-    expect(parseBallRadius(undefined)).toBe(0.2);
+  it("gives exactly 0.1 m when the setting is absent", () => {
+    expect(parseBallRadius(undefined)).toBe(0.1);
   });
 
   it.each([
@@ -29,8 +29,8 @@ describe("parseBallRadius (VITE_BALL_RADIUS_M)", () => {
 });
 
 it.skipIf(import.meta.env.VITE_BALL_RADIUS_M !== undefined)(
-  "the shipped ball is exactly 0.2 m (skipped when VITE_BALL_RADIUS_M is set)",
+  "the shipped ball is exactly 0.1 m (skipped when VITE_BALL_RADIUS_M is set)",
   () => {
-    expect(BALL_RADIUS_M).toBe(0.2);
+    expect(BALL_RADIUS_M).toBe(0.1);
   },
 );

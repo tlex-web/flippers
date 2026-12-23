@@ -2,12 +2,12 @@
 //
 //   npm run check                      typecheck, lint, format, soak, then test
 //   npm run check -- --build           the same, plus build and dev-server
-//   npm run check -- --sizes           the same, plus the whole-table checks at each candidate size
+//   npm run check -- --sizes           the same, plus the whole-table checks at 0.12, 0.10 (ships) and 0.09 m
 //   npm run check -- --only lint,test  just the named checks (not with --build or --sizes)
 //
 // Two switches prove that the runner cannot hide a failure. Each must exit 1:
 //   --with-failing-check   adds a check that exits 3
-//   --with-skipped-tests   adds a Vitest run that skips every v1.0 replay comparison
+//   --with-skipped-tests   adds a Vitest run that skips all but one test of its file
 //
 // The soak and test checks also fail when one of their gates or probes printed no
 // `[activity]` line (src/harness/activity.ts): a gate that says nothing may have
@@ -36,12 +36,15 @@ const SELF = fileURLToPath(import.meta.url);
 
 const VITEST = ["node_modules/vitest/vitest.mjs", "run", "--reporter=default"];
 
-/** The one test of replay-v1.test.ts that compares nothing: `-t` on it skips the rest. */
-const FILE_SET_TEST = "there is exactly one recording per scenario, made on the v1.0 packages";
+/** One test of ball-radius.test.ts: `-t` on it skips the others in that file. */
+const DEFAULT_SIZE_TEST = "gives exactly 0.1 m when the setting is absent";
 
-/** The ball radii Phase 8 chooses from, as the names of the size checks spell them. */
+/**
+ * The ball radii the user chose from in Phase 8, as the names of the size checks
+ * spell them. 0.10 is the one that ships.
+ */
 const CANDIDATE_SIZES = ["0.12", "0.10", "0.09"];
-const SIZE_NOTE = `The size checks judge the whole table at each size. The full unit suite passes at these sizes too (08-10), but this command does not run it there. By hand: VITE_BALL_RADIUS_M=0.10 npx vitest run`;
+const SIZE_NOTE = `The size checks judge the whole table at the size that ships (0.10) and at the two that do not (0.12 and 0.09). The full unit suite runs at the shipped size only; it last passed at the other two in 08-10. By hand: VITE_BALL_RADIUS_M=0.12 npx vitest run`;
 
 /** What a size check runs: everything that judges the table, and one played ball. */
 const SIZE_FILES = [
@@ -132,7 +135,7 @@ const RED_SKIP = {
   stage: 1,
   vitest: true,
   mode: "test",
-  args: [...VITEST, "src/harness/replay-v1.test.ts", "-t", FILE_SET_TEST],
+  args: [...VITEST, "src/physics/ball-radius.test.ts", "-t", DEFAULT_SIZE_TEST],
 };
 
 const BALL_SIZE = "VITE_BALL_RADIUS_M";
@@ -179,7 +182,7 @@ async function refuseBallSizeInFiles(checks) {
 
 /**
  * Why a Vitest run fails even though it exited 0: `passWithNoTests` lets an empty
- * run through, and a skipped test (the v1.0 comparisons can be) proves nothing.
+ * run through, and a skipped test proves nothing.
  */
 function vitestProblems(output) {
   const summary = [...output.matchAll(/^\s*Tests\s+(.*)$/gm)].at(-1)?.[1] ?? "";

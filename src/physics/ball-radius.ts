@@ -6,8 +6,13 @@
  * in Node to stop a bad value before the dev server or a build starts.
  */
 
-/** The radius without the setting. Its own value, not v1.0's or the proof box's. */
-export const DEFAULT_BALL_RADIUS_M = 0.2;
+/**
+ * The radius without the setting: the ball that ships. The user picked it by
+ * playing builds at 0.12, 0.10 and 0.09 m in Phase 8, and the lower table and the
+ * chute are built around it (`src/table/spec.ts`). It is not v1.0's radius or the
+ * proof box's.
+ */
+export const DEFAULT_BALL_RADIUS_M = 0.1;
 
 /** The smallest radius the setting accepts. */
 export const BALL_RADIUS_MIN_M = 0.05;
