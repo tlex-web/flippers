@@ -6,3 +6,4 @@
   **Found in:** 08-03, while checking the `SLING_FACE_TOL` comment. It has been so since v1.0.
   **Not measured:** how often a ball in play hits that part of the sling hard enough to score.
   **Why deferred:** 08-03 may not change which hits kick. The zone's length depends on the angle at the top vertex, so look at it again if the refit changes the sling's shape and not only its place.
+  **Looked at again in 08-09:** the refit moved the slings 0.3 m outward and kept their shape, so the zone is as long as before. Still open.
