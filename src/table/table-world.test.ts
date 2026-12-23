@@ -7,6 +7,7 @@ import {
   FIXED_DT,
   FLIPPER_LENGTH_M,
   FLIPPER_TIP_RADIUS_M,
+  V1_BALL_RADIUS_M,
 } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { FlipperState, Segment, Vec2 } from "../physics/types";
@@ -93,6 +94,11 @@ describe("TABLE_SPEC world", () => {
       }
       prev = next;
     }
+  });
+
+  it("PLUNGER_REST is one ball radius above the chute floor, exactly 6.2 for the v1.0 ball", () => {
+    expect(Math.abs(PLUNGER_REST.y + BALL_RADIUS_M - HEIGHT_M)).toBeLessThanOrEqual(1e-12);
+    if (BALL_RADIUS_M === V1_BALL_RADIUS_M) expect(PLUNGER_REST.y).toBe(6.2);
   });
 
   it("parks a ball placed at PLUNGER_REST inside PLUNGER_ZONE", () => {

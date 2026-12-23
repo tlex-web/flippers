@@ -5,6 +5,7 @@ import { FIXED_DT } from "./constants";
 import { normalizeContact, PlanckWorld, type ContactIdentity } from "./planck-world";
 import type { BallId, CollisionEventType, CollisionPartnerKind } from "./types";
 import { FixedStepLoop } from "../sim/loop";
+import { PLUNGER_REST } from "../table/spec";
 
 /**
  * The typed bus tracer (plan 03-06 Task 1, D-11/D-12): a real solver contact on
@@ -169,7 +170,7 @@ describe("addBall's CCD-priming step emits no solid events (WR-01)", () => {
     for (const f of world.getFlippers()) world.setFlipperMotor(f.id, 0);
     // A ball parked and settled on the plunger: its floor contact is live.
     const loop = new FixedStepLoop(world);
-    const parked = world.addBall({ x: 3.15, y: 6.2 });
+    const parked = world.addBall(PLUNGER_REST);
     for (let i = 0; i < 60; i++) loop.advance(FIXED_DT * 1000);
     world.drainEvents();
 

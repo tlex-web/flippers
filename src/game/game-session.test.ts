@@ -9,7 +9,7 @@ import {
   ballMass,
 } from "../physics/constants";
 import type { BallId, BallSpec, BallState, CollisionEvent } from "../physics/types";
-import { PLAYFIELD_CENTER_X } from "../table/spec";
+import { PLAYFIELD_CENTER_X, PLUNGER_REST } from "../table/spec";
 import {
   BALLS_PER_GAME,
   GameSession,
@@ -118,7 +118,7 @@ describe("GameSession score (GAME-01)", () => {
 });
 
 /** Spawn the FSM serves to. */
-const SPAWN: BallSpec = { x: 3.15, y: 6.2 };
+const SPAWN: BallSpec = PLUNGER_REST;
 
 /** Radius of the spy balls by default, and the impulses the two kicks come to on it. */
 const RADIUS = 0.2;

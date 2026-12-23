@@ -11,6 +11,7 @@ import {
   type SaveKind,
 } from "../game/game-session";
 import type { BallId, CollisionEvent } from "../physics/types";
+import { PLUNGER_REST } from "../table/spec";
 import {
   PresentationObserver,
   type ObserverFlippers,
@@ -923,7 +924,7 @@ describe("PresentationObserver over a real GameSession: the kickback grace re-se
     };
     let batch: CollisionEvent[] = [];
     const router = new CollisionRouter({ drainEvents: () => batch });
-    const session = new GameSession(world, router, { x: 3.15, y: 6.2 }, { setEnabled: () => {} });
+    const session = new GameSession(world, router, PLUNGER_REST, { setEnabled: () => {} });
     const cues = new CueQueue();
     const fx = new SpyFx();
     const observer = new PresentationObserver(

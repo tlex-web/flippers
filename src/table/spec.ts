@@ -210,10 +210,10 @@ const CHUTE_TOP_Y = 1.9;
 export const DRAIN_Y = 6.05;
 
 /**
- * Plunger rest position: the ball center resting on the chute floor, centred
- * in the 0.5 m lane.
+ * Plunger rest position, centred in the 0.5 m lane. The ball rests on the chute
+ * floor (y = HEIGHT_M), so its center is one radius above it at any ball size.
  */
-export const PLUNGER_REST: Vec2 = { x: 3.15, y: 6.2 };
+export const PLUNGER_REST: Vec2 = { x: 3.15, y: HEIGHT_M - BALL_RADIUS_M };
 
 /** Region a ball parked on the plunger stays inside until launched. */
 export const PLUNGER_ZONE = {

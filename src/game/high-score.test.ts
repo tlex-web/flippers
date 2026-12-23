@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
 import type { BallId, CollisionEvent } from "../physics/types";
+import { PLUNGER_REST } from "../table/spec";
 import { GameSession, type GameSessionWorld } from "./game-session";
 import { HISCORE_KEY, HighScore, parseBest, type StorageLike } from "./high-score";
 
@@ -65,7 +66,7 @@ function makeSessionRig(highScore: HighScore): SessionRig {
   const session = new GameSession(
     world,
     router,
-    { x: 3.15, y: 6.2 },
+    PLUNGER_REST,
     { setEnabled: () => {} },
     { ballSaveSteps: 0, highScore },
   );
