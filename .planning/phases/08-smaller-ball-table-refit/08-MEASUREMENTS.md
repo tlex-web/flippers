@@ -247,7 +247,7 @@ The drain bot's 800 balls. An early drain is one that would end while the save r
 
 - The question to the user said 47%, 79% and 85%. Those numbers came from a trial outside the game, which kicked one step sooner than the real rules do, and from the table before the sling fix. Measured with the game's own rules they are 43%, 77% and 84%.
 - The same trial on the table with the sling fix gives 77% too (262 of 339), so the sling fix accounts for most of the 2 points.
-- The aim matters more than the width. The same bar with a kick straight away from it sends back 75 of 340, 22%.
+- The aim matters more than the width. The same bar with a kick away from its center, as the round post had it, sends back 75 of 340, 22%. With a kick straight away from the nearest point of the bar, or straight up, it is 152 of 340, 45%.
 - `save-post-a` and `save-post-b` check this in every soak run. A part of 400 balls must send back at least 67% (three standard errors under the measured 77%) and may take at most 6 balls still in play (the most v1.0 took in one part). The round post failed both parts, with 42% and 44%.
 
 ### The whole table again
@@ -271,5 +271,5 @@ The drain bot's 800 balls. An early drain is one that would end while the save r
 
 - With one kick per ball v1.0 gives 17.29 s, and the round post gave 15.38 s at 0.10 m. A served ball after a miss is not counted in any of these times.
 - The slings account for the change from Round 1 to the middle line: fewer kicks into the ball's path. Each difference is within the error.
-- The bar changes nothing for a ball it does not kick. At 0.10 and 0.09 m all 800 balls take the same time and end in the same place as before it. At 0.12 m 20 of 800 differ. In the 8 of them that were traced, the paths part at a hit on the right bat with several contacts in one step. The likely cause is that the engine works through those contacts in another order; that was not proven. It moves the mean by 0.08 s.
+- The bar changes nothing for a ball it does not kick. At 0.10 and 0.09 m all 800 balls take the same time and end in the same place as before it. At 0.12 m 20 of 800 differ. All 20 were traced in 08-17: ball and bats are the same to the last bit until the ball reaches the right bat, and there the engine works through the shapes of the bat in another order. The size of the new sensor changes that order, not the ball's path itself. It moves the mean by 0.08 s.
 - The probe and its drop rule, the v1.0 baseline (10 of 142) and the nine recordings are unchanged.

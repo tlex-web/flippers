@@ -26,6 +26,22 @@ Reviewed on `845bb8f`, closed on `68c0773`. 14 findings: 11 fixed, 1 rejected, 2
 
 Up to `68c0773` nothing in the game changed. An unminified build before and after differs, apart from comments, only in the smallest ball radius the setting accepts.
 
+## Round 2
+
+Reviewed on `14f33df`: the fixes of round 1 and the two changes made after it. 7 findings, all about text and records: 6 fixed, 1 fixed as far as the text goes (R2-IN-03). None is open, and none goes to a later phase. No code changed: without its comments every file is the same as before.
+
+| Id | Severity | Disposition | Commit, reason or phase |
+|---|---|---|---|
+| R2-IN-01 | info | fixed | `3dbbc9a`. The comment on the event's center says when it is read |
+| R2-IN-02 | info | fixed | `3dbbc9a` in `spec.ts`, and in 08-MEASUREMENTS.md. 22% belongs to a kick away from the bar's center; straight away from the bar it is 45%. With the aim it is 77%, so the choice stands |
+| R2-IN-03 | info | fixed | `3dbbc9a`, the text only. The limit of 6 balls stays: `save-post.test.ts` guards the height of the bar and was seen failing on a bar 0.1 m higher |
+| R2-IN-04 | info | fixed | `3dbbc9a`, comment only |
+| R2-IN-05 | info | fixed | `3dbbc9a`, comments only |
+| R2-IN-06 | info | fixed | 08-MEASUREMENTS.md. The cause of the 20 of 800 balls at 0.12 m is proven in all 20 |
+| R2-IN-07 | info | fixed | The question for session 2 in 08-18-PLAN.md now says "about a quarter fewer". Measured: from 10.1 to 7.5 sling kicks a minute |
+
+Both rounds are spent. There is no third one.
+
 ## Points the earlier plans had left undecided
 
 | From | Point | Answer |
