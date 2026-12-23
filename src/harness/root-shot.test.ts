@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 import { DEFAULT_BALL_RADIUS_M } from "../physics/ball-radius";
-import { BALL_RADIUS_M, V1_BALL_RADIUS_M } from "../physics/constants";
+import { BALL_RADIUS_M } from "../physics/constants";
 import type { Vec2 } from "../physics/types";
 import { TABLE_SPEC, mirrorPath } from "../table/spec";
 import type { TableSpec } from "../table/spec";
@@ -41,9 +41,9 @@ vi.setConfig({ testTimeout: 60_000 });
  * narrowed to dodge them (D-07, D-13).
  *
  * Root share (BALL-02): at least MIN_ROOT_SHARE of the root flips (d < D_MIN) must clear with no
- * sling contact. The v1.0 ball is not judged: with it v1.0's table clears 10 of 142, which is what
- * the refit is for. Printed beside the share are the share of flips with the ball already on the
- * bat, and the ceiling: the share the same table reaches with no slings at all.
+ * sling contact. v1.0's own table and ball clear 10 of 142. Printed beside the share are the share
+ * of flips with the ball already on the bat, and the ceiling: the share the same table reaches with
+ * no slings at all.
  *
  * The root share and the cross-shot cap are goals: `judgeTarget` prints one `[target]` line for
  * each, and a miss fails unless target-records.ts has it on record. Nothing can excuse an own-sling
@@ -62,13 +62,12 @@ const MIN_ROOT_SHARE = 0.5;
 const MAX_OPP_CONTACTS = 30;
 const MAX_OPP_DOWN = 2;
 /**
- * Kept inlane flips per bat below which the probe counts as blind. With the v1.0
- * ball it is the measured count (17 left, 18 right). A smaller ball rolls through
- * the band faster: the refit tables measured in 08-07 keep 10 to 13, depending on
- * the feel, and a walled-off inlane keeps 0. The floor only has to tell those two
- * apart. At 11 it would fail for a steeper table, not for a blind probe.
+ * Kept inlane flips per bat below which the probe counts as blind. The refit
+ * tables measured in 08-07 keep 10 to 13, depending on the feel, and a walled-off
+ * inlane keeps 0. The floor only has to tell those two apart. At 11 it would fail
+ * for a steeper table, not for a blind probe.
  */
-const MIN_KEPT_INLANE = BALL_RADIUS_M === V1_BALL_RADIUS_M ? 17 : 6;
+const MIN_KEPT_INLANE = 6;
 
 /**
  * HEAD 96ef60c's left sling, before the 06.3 trim, kept so the RED control
@@ -181,15 +180,9 @@ describe(`mid-bat-to-tip shots (d in [${D_MIN}, ${D_MAX}]) never meet their own 
 });
 
 describe("flips from the root of the bat clear their sling (BALL-02)", () => {
-  it(`at least ${MIN_ROOT_SHARE * 100}% of the root flips clear with no sling contact, or the miss is on record; the v1.0 ball is not judged`, () => {
+  it(`at least ${MIN_ROOT_SHARE * 100}% of the root flips clear with no sling contact, or the miss is on record`, () => {
     const { rootClear, rootTotal } = onTable();
     expect(rootTotal).toBeGreaterThan(0);
-    if (BALL_RADIUS_M === V1_BALL_RADIUS_M) {
-      console.info(
-        `[target] root-share ball=${BALL_RADIUS_M}: not judged, v1.0 baseline; ${tableShares()}`,
-      );
-      return;
-    }
     expectGoal(
       "root-share",
       [rootClear, rootTotal],

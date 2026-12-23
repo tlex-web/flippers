@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { BALL_RADIUS_M, V1_BALL_RADIUS_M } from "../physics/constants";
+import { BALL_RADIUS_M } from "../physics/constants";
 import type { Vec2 } from "../physics/types";
 import { CHUTE_X, OPEN_FIELD_REGION, TABLE_SPEC } from "../table/spec";
 import { reportActivity } from "./activity";
@@ -16,15 +16,9 @@ vi.setConfig({ testTimeout: 60_000 });
  * drain. At most 6 of 150 may still be in play after 40 s, for each seed. Any
  * change of the geometry has to pass this again.
  *
- * Teeth: the v1.0 hinge with a small ball must fail for every seed, with the
+ * Teeth: the v1.0 hinge with the same ball must fail for every seed, with the
  * balls lying beside the hinges. Its kicks are off, because a sling can kick a
  * ball free and that makes the control weak at 0.12 m.
- *
- * TEMPORARY, removed in 08-15: a table with the v1.0 ball (0.2 m) is not judged.
- * That table breaks the limit itself: 7 to 8 of 150 in the open field, most of
- * them in the known pocket between bat and funnel. Phase 8 replaces it, so the
- * user decided on 2026-12-23 that its counts are printed as the baseline the new
- * table is compared with. At every other size the limit applies to each run.
  *
  * To look at one ball again, pass the same setup with `only` set to its number.
  */
@@ -34,8 +28,6 @@ const DROPS = 150;
 const SECONDS = 40;
 /** Most balls of one sweep that may still be in play. */
 const MAX_STUCK = 6;
-/** False only on the v1.0 table, see TEMPORARY above. */
-const JUDGED = BALL_RADIUS_M !== V1_BALL_RADIUS_M;
 
 /** The playfield down to just above the hinges, without the chute. */
 const WHOLE_PLAYFIELD = { minX: 0, maxX: CHUTE_X, minY: 0, maxY: 5.4 };
@@ -61,8 +53,8 @@ describe("the shipped table", () => {
     { name: "whole", region: WHOLE_PLAYFIELD },
   ].flatMap((area) => SEEDS.map((seed) => ({ ...area, seed })));
 
-  const claim = JUDGED ? "at most 6 of 150 balls stay in play" : "v1.0 baseline, not judged";
-  it.each(cases)(`$name, seed $seed: ${claim}`, ({ name, region, seed }) => {
+  it.each(cases)("$name, seed $seed: at most 6 of 150 balls stay in play", (run) => {
+    const { name, region, seed } = run;
     const r = trapSweep({
       table: TABLE_SPEC,
       ballRadius: BALL_RADIUS_M,
@@ -72,24 +64,20 @@ describe("the shipped table", () => {
       region,
     });
     const list = describeStuck(seed, r);
-    if (list) console.info(`[trap-sweep] ${name}, ${claim}\n${list}`);
+    if (list) console.info(`[trap-sweep] ${name}, stuck balls\n${list}`);
     reportActivity(`trap-sweep/${name}-${seed}`, countsOf(r), ["drops", "drained"], {
       ballRadius: BALL_RADIUS_M,
       seed,
     });
     expect(r.drops).toBe(DROPS);
-    if (JUDGED) {
-      expect(r.stuck.length, `stuck balls:\n${list}`).toBeLessThanOrEqual(MAX_STUCK);
-    }
+    expect(r.stuck.length, `stuck balls:\n${list}`).toBeLessThanOrEqual(MAX_STUCK);
   });
 });
 
 describe("the v1.0 hinge", () => {
-  // v1.0's own ball is no control: with the kicks off it never gets stuck here.
-  const ballRadius = BALL_RADIUS_M === V1_BALL_RADIUS_M ? 0.1 : BALL_RADIUS_M;
   const control = (seed: number): TrapSweepSetup => ({
     table: withV1LowerTable(TABLE_SPEC),
-    ballRadius,
+    ballRadius: BALL_RADIUS_M,
     seed,
     drops: DROPS,
     seconds: SECONDS,
@@ -123,7 +111,7 @@ describe("the v1.0 hinge", () => {
         plunger: total((r) => r.onPlunger.length),
       },
       ["drops", "drained", "stuck"],
-      { ballRadius },
+      { ballRadius: BALL_RADIUS_M },
     );
     const list = runs.map(({ seed, r }) => describeStuck(seed, r)).join("\n");
     const perSeed = runs.map(({ r }) => r.stuck.length);

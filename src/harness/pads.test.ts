@@ -1,12 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
-import {
-  BALL_RADIUS_M,
-  FIXED_DT,
-  FLIPPER_HALF_WIDTH_M,
-  V1_BALL_RADIUS_M,
-} from "../physics/constants";
+import { BALL_RADIUS_M, FIXED_DT, FLIPPER_HALF_WIDTH_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { Segment, Vec2 } from "../physics/types";
 import { resolve } from "../table/resolve";
@@ -23,14 +18,7 @@ vi.setConfig({ testTimeout: 60_000 });
  * SPACE FOR PHASE 9 (08-09): the places named in `RESERVED_SPACE` must be empty,
  * and a ball must get there from the bats. Otherwise the drop bank, the saucer,
  * the spinner and the orbit sensors have to move the walls again.
- *
- * With the v1.0 ball the table is still v1.0's. It has no direct shot to an orbit,
- * and its slings stand nearer to the saucer than 0.8 m, so there these numbers are
- * printed and not judged. Its trap sweep is not judged either (user decision of
- * 2026-12-23, see trap-sweep.test.ts).
  */
-
-const JUDGED = BALL_RADIUS_M !== V1_BALL_RADIUS_M;
 
 const { dropBank, saucer, leftOrbit, rightOrbit, spinnerY } = RESERVED_SPACE;
 const AREAS = { dropBank, leftOrbit, rightOrbit } as const;
@@ -143,7 +131,7 @@ describe("the reserved space is empty", () => {
       ["pads", "solids"],
     );
     expect(found).toEqual([]);
-    if (JUDGED) expect(near.distance).toBeGreaterThanOrEqual(SAUCER_CLEARANCE_M);
+    expect(near.distance).toBeGreaterThanOrEqual(SAUCER_CLEARANCE_M);
     expect(spinnerY).toBeGreaterThan(rightOrbit.minY);
     expect(spinnerY).toBeLessThan(rightOrbit.maxY);
   });
@@ -272,7 +260,7 @@ function reachOf(id: 0 | 1): Reach {
 describe("flips reach the reserved space", () => {
   const FLIPS = PLACES.length * ROLLS.length;
 
-  it(`${FLIPS} flips per bat reach the bank, the saucer and both orbits; the v1.0 table is not judged`, () => {
+  it(`${FLIPS} flips per bat reach the bank, the saucer and both orbits`, () => {
     expect(FLIPS).toBe(144);
     const left = reachOf(0);
     const right = reachOf(1);
@@ -297,9 +285,8 @@ describe("flips reach the reserved space", () => {
         flights: left.flights + right.flights,
         ...Object.fromEntries(needed.map(({ key, count }) => [key, count])),
       },
-      ["flights", ...(JUDGED ? needed.map(({ key }) => key) : [])],
+      ["flights", ...needed.map(({ key }) => key)],
     );
-    if (!JUDGED) return;
     for (const { key, count, least } of needed) {
       expect(count, key).toBeGreaterThanOrEqual(least);
     }
@@ -337,8 +324,6 @@ describe("a solid bank", () => {
       { ballRadius: BALL_RADIUS_M, seed },
     );
     expect(r.drops).toBe(DROPS);
-    if (JUDGED) {
-      expect(r.stuck.length, JSON.stringify(r.stuck)).toBeLessThanOrEqual(MAX_STUCK);
-    }
+    expect(r.stuck.length, JSON.stringify(r.stuck)).toBeLessThanOrEqual(MAX_STUCK);
   });
 });

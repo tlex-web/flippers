@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
 import { FlipperController } from "../control/flipper-controller";
-import { reportActivity } from "../harness/activity";
+import { reportActivity, type RunSetup } from "../harness/activity";
 import { withV1LowerTable } from "../harness/v1-layout";
 import { FIXED_DT, V1_BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
@@ -68,6 +68,9 @@ const SERVE_CAP_STEPS = TILT_FORFEIT_HOLD_STEPS + 120;
 /** "Still" speed for the RED control's pocket assertion (m/s). */
 const STILL_SPEED = 0.05;
 
+/** The ball that gets stuck, and that every line here reports: v1.0's, not the table's. */
+const STUCK_BALL: RunSetup = { ballRadius: V1_BALL_RADIUS_M };
+
 /** A side's point: as given on the left, mirrored about the centre on the right. */
 function sidePoint(p: Vec2, side: 0 | 1): Vec2 {
   return side === 0 ? p : { x: 2 * PLAYFIELD_CENTER_X - p.x, y: p.y };
@@ -86,7 +89,7 @@ interface PocketGame {
 function makePocketGame(side: 0 | 1, options: GameSessionOptions): PocketGame {
   const world = new PlanckWorld({
     table: withV1LowerTable(TABLE_SPEC),
-    ballRadius: V1_BALL_RADIUS_M,
+    ballRadius: STUCK_BALL.ballRadius,
   });
   const controller = new FlipperController(world);
   const router = new CollisionRouter(world);
@@ -195,7 +198,7 @@ describe("tilted hinge-pocket ball search on the v1.0 lower table (6590dce IN-04
       expect(speed, `${side}: ball at rest`).toBeLessThan(STILL_SPEED);
       expect(g.session.onStart(), `${side}: onStart() refused while tilted`).toBe(false);
       expect(g.session.getBall()).toBe(1);
-      reportActivity(`ball-search/${side}-search-off`, { stuckSteps }, ["stuckSteps"]);
+      reportActivity(`ball-search/${side}-search-off`, { stuckSteps }, ["stuckSteps"], STUCK_BALL);
     });
 
     it(`a tilted ${side} hinge-pocket ball is searched free, drains as a forfeit, and the next ball is served`, () => {
@@ -240,11 +243,12 @@ describe("tilted hinge-pocket ball search on the v1.0 lower table (6590dce IN-04
       }
       expect(g.session.getBall(), `${side}: ball 2 served`).toBe(2);
       const drains = g.drainedIds.length;
-      reportActivity(`ball-search/${side}`, { nudges, searchKicks, drains }, [
-        "nudges",
-        "searchKicks",
-        "drains",
-      ]);
+      reportActivity(
+        `ball-search/${side}`,
+        { nudges, searchKicks, drains },
+        ["nudges", "searchKicks", "drains"],
+        STUCK_BALL,
+      );
     });
   }
 });

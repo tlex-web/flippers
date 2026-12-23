@@ -288,8 +288,8 @@ export const PLUNGER_MAX_CHARGE = 1;
  * ball, so a press is never a silent no-op.
  *
  * Written as the v1.0 impulse (0.4 kg·m/s) over the v1.0 ball's mass, and it
- * stays a division: a rounded decimal would not convert back to exactly 0.4,
- * and the game would stop replaying v1.0 bit for bit.
+ * stays a division: a rounded decimal would not convert back to exactly 0.4, and
+ * `v1-speeds.test.ts` checks that it does, so that the speed stays v1.0's.
  */
 export const PLUNGER_MIN_SPEED = 0.4 / ballMass(V1_BALL_RADIUS_M);
 

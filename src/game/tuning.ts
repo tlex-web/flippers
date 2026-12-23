@@ -126,8 +126,8 @@ export type NudgeDir = "left" | "right" | "up";
  * can never teleport the ball or carry it through a wall).
  *
  * Written as the v1.0 impulse (0.15 kg·m/s) over the v1.0 ball's mass, and it
- * stays a division: a rounded decimal would not convert back to exactly 0.15,
- * and the game would stop replaying v1.0 bit for bit.
+ * stays a division: a rounded decimal would not convert back to exactly 0.15, and
+ * `v1-speeds.test.ts` checks that it does, so that the speed stays v1.0's.
  */
 export const NUDGE_SPEED = 0.15 / ballMass(V1_BALL_RADIUS_M);
 

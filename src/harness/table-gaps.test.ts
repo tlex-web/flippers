@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { BALL_RADIUS_M, V1_BALL_RADIUS_M } from "../physics/constants";
+import { BALL_RADIUS_M } from "../physics/constants";
 import type { Segment, Vec2 } from "../physics/types";
 import { TABLE_SPEC } from "../table/spec";
 import type { TableSpec } from "../table/spec";
@@ -96,14 +96,7 @@ describe("the shipped table", () => {
     );
     for (const run of runs) {
       expect(run.forbidden, `forbidden gaps, bats ${run.pose}`).toEqual([]);
-      const spots = run.unexpected.map(describeRest);
-      // Until Phase 8 ships its size, the build still has the v1.0 table and
-      // ball, whose two hinge pockets are known. 08-15 removes this branch.
-      const known =
-        BALL_RADIUS_M === V1_BALL_RADIUS_M && run.pose === "rest"
-          ? ["(0.731, 5.208) on 0-120, held by 5.0 deg", "(2.169, 5.208) on 1-121, held by 5.0 deg"]
-          : [];
-      expect(spots, `resting spots, bats ${run.pose}`).toEqual(known);
+      expect(run.unexpected.map(describeRest), `resting spots, bats ${run.pose}`).toEqual([]);
     }
   });
 });
@@ -146,16 +139,12 @@ describe("the v1.0 lower table", () => {
     expect(atRest.forbidden.filter(isFrozen).map(pair)).toEqual(forbidden);
   });
 
-  it("is the v1.0 table, as long as the build still has it", () => {
+  it("replaces its elements in place: every id and the order stay", () => {
     const lower = withV1LowerTable(TABLE_SPEC);
     const slings = withV1Slings(TABLE_SPEC);
     const ids = TABLE_SPEC.map((el) => el.id);
     expect(lower.map((el) => el.id)).toEqual(ids);
     expect(slings.map((el) => el.id)).toEqual(ids);
-    if (BALL_RADIUS_M === V1_BALL_RADIUS_M) {
-      expect(lower).toEqual(TABLE_SPEC);
-      expect(slings).toEqual(TABLE_SPEC);
-    }
   });
 
   it("refuses a table that lacks one of its elements", () => {

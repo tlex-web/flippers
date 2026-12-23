@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 
+import { BALL_RADIUS_M } from "../physics/constants";
 import { reportActivity } from "./activity";
 import { openBoxWorlds } from "./open-proof-box";
 import { describeFailure, runSoak, soakCounts } from "./soak";
@@ -19,7 +20,7 @@ import type { SoakConfig } from "./soak";
  *
  * How fast, and why: the ball falls at 60 to 100% of the top speed in `SIZES`. A full
  * plunge is 11.9 m/s, and the fastest ball the play bot produced was 18.4 m/s. The
- * smaller balls run up to 20 m/s, which is above both.
+ * ball that ships runs up to 20 m/s, which is above both.
  *
  * What counts as a failure, on both bats and after every step: the ball passes a bat
  * within one step (`flipperSweptTunnel`), or its center comes out on the other side
@@ -33,8 +34,8 @@ import type { SoakConfig } from "./soak";
  * rule out a rarer sink below them either.
  *
  * The configuration is the shipping one: CCD on (`bullet: true`) and adaptive angular
- * sub-stepping on (D-01). With both off, 13, 36 and 50 of the 210 cases fail at 0.12,
- * 0.10 and 0.09 m, and none at 0.2 m, where these speeds are too low to show it. With
+ * sub-stepping on (D-01). With both off, 36 of the 210 cases fail at 0.10 m (13 and 50
+ * at 0.12 and 0.09 m), and none at 0.2 m, where these speeds are too low to show it. With
  * only sub-stepping off, one ball gets through at 0.2 m and none at the other sizes,
  * because CCD catches the rest. So this gate is no proof of sub-stepping; the control
  * in `flipper-tunnel.test.ts` is.
@@ -55,15 +56,13 @@ const DEFAULT_CASES = 210; // 210 × 3s = 630s simulated (>= the 600s / 10-min f
 const DEFAULT_SEED = 0x5eed;
 
 /**
- * The proof box's own ball and the three candidate sizes, each with its top launch
- * speed (m/s; FLIP04_MAXSPEED overrides all four) and the least share of its cases
- * whose first hit must meet a turning bat. The slower 0.2 m ball needs a lower share.
+ * The proof box's own ball and the ball that ships, each with its top launch speed
+ * (m/s; FLIP04_MAXSPEED overrides both) and the least share of its cases whose first
+ * hit must meet a turning bat. The slower 0.2 m ball needs a lower share.
  */
 const SIZES = [
   { ballRadius: 0.2, maxLaunchSpeed: 16, minTurningShare: 0.35 },
-  { ballRadius: 0.12, maxLaunchSpeed: 20, minTurningShare: 0.55 },
-  { ballRadius: 0.1, maxLaunchSpeed: 20, minTurningShare: 0.55 },
-  { ballRadius: 0.09, maxLaunchSpeed: 20, minTurningShare: 0.55 },
+  { ballRadius: BALL_RADIUS_M, maxLaunchSpeed: 20, minTurningShare: 0.55 },
 ] as const;
 
 const MIN_SIMULATED_SECONDS = 600; // D-03/D-04 floor: the 10-minute minimum.

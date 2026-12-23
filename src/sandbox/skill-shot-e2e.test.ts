@@ -19,7 +19,6 @@ import {
   FIXED_DT,
   PLUNGER_CHARGE_RATE,
   PLUNGER_MAX_CHARGE,
-  V1_BALL_RADIUS_M,
 } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState, CollisionEvent } from "../physics/types";
@@ -347,9 +346,8 @@ function firstLane(holdSteps: number): string {
 describe("which top lane a launch reaches (PLSH-05)", () => {
   /**
    * The ball flies out of the chute to the left, so a stronger launch has to carry
-   * it further left. On v1.0's own table it did not quite: 60 steps reached the left
-   * lane, between the right and the middle one, and 71 the middle one again. v1.0
-   * shipped that way, so at that size the sequence is only printed.
+   * it further left. v1.0 did not quite do that: 60 steps reached the left lane,
+   * between the right and the middle one, and 71 the middle one again.
    */
   it("a stronger launch moves the ball from the right to the middle to the left lane, and never back", () => {
     let lanes = "";
@@ -360,7 +358,6 @@ describe("which top lane a launch reaches (PLSH-05)", () => {
     console.log(`[lanes] ball=${BALL_RADIUS_M}: ${bands.join(", ")} (holds in steps)`);
 
     expect(lanes[ANCHOR_HOLD_STEPS], `the anchor: ${lanes}`).toBe("M");
-    if (BALL_RADIUS_M === V1_BALL_RADIUS_M) return;
     // Two holds in a row at least, so a player can hit each lane on purpose.
     expect(lanes).toMatch(/^-*R{2,}-*M{2,}-*L{2,}-*$/);
   });
