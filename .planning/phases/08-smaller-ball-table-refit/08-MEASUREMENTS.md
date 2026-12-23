@@ -175,3 +175,7 @@ Replay comparison: retire
 Refit cap: 2
 
 Ship verdict: yes, 0.10 m, session 1, "0.10, ship, c and f ok, 144 yes can test later on a different screen with 240Hz"
+
+## Round 2
+
+Not needed, see session 1. The user said yes to the 0.10 m table as it was played, so plan 08-12 changed nothing, built nothing for play and held no session 1b.
