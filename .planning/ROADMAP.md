@@ -118,6 +118,12 @@ Plans:
   - Keep the `v1.0` tag playable for side-by-side comparison.
   - v1.0 review rows in reach: 06.3 IN-02 to IN-07 (sling geometry, comments and fixtures).
   - Resting spots found while planning Phase 7, with idle bats on the old layout: beside the left hinge at (0.695, 5.317) for 0.10 m, and beside the right hinge near (2.20, 5.30) for 0.12 m, (2.20, 5.32) for 0.10 m and (2.21, 5.33) for 0.09 m. The refit has to clear them.
+  - Handed over from Phase 7 (details in its 07-REVIEW.md and deferred-items.md). Do the first three before the size changes, so the flipper gates can be trusted at the new size:
+    - Give sub-stepping a control in which the bat is already sweeping when the ball arrives (07 WR-01). Today nothing shows that it protects the ball from a rotating bat: with CCD on, the FLIP-04 gate passes without it.
+    - Drive and aim at both bats in the soaks (07 WR-03), have the bat in full sweep at the first hit, and free the driven bat that never sweeps in 50 of 210 FLIP-04 gate cases.
+    - Add the side-of-bat check to the FLIP-04 gate and take its speed from what play can reach. The gate misses a ball that sinks through a bat over several steps. At 0.2 m the first ones appear at 16 to 20 m/s; none up to 16 m/s.
+    - Check the ball radius in `addBall`, and size its sub-steps from the smallest live ball (07 IN-02).
+    - Changes to launches or bat driving in `soak.ts` must be opt-in: the `soak-cases` recording runs through it.
 
 **Plans**: TBD
 **UI hint**: no
@@ -140,6 +146,7 @@ Plans:
   - Switch drop targets with the collision filter, not `setSensor()`, which leaves a sleeping ball hanging in mid-air.
   - Give sounds a priority in the 16-voice pool before adding new ones, so later fanfares are not cut off by bumpers.
   - v1.0 review rows in reach: 06.2 WR-01 (a search give-up plays the drain cue in the wrong place), WR-03 and IN-02.
+  - Handed over from Phase 7 (07 IN-10): before changing the wiring in `main.ts`, move the input-free composition into one shared harness function. `ball-size.test.ts`, `replay-scenarios.ts` and `scripted-game.ts` each hold a copy.
 
 **Plans**: TBD
 **UI hint**: yes
