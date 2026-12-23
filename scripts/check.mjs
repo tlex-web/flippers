@@ -3,7 +3,7 @@
 //   npm run check                      typecheck, lint, format, soak, then test
 //   npm run check -- --build           the same, plus build and dev-server
 //   npm run check -- --sizes           the same, plus one headless ball at each candidate size
-//   npm run check -- --only lint,test  just the named checks
+//   npm run check -- --only lint,test  just the named checks (not with --build or --sizes)
 //
 // Two switches prove that the runner cannot hide a failure. Each must exit 1:
 //   --with-failing-check   adds a check that exits 3
@@ -245,6 +245,13 @@ function select(argv) {
     } else {
       throw new Error(`unknown option "${arg}"`);
     }
+  }
+  // `--only` names the whole run, so these two would be ignored beside it.
+  const ignored = only ? ["--build", "--sizes"].filter((name) => switches.has(name)) : [];
+  if (ignored.length > 0) {
+    throw new Error(
+      `--only runs just the checks it names, so ${ignored.join(" and ")} cannot be added. Name them in --only instead`,
+    );
   }
   const names = Object.keys(CHECKS);
   const unknown = (only ?? []).filter((name) => !names.includes(name));
