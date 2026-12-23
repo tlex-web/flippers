@@ -93,13 +93,20 @@ const RED_SKIP = {
 };
 
 /**
- * The caller's environment with the ball size this check asks for. A size the
- * caller set is always dropped, because it would change the results.
+ * Settings that change what a check tests: the ball size, and the density, speed
+ * and seed of the soak gates. They are for running one gate by hand.
+ */
+const DROPPED =
+  /^(VITE_BALL_RADIUS_M|(SOAK|TABLE_SOAK|REACTIVE_SOAK|FLIP04)_(DURATION|CASES|MAXSPEED|SEED))$/i;
+
+/**
+ * The caller's environment with the ball size this check asks for. Anything in
+ * `DROPPED` that the caller set is always dropped.
  */
 function childEnv(ballRadius) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
-    if (key.toUpperCase() === "VITE_BALL_RADIUS_M") delete env[key];
+    if (DROPPED.test(key)) delete env[key];
   }
   if (ballRadius !== undefined) env.VITE_BALL_RADIUS_M = ballRadius;
   return env;
@@ -137,7 +144,7 @@ function activityProblems(lines, expected) {
 /** One problem per `[activity]` line that names no ball or another one than `asked`. */
 function sizeProblems(lines, asked) {
   return lines
-    .map((line) => / ball=([^:\s]*):/.exec(line)?.[1])
+    .map((line) => / ball=([^:\s]*)/.exec(line)?.[1])
     .filter((ran) => Number(ran) !== Number(asked))
     .map((ran) => `asked for ${asked} m, ran at ${ran} m`);
 }

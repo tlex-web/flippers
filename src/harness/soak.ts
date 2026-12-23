@@ -818,7 +818,12 @@ export function runSoak(config: SoakConfig): SoakResult {
     casesRun,
     simulatedSeconds: simulatedSteps * FIXED_DT,
     bullet,
-    setup: { ballRadius },
+    setup: {
+      ballRadius,
+      launchSpeed: config.maxLaunchSpeed,
+      // A replay runs the seeds it was given, not cases drawn from this one.
+      ...(config.seeds ? {} : { seed: config.seed }),
+    },
     activity: { flips, sweptCases, contacts },
   };
 }
