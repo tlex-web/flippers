@@ -27,6 +27,8 @@ const DEFAULT_MAX_LAUNCH_SPEED = 60; // ~10x the ball's real max velocity (~6 m/
 const DEFAULT_SEED = 0x5eed;
 
 const MIN_SIMULATED_SECONDS = 600; // D-04 floor: the 10-minute minimum.
+// Least share of the cases in which the driven bat must really sweep.
+const MIN_SWEPT_SHARE = 0.9;
 
 /** Minimal `process.env` shape — read without depending on `@types/node`. */
 interface ProcessEnvLike {
@@ -69,6 +71,10 @@ describe("soak gate — >=10-minute tunnel-proof soak (CCD on)", () => {
     expect(result.simulatedSeconds).toBeGreaterThanOrEqual(MIN_SIMULATED_SECONDS);
     expect(result.failures).toEqual([]);
     expect(result.passed).toBe(true);
+    // Nearly every case must sweep the bat. Soft, so the counts below still print.
+    expect
+      .soft(result.activity.sweptCases, "cases in which the driven bat swept")
+      .toBeGreaterThanOrEqual(cases * MIN_SWEPT_SHARE);
     reportActivity(
       "soak",
       soakCounts(result),

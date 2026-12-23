@@ -190,7 +190,10 @@ export interface SoakActivity {
    * turned (see `movedByMotor`).
    */
   readonly flips: number;
-  /** Cases in which the driven bat made at least one such sweep. */
+  /**
+   * Cases in which the driven bat made at least one such sweep. Each gate requires
+   * a floor: `flips` alone would pass on a single sweep in the whole run.
+   */
   readonly sweptCases: number;
   readonly contacts: ContactCounts;
 }
@@ -822,6 +825,7 @@ export function runSoak(config: SoakConfig): SoakResult {
       launchSpeed: config.maxLaunchSpeed,
       // A replay runs the seeds it was given, not cases drawn from this one.
       ...(config.seeds ? {} : { seed: config.seed }),
+      cases: casesRun,
     },
     activity: { flips, sweptCases, contacts },
   };

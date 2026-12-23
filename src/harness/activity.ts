@@ -44,6 +44,8 @@ export interface RunSetup {
   /** Soaks: the highest launch speed (m/s), and the seed every case came from. */
   readonly launchSpeed?: number;
   readonly seed?: number;
+  /** Soaks: how many cases really ran, so that `sweptCases` can be read against it. */
+  readonly cases?: number;
 }
 
 /** The setup of a run on the table, with the table's own ball. */
@@ -52,7 +54,7 @@ const TABLE_RUN: RunSetup = { ballRadius: BALL_RADIUS_M };
 /**
  * Print `[activity] <label> ball=<radius>: <key>=<count> ...` on one line, then
  * throw unless every key in `required` was counted above zero. A soak also names
- * its `speed=` and `seed=` before the colon, so a weakened run shows.
+ * its `speed=`, `seed=` and `cases=` before the colon, so a weakened run shows.
  *
  * `label` is the gate or probe name with an optional `/case`, and no spaces:
  * `scripts/check.mjs` reads the name up to the first `/` or space and fails when
@@ -66,10 +68,11 @@ export function reportActivity(
   setup: RunSetup = TABLE_RUN,
 ): void {
   const list = Object.entries(counts).map(([key, count]) => `${key}=${count}`);
-  const { ballRadius, launchSpeed, seed } = setup;
+  const { ballRadius, launchSpeed, seed, cases } = setup;
   let run = `ball=${ballRadius}`;
   if (launchSpeed !== undefined) run += ` speed=${launchSpeed}`;
   if (seed !== undefined) run += ` seed=${seed}`;
+  if (cases !== undefined) run += ` cases=${cases}`;
   console.log(`[activity] ${label} ${run}: ${list.join(" ")}`);
 
   if (required.length === 0) throw new Error(`${label}: no required activity was named`);

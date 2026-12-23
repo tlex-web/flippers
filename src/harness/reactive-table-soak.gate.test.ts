@@ -35,6 +35,8 @@ const DEFAULT_MAX_LAUNCH_SPEED = 60; // ~10x the ball's real max velocity
 const DEFAULT_SEED = 0x5eed04;
 
 const MIN_SIMULATED_SECONDS = 600;
+// Least share of the cases in which the driven bat must really sweep.
+const MIN_SWEPT_SHARE = 0.9;
 
 /** Minimal `process.env` shape — read without depending on `@types/node`. */
 interface ProcessEnvLike {
@@ -87,6 +89,10 @@ describe("reactive table soak gate — >=10-minute tunnel-proof soak with kicks 
     expect(kicks.kicks).toBeGreaterThan(0);
     // The always-armed ball save kicked off the center post (D-10).
     expect(kicks.postKicks).toBeGreaterThan(0);
+    // Nearly every case must sweep the bat. Soft, so the counts below still print.
+    expect
+      .soft(result.activity.sweptCases, "cases in which the driven bat swept")
+      .toBeGreaterThanOrEqual(cases * MIN_SWEPT_SHARE);
     reportActivity(
       "reactive-table-soak",
       { ...soakCounts(result), ...kicks },

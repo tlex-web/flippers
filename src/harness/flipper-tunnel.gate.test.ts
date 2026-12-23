@@ -51,6 +51,10 @@ const DEFAULT_MAX_LAUNCH_SPEED = 105;
 const DEFAULT_SEED = 0x5eed;
 
 const MIN_SIMULATED_SECONDS = 600; // D-03/D-04 floor: the 10-minute minimum.
+// Least share of the cases in which the driven bat must really sweep. Today it is
+// 160 of 210 (76%), because of the driver fault described above. The other gates
+// ask for 90%. Phase 8 raises this one to match once the driver is fixed.
+const MIN_SWEPT_SHARE = 0.7;
 
 /** Minimal `process.env` shape — read without depending on `@types/node`. */
 interface ProcessEnvLike {
@@ -103,6 +107,10 @@ describe("FLIP-04 gate — >=10-minute flipper-primary peak-ω soak (sub-steppin
     // Every drop reached a bat before anything else could slow it down.
     const batFirst = box.batFirst();
     expect(batFirst, "cases whose first contact is a bat").toBe(cases);
+    // The bat swept often enough. Soft, so the counts below still print.
+    expect
+      .soft(result.activity.sweptCases, "cases in which the driven bat swept")
+      .toBeGreaterThanOrEqual(cases * MIN_SWEPT_SHARE);
     reportActivity(
       "flipper-tunnel",
       { ...soakCounts(result), batFirst },

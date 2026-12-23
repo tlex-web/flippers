@@ -43,10 +43,10 @@ describe("reportActivity", () => {
     expect(log.mock.calls).toEqual([["[activity] demo ball=0.05: wall=1"]]);
   });
 
-  it("prints a soak's launch speed and seed", () => {
-    const { setup } = runSoak({ seed: 7, durationSeconds: 0.1, maxLaunchSpeed: 60, cases: 1 });
+  it("prints a soak's launch speed, seed and number of cases", () => {
+    const { setup } = runSoak({ seed: 7, durationSeconds: 0.1, maxLaunchSpeed: 60, cases: 2 });
     reportActivity("demo", { wall: 1 }, ["wall"], setup);
-    expect(log.mock.calls).toEqual([["[activity] demo ball=0.2 speed=60 seed=7: wall=1"]]);
+    expect(log.mock.calls).toEqual([["[activity] demo ball=0.2 speed=60 seed=7 cases=2: wall=1"]]);
   });
 
   it("passes on a single contact", () => {
