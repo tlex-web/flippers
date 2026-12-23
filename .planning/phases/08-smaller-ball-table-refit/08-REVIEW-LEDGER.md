@@ -42,6 +42,10 @@ Reviewed on `14f33df`: the fixes of round 1 and the two changes made after it. 7
 
 Both rounds are spent. There is no third one.
 
+Rounds closed on 033b087
+
+Everything was measured again on that commit, see "Final" in 08-MEASUREMENTS.md. From here on nothing in src, scripts or index.html changes until the user has played the build.
+
 ## Points the earlier plans had left undecided
 
 | From | Point | Answer |

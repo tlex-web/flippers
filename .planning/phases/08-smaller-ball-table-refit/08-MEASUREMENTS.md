@@ -273,3 +273,107 @@ The drain bot's 800 balls. An early drain is one that would end while the save r
 - The slings account for the change from Round 1 to the middle line: fewer kicks into the ball's path. Each difference is within the error.
 - The bar changes nothing for a ball it does not kick. At 0.10 and 0.09 m all 800 balls take the same time and end in the same place as before it. At 0.12 m 20 of 800 differ. All 20 were traced in 08-17: ball and bats are the same to the last bit until the ball reaches the right bat, and there the engine works through the shapes of the bat in another order. The size of the new sensor changes that order, not the ball's path itself. It moves the mean by 0.08 s.
 - The probe and its drop rule, the v1.0 baseline (10 of 142) and the nine recordings are unchanged.
+
+## Final
+
+Plan 08-17, 2026-12-23, measured on commit `033b087`, after both review rounds. This is the table for session 2. In the game it is the same as `3a63008`: since then only comments changed in src, and the code without its comments is identical.
+
+`npm run check -- --build --sizes` exits 0 after 160 s, with 0 on every line. "Suite" below is its unit run, "sizes" its three size checks and "soak" its gates.
+
+| Requirement or criterion | Result at 0.10 m | Command | Exit |
+|---|---|---|---|
+| **BALL-02, criterion 2**: at least 50% of the root flips clear | 83 of 152 = 55% | sizes, `root-shot.test.ts` | 0 |
+| The same, ball already on the bat | 78 of 78 = 100% | same | 0 |
+| Ceiling with no slings at all | 87 of 152 = 57% | same | 0 |
+| Own-sling failures, mid-bat to tip | 0 | same | 0 |
+| Cross shots knocked down (limit 2 of 30) | 0 of 17 contacts | same | 0 |
+| **BALL-03**: launch, tap and full charge (v1.0) | 3.183 and 11.937 m/s (3.183, 11.937) | suite, `v1-speeds.test.ts` | 0 |
+| Nudge (v1.0) | 1.194 m/s (1.194) | same | 0 |
+| Bumper (v1.0) | 5.443 m/s (5.500) | same | 0 |
+| Slingshot, both sides (v1.0) | 4.473 m/s (4.500) | same | 0 |
+| Kickback (v1.0) | 5.443 m/s (5.500) | same | 0 |
+| Top lane by hold: right, middle, left | 57 to 59, 60 to 62, 63 to 67 steps | suite, `skill-shot-e2e.test.ts` | 0 |
+| **BALL-05, criterion 4**: forbidden gaps, unexpected resting spots | 0, 0 | sizes, `table-gaps.test.ts` | 0 |
+| Smallest open gaps | the chute 0.300 m, funnel to sling 0.325 m, between bumpers 0.461 m | `gapTable` | 0 |
+| Stuck after 40 s (limit 6 of 150), open field, seeds 1, 2, 3 | 0, 0, 0 | sizes, `trap-sweep.test.ts` | 0 |
+| The same, whole playfield | 0, 0, 0 | same | 0 |
+| Escapes in the four soak gates and `flipper-tunnel` | 0 | soak | 0 |
+| Early drains sent back, balls taken | 261 of 340 = 77%, 4 | soak, `save-post` | 0 |
+| Every failing control still fails | see below | suite | 0 |
+| **Criterion 5**: drop bank, from the right bat (at least 4) | 7 | sizes, `pads.test.ts` | 0 |
+| Saucer, from the left and the right bat (at least 15 each) | 38, 39 | same | 0 |
+| Right orbit from the left bat (at least 4), left orbit from the right bat (at least 1) | 11, 8 | same | 0 |
+| Solids inside the reserved places; balls stuck with a solid bank standing | 0; 0 of 150 | same | 0 |
+| No review finding without an owner | 21 findings in two rounds, all with a row, none open | ledger | 0 |
+
+The two goals of the shipped size, as printed:
+
+```
+[target] cross-shots ball=0.1: met 0 knocked down of 17 contacts, goal at most 2 of 30
+[target] root-share ball=0.1: met 83 of 152 clear, goal at least 50%; root flips (d < 0.25) clear 83/152 = 55%, on the bat 78/78 = 100%, ceiling with no slings 87/152 = 57%
+```
+
+The check finds 28 resting spots over all bat poses, and all are allowed: on the floor below the drain line, or between a bat that is held up and its funnel wall.
+
+BALL-01 was settled in session 1. BALL-04 and BALL-06 need the user, so they wait for session 2.
+
+### What the gates did
+
+```
+[activity] soak ball=0.2 speed=60 seed=24301 cases=210: flips=13882 sweptCases=210 sweptBat0=112 sweptBat1=98 turningHits=36 wall=39861 flipper=23409 flipper1=18310 flipper0=5099
+[activity] table-soak ball=0.1 speed=60 seed=24301 cases=210: flips=15480 sweptCases=210 sweptBat0=112 sweptBat1=98 turningHits=51 bumper=1206 chute=6514 slingshot=937 lane=106 wall=47304 flipper=2246 flipper1=761 flipper0=1485 post=156 drain=218 rollover=84
+[activity] reactive-table-soak ball=0.1 speed=60 seed=6221060 cases=210: flips=15588 sweptCases=210 sweptBat0=103 sweptBat1=107 turningHits=62 wall=28625 lane=134 slingshot=1012 flipper=3110 flipper1=1654 chute=4925 flipper0=1456 rollover=123 bumper=616 post=124 drain=42 kicks=474 bumperKicks=316 slingKicks=50 postKicks=108
+[activity] flipper-tunnel/0.20 ball=0.2 speed=16 seed=24301 cases=210: flips=14863 sweptCases=210 sweptBat0=112 sweptBat1=98 turningHits=87 flipper=22979 flipper0=12870 wall=28236 flipper1=10109 batFirst=210
+[activity] flipper-tunnel/0.10 ball=0.1 speed=20 seed=24301 cases=210: flips=16697 sweptCases=210 sweptBat0=112 sweptBat1=98 turningHits=155 flipper=7655 flipper0=2876 wall=59664 flipper1=4779 batFirst=210
+[activity] save-post/a ball=0.1: balls=400 early=177 touched=162 sentBack=137 taken=1
+[activity] save-post/b ball=0.1: balls=400 early=163 touched=145 sentBack=124 taken=3
+[activity] drain-bot/a ball=0.1: balls=400 batHits=2225 flips=2076 trapped=0
+[activity] drain-bot/b ball=0.1: balls=400 batHits=2188 flips=2036 trapped=0
+```
+
+### The controls that must fail
+
+From full suites at each size on the same commit. The last row comes from a copy of the test that prints the speed.
+
+| Control | What must go wrong | 0.12 m | **0.10 m** | 0.09 m |
+|---|---|---|---|---|
+| Pre-trim sling | own-sling failures | 26 | **12** | 12 |
+| Old sling, left and right bat | speed ratio above 1.1 | 1.890, 1.890 | **1.893, 1.426** | 1.311, 1.311 |
+| the same | flips past the limit, of 75 | 9, 9 | **3, 7** | 6, 6 |
+| Walled-off inlane (`root-shot`) | kept flips under 6 per bat | 0, 0 | **0, 0** | 0, 0 |
+| Walled-off inlane (`sling-pinch`) | live flips at most 60 of 75 | 0, 0 | **0, 0** | 0, 0 |
+| CCD off on the table | cases through a wall, of 4 | 2 | **2** | 2 |
+| CCD off at bumper 202 | cases through the bumper, of 6 | 5 | **4** | 4 |
+| CCD off with the kicks live | failures in 4 cases | 2 | **2** | 2 |
+| v1.0 hinge, pocket held by | an unexpected resting spot | 18.3° | **23.4°** | 26.8° |
+| v1.0 hinge, seeds 1, 2, 3 | more than 6 of 150 stuck | 16, 22, 19 | **40, 31, 26** | 42, 35, 30 |
+| Sub-stepping off | balls through the bat, of 1,000 | 75 | **140** | 185 |
+| Ball search off, left and right | steps stuck, of 3,000 | 3,000, 3,000 | **3,000, 3,000** | 3,000, 3,000 |
+| `kickbackSpeed: 20` | top speed above 15 m/s | 19.9 | **19.9** | 19.9 |
+
+### The three sizes, and v1.0
+
+| | v1.0 | 0.12 m | **0.10 m, ships** | 0.09 m |
+|---|---|---|---|---|
+| Root flips that clear | 10 of 142 = 7% | 82 of 148 = 55% | **83 of 152 = 55%** | 82 of 152 = 54% |
+| Stuck, all six rows of 150 | 7, 8, 8 in the field; 3, 2, 1 on the whole playfield | 0 | **0** | 0 |
+| Bot's mean ball time without the save | 15.81 s ± 0.49 | 14.78 s ± 0.48 | **13.00 s ± 0.45** | 13.49 s ± 0.44 |
+| Bot's mean ball time when the save kicks once | 17.29 s | 18.86 s ± 0.48 | **17.53 s ± 0.45** | 17.98 s ± 0.46 |
+| Median ball time without the save | 11.1 s | 11.2 s | **8.8 s** | 9.7 s |
+| Balls that end within 5 s, without the save | 20.0% | 22.6% | **32.3%** | 29.4% |
+| Drained without touching a bat, without the save | 5 = 0.6% | 24 = 3.0% | **112 = 14.0%** | 105 = 13.1% |
+| Trapped balls | 22 | 0 | **0** | 0 |
+| Early drains sent back above the bats | 208 of 247 = 84% | 229 of 271 = 85% | **261 of 340 = 77%** | 246 of 316 = 78% |
+| Fastest ball of the bot | | 16.2 m/s | **16.3 m/s** | 18.3 m/s |
+| Full unit suite | | 1,739 passed, 1 skipped | **1,740 passed** | 1,739 passed, 1 skipped |
+
+The v1.0 column was measured earlier (08-08 and round 2) and not again. The skipped test asks for the size of a build without a setting, so it cannot run at another size.
+
+The built script is 312,558 bytes, 78,806 with gzip.
+
+### Numbers that differ from earlier sections
+
+- **Top speed of the `kickbackSpeed: 20` control:** 19.9 m/s at all sizes, 20.0 to 20.1 before. With the normal kickback it is 7.0, 6.6 and 7.1 m/s at 0.12, 0.10 and 0.09 m; before it was 8.5, 7.2 and 6.9. Measured on the code before and after each change: the sling fix (`addb947`) brings it to 7.1, 6.6 and 6.9, and the bar (`3a63008`) does the rest.
+- **Flips of the reach probe:** 132 per bat, 129 at 0.12 m, instead of 144. Starts inside the funnel wall are left out (`e687af5`). Every count of a reached place is as in Round 1.
+- **Bot:** as in "Round 2, after review round 1". The changes from Round 1 are explained there.
+- Everything else equals the earlier sections.
