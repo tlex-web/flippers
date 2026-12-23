@@ -377,3 +377,35 @@ The built script is 312,558 bytes, 78,806 with gzip.
 - **Flips of the reach probe:** 132 per bat, 129 at 0.12 m, instead of 144. Starts inside the funnel wall are left out (`e687af5`). Every count of a reached place is as in Round 1.
 - **Bot:** as in "Round 2, after review round 1". The changes from Round 1 are explained there.
 - Everything else equals the earlier sections.
+
+## Session 2
+
+2026-12-24, plan 08-18. Played build: made at `3d5e29a` without a ball setting, so the 0.10 m ball comes from the default. Its src, scripts and index.html are those of `033b087`, the commit measured under "Final". v1.0 was served beside it for comparison.
+
+The message to the user showed what changed since session 1 (the bar with its kick, slings that fire only on their front face) and what to play: one full game at 60 Hz, and one with the 240 Hz screen set to 144 Hz. It listed eight things to look at and the bot's numbers, and it said what follows from each answer. It ended with this question:
+
+"Is this table approved at 60 and at 144 Hz: how the bats feel, how often it drains, and how easy the ball is to follow?"
+
+The user's reply, word for word:
+
+> yes
+
+| Asked in the question | Answer | What follows |
+|---|---|---|
+| The table at 60 Hz and at 144 Hz | "yes" | Approved at both rates. Nothing is waived |
+| How the bats feel | "yes" | BALL-04 |
+| How often it drains | "yes" | BALL-04 |
+| How easy the ball is to follow | "yes" | BALL-06 |
+
+These were in the message but not in the question, so the "yes" does not settle them by itself:
+
+| In the message | Reply |
+|---|---|
+| The ball save's bar and its kick | No separate comment |
+| Slings that fire only on their front | No separate comment |
+| A ball that stops or passes through something | No separate comment |
+| The score bar in a narrow window | No separate comment |
+
+The reply does not say how long each game was, or which rate `hz.html` showed.
+
+Final verdict: approved at 60 and 144 Hz, "yes"
