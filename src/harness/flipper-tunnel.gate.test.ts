@@ -10,9 +10,17 @@ import type { SoakConfig } from "./soak";
  * proof, the flipper analogue of Phase-1's boundary soak gate.
  *
  * Every case drops the ball straight down onto the left bat at 105 m/s, spread
- * from mid-bat to tip. After a seeded delay that bat sweeps back and forth at the
- * feel speeds in 160 cases (`sweptCases`). In the other 50 the driver keeps
- * pressing it against a limit it already rests on, so it stands still.
+ * from mid-bat to tip. After a seeded delay the driver starts that bat, and it
+ * sweeps at the feel speeds at least once in 160 cases (`sweptCases`). In 22 of
+ * those it also stands still for more than half a second at a stretch.
+ *
+ * In the other 50 it never sweeps, because the driver turns around only when it
+ * sees the bat move toward a limit (07-REVIEW-ROUND2 IN-13; owner: Phase 8):
+ *   - In 44 it starts by asking the bat to return to the rest limit it already
+ *     lies on. The bat does not move, so the command never changes.
+ *   - In 6 it does ask for a raise, but the ball pushes the bat toward the rest
+ *     limit. The driver takes that for a finished sweep, reverses, and presses the
+ *     bat against that limit from then on.
  *
  * With the SHIPPING configuration — CCD on (`bullet: true`) AND adaptive angular
  * sub-stepping on (`subStepping: true`, D-01/plan 02-04) — the ball never passes
