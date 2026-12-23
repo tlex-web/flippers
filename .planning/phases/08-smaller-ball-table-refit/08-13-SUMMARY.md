@@ -166,7 +166,7 @@ None.
 
 ## Next Phase Readiness
 - 08-14 can remove the v1.0 table branch and the hidden step. `Replay comparison:` says retire.
-- Until 08-18 records v1.1, no test pins play to stored numbers. 08-14 compares its own fingerprints before and after.
+- Until 08-18 records v1.1, no test compares whole games with stored play. 08-14 compares its own fingerprints before and after.
 - Nothing is pushed. The site still shows v1.0's table until the user has approved the new one in session 2 (08-18).
 
 ## Self-Check: PASSED
