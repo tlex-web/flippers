@@ -126,7 +126,7 @@ Plans:
     - Changes to launches or bat driving in `soak.ts` must be opt-in: the `soak-cases` recording runs through it.
   - Caps set when planning (2026-12-23): 2 refit rounds and 2 review rounds. Only the user can raise one. Both review rounds come before session 2 and use their own ledger, `08-REVIEW-LEDGER.md`. The automatic review after the last plan covers what is left; the session that runs `/gsd-execute-phase 8` owns its findings.
 
-**Plans**: 11/18 plans executed in 14 waves
+**Plans**: 12/18 plans executed in 14 waves
 
 Plans:
 **Wave 1**
@@ -155,7 +155,7 @@ Plans:
 - [x] 08-11-PLAN.md — Session 1: the user plays v1.0 and the three refitted tables and picks the size [wave 7]
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 08-12-PLAN.md — Refit round 2 of 2 and session 1b, only as far as session 1 asks for it [wave 8]
+- [x] 08-12-PLAN.md — Refit round 2 of 2 and session 1b, only as far as session 1 asks for it [wave 8]
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 08-13-PLAN.md — The approved size ships; the v1.0 replay comparison is retired, or kept if the user says so [wave 9]
@@ -266,7 +266,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 7. Updates & Groundwork | 8/8 | Complete    | 2026-12-23 |
-| 8. Smaller Ball & Table Refit | 11/18 | In Progress | - |
+| 8. Smaller Ball & Table Refit | 12/18 | In Progress | - |
 | 9. New Targets | 0/TBD | Not started | - |
 | 10. Missions & Ranks | 0/TBD | Not started | - |
 | 11. Lock, Multiball & Jackpot | 0/TBD | Not started | - |

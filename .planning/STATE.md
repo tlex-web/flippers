@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-11-PLAN.md
-last_updated: "2026-12-23T17:40:39.523Z"
+stopped_at: Completed 08-12-PLAN.md
+last_updated: "2026-12-23T17:47:32.204Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: 3021656f84ce1913a561f3fe077b946b7439dd44
+state_head: de5370de494ae4ac80a7f5dde431f39e08c016a7
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 19
+  completed_plans: 20
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 12 of 18
+Plan: 13 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -174,6 +174,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P09 | 26min | 3 tasks | 8 files |
 | Phase 08 P10 | 23min | 2 tasks | 11 files |
 | Phase 08 P11 | 22min | 3 tasks | 1 files |
+| Phase 08 P12 | 3min | 1 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -233,6 +234,7 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: User decision, session 1: a root share of 54 to 55% counts as meeting the 50% goal, and the v1.0 replay comparison is retired when the size ships (08-11).
 - [Phase 08]: The user did not comment on the tip gap, the small slings, the saucer place or the narrower cabinet; the defaults are kept, not approved (08-11).
 - [Phase 08]: Session 2 (08-18) still has to ask about feel, drains and following the ball, and is played on the user's 240 Hz screen, set to 60 Hz and to 144 Hz (08-11).
+- [Phase 08]: Refit round 2 was not needed, because session 1 said yes to 0.10 m as played; one of the two allowed rounds was used, and the full check passes on the unchanged code (08-12).
 
 ### Pending Todos
 
@@ -287,8 +289,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T17:40:37.763Z
-Stopped at: Completed 08-11-PLAN.md
+Last session: 2026-12-23T17:47:30.862Z
+Stopped at: Completed 08-12-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
