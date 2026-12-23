@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { BALL_RADIUS_M } from "../physics/constants";
-import { compareRecording, describeDifference, encodeRecording } from "./replay-record";
+import { V1_META, compareRecording, describeDifference, encodeRecording } from "./replay-record";
 import { REPLAY_SCENARIOS } from "./replay-scenarios";
 
 /**
@@ -11,6 +11,9 @@ import { REPLAY_SCENARIOS } from "./replay-scenarios";
  * It never overwrites: an existing recording is kept as it is, because the
  * recordings are the reference that later changes are judged against. A scenario
  * is written only after it gave the same rows at every one of its render rates.
+ *
+ * It also refuses to record on anything but the v1.0 packages and ball, because
+ * today's play is not v1.0 play. To add a scenario, record it on the v1.0 tag.
  */
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -40,6 +43,23 @@ function installedVersion(name: string): string {
   return manifest.version;
 }
 
+/** What this run would record on. Throws unless that is exactly v1.0. */
+function v1Meta(): Record<string, string> {
+  const meta = {
+    planck: installedVersion("planck"),
+    vite: installedVersion("vite"),
+    ballRadius: String(BALL_RADIUS_M),
+  };
+  for (const key of ["planck", "vite", "ballRadius"] as const) {
+    if (meta[key] !== V1_META[key]) {
+      throw new Error(
+        `refusing to record v1.0 play: ${key} is ${meta[key]}, v1.0 had ${V1_META[key]}`,
+      );
+    }
+  }
+  return { planck: meta.planck, vite: meta.vite, node: proc.version, ballRadius: meta.ballRadius };
+}
+
 describe("record the missing v1.0 replays", () => {
   for (const scenario of REPLAY_SCENARIOS) {
     it(scenario.name, () => {
@@ -48,6 +68,7 @@ describe("record the missing v1.0 replays", () => {
         console.log(`kept ${scenario.name}`);
         return;
       }
+      const meta = v1Meta();
       const { columns } = scenario;
       const [firstHz, ...otherHz] = scenario.cadences;
       if (firstHz === undefined) throw new Error(`${scenario.name} has no cadence`);
@@ -61,12 +82,7 @@ describe("record the missing v1.0 replays", () => {
       }
       const text = encodeRecording({
         scenario: scenario.name,
-        meta: {
-          planck: installedVersion("planck"),
-          vite: installedVersion("vite"),
-          node: proc.version,
-          ballRadius: String(BALL_RADIUS_M),
-        },
+        meta,
         columns,
         rows,
       });

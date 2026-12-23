@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { BALL_RADIUS_M } from "../physics/constants";
-import { compareRecording, decodeRecording, describeDifference } from "./replay-record";
+import { V1_META, compareRecording, decodeRecording, describeDifference } from "./replay-record";
 import { REPLAY_SCENARIOS } from "./replay-scenarios";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load.
@@ -26,7 +26,7 @@ const RECORDINGS = import.meta.glob<string>("./recordings/v1.0/*.txt", {
 });
 
 /** The ball radius the recordings were made at. */
-const RECORDED_RADIUS_M = 0.2;
+const RECORDED_RADIUS_M = Number(V1_META.ballRadius);
 const otherRadius = BALL_RADIUS_M !== RECORDED_RADIUS_M;
 
 const fileOf = (name: string): string => `./recordings/v1.0/${name}.txt`;
@@ -39,11 +39,7 @@ describe("the v1.0 recordings", () => {
     for (const [file, text] of Object.entries(RECORDINGS)) {
       const recording = decodeRecording(text);
       expect(fileOf(recording.scenario)).toBe(file);
-      expect(recording.meta, file).toMatchObject({
-        planck: "1.5.0",
-        vite: "8.1.4",
-        ballRadius: String(RECORDED_RADIUS_M),
-      });
+      expect(recording.meta, file).toMatchObject(V1_META);
     }
   });
 });

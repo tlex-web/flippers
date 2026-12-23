@@ -33,6 +33,9 @@ export interface RecordingDifference {
   readonly fields: readonly FieldDifference[];
 }
 
+/** What every v1.0 recording was made on. Anything else is not v1.0 play. */
+export const V1_META = { planck: "1.5.0", vite: "8.1.4", ballRadius: "0.2" } as const;
+
 /** The header keys every recording must name, besides scenario, rows and columns. */
 export const REQUIRED_META = ["planck", "vite", "node", "ballRadius"] as const;
 
