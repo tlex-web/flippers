@@ -106,7 +106,7 @@ coverage:
     human_judgment: true
     rationale: "The plan marks this prohibition as a judgment check: read the headers of drain-bot.ts and both gate files, and the printed line"
 
-duration: 33min
+duration: 30min
 completed: 2026-12-23
 status: complete
 ---
@@ -117,9 +117,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** 33 min, including the stop for the user's decision
+- **Duration:** 30 min, including the stop for the user's decision
 - **Started:** 2026-12-23T15:53:04Z
-- **Completed:** 2026-12-23T16:26Z
+- **Completed:** 2026-12-23T16:23Z
 - **Tasks:** 2
 - **Files modified:** 8
 

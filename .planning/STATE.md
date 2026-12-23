@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-07-PLAN.md
-last_updated: "2026-12-23T15:50:47.233Z"
+stopped_at: Completed 08-08-PLAN.md
+last_updated: "2026-12-23T16:22:27.657Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: 5c8b2e0f49a00e3b7a8b14181b0901c9cd166ebf
+state_head: 927156b8ee51618137beef6a84811225eceb2cb4
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 15
+  completed_plans: 16
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 8 of 18
+Plan: 9 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -170,6 +170,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P05 | 7min | 2 tasks | 5 files |
 | Phase 08 P06 | 9 min | 3 tasks | 8 files |
 | Phase 08 P07 | 21min | 3 tasks | 9 files |
+| Phase 08 P08 | 30min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -215,6 +216,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: The root-shot probe is frozen: drop rule, bands and 50% goal do not change after 08-07, and v1.0's table must give exactly 10 of 142 at every build size (08-07).
 - [Phase 08]: A missed goal passes only on record in target-records.ts, reads MISSED, and never passes at the size that ships without the user's words (08-07).
 - [Phase 08]: sling-pinch compares the old sling with a control that has the same drop point; its ratios on the refit formulas are 1.3 to 1.9 (08-07).
+- [Phase 08]: User decision, 2026-12-23: at 0.2 m the trap sweep prints its counts as the v1.0 baseline and does not judge them; at every other size at most 6 of 150 may stay in play per run. 08-15 removes the exception (08-08).
+- [Phase 08]: Baselines of the real v1.0 table: 7, 8, 8 (open field) and 3, 2, 1 (whole playfield) of 150 stuck; the drain bot's mean over 800 balls is 15.8 s with an error of 0.5, 0.6% untouched. They replace the numbers in the 08-08 plan (08-08).
 
 ### Pending Todos
 
@@ -271,8 +274,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T15:50:46.760Z
-Stopped at: Completed 08-07-PLAN.md
+Last session: 2026-12-23T16:22:27.164Z
+Stopped at: Completed 08-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
