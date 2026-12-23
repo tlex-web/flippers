@@ -3,11 +3,12 @@ import { describe, it, expect, vi } from "vitest";
 import { CollisionRouter } from "../app/collision-router";
 import { FlipperController } from "../control/flipper-controller";
 import { reportActivity } from "../harness/activity";
-import { FIXED_DT } from "../physics/constants";
+import { withV1LowerTable } from "../harness/v1-layout";
+import { FIXED_DT, V1_BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, BallState, Vec2 } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { PLAYFIELD_CENTER_X } from "../table/spec";
+import { PLAYFIELD_CENTER_X, TABLE_SPEC } from "../table/spec";
 import { GameSession, type GameSessionOptions } from "./game-session";
 import { ReactiveElements } from "./reactive-elements";
 import { NUDGE_COOLDOWN_STEPS, TILT_FORFEIT_HOLD_STEPS, type NudgeDir } from "./tuning";
@@ -17,14 +18,22 @@ import { NUDGE_COOLDOWN_STEPS, TILT_FORFEIT_HOLD_STEPS, type NudgeDir } from "./
 vi.setConfig({ testTimeout: 30_000 });
 
 /**
- * Tilted hinge-pocket soft-lock on the REAL table (6590dce IN-04, plan 06.2-02;
- * protects GAME-02 and GAME-03). With the flippers dead, a ball can come to rest
- * on a bat's hinge cap against the funnel-wall end (the left pocket near
- * (0.745, 5.211), and its mirror). Nothing on a tilted table frees it: the
- * flippers are off, nudges are ignored and the kickers are dead. No drain ever
- * fires, and `onStart()` is refused while tilted, so before 06.2 the only
- * recovery was a page reload. The 3-ball loop stalled (GAME-02) and "a tilt
- * costs only the current ball" was not delivered (GAME-03).
+ * Tilted hinge-pocket soft-lock on the v1.0 lower table (6590dce IN-04, plan
+ * 06.2-02; protects GAME-02 and GAME-03). With the flippers dead, a v1.0 ball can
+ * come to rest there on a bat's hinge cap against the funnel-wall end (the left
+ * pocket near (0.745, 5.211), and its mirror).
+ *
+ * The refitted table has no such pocket any more: table-gaps.test.ts and
+ * trap-sweep.test.ts find no place where a ball stays. Ball search stays in the
+ * game as a safety net, and a net has to be tested with something in it. So every
+ * world here is built with `withV1LowerTable` and the 0.2 m ball, at every ball size
+ * of the build: a ball that is really stuck, on a frozen fixture (08-10).
+ *
+ * Nothing on a tilted table frees the ball: the flippers are off, nudges are
+ * ignored and the kickers are dead. No drain ever fires, and `onStart()` is refused
+ * while tilted, so before 06.2 the only recovery was a page reload. The 3-ball loop
+ * stalled (GAME-02) and "a tilt costs only the current ball" was not delivered
+ * (GAME-03).
  *
  * Everything drives the REAL `PlanckWorld` through the production
  * `FixedStepLoop`, in main.ts's order: `controller.update()`, then any latched
@@ -73,9 +82,12 @@ interface PocketGame {
   step(nudge?: NudgeDir): void;
 }
 
-/** The main.ts composition with the serve at the side's hinge-pocket spawn. */
+/** The main.ts composition on the v1.0 lower table, serving into the side's hinge pocket. */
 function makePocketGame(side: 0 | 1, options: GameSessionOptions): PocketGame {
-  const world = new PlanckWorld();
+  const world = new PlanckWorld({
+    table: withV1LowerTable(TABLE_SPEC),
+    ballRadius: V1_BALL_RADIUS_M,
+  });
   const controller = new FlipperController(world);
   const router = new CollisionRouter(world);
   const session = new GameSession(
@@ -157,7 +169,7 @@ function tiltInPocket(g: PocketGame, side: 0 | 1): void {
   ).toBe("tilted");
 }
 
-describe("tilted hinge-pocket ball search on TABLE_SPEC (6590dce IN-04, GAME-02, GAME-03)", () => {
+describe("tilted hinge-pocket ball search on the v1.0 lower table (6590dce IN-04, GAME-02, GAME-03)", () => {
   for (const sideIdx of [0, 1] as const) {
     const side = sideIdx === 0 ? "left" : "right";
 
