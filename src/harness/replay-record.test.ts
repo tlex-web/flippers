@@ -1,0 +1,203 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  compareRecording,
+  decodeRecording,
+  describeDifference,
+  encodeRecording,
+  type Recording,
+} from "./replay-record";
+
+/**
+ * Proof that the v1.0 comparison can fail (MAINT-02, plan 07-01): one double
+ * away, a sign of zero, a missing or extra row, a renamed column and an empty
+ * recording are each caught.
+ */
+
+const META = { planck: "1.5.0", vite: "8.1.4", node: "v0", ballRadius: "0.2" };
+
+function recording(rows: number[][], columns = ["a", "b"]): Recording {
+  return { scenario: "sample", meta: META, columns, rows };
+}
+
+const BASE = recording([
+  [0.02, 1],
+  [0.02, NaN],
+  [0, 3],
+]);
+
+describe("compareRecording", () => {
+  it("accepts the same doubles, NaN included", () => {
+    expect(compareRecording(BASE, recording(BASE.rows.map((r) => [...r])))).toBeNull();
+  });
+
+  it.each([0.019999999999999997, 0.020000000000000004])(
+    "rejects 0.02 against its neighbour %d",
+    (neighbour) => {
+      const diff = compareRecording(
+        BASE,
+        recording([
+          [0.02, 1],
+          [neighbour, NaN],
+          [0, 3],
+        ]),
+      );
+      expect(diff).toEqual({
+        row: 1,
+        fields: [{ column: "a", expected: 0.02, actual: neighbour }],
+      });
+    },
+  );
+
+  it("rejects -0 against 0, in both directions", () => {
+    const negative = recording([
+      [0.02, 1],
+      [0.02, NaN],
+      [-0, 3],
+    ]);
+    expect(compareRecording(BASE, negative)?.row).toBe(2);
+    expect(compareRecording(negative, BASE)?.row).toBe(2);
+  });
+
+  it("rejects a missing row and an extra row", () => {
+    expect(
+      compareRecording(BASE, recording([...BASE.rows.slice(0, 2)].map((r) => [...r]))),
+    ).toEqual({
+      row: 2,
+      fields: [{ column: "rows", expected: 3, actual: 2 }],
+    });
+    expect(compareRecording(BASE, recording([...BASE.rows.map((r) => [...r]), [0, 3]]))).toEqual({
+      row: 3,
+      fields: [{ column: "rows", expected: 3, actual: 4 }],
+    });
+    expect(compareRecording(BASE, recording([]))).not.toBeNull();
+  });
+
+  it("rejects a renamed, missing, extra or reordered column", () => {
+    const rows = BASE.rows.map((r) => [...r]);
+    expect(compareRecording(BASE, recording(rows, ["a", "c"]))).toEqual({
+      row: -1,
+      fields: [{ column: "column 1", expected: "b", actual: "c" }],
+    });
+    expect(compareRecording(BASE, recording(rows, ["a"]))?.row).toBe(-1);
+    expect(compareRecording(BASE, recording(rows, ["a", "b", "c"]))?.row).toBe(-1);
+    expect(compareRecording(BASE, recording(rows, ["b", "a"]))?.fields).toHaveLength(2);
+  });
+
+  it("rejects a row that is short or long by a cell", () => {
+    expect(compareRecording(BASE, recording([[0.02], [0.02, NaN], [0, 3]]))?.row).toBe(0);
+    expect(
+      compareRecording(
+        BASE,
+        recording([
+          [0.02, 1, 9],
+          [0.02, NaN],
+          [0, 3],
+        ]),
+      )?.row,
+    ).toBe(0);
+  });
+
+  it("reports the first differing row, with its fields in column order", () => {
+    const diff = compareRecording(
+      BASE,
+      recording([
+        [0.02, 1],
+        [5, 6],
+        [7, 8],
+      ]),
+    );
+    expect(diff).toEqual({
+      row: 1,
+      fields: [
+        { column: "a", expected: 0.02, actual: 5 },
+        { column: "b", expected: NaN, actual: 6 },
+      ],
+    });
+  });
+
+  it("throws when there is nothing to compare with", () => {
+    expect(() => compareRecording(recording([]), recording([]))).toThrow(/zero rows/);
+    expect(() => compareRecording(recording([]), BASE)).toThrow(/zero rows/);
+  });
+});
+
+describe("encodeRecording and decodeRecording", () => {
+  it("give back the same doubles", () => {
+    const values = [0.1 + 0.2, 5e-324, -0, 0, NaN, 1.7976931348623157e308, Infinity, -Infinity];
+    const rows = [values, values, [...values].reverse(), values.map((v) => -v)];
+    const columns = values.map((_, i) => `c${i}`);
+    const back = decodeRecording(encodeRecording(recording(rows, columns)));
+    expect(back.scenario).toBe("sample");
+    expect(back.meta).toEqual(META);
+    expect(back.columns).toEqual(columns);
+    expect(back.rows).toHaveLength(4);
+    rows.forEach((row, r) =>
+      row.forEach((v, c) => expect(Object.is(back.rows[r]?.[c], v), `row ${r} c${c}`).toBe(true)),
+    );
+  });
+
+  it("leave a cell blank only when it equals the cell above, and keep -0 apart from 0", () => {
+    const text = encodeRecording(
+      recording([
+        [1, 0],
+        [1, -0],
+        [1, -0],
+      ]),
+    );
+    expect(text.split("\n").slice(-4)).toEqual(["1,0", ",-0", ",", ""]);
+  });
+
+  const good = encodeRecording(BASE);
+
+  it("read back what was written (the damage below is what makes it throw)", () => {
+    expect(compareRecording(BASE, decodeRecording(good))).toBeNull();
+    expect(compareRecording(BASE, decodeRecording(good.replace(/\n/g, "\r\n")))).toBeNull();
+  });
+
+  it.each([
+    ["an empty text", "", /empty/],
+    ["a blank text", " \n\n", /empty/],
+    ["a header with no rows", good.split("\n").slice(0, 7).join("\n"), /0 rows/],
+    ["a text with no header", "0.02,1\n", /missing/],
+    ["a missing planck version", good.replace(/# planck=.*\n/, ""), /"planck" is missing/],
+    ["a missing column list", good.replace(/# columns=.*\n/, ""), /"columns" is missing/],
+    ["a missing row count", good.replace(/# rows=.*\n/, ""), /"rows" is missing/],
+    ["a missing last row", good.replace(/\n[^\n]*\n$/, "\n"), /2 rows/],
+    ["an extra row", `${good}1,2\n`, /4 rows/],
+    ["a row with too few cells", good.replace("0.02,1", "0.02"), /1 cells/],
+    ["a row with too many cells", good.replace("0.02,1", "0.02,1,2"), /3 cells/],
+    ["a blank cell in the first row", good.replace("0.02,1", ",1"), /blank/],
+    ["a cell of spaces", good.replace("0.02,1", "0.02, "), /not a number/],
+    ["a cell that is not a number", good.replace("0.02,1", "0.02,abc"), /not a number/],
+  ])("throw on %s", (_what, text, message) => {
+    expect(text).not.toBe(good);
+    expect(() => decodeRecording(text)).toThrow(message);
+  });
+
+  it("refuse to write what could not be read back", () => {
+    expect(() => encodeRecording(recording([[1]]))).toThrow(/1 cells/);
+    expect(() => encodeRecording(recording([[1]], ["a,b"]))).toThrow(/column/);
+    expect(() => encodeRecording({ ...BASE, meta: { planck: "1.5.0" } })).toThrow(/missing/);
+    expect(() => encodeRecording({ ...BASE, meta: { ...META, vite: "a\nb" } })).toThrow(/one/);
+  });
+});
+
+describe("describeDifference", () => {
+  it("names the scenario, the rate, the row, and each field with both values", () => {
+    const diff = compareRecording(
+      BASE,
+      recording([
+        [0.02, 1],
+        [0.02, NaN],
+        [-0, 4],
+      ]),
+    );
+    if (!diff) throw new Error("expected a difference");
+    const text = describeDifference("sample", 144, diff);
+    expect(text).toContain("sample at 144 Hz");
+    expect(text).toContain("row 2");
+    expect(text).toContain("a: recorded 0, now -0");
+    expect(text).toContain("b: recorded 3, now 4");
+  });
+});

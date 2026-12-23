@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import { deriveKickFace } from "../game/reactive-elements";
 import { FIXED_DT } from "../physics/constants";
@@ -34,6 +34,9 @@ import {
   SPARK_SAVE,
   SPARK_SLING,
 } from "./particles";
+
+// Heavy suite: the 5 s default timeout is too tight under load (07-01, laptop on battery).
+vi.setConfig({ testTimeout: 30_000 });
 
 /**
  * PLSH-02 / D-19 (plan 06-12 Task 2): the impact particle pool, the bumper and
