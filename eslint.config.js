@@ -23,4 +23,24 @@ export default [
       ...tsPlugin.configs.recommended.rules,
     },
   },
+  {
+    // `tsc` does not read these, so a misspelled name must fail here.
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      // The Node globals the scripts use. Listed by hand to avoid a dependency.
+      globals: {
+        AbortSignal: "readonly",
+        URL: "readonly",
+        console: "readonly",
+        fetch: "readonly",
+        process: "readonly",
+      },
+    },
+    rules: {
+      "no-undef": "error",
+      "no-unused-vars": "error",
+    },
+  },
 ];
