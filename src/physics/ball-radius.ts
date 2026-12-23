@@ -1,0 +1,33 @@
+/**
+ * Reads the build setting `VITE_BALL_RADIUS_M`, the radius (meters) of the ball
+ * the table is played with.
+ *
+ * This file has no imports and no `import.meta`, because vite.config.ts loads it
+ * in Node to stop a bad value before the dev server or a build starts.
+ */
+
+/** The radius without the setting. Its own value, not v1.0's or the proof box's. */
+export const DEFAULT_BALL_RADIUS_M = 0.2;
+
+/** The smallest radius the setting accepts. */
+export const BALL_RADIUS_MIN_M = 0.05;
+
+/** The largest radius the setting accepts. */
+export const BALL_RADIUS_MAX_M = 0.2;
+
+/**
+ * The radius for the raw text of the setting. Only `undefined` means "unset". A
+ * blank text throws like any other bad value: `Number("")` is 0, and a blank
+ * setting is usually a typo in a script.
+ */
+export function parseBallRadius(raw: string | undefined): number {
+  if (raw === undefined) return DEFAULT_BALL_RADIUS_M;
+  const radius = raw.trim() === "" ? NaN : Number(raw);
+  // Written so that NaN fails it too.
+  if (!(radius >= BALL_RADIUS_MIN_M && radius <= BALL_RADIUS_MAX_M)) {
+    throw new Error(
+      `VITE_BALL_RADIUS_M must be a number from ${BALL_RADIUS_MIN_M} to ${BALL_RADIUS_MAX_M} (metres), got "${raw}".`,
+    );
+  }
+  return radius;
+}

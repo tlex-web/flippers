@@ -21,6 +21,8 @@
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
+    /* vite.config.ts names a source file with its extension, as Vite's native config loader needs. */
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
 
     /* Vite transpiles with esbuild; tsc is a type-check-only gate. */

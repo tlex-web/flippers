@@ -21,6 +21,8 @@
  * Phase 2, judged through flipper catch/return on the real table incline (D-09).
  */
 
+import { parseBallRadius } from "./ball-radius";
+
 /**
  * Playfield incline in degrees. The original table is a tilted plane (~28° in
  * TTableLayer.cpp's geometry); the ball is pulled DOWN the slope, not straight
@@ -41,11 +43,13 @@ export const G_FULL = 9.81;
 export const IN_PLANE_GRAVITY = Math.sin((INCLINE_DEG * Math.PI) / 180) * G_FULL;
 
 /**
- * Ball radius (meters). Sized ~0.2 m (D-08 guidance: keep the ball ~0.3–0.5 m of
- * scale so Planck's solver + CCD stay well-conditioned; small enough to feel like
- * a pinball at `PIXELS_PER_METER`). Behavior anchor: TBall.cpp ball dimensions.
+ * Radius (meters) of the ball the table is played with. The build setting
+ * `VITE_BALL_RADIUS_M` changes it, so another size can be tried without editing
+ * code. Unset, it is 0.2 m, the v1.0 ball. Sizes other than 0.2 m are only for
+ * trying out until Phase 8 refits the table: every lane, sling and gap is still
+ * built for a 0.2 m ball. Limits and errors: `parseBallRadius`.
  */
-export const BALL_RADIUS_M = 0.2;
+export const BALL_RADIUS_M = parseBallRadius(import.meta.env.VITE_BALL_RADIUS_M);
 
 /**
  * Radius (meters) of the ball v1.0 shipped with. A historical fact, not a
