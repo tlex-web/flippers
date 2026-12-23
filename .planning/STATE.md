@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-10-PLAN.md
-last_updated: "2026-12-23T17:16:39.171Z"
+stopped_at: Completed 08-11-PLAN.md
+last_updated: "2026-12-23T17:40:39.523Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: 6c9ceb1a2f98c97cdc536e545040c94b9d1e0fac
+state_head: 3021656f84ce1913a561f3fe077b946b7439dd44
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 18
+  completed_plans: 19
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 11 of 18
+Plan: 12 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -173,6 +173,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P08 | 30min | 2 tasks | 8 files |
 | Phase 08 P09 | 26min | 3 tasks | 8 files |
 | Phase 08 P10 | 23min | 2 tasks | 11 files |
+| Phase 08 P11 | 22min | 3 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -228,6 +229,10 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: Bumper 202 at 0.09 m is explained: the solver sends the second, zero-impulse event for some hits only, and the bumper scores exactly once in every case (08-10).
 - [Phase 08]: Test launches hold the plunger for 61 steps, which reaches the middle top lane at every size; scripted-game.ts keeps 62 until 08-15, because a v1.0 recording plays it (08-10).
 - [Phase 08]: drain-bot.test.ts ran over the 5 s limit at 0.12 m and now replays shorter balls; its limit was not raised (08-10).
+- [Phase 08]: User decision, session 1, 2026-12-23: the ball is 0.10 m and the round 1 table ships as it was played; there is no second refit round (08-11).
+- [Phase 08]: User decision, session 1: a root share of 54 to 55% counts as meeting the 50% goal, and the v1.0 replay comparison is retired when the size ships (08-11).
+- [Phase 08]: The user did not comment on the tip gap, the small slings, the saucer place or the narrower cabinet; the defaults are kept, not approved (08-11).
+- [Phase 08]: Session 2 (08-18) still has to ask about feel, drains and following the ball, and is played on the user's 240 Hz screen, set to 60 Hz and to 144 Hz (08-11).
 
 ### Pending Todos
 
@@ -282,8 +287,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T17:16:38.872Z
-Stopped at: Completed 08-10-PLAN.md
+Last session: 2026-12-23T17:40:37.763Z
+Stopped at: Completed 08-11-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
