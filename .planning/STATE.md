@@ -249,6 +249,7 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: Review round 1: VITE_BALL_RADIUS_M accepts 0.09 to 0.12 m, the sizes the table was checked for
 - [Phase 08]: Review round 1: all soak gates that drive a bat require 12 flips per simulated second
 - [Phase 08]: Review round 1: the center post's reach (58% of drains, 93% on v1.0) and the sling's inlane kicks (8% of sling kicks) are not changed; Phase 9 owns them and the user decides
+- [Phase 08]: The user had both fixed before session 2 after all, as refit round 2 of 2: a sling fires only on its front (addb947, 22% fewer sling kicks), and the ball save's post is a wide bar that kicks through the gap (3a63008, 77% of early drains sent back; 43% before, 84% on v1.0). It replaces D-07 of Phase 6. No refit round is left
 
 ### Pending Todos
 

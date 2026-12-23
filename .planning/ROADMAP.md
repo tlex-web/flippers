@@ -195,9 +195,9 @@ Plans:
   - Switch drop targets with the collision filter, not `setSensor()`, which leaves a sleeping ball hanging in mid-air.
   - Give sounds a priority in the 16-voice pool before adding new ones, so later fanfares are not cut off by bumpers.
   - v1.0 review rows in reach: 06.2 WR-01 (a search give-up plays the drain cue in the wrong place), WR-03 and IN-02.
-  - Handed over from Phase 8 (`08-REVIEW-LEDGER.md`), both for the user to decide, because they change play on the approved table:
-    - The center post of the ball save meets 58% of the drains; on v1.0 it was 93% (R1-WR-04). It reaches 0.19 m to each side, 0.29 m with v1.0's ball. The save itself loses no ball.
-    - A sling also scores and kicks on its inlane face, about 0.13 m below its top, and pushes the ball toward itself (R1-WR-05). That is 8% of the sling kicks.
+  - Two review findings that Phase 8 had handed over here are fixed in Phase 8 after all, on the user's decision (`08-REVIEW-LEDGER.md`). Nothing is left to decide, but the new targets build on the result:
+    - The ball save's center post is a wide bar below the bats that kicks the ball up through the gap between them (R1-WR-04). 77% of the early drains come back above the bats; on v1.0 it was 84%.
+    - A sling scores and kicks only for a ball in front of its kick face (R1-WR-05).
   - Handed over from Phase 7 (07 IN-10): before changing the wiring in `main.ts`, move the input-free composition into one shared harness function. `ball-size.test.ts`, `replay-scenarios.ts` and `scripted-game.ts` each hold a copy.
 
 **Plans**: TBD

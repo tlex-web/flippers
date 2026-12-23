@@ -194,3 +194,82 @@ Two findings about play are given to Phase 9 and not changed here, because the u
 | Drained balls that touch the center post from above | 722 of 780 = 93% | 464 of 800 = 58% |
 | The same, balls that drain within 7 s | 219 of 246 = 89% | 180 of 327 = 55% |
 | Sling kicks from the inlane face | 115 of 2,828 = 4% | 142 of 1,762 = 8% |
+
+Since then the user decided to have both fixed before session 2. See "Round 2, after review round 1".
+
+## Round 2, after review round 1
+
+2026-12-23, commits `addb947` (slings) and `3a63008` (ball save). Session 1 had asked for no change, so round 2 was not needed at that time (see above). Review round 1 then found two things that change play, and the user wanted both fixed before session 2. This is refit round 2 of 2: both rounds are now spent, and only the user can allow another one.
+
+### What the user decided
+
+1. R1-WR-05, asked with "A sling also fires when the ball hits its outer side near the top: 8% of sling kicks, 500 points each, pushing the ball toward the sling. Fix it before your final play session?" Chosen: "Fix now (Recommended)".
+2. R1-WR-04, asked with "The ball save's center post now kicks back 55% of early drains, against 89% on v1.0; missed balls are served again instead. Fix it before your final play session?" Chosen: "Fix now (Recommended)".
+3. How to fix it, asked with "Which center post should the ball save get? Today's round post sends 47% of early drains back up; v1.0 sent back 85%." Chosen: "A: wide bar (Recommended)", described as "A flat bar below the bats, almost 3 ball widths across, that kicks the ball up through the gap between them. Sends back 79% and leaves playable balls alone. Looks clearly different from today."
+
+**D-07 of Phase 6 is replaced by the third decision**, as far as it asks for a circular sensor and a kick straight away from the post's center. The rest of D-07 stays: one spec value for the sensor and the drawing, the kick through `ReactiveElements.service()`, and no kick for a ball that runs down the trough walls.
+
+The user has not played either change yet. Session 2 is where they judge them.
+
+### What changed
+
+| | Before | Now |
+|---|---|---|
+| Sling | Scored and kicked for any hit within 0.05 m of the kick face | Only when the ball's center lies in front of the face's line |
+| Sling kicks from behind that line, 800 balls | 380 of 1,762 = 22%: 142 on the inlane face, 238 on the tip | 0 |
+| Front kicks a minute | 7.8 | 7.3 |
+| Center post | Round, 0.18 m across, center at y = 5.8 | Flat bar with round ends, 0.57 x 0.09 m, center at y = 5.825 |
+| Direction of its kick | Away from the post's center | At the middle between the hinges |
+| Kick speed, time window, one save per ball | 5.5 m/s, 7 s | The same |
+
+The user was first told 8% of the sling kicks. That counted the inlane face alone; the hits on the tip from behind bring it to 22%, and the user has been told so.
+
+The bar follows the ball like the rest of the lower table. Its top lies just under the lowest ball a bat can still play, and its round ends lie under the tips of the resting bats.
+
+| | 0.12 m | 0.10 m | 0.09 m |
+|---|---|---|---|
+| Length, in ball widths | 0.638 m, 2.7 | 0.570 m, 2.9 | 0.536 m, 3.0 |
+| Center (y) | 5.852 | 5.825 | 5.811 |
+| From its ring to the nearest bat, in any pose | 68 mm | 40 mm | 26 mm |
+
+At 1440 x 900 the bar with its ring is 87 x 26 px.
+
+### Early drains with the ball save
+
+The drain bot's 800 balls. An early drain is one that would end while the save runs. "Sent back" means that the ball gets above the raised bats after the kick.
+
+| | v1.0 | 0.12 m before | 0.12 m now | 0.10 m before | **0.10 m now** | 0.09 m before | 0.09 m now |
+|---|---|---|---|---|---|---|---|
+| Early drains | 247 | 274 | 271 | 340 | **340** | 316 | 316 |
+| They meet the post | 220 = 89% | 209 = 76% | 261 = 96% | 187 = 55% | **307 = 90%** | 157 = 50% | 283 = 90% |
+| **Sent back** | 208 = 84% | 161 = 59% | 229 = 85% | 147 = 43% | **261 = 77%** | 111 = 35% | 246 = 78% |
+| Balls it met although still in play | 8 | 4 | 2 | 4 | **4** | 2 | 3 |
+
+- The question to the user said 47%, 79% and 85%. Those numbers came from a trial outside the game, which kicked one step sooner than the real rules do, and from the table before the sling fix. Measured with the game's own rules they are 43%, 77% and 84%.
+- The same trial on the table with the sling fix gives 77% too (262 of 339), so the sling fix accounts for most of the 2 points.
+- The aim matters more than the width. The same bar with a kick straight away from it sends back 75 of 340, 22%.
+- `save-post-a` and `save-post-b` check this in every soak run. A part of 400 balls must send back at least 67% (three standard errors under the measured 77%) and may take at most 6 balls still in play (the most v1.0 took in one part). The round post failed both parts, with 42% and 44%.
+
+### The whole table again
+
+| | 0.12 m | 0.10 m | 0.09 m |
+|---|---|---|---|
+| Root flips that clear, Round 1 and now | 82 of 148 = 55%, same | 83 of 152 = 55%, same | 82 of 152 = 54%, same |
+| Cross shots knocked down, own-sling failures | 0, 0 | 0, 0 | 0, 0 |
+| Forbidden gaps, unexpected resting spots | 0, 0 | 0, 0 | 0, 0 |
+| Stuck after 40 s, all six rows of 150 | 0 | 0 | 0 |
+| Sling pinch, live flips of 75, left and right bat | 75, 75 | 75, 75 | 75, 75 |
+| Drop bank; saucer from left and right; right and left orbit | 7; 40, 40; 4, 4 | 7; 38, 39; 11, 8 | 8; 38, 38; 10, 10 |
+| Bot's mean ball time without the save: Round 1 | 15.20 s ± 0.50 | 13.37 s ± 0.45 | 13.57 s ± 0.45 |
+| after the sling fix | 14.86 s | 13.00 s | 13.49 s |
+| now | 14.78 s ± 0.48 | **13.00 s ± 0.45** | 13.49 s ± 0.44 |
+| Drained without touching a bat, without the save | 24 = 3.0% | 112 = 14.0% | 105 = 13.1% |
+| Bot's mean ball time when the save kicks once | 18.86 s ± 0.48 | **17.53 s ± 0.45** | 17.98 s ± 0.46 |
+| Balls that end within 5 s, without and with that kick | 22.6%, 4.8% | 32.3%, 8.5% | 29.4%, 9.0% |
+| Soak gates, trapped balls | pass, 0 | pass, 0 | pass, 0 |
+| Full unit suite | 1,739 passed, 1 skipped | 1,740 passed | 1,739 passed, 1 skipped |
+
+- With one kick per ball v1.0 gives 17.29 s, and the round post gave 15.38 s at 0.10 m. A served ball after a miss is not counted in any of these times.
+- The slings account for the change from Round 1 to the middle line: fewer kicks into the ball's path. Each difference is within the error.
+- The bar changes nothing for a ball it does not kick. At 0.10 and 0.09 m all 800 balls take the same time and end in the same place as before it. At 0.12 m 20 of 800 differ. In the 8 of them that were traced, the paths part at a hit on the right bat with several contacts in one step. The likely cause is that the engine works through those contacts in another order; that was not proven. It moves the mean by 0.08 s.
+- The probe and its drop rule, the v1.0 baseline (10 of 142) and the nine recordings are unchanged.
