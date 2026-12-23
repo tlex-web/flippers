@@ -31,7 +31,7 @@
 
 The order follows what depends on what. Every shot, target and mission sits on the table geometry, so the ball shrinks and the table is refitted first. Refactoring comes before that in its own phase, where replays at today's ball size can prove it changed nothing. Targets follow, then the missions that use them, then multiball, which needs the saucer, the missions and the drop bank. The finale is last and nothing depends on it, so v1.1 can ship without it.
 
-- [ ] **Phase 7: Updates & Groundwork** - Vite and Planck updated, and the code made ready for a new ball size, with play unchanged
+- [x] **Phase 7: Updates & Groundwork** - Vite and Planck updated, and the code made ready for a new ball size, with play unchanged (completed 2026-12-23)
 - [ ] **Phase 8: Smaller Ball & Table Refit** - A smaller ball on a table refitted around it, with the feel approved by hand
 - [ ] **Phase 9: New Targets** - Drop-target bank, spinner, orbit shots, capture saucer and combo shots
 - [ ] **Phase 10: Missions & Ranks** - Four missions started at the saucer, five ranks and a rank-driven bonus
@@ -64,7 +64,7 @@ The order follows what depends on what. Every shot, target and mission sits on t
   - The refactor stores launch, nudge, ball-search and sling-threshold impulses as speeds, derives the plunger rest position from the radius, gives each physics world its own radius (the proof box stays at 0.2 m), and makes tests import the radius instead of repeating 0.2. Criteria 3 to 5 prepare BALL-01, BALL-03 and BALL-05.
   - Nothing here may change play on purpose. A change that alters a replay belongs in the next phase.
 
-**Plans**: 8/8 plans executed (8 waves)
+**Plans**: 8/8 plans complete (8 waves)
 
 Plans:
 **Wave 1**
@@ -216,7 +216,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 7. Updates & Groundwork | 8/8 | In Progress | - |
+| 7. Updates & Groundwork | 8/8 | Complete    | 2026-12-23 |
 | 8. Smaller Ball & Table Refit | 0/TBD | Not started | - |
 | 9. New Targets | 0/TBD | Not started | - |
 | 10. Missions & Ranks | 0/TBD | Not started | - |
