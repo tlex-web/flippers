@@ -5,7 +5,7 @@
  * them to `recordings/v1.1/` once the user has approved the table. Every `run`
  * throws when nothing happened in it, so a scenario that went quiet can neither be
  * recorded nor compared. The proof box and `ball-search` have a 0.2 m ball of their
- * own; everything else plays the ball of the table.
+ * own; everything else plays the ball of the table. `balls` says which.
  *
  * `recordings/v1.0/` holds the same nine scenarios of v1.0: its 0.2 m ball on its
  * own table, four of them with a hidden world step in `addBall`. This file no longer
@@ -38,6 +38,8 @@ import { withV1LowerTable } from "./v1-layout";
 export interface ReplayScenario {
   readonly name: string;
   readonly columns: readonly string[];
+  /** Radii (m) of the balls it plays; empty when it plays none. Written to the header. */
+  readonly balls: readonly number[];
   /** Render rates (Hz) to replay at. One entry when the render loop is not used. */
   readonly cadences: readonly number[];
   /** Play it with render frames of `frameMs` and return one row per recorded step. */
@@ -179,6 +181,7 @@ function makeRules(
 /** The whole scripted game, one row per fixed step. */
 const game: ReplayScenario = {
   name: "game",
+  balls: [BALL_RADIUS_M],
   columns: [
     "ballId",
     "x",
@@ -248,6 +251,7 @@ const game: ReplayScenario = {
 /** The bouncing ball of `src/sim/loop.determinism.test.ts`. */
 const proofBoxLoop: ReplayScenario = {
   name: "proof-box-loop",
+  balls: [PROOF_BOX_WORLD.ballRadius],
   columns: ["x", "y", "vx", "vy", "angle", "contacts"],
   cadences: RENDER_RATES,
   run(frameMs) {
@@ -300,6 +304,7 @@ const BAT_SCRIPT: readonly { step: number; bat: "left" | "right"; down: boolean 
 /** Both bats pressed and released through the real flipper controller. */
 const flipperLoop: ReplayScenario = {
   name: "flipper-loop",
+  balls: [],
   columns: [
     ...BAT_FIELDS.map((f) => `left_${f}`),
     ...BAT_FIELDS.map((f) => `right_${f}`),
@@ -347,6 +352,7 @@ const MAX_CHARGE_STEPS = 80;
 /** One launch per possible charge step: the impulse, then the ball's first steps. */
 const plungerSteps: ReplayScenario = {
   name: "plunger-steps",
+  balls: [BALL_RADIUS_M],
   columns: ["k", "step", "ix", "iy", "x", "y", "vx", "vy"],
   cadences: RENDER_RATES,
   run(frameMs) {
@@ -397,6 +403,7 @@ const NUDGES: readonly NudgeDir[] = ["left", "right", "up"];
 /** One nudge of a started game, seen on the served ball and on a free ball. */
 const nudge: ReplayScenario = {
   name: "nudge",
+  balls: [BALL_RADIUS_M],
   columns: [
     "dir",
     "step",
@@ -475,6 +482,7 @@ const POCKET_SPAWN: Vec2 = { x: 0.741, y: 5.206 };
  */
 const ballSearch: ReplayScenario = {
   name: "ball-search",
+  balls: [V1_BALL_RADIUS_M],
   columns: [
     "side",
     "step",
@@ -559,6 +567,7 @@ const ballSearch: ReplayScenario = {
 /** A ball dropped onto bats whose motors keep reversing, in the proof box. */
 const proofBoxFlippers: ReplayScenario = {
   name: "proof-box-flippers",
+  balls: [PROOF_BOX_WORLD.ballRadius],
   columns: [
     "x",
     "y",
@@ -637,6 +646,7 @@ const CONTACT_OFFSET_M = 0.0095;
  */
 const slingThreshold: ReplayScenario = {
   name: "sling-threshold",
+  balls: [BALL_RADIUS_M],
   columns: ["impulse", "points", "ix", "iy", "flashes"],
   cadences: RUN_ONCE,
   run() {
@@ -750,6 +760,7 @@ const SOAK_CASES: readonly SoakConfig[] = [
 /** Every number the soak reports, one row per failure (or one row for a green sweep). */
 const soakCases: ReplayScenario = {
   name: "soak-cases",
+  balls: [BALL_RADIUS_M, PROOF_BOX_WORLD.ballRadius],
   columns: [
     "config",
     "casesRun",

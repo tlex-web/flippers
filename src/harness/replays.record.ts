@@ -112,7 +112,8 @@ describe("record the missing v1.1 replays", () => {
       }
       const text = encodeRecording({
         scenario: scenario.name,
-        meta,
+        // `ballRadius` is the ball of the table; some scenarios play another one.
+        meta: { ...meta, playedBalls: scenario.balls.join(" ") || "none" },
         columns,
         rows,
       });

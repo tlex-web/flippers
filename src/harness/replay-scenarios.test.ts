@@ -1,0 +1,44 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { PlanckWorld } from "../physics/planck-world";
+import { REPLAY_SCENARIOS } from "./replay-scenarios";
+
+// Nine replays, the longest of them 40 simulated seconds.
+vi.setConfig({ testTimeout: 30_000 });
+
+/**
+ * Plays each replay scenario once, so that one that broke shows here and not only
+ * when it is recorded: each throws when nothing happened in it. Also checks the
+ * balls it names, because the recordings carry them in their header for good
+ * (08-REVIEW-ROUND1 R1-IN-04). Rows are not compared here.
+ */
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** The one scenario without a world: it hands its ball straight to the rules. */
+const NO_WORLD = "sling-threshold";
+
+describe("the replay scenarios", () => {
+  it.each(REPLAY_SCENARIOS)("$name plays, with the balls it names", (scenario) => {
+    const added = new Set<number>();
+    const addBall = PlanckWorld.prototype.addBall;
+    vi.spyOn(PlanckWorld.prototype, "addBall").mockImplementation(function (
+      this: PlanckWorld,
+      spec,
+    ) {
+      added.add(spec.radius ?? this.ballRadius);
+      return addBall.call(this, spec);
+    });
+
+    const [hz] = scenario.cadences;
+    if (hz === undefined) throw new Error(`${scenario.name} has no cadence`);
+    const rows = scenario.run(1000 / hz);
+
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row).toHaveLength(scenario.columns.length);
+    if (scenario.name === NO_WORLD) expect(added.size).toBe(0);
+    else expect([...added].sort()).toEqual([...scenario.balls].sort());
+  });
+});
