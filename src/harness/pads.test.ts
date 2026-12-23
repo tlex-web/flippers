@@ -8,7 +8,7 @@ import { resolve } from "../table/resolve";
 import { CHUTE_X, RESERVED_SPACE, TABLE_SPEC } from "../table/spec";
 import type { ElementSpec, TableSpec } from "../table/spec";
 import { reportActivity } from "./activity";
-import { BAT_POSES, gapTable, isAllowedRest, restPoints } from "./table-gaps";
+import { BAT_POSES, distToSegment, gapTable, isAllowedRest, restPoints } from "./table-gaps";
 import { trapSweep } from "./trap-sweep";
 
 // 288 short flights, and 150 balls that are followed until they drain.
@@ -176,6 +176,8 @@ const FLIGHT_STEPS = 300;
 
 /** How many flips of one bat reached each pad. */
 interface Reach {
+  /** Places without room for the ball: it would start inside a wall. Not flipped. */
+  noRoom: number;
   flights: number;
   dropBank: number;
   saucer: number;
@@ -193,12 +195,23 @@ const isIn = (p: Vec2, area: Area): boolean => Math.min(...edgeDistances(p, area
  * solid, the saucer when the ball's center passes over its disc, and an orbit lane
  * when the ball's center enters it.
  *
+ * A ball that would start inside a wall is left out: at the root of the bat there is
+ * no room beside the end of the funnel wall (08-REVIEW-ROUND1 R1-IN-01).
+ *
  * `highInLane` is the stricter count, taken at the height of the spinner. With a
  * 0.12 m ball the right lane gets 4 at its mouth, which is just enough, and 3 at
  * the spinner. A ball that touches a wall first is in neither count.
  */
 function reachOf(id: 0 | 1): Reach {
-  const reach = { flights: 0, dropBank: 0, saucer: 0, leftOrbit: 0, rightOrbit: 0, highInLane: 0 };
+  const reach = {
+    noRoom: 0,
+    flights: 0,
+    dropBank: 0,
+    saucer: 0,
+    leftOrbit: 0,
+    rightOrbit: 0,
+    highInLane: 0,
+  };
   for (const place of PLACES) {
     for (const roll of ROLLS) {
       const world = new PlanckWorld({ table: WITH_BANK });
@@ -214,12 +227,15 @@ function reachOf(id: 0 | 1): Reach {
       const uy = Math.sin(bat.angle);
       const side = ux > 0 ? 1 : -1;
       const off = FLIPPER_HALF_WIDTH_M + BALL_RADIUS_M + 0.002;
-      world.addBall({
+      const start: Vec2 = {
         x: bat.pivotX + place * ux + off * side * uy,
         y: bat.pivotY + place * uy - off * side * ux,
-        vx: roll * ux,
-        vy: roll * uy,
-      });
+      };
+      if (world.getBoundarySegments().some((s) => distToSegment(start, s) < BALL_RADIUS_M)) {
+        reach.noRoom++;
+        continue;
+      }
+      world.addBall({ ...start, vx: roll * ux, vy: roll * uy });
       const ball = world.getBalls()[0];
       if (!ball) throw new Error("no ball was added");
 
@@ -260,16 +276,19 @@ function reachOf(id: 0 | 1): Reach {
 describe("flips reach the reserved space", () => {
   const FLIPS = PLACES.length * ROLLS.length;
 
-  it(`${FLIPS} flips per bat reach the bank, the saucer and both orbits`, () => {
+  it(`flips from ${FLIPS} starts per bat reach the bank, the saucer and both orbits`, () => {
     expect(FLIPS).toBe(144);
     const left = reachOf(0);
     const right = reachOf(1);
     for (const [name, r] of Object.entries({ left, right })) {
       console.info(
-        `[pads] ${BALL_RADIUS_M} m, ${name} bat, of ${FLIPS} flips: bank ${r.dropBank}, ` +
+        `[pads] ${BALL_RADIUS_M} m, ${name} bat, of ${FLIPS - r.noRoom} flips: bank ${r.dropBank}, ` +
           `saucer ${r.saucer}, left orbit ${r.leftOrbit}, right orbit ${r.rightOrbit} ` +
-          `(${r.highInLane} still untouched at the spinner's height)`,
+          `(${r.highInLane} still untouched at the spinner's height), ` +
+          `${r.noRoom} starts without room`,
       );
+      // Only the root of the bat may lack room, not the places that count.
+      expect(r.noRoom, `${name} bat, starts without room`).toBeLessThanOrEqual(FLIPS / 8);
     }
     /** What must be reached, from which bat, and at least how often. */
     const needed = [

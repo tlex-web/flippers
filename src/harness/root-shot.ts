@@ -29,6 +29,14 @@
  * About half of the root flips are fired before the ball has reached the bat
  * (`along` below 0). They count, because BALL-02 defines the share that way; the
  * flips with the ball already on the bat are counted a second time by themselves.
+ *
+ * KNOWN LIMIT (08-REVIEW-ROUND1 R1-WR-03): the rest places are not checked for room,
+ * as the inlane drop is. On the refitted table a ball placed 0.05 m along the bat
+ * overlaps the end of the funnel wall, by 5.9 mm at 0.10 m, 13.2 mm at 0.12 m and
+ * 1.2 mm at 0.09 m, and the solver pushes it out. That is 12 of about 150 root
+ * flips. All 12 clear, and so do 12 from the nearest place with room (0.06 m, and
+ * 0.07 m for the 0.12 m ball), so the share would be the same. The place stays,
+ * because the rule is frozen.
  */
 
 import { CollisionRouter } from "../app/collision-router";
