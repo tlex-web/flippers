@@ -85,7 +85,7 @@ const CAP_BASE_X = 0.07;
 // --- D-01 adaptive angular sub-stepping law -------------------------------- //
 // N = ceil(ω · FLIPPER_LENGTH_M · FIXED_DT / (0.5 · ballRadius)): the number
 // of Planck sub-steps that keep the fastest bat's per-sub-step TIP arc below
-// ~half a ball radius (of the world's own ball), so a whipping thin bat cannot
+// ~half a ball radius (of the smallest live ball), so a whipping thin bat cannot
 // sweep THROUGH the ball between narrow-phase samples (Planck/Box2D TOI sweeps
 // translation — handled by the ball's setBullet — but "can miss" a large
 // rotation; Erin Catto, GDC 2013).
@@ -156,6 +156,13 @@ interface BodyTag {
 }
 
 type PlanckBody = ReturnType<World["createDynamicBody"]>;
+
+/** Throw unless `radius` can be the radius of a ball. */
+function checkBallRadius(name: string, radius: number): void {
+  if (!Number.isFinite(radius) || radius <= 0) {
+    throw new RangeError(`${name} must be a finite number above 0, got ${radius}`);
+  }
+}
 
 function asTag(userData: unknown): BodyTag | null {
   if (typeof userData === "object" && userData !== null && "kind" in userData && "id" in userData) {
@@ -255,10 +262,11 @@ export interface PlanckWorldOptions {
 
   /**
    * Radius (meters) of a ball added without one. Defaults to `BALL_RADIUS_M`.
-   * The sub-step limit and cap follow it, so the physics of worlds with different
-   * ball sizes works side by side. The rules do not follow it: the sling threshold,
-   * the strength of flashes and sounds and the ball-save exit test all use
-   * `BALL_RADIUS_M`, the shipped ball. Must be finite and above zero.
+   * The sub-step limit and cap follow it, or the smallest live ball when that is
+   * smaller, so worlds and balls of different sizes work side by side. The rules
+   * do not follow it: the sling threshold, the strength of flashes and sounds and
+   * the ball-save exit test all use `BALL_RADIUS_M`, the shipped ball. Must be
+   * finite and above zero.
    */
   readonly ballRadius?: number;
 }
@@ -267,8 +275,12 @@ export class PlanckWorld implements PhysicsWorld {
   /** Default radius (meters) of a ball added to this world. */
   readonly ballRadius: number;
 
-  /** Farthest a bat tip may travel in one sub-step (meters): half a ball radius. */
-  private readonly subStepTravelLimit: number;
+  /**
+   * Farthest a bat tip may travel in one sub-step (meters): half the radius of the
+   * smallest live ball, or of the world's own ball if that is smaller. Set by
+   * `sizeSubSteps`, like `subStepMax`.
+   */
+  private subStepTravelLimit = 0;
 
   /**
    * Secondary cap (D-02): the D-01 count at the pathological-ω ceiling
@@ -276,7 +288,7 @@ export class PlanckWorld implements PhysicsWorld {
    * the sub-stepping, never this clamp (see the FLIPPER_MAX_ANGULAR_SPEED doc
    * block). It is 4 at a 0.2 m ball and grows as the ball shrinks.
    */
-  private readonly subStepMax: number;
+  private subStepMax = 1;
 
   private readonly world: World;
 
@@ -360,12 +372,9 @@ export class PlanckWorld implements PhysicsWorld {
 
   constructor(options?: PlanckWorldOptions) {
     const ballRadius = options?.ballRadius ?? BALL_RADIUS_M;
-    if (!Number.isFinite(ballRadius) || ballRadius <= 0) {
-      throw new RangeError(`ballRadius must be a finite number above 0, got ${ballRadius}`);
-    }
+    checkBallRadius("ballRadius", ballRadius);
     this.ballRadius = ballRadius;
-    this.subStepTravelLimit = 0.5 * ballRadius;
-    this.subStepMax = subStepsFor(FLIPPER_MAX_ANGULAR_SPEED, this.subStepTravelLimit);
+    this.sizeSubSteps();
     // CCD defaults ON; the soak's negative control passes { bullet: false }.
     this.bulletEnabled = options?.bullet ?? true;
     // Adaptive angular sub-stepping (D-01) defaults ON; plan 02-05's FLIP-04
@@ -627,9 +636,22 @@ export class PlanckWorld implements PhysicsWorld {
     });
   }
 
+  /**
+   * Set the sub-step limit and cap from the smallest live ball. Runs when a ball
+   * is added or removed, never from `step()`.
+   */
+  private sizeSubSteps(): void {
+    let smallest = this.ballRadius;
+    for (const ball of this.ballPool) smallest = Math.min(smallest, ball.radius);
+    this.subStepTravelLimit = 0.5 * smallest;
+    this.subStepMax = subStepsFor(FLIPPER_MAX_ANGULAR_SPEED, this.subStepTravelLimit);
+  }
+
+  /** Add a ball. Throws a RangeError on a radius that is not a finite number above 0. */
   addBall(spec: BallSpec): BallId {
-    const id = this.nextId++;
     const radius = spec.radius ?? this.ballRadius;
+    checkBallRadius("ball radius", radius);
+    const id = this.nextId++;
     const vx = spec.vx ?? 0;
     const vy = spec.vy ?? 0;
 
@@ -664,6 +686,7 @@ export class PlanckWorld implements PhysicsWorld {
 
     this.balls.push({ id, body });
     this.ballPool.push({ id, x: spec.x, y: spec.y, vx, vy, radius, angle: 0 });
+    this.sizeSubSteps();
     return id;
   }
 
@@ -686,6 +709,7 @@ export class PlanckWorld implements PhysicsWorld {
       if (lastSnap) this.ballPool[i] = lastSnap;
       this.balls.pop();
       this.ballPool.pop();
+      this.sizeSubSteps();
       return;
     }
   }
