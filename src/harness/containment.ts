@@ -164,7 +164,7 @@ export function sweptEscaped(
  *
  * The bat is a thin segment from `pivot` to its tip; its angle sweeps from
  * `preAngle` (step start) to `postAngle` (step end), so a fast bat covers a whole
- * angular SECTOR in a single 120 Hz step (here up to ~19°, the tip moving ~0.17 m).
+ * angular SECTOR in a single 120 Hz step (here up to ~14°, the tip moving ~0.13 m).
  * A naive check that only tests the ball chord against the POST-step centerline
  * MISSES a ball that crosses where the bat WAS mid-sweep but the bat has rotated
  * away by step end — the exact intra-step false-negative on the make-or-break

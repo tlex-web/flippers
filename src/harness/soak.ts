@@ -728,7 +728,7 @@ function runCase(
     //   1. Static boundary (incl. the thin interior wall) via the slop-aware
     //      swept containment invariant — catches tunnel-through + poke-and-return.
     //   2. EVERY flipper: each bat is a MOVING thin wall that rotates up to
-    //      ~19°/step, so testing only its POST-step centerline would MISS a ball
+    //      ~14°/step, so testing only its POST-step centerline would MISS a ball
     //      that passes through where the bat WAS mid-sweep. `flipperSweptTunnel`
     //      sub-samples each bat's INTRA-STEP swept sector (its pre-angle ->
     //      post-angle, read off getFlippers) and trips iff the ball's chord
