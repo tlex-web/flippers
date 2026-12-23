@@ -41,8 +41,7 @@ const FILE_SET_TEST = "there is exactly one recording per scenario, made on the 
 
 /** The ball radii Phase 8 chooses from, as the names of the size checks spell them. */
 const CANDIDATE_SIZES = ["0.12", "0.10", "0.09"];
-const SIZE_NOTE =
-  "The size checks judge the whole table at each size. The full unit suite at these sizes follows in plan 08-10.";
+const SIZE_NOTE = `The size checks judge the whole table at each size. The full unit suite passes at these sizes too (08-10), but this command does not run it there. By hand: VITE_BALL_RADIUS_M=0.10 npx vitest run`;
 
 /** What a size check runs: everything that judges the table, and one played ball. */
 const SIZE_FILES = [
