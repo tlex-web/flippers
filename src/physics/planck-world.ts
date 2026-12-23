@@ -120,6 +120,7 @@ interface MutableVec2 {
 /** Internal, mutable collision event — pooled and mutated in place (never re-allocated per step). */
 interface MutableCollisionEvent extends ContactIdentity {
   point: MutableVec2;
+  center: MutableVec2;
   normalImpulse: number;
 }
 
@@ -428,16 +429,14 @@ export class PlanckWorld implements PhysicsWorld {
       contact.getManifold().pointCount > 0
         ? contact.getWorldManifold(this.scratchWm)?.points[0]
         : undefined;
-    if (first) {
-      evt.point.x = first.x;
-      evt.point.y = first.y;
-    } else {
-      // The ball side's body: for ball-ball, the one whose id is `ballId`.
-      const ballFixture = a.kind === "ball" && a.id === evt.ballId ? fa : fb;
-      const center = ballFixture.getBody().getPosition();
-      evt.point.x = center.x;
-      evt.point.y = center.y;
-    }
+    // The ball side's body: for ball-ball, the one whose id is `ballId`.
+    const ballFixture = a.kind === "ball" && a.id === evt.ballId ? fa : fb;
+    const center = ballFixture.getBody().getPosition();
+    evt.center.x = center.x;
+    evt.center.y = center.y;
+    const point = first ?? center;
+    evt.point.x = point.x;
+    evt.point.y = point.y;
   }
 
   /**
@@ -900,6 +899,7 @@ export class PlanckWorld implements PhysicsWorld {
         elementKind: "wall",
         elementId: 0,
         point: { x: 0, y: 0 },
+        center: { x: 0, y: 0 },
         normalImpulse: 0,
       };
       this.eventPool.push(slot);

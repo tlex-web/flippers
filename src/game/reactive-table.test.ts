@@ -309,6 +309,47 @@ describe("slingshot rule on the real table (ELEM-02 tracer)", () => {
   });
 });
 
+/**
+ * Throw a ball level at the vertical inlane face of sling `id`, `below` meters
+ * under its top vertex, and play it for a quarter of a second.
+ */
+function strikeInlaneFace(id: number, below: number): { rig: Rig; hits: number; vx: number } {
+  const rig = makeRig(true);
+  const el = rig.world.getElements().find((x) => x.id === id);
+  if (!el) throw new Error(`no element ${id}`);
+  const top = el.vertices.reduce((a, b) => (b.y < a.y ? b : a));
+  const inward = Math.sign(slingFace(rig.world, id).nx);
+  const ballId = rig.world.addBall({
+    x: top.x - inward * (BALL_RADIUS_M + 0.05),
+    y: top.y + below,
+    vx: inward * SLING_STRIKE_SPEED,
+    vy: 0,
+  });
+  rig.run(Math.round(0.25 / FIXED_DT));
+  const hits = rig.seen.filter(
+    (e) => e.elementId === id && e.normalImpulse >= SLING_MIN_IMPULSE,
+  ).length;
+  const ball = rig.world.getBalls().find((x) => x.id === ballId);
+  if (!ball) throw new Error("ball missing");
+  return { rig, hits, vx: inward * ball.vx };
+}
+
+describe("a sling's inlane face on the real table (R1-WR-05, the user's decision of 2026-12-23)", () => {
+  it.each([
+    [300, 0.03],
+    [300, 0.1],
+    [301, 0.03],
+    [301, 0.1],
+  ])("sling %i, %s m below the top: the ball bounces off, with no score and no kick", (id, d) => {
+    const { rig, hits, vx } = strikeInlaneFace(id, d);
+    expect(hits).toBeGreaterThan(0);
+    expect(rig.gate.score).toBe(0);
+    // Away from the sling, and no faster than it came.
+    expect(vx).toBeLessThan(0);
+    expect(vx).toBeGreaterThan(-SLING_STRIKE_SPEED);
+  });
+});
+
 describe("rollover rule on the real table (ELEM-03)", () => {
   it("a ball falling through rollover 401 scores ROLLOVER_POINTS on the delivering step and lights it", () => {
     const rig = makeRig(true);

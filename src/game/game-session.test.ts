@@ -164,6 +164,7 @@ function drainOf(ballId: BallId): CollisionEvent {
     elementKind: "drain",
     elementId: 600,
     point: { x: 0, y: 0 },
+    center: { x: 0, y: 0 },
     normalImpulse: 0,
   };
 }

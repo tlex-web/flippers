@@ -133,6 +133,7 @@ function ev(
   ballId: BallId = 0,
   x = 0,
   y = 0,
+  center: Vec2 = { x, y },
 ): CollisionEvent {
   return {
     type: elementKind === "ball" ? "ball-ball" : "ball-wall",
@@ -140,6 +141,7 @@ function ev(
     elementKind,
     elementId,
     point: { x, y },
+    center,
     normalImpulse,
   };
 }
@@ -468,7 +470,7 @@ describe("ReactiveElements slingshot filter (ELEM-02)", () => {
   function slingContact(c: Contact, impulse: number): Rig {
     const rig = makeRig(TABLE_SPEC);
     rig.world.addBall(0, c.ball.x, c.ball.y);
-    rig.step([ev("slingshot", 300, impulse, 0, c.x, c.y)]);
+    rig.step([ev("slingshot", 300, impulse, 0, c.x, c.y, c.ball)]);
     return rig;
   }
 
@@ -503,8 +505,8 @@ describe("ReactiveElements slingshot filter (ELEM-02)", () => {
   });
 
   // The corner zones (06.3-REVIEW IN-03): SLING_FACE_TOL is measured to the
-  // nearest point of the face, so it also takes in the two other sides close to
-  // the corners they share with it. On the inner face that is about 0.049 m.
+  // nearest point of the face, so it also takes in the inner face close to the
+  // corner they share, about 0.049 m. Near the top vertex the ball's side decides.
   for (const d of [0.03, 0.048]) {
     it(`corner zone: a hit on the inner face ${d} m below the corner kicks along the kick face's normal`, () => {
       expectKickAlongFaceNormal(slingContact(innerFaceContact(d), FACE_STRIKE.impulse));
@@ -517,12 +519,37 @@ describe("ReactiveElements slingshot filter (ELEM-02)", () => {
     });
   }
 
-  it("corner zone at the top vertex: the inlane face kicks for as long as it is within SLING_FACE_TOL of the kick face", () => {
-    // The two sides meet at a sharp angle, so this zone is longer: about 0.13 m.
+  // Changed on purpose. This case pinned the opposite until phase 08: the inlane
+  // face kicked for about 0.13 m below the top vertex, toward the sling. The user
+  // decided on 2026-12-23 that a sling scores and kicks only on its front (R1-WR-05).
+  it("near the top vertex: a hit on the inlane face never kicks or scores, although it is within SLING_FACE_TOL of the kick face", () => {
     const angle = Math.atan2(RIGHT_CORNER.x - TOP.x, RIGHT_CORNER.y - TOP.y);
     const end = (SLING_FACE_TOL - CONTACT_OFFSET * Math.cos(angle)) / Math.sin(angle);
-    expectKickAlongFaceNormal(slingContact(inlaneFaceContact(end - 0.001), FACE_STRIKE.impulse));
-    expectNothing(slingContact(inlaneFaceContact(end + 0.001), FACE_STRIKE.impulse));
+    expect(end).toBeGreaterThan(0.12);
+    for (const d of [0, 0.01, 0.05, end - 0.001, end + 0.001]) {
+      expectNothing(slingContact(inlaneFaceContact(d), FACE_STRIKE.impulse));
+    }
+  });
+
+  it("the kick face fires over its whole length, both ends included", () => {
+    const length = Math.hypot(RIGHT_CORNER.x - TOP.x, RIGHT_CORNER.y - TOP.y);
+    for (const d of [0, 0.01, length / 4, length - 0.01, length]) {
+      const c = sideContact(TOP, RIGHT_CORNER, LOWER_LEFT, d);
+      expectKickAlongFaceNormal(slingContact(c, FACE_STRIKE.impulse));
+    }
+  });
+
+  it("on the tip of the top vertex, the side of the kick face's line that the ball's center lies on decides", () => {
+    const n = { x: FACE.nx, y: FACE.ny };
+    const alongUp = { x: n.y, y: -n.x }; // along the face's line, away from the sling
+    const tipContact = (lean: number): Contact => {
+      const u = { x: alongUp.x + lean * n.x, y: alongUp.y + lean * n.y };
+      const len = Math.hypot(u.x, u.y);
+      return contactAt(TOP, { x: u.x / len, y: u.y / len });
+    };
+    expect(alongUp.y).toBeLessThan(0);
+    expectKickAlongFaceNormal(slingContact(tipContact(0.05), FACE_STRIKE.impulse));
+    expectNothing(slingContact(tipContact(-0.05), FACE_STRIKE.impulse));
   });
 });
 

@@ -74,10 +74,10 @@ export const SLING_MIN_IMPULSE = SLING_MIN_SPEED * ballMass(BALL_RADIUS_M);
  * side the ball touches, so 0.05 m accepts every hit on the face (R2).
  *
  * The distance is measured to the nearest point of the face, its ends included,
- * so the other two sides kick as well close to the corner they share with it:
- * the inner face within about 0.049 m of the right corner, and the inlane face
- * within about 0.13 m of the sharp top vertex. Both kick along the kick face's
- * normal. The "corner zone" cases in `reactive-elements.test.ts` pin this.
+ * so the inner face kicks as well within about 0.049 m of the right corner, along
+ * the kick face's normal. The inlane face never does: the ball's center must also
+ * lie in front of the kick face's line (the user's decision of 2026-12-23,
+ * R1-WR-05). The cases in `reactive-elements.test.ts` pin both.
  */
 export const SLING_FACE_TOL = 0.05;
 

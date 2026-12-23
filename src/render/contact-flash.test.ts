@@ -51,6 +51,7 @@ function ev(
     elementKind,
     elementId,
     point: { x: 0, y: 0 },
+    center: { x: 0, y: 0 },
     normalImpulse,
   };
 }

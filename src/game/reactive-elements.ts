@@ -19,7 +19,8 @@
  * kicker's target; its tangential velocity is kept and a ball already leaving
  * faster is not slowed. A bumper's normal is bumper-center -> ball-center; a
  * slingshot's is the fixed outward normal of its rubber face, derived once
- * from the resolved geometry (`deriveKickFace`). Burst collapse (R3): a
+ * from the resolved geometry (`deriveKickFace`). A slingshot answers only a ball
+ * whose center is in front of that face. Burst collapse (R3): a
  * per-element cooldown of `KICKER_REARM_STEPS` fixed steps; `service()` is the
  * step clock, never wall-clock.
  *
@@ -487,6 +488,9 @@ export class ReactiveElements {
       if (!(e.normalImpulse >= SLING_MIN_IMPULSE)) return;
       const d = distanceToSegment(e.point.x, e.point.y, k.ax, k.ay, k.bx, k.by);
       if (!(d <= SLING_FACE_TOL)) return;
+      // In front of the face only: near the top vertex the inlane face is within
+      // the distance too, and a kick there would push the ball into the sling.
+      if (!((e.center.x - k.ax) * k.nx + (e.center.y - k.ay) * k.ny > 0)) return;
     }
     if (!this.gate.isLive()) return;
     k.armedAtStep = this.step + KICKER_REARM_STEPS;

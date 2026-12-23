@@ -20,6 +20,7 @@ function record(i: number): CollisionEvent {
     elementKind: "bumper",
     elementId: 200 + i,
     point: { x: i, y: i },
+    center: { x: i, y: i },
     normalImpulse: i,
   };
 }

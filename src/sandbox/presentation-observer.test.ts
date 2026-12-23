@@ -977,6 +977,7 @@ describe("PresentationObserver over a real GameSession: the kickback grace re-se
       elementKind: "drain",
       elementId: DRAIN,
       point: { x: 0, y: 0 },
+      center: { x: 0, y: 0 },
       normalImpulse: 0,
     };
     expect(fixedStep([drain])).toEqual(["drain", "ballSave"]);

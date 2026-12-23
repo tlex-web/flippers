@@ -677,6 +677,7 @@ const slingThreshold: ReplayScenario = {
         elementKind: "slingshot",
         elementId: 300,
         point: outFromFace(CONTACT_OFFSET_M),
+        center: outFromFace(BALL_RADIUS_M),
         normalImpulse,
       };
       const batch = [strike, { ...strike, elementKind: "wall", elementId: wall.id } as const];

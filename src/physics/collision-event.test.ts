@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
-import { FIXED_DT } from "./constants";
+import { BALL_RADIUS_M, FIXED_DT } from "./constants";
 import { normalizeContact, PlanckWorld, type ContactIdentity } from "./planck-world";
 import type { BallId, CollisionEventType, CollisionPartnerKind } from "./types";
 import { FixedStepLoop } from "../sim/loop";
@@ -80,6 +80,27 @@ describe("typed collision bus on the real table (D-11/D-12)", () => {
     // One dispatch per fixed step.
     expect(rig.postSteps()).toBe(total);
     expect(total).toBe(TWO_SECONDS);
+  });
+
+  it("a solid contact carries the ball's own center, one radius from the contact point (08, R1-WR-05)", () => {
+    const world = new PlanckWorld();
+    const router = new CollisionRouter(world);
+    const gaps: number[] = [];
+    router.register((e) => {
+      if (e.elementKind !== "bumper") return;
+      const ball = world.getBalls()[0];
+      if (!ball) throw new Error("ball missing");
+      // The step the contact falls in has moved the ball on by less than this.
+      expect(Math.hypot(e.center.x - ball.x, e.center.y - ball.y)).toBeLessThan(0.05);
+      gaps.push(Math.hypot(e.center.x - e.point.x, e.center.y - e.point.y));
+    });
+    world.addBall({ x: 1.45, y: 2.8 });
+    for (let i = 0; i < 120; i++) {
+      world.step(FIXED_DT);
+      router.dispatch();
+    }
+    expect(gaps.length).toBeGreaterThan(0);
+    for (const gap of gaps) expect(Math.abs(gap - BALL_RADIUS_M)).toBeLessThan(0.015);
   });
 
   it("a ball released in the left inlane rolls onto the drooped left flipper", () => {
