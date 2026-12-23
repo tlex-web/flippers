@@ -24,7 +24,7 @@ A browser-based pinball game with an original space-themed table, built as an HT
 |---------|------|--------------|
 | **Physics** | **Planck.js 1.5** | Only mainstream JS engine with native continuous collision detection (`setBullet`) — directly kills the #1 project risk (ball tunneling through thin flippers/walls). |
 | **Rendering** | **Canvas 2D** (raw `CanvasRenderingContext2D`) | A single table = a static playfield + ~5 moving objects. Canvas 2D hits 60fps easily, its gradient/path API *is* the procedural vector aesthetic, and it adds zero dependencies. |
-| **Language** | **TypeScript 7.0** | Physics code is vector/state-heavy; types catch config errors that would otherwise feel like "bad physics." |
+| **Language** | **TypeScript 5.9** | Physics code is vector/state-heavy; types catch config errors that would otherwise feel like "bad physics." |
 | **Bundler** | **Vite 8** | Instant HMR is a force-multiplier when tuning flipper torque / restitution by feel. |
 | **Audio** | **Raw Web Audio API** | Pinball SFX are short one-shots (osc + noise + filter + ADSR). Raw API = lowest latency, zero deps, and best demonstrates the "synthesized at runtime" skill. |
 | **Framework** | **None (vanilla)** | Phaser/other frameworks fight a physics-driven single-table game and would just wrap Planck anyway. |
@@ -32,10 +32,10 @@ A browser-based pinball game with an original space-themed table, built as an HT
 ### Core Technologies
 | Technology | Version | Purpose | Why Recommended |
 |------------|---------|---------|-----------------|
-| **Planck.js** | `1.5.0` | 2D rigid-body physics (ball, flippers, walls, bumpers, collisions) | JS/TS rewrite of Box2D 2.4. **Native continuous collision detection** via `body.setBullet(true)` — the single most important feature for this project, because a small fast ball vs. thin fast-rotating flippers is the textbook "bullet-through-paper" tunneling case. Ships a canonical **Pinball** example and **BulletTest**. Deterministic under a fixed timestep. Pure JS, zero runtime deps, ESM + bundled `.d.ts` types → tree-shakes cleanly in Vite. Actively maintained (1.x stable line, latest April 2026). |
+| **Planck.js** | `1.5.1` | 2D rigid-body physics (ball, flippers, walls, bumpers, collisions) | JS/TS rewrite of Box2D 2.4. **Native continuous collision detection** via `body.setBullet(true)` — the single most important feature for this project, because a small fast ball vs. thin fast-rotating flippers is the textbook "bullet-through-paper" tunneling case. Ships a canonical **Pinball** example and **BulletTest**. Deterministic under a fixed timestep. Pure JS, zero runtime deps, ESM + bundled `.d.ts` types → tree-shakes cleanly in Vite. Actively maintained (1.x stable line, latest April 2026). |
 | **Canvas 2D API** | Browser-native | Procedural rendering of the playfield, ball, flippers, effects | Built into every modern browser — no dependency, no WebGL boilerplate. `createLinearGradient` / `createRadialGradient` / path fills/strokes map 1:1 onto the "geometry + gradients, clean vector style" mandate. For a scene with one static playfield and a handful of dynamic objects it comfortably holds 60fps. Glow/juice is achievable via `shadowBlur`, additive compositing (`globalCompositeOperation='lighter'`), and radial gradients. |
-| **TypeScript** | `7.0.2` | Application language | This codebase is dense with 2D vectors, body/fixture configs, joint parameters, and a game-state FSM. Static types turn "why does the ball behave wrong?" bugs into compile-time errors. Planck ships first-class types, so the physics API is fully typed. (7.0 is the new native/Go compiler line — GA on npm as `latest`.) |
-| **Vite** | `8.1.4` | Dev server + production bundler | Sub-second HMR is the killer feature here: tuning flipper `maxMotorTorque`, ball `restitution`, and gravity is an iterative "change a number, feel it" loop, and Vite makes that loop instant. Uses esbuild for transpile + Rollup for build; ships a tiny, dependency-free static bundle ideal for a portfolio deploy (GitHub Pages / Netlify). |
+| **TypeScript** | `5.9.3` | Application language | This codebase is dense with 2D vectors, body/fixture configs, joint parameters, and a game-state FSM. Static types turn "why does the ball behave wrong?" bugs into compile-time errors. Planck ships first-class types, so the physics API is fully typed. (Pinned to 5.9.3, not 7.0.2, until typescript-eslint supports TypeScript 7.) |
+| **Vite** | `8.4.5` | Dev server + production bundler | Sub-second HMR is the killer feature here: tuning flipper `maxMotorTorque`, ball `restitution`, and gravity is an iterative "change a number, feel it" loop, and Vite makes that loop instant. Uses esbuild for transpile + Rollup for build; ships a tiny, dependency-free static bundle ideal for a portfolio deploy (GitHub Pages / Netlify). |
 | **Web Audio API** | Browser-native | Runtime-synthesized SFX (bumper ping, flipper thwack, plunger, drain, bells, tilt) | The constraint is "no audio files." Web Audio's `OscillatorNode` + a noise buffer + `BiquadFilterNode` + a `GainNode` ADSR envelope produce punchy retro pinball one-shots with sub-frame latency and no assets. Idiomatic, zero-dependency, and it *is* the skill being demonstrated. |
 ### Supporting Libraries
 | Library | Version | Purpose | When to Use |
@@ -87,9 +87,9 @@ A browser-based pinball game with an original space-themed table, built as an HT
 ## Version Compatibility
 | Package A | Compatible With | Notes |
 |-----------|-----------------|-------|
-| `planck@1.5.0` | `vite@8`, `typescript@7` | Ships ESM (`dist/planck.mjs`) + CJS + bundled `index.d.ts`, **zero runtime deps** → tree-shakes and types out-of-the-box in a Vite/TS project. |
-| `vite@8.1.4` | `typescript@7.0.2` | Vite transpiles via esbuild and does **not** type-check — pair with `tsc --noEmit` or `vite-plugin-checker` so TS actually enforces types. |
-| `typescript@7.0.x` | Editor/tooling | 7.0 is the native (Go) compiler line, GA as npm `latest`. If any tool assumes the old JS `tsc` API, pin to `typescript@5.x` — but for `--noEmit` type-checking in this project, 7.0 is fine. |
+| `planck@1.5.1` | `vite@8`, `typescript@5.9` | Ships ESM (`dist/planck.mjs`) + CJS + bundled `index.d.ts`, **zero runtime deps** → tree-shakes and types out-of-the-box in a Vite/TS project. |
+| `vite@8.4.5` | `typescript@5.9.3` | Vite transpiles via esbuild and does **not** type-check — pair with `tsc --noEmit` or `vite-plugin-checker` so TS actually enforces types. |
+| `typescript@5.9.3` | `@typescript-eslint` 8 | Pinned: `@typescript-eslint` 8 needs TypeScript below 6.1.0. Revisit 7.x once it is supported. |
 | Web Audio `AudioContext` | All modern browsers | Must be created/`resume()`d **after a user gesture** (autoplay policy). Resume the context on first keypress/click or all SFX are silent. |
 | Canvas 2D | All modern browsers | No compatibility concerns; use `ctx.setTransform` + `devicePixelRatio` scaling for crisp rendering on HiDPI displays. |
 ## Sources
