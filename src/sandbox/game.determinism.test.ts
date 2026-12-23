@@ -24,7 +24,7 @@ vi.setConfig({ testTimeout: 30_000 });
  * top of a fixed step (pure functions of the fixed-step timeline, so they stay
  * cadence-independent; a divergence would itself be the failure this gate
  * catches):
- * - Enter on step 0, then the D-05 anchor on ball 1: Space held for exactly 62
+ * - Enter on step 0, then the D-05 anchor on ball 1: Space held for exactly 61
  *   charging steps after the 120-step settle, with lane 401 lit (06-01), so
  *   the first switch is rollover 401 and a skill shot is awarded.
  * - The first non-forfeit bonus tally is ended 10 steps in by a left flipper

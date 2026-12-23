@@ -1,10 +1,10 @@
 /**
- * The scripted v1.0 game: the `main.ts` composition driven by a fixed key
- * timeline plus reactions to session state, at any render cadence.
+ * The scripted game: the `main.ts` composition driven by a fixed key timeline
+ * plus reactions to session state, at any render cadence.
  *
- * Moved here unchanged from `src/sandbox/game.determinism.test.ts`, whose doc
- * block describes the script, so that the cadence proof and the stored v1.0
- * recording (`replay-scenarios.ts`) drive the same game.
+ * The doc block of `src/sandbox/game.determinism.test.ts` describes the script.
+ * It lives here so that this cadence proof and the `game` replay
+ * (`replay-scenarios.ts`) drive the same game.
  */
 
 import { CollisionRouter } from "../app/collision-router";
@@ -33,12 +33,16 @@ const STEP_MS = FIXED_DT * 1000;
 export const EXPECTED_STEPS = 4800;
 const TOTAL_MS = (EXPECTED_STEPS + 0.5) * STEP_MS;
 
-/** D-05: the anchor hold, in charging steps (06-01). */
-const ANCHOR_HOLD_STEPS = 62;
+/**
+ * D-05: the anchor hold, in charging steps (06-01). 61 is the middle of the 60 to
+ * 62 that reach the middle top lane on the refits (08-10). v1.0's recording of the
+ * scripted game holds for 62.
+ */
+const ANCHOR_HOLD_STEPS = 61;
 /**
  * The anchor press: the start lands on step 0 and the ball settles for 120
  * steps (lane 401 lit), so Space goes down on step 121 and comes up on the
- * step after the 62nd charging update.
+ * step after the last charging update.
  */
 const ANCHOR_PRESS_STEP = 121;
 const ANCHOR_RELEASE_STEP = ANCHOR_PRESS_STEP + ANCHOR_HOLD_STEPS;

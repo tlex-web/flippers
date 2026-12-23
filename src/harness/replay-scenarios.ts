@@ -1,21 +1,24 @@
 /**
- * The replays stored in `recordings/v1.0/` (MAINT-01/MAINT-02, plan 07-01).
+ * Nine replays of the game that ships (MAINT-01/MAINT-02, plans 07-01 and 08-15).
  *
  * Each scenario returns its rows as plain doubles, and `replays.record.ts` writes
- * the recordings that are missing. Every `run` throws when nothing happened in it,
- * so a scenario that went quiet can neither be recorded nor compared.
+ * them to `recordings/v1.1/` once the user has approved the table. Every `run`
+ * throws when nothing happened in it, so a scenario that went quiet can neither be
+ * recorded nor compared. The proof box and `ball-search` have a 0.2 m ball of their
+ * own; everything else plays the ball of the table.
  *
- * Nothing compares today's game with the v1.0 recordings any more: they hold the
- * 0.2 m ball on the v1.0 table, and four of them a hidden world step in `addBall`.
- * Commits ec3f8e2 and 5f8650f can still replay them. Never edit or re-record one.
+ * `recordings/v1.0/` holds the same nine scenarios of v1.0: its 0.2 m ball on its
+ * own table, four of them with a hidden world step in `addBall`. This file no longer
+ * plays them; commits ec3f8e2 and 5f8650f do. Never edit or re-record one.
  */
 
 import { CollisionRouter } from "../app/collision-router";
 import { FlipperController } from "../control/flipper-controller";
 import { PlungerController } from "../control/plunger-controller";
 import { GameSession, type GameSessionOptions, type GameState } from "../game/game-session";
-import { ReactiveElements } from "../game/reactive-elements";
-import { NUDGE_COOLDOWN_STEPS, type NudgeDir } from "../game/tuning";
+import { ReactiveElements, deriveKickFace } from "../game/reactive-elements";
+import { NUDGE_COOLDOWN_STEPS, SLING_MIN_IMPULSE, type NudgeDir } from "../game/tuning";
+import { BALL_RADIUS_M, V1_BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, BallState, CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
 import { ContactFlash } from "../render/contact-flash";
@@ -30,6 +33,7 @@ import {
 } from "../table/spec";
 import { playScriptedGame } from "./scripted-game";
 import { runSoak, type EscapeKind, type LaunchMode, type SoakConfig } from "./soak";
+import { withV1LowerTable } from "./v1-layout";
 
 export interface ReplayScenario {
   readonly name: string;
@@ -128,7 +132,7 @@ function ballById(world: PhysicsWorld, id: BallId): BallState | undefined {
   return world.getBalls().find((b) => b.id === id);
 }
 
-/** The `main.ts` rules composition without its input devices. */
+/** The `main.ts` rules composition without its input devices, around `world`. */
 interface RulesRig {
   readonly world: PlanckWorld;
   readonly session: GameSession;
@@ -139,11 +143,11 @@ interface RulesRig {
 }
 
 function makeRules(
+  world: PlanckWorld,
   spawn: Vec2,
   options: GameSessionOptions,
   onImpulse: (ballId: BallId, ix: number, iy: number) => void,
 ): RulesRig {
-  const world = new PlanckWorld();
   const watched = watchImpulses(world, onImpulse);
   const controller = new FlipperController(world);
   const plunger = new PlungerController(watched);
@@ -418,7 +422,7 @@ const nudge: ReplayScenario = {
     NUDGES.forEach((dir, dirIndex) => {
       let impulses = 0;
       const last = new Map<BallId, readonly [number, number]>();
-      const rig = makeRules(PLUNGER_REST, {}, (id, ix, iy) => {
+      const rig = makeRules(new PlanckWorld(), PLUNGER_REST, {}, (id, ix, iy) => {
         impulses++;
         last.set(id, [ix, iy]);
       });
@@ -461,12 +465,13 @@ const nudge: ReplayScenario = {
   },
 };
 
-/** Spawn that settles into the left hinge pocket (`ball-search.table.test.ts`). */
+/** Spawn that settles into the left hinge pocket of v1.0 (`ball-search.table.test.ts`). */
 const POCKET_SPAWN: Vec2 = { x: 0.741, y: 5.206 };
 
 /**
  * A ball stuck in each hinge pocket of a tilted table: four nudges tilt it, the
- * ball search kicks it free, it drains, and the next ball is served.
+ * ball search kicks it free, it drains, and the next ball is served. The table that
+ * ships has no pocket, so this plays v1.0's lower table with v1.0's ball.
  */
 const ballSearch: ReplayScenario = {
   name: "ball-search",
@@ -499,7 +504,12 @@ const ballSearch: ReplayScenario = {
       let impulses = 0;
       let ix = NaN;
       let iy = NaN;
-      const rig = makeRules({ x, y: POCKET_SPAWN.y }, { ballSaveSteps: 0 }, (_id, jx, jy) => {
+      const world = new PlanckWorld({
+        table: withV1LowerTable(TABLE_SPEC),
+        ballRadius: V1_BALL_RADIUS_M,
+      });
+      const spawn = { x, y: POCKET_SPAWN.y };
+      const rig = makeRules(world, spawn, { ballSaveSteps: 0 }, (_id, jx, jy) => {
         impulses++;
         ix = jx;
         iy = jy;
@@ -516,7 +526,7 @@ const ballSearch: ReplayScenario = {
         },
         (step) => {
           rig.after();
-          const { session, world } = rig;
+          const { session } = rig;
           const b = world.getBalls()[0];
           rows.push([
             side,
@@ -602,13 +612,28 @@ const proofBoxFlippers: ReplayScenario = {
   },
 };
 
-/** The kick threshold 0.02 and the doubles next to it on either side. */
-const THRESHOLD_IMPULSES = [0.019999999999999997, 0.02, 0.020000000000000004] as const;
+/** The double next to the positive number `x`, one up (1) or one down (-1). */
+function nextDouble(x: number, by: 1 | -1): number {
+  const bits = new DataView(new ArrayBuffer(8));
+  bits.setFloat64(0, x);
+  bits.setBigInt64(0, bits.getBigInt64(0) + BigInt(by));
+  return bits.getFloat64(0);
+}
+
+/** The kick threshold of the ball that ships, and the doubles next to it on either side. */
+const THRESHOLD_IMPULSES: readonly number[] = [
+  nextDouble(SLING_MIN_IMPULSE, -1),
+  SLING_MIN_IMPULSE,
+  nextDouble(SLING_MIN_IMPULSE, 1),
+];
+
+/** Planck reports a contact this far outside the side the ball touches (m, 06.3 D-14). */
+const CONTACT_OFFSET_M = 0.0095;
 
 /**
- * Slingshot 300 struck on its face at the threshold, with the same impulse on a
- * wall in the same batch: slings flash through the rules, so the wall is what
- * `ContactFlash`, which shares the threshold, can react to.
+ * Slingshot 300 struck in the middle of its face at the threshold, with the same
+ * impulse on a wall in the same batch: slings flash through the rules, so the wall
+ * is what `ContactFlash`, which shares the threshold, can react to.
  */
 const slingThreshold: ReplayScenario = {
   name: "sling-threshold",
@@ -618,7 +643,22 @@ const slingThreshold: ReplayScenario = {
     const elements = resolve(TABLE_SPEC);
     const wall = elements.find((el) => el.kind === "wall");
     if (!wall) throw new Error("sling-threshold: no wall on the table");
-    const ball: BallState = { id: 0, x: 1.15, y: 4.07, vx: 0, vy: 0, radius: 0.2, angle: 0 };
+    const sling = elements.find((el) => el.id === 300);
+    const face = sling && deriveKickFace(sling);
+    if (!face) throw new Error("sling-threshold: slingshot 300 has no kick face");
+    /** The point `d` meters out from the middle of the face. */
+    const outFromFace = (d: number): Vec2 => ({
+      x: (face.ax + face.bx) / 2 + d * face.nx,
+      y: (face.ay + face.by) / 2 + d * face.ny,
+    });
+    const ball: BallState = {
+      id: 0,
+      ...outFromFace(BALL_RADIUS_M),
+      vx: 0,
+      vy: 0,
+      radius: BALL_RADIUS_M,
+      angle: 0,
+    };
     const rows = THRESHOLD_IMPULSES.map((normalImpulse) => {
       // The face strike of reactive-elements.test.ts.
       const strike: CollisionEvent = {
@@ -626,7 +666,7 @@ const slingThreshold: ReplayScenario = {
         ballId: 0,
         elementKind: "slingshot",
         elementId: 300,
-        point: { x: 0.911, y: 3.973 },
+        point: outFromFace(CONTACT_OFFSET_M),
         normalImpulse,
       };
       const batch = [strike, { ...strike, elementKind: "wall", elementId: wall.id } as const];
@@ -661,7 +701,9 @@ const slingThreshold: ReplayScenario = {
       reactive.service();
       return [normalImpulse, points, ix, iy, flashes];
     });
-    requireActivity("sling-threshold", "kicks and flashes", rows.filter((r) => r[4] === 1).length);
+    requireActivity("sling-threshold", "hit that scores", rows.filter((r) => r[1] !== 0).length);
+    requireActivity("sling-threshold", "hit without points", rows.filter((r) => r[1] === 0).length);
+    requireActivity("sling-threshold", "flash", rows.filter((r) => r[4] === 1).length);
     return rows;
   },
 };
