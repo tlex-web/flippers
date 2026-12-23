@@ -17,12 +17,12 @@ Points, timers and counts marked "about" are starting values to tune by playing.
 
 ### Rescale
 
-- [ ] **BALL-01**: Player plays with a smaller ball whose radius the user picked by playing builds at 0.12, 0.10 and 0.09 m (v1.0: 0.20 m)
-- [ ] **BALL-02**: At least half of the flips from the root of the bat (d < 0.25 m) clear the slingshot in the 06.3 root-shot probe (v1.0: 10 of 139), and mid-bat-to-tip flips keep zero own-sling failures
-- [ ] **BALL-03**: Plunger, nudge, bumper, slingshot and kickback speeds match v1.0 at the new ball size, unless the user retunes one by hand
-- [ ] **BALL-04**: The user approves flipper feel ("heavy, not floaty") and how often the ball drains, by hand at 60 and 144 Hz on the refitted table
-- [ ] **BALL-05**: The ball never escapes and does not get stuck: soak gates pass, every deliberately failing control still fails at the new size, and idle-flipper drops still in play after 40 s are no more frequent than in v1.0 (6 of 150)
-- [ ] **BALL-06**: Player can follow the smaller ball easily against the dark playfield (bright rim and highlight), approved by eye
+- [x] **BALL-01**: Player plays with a smaller ball whose radius the user picked by playing builds at 0.12, 0.10 and 0.09 m (v1.0: 0.20 m)
+- [x] **BALL-02**: At least half of the flips from the root of the bat (d < 0.25 m) clear the slingshot in the 06.3 root-shot probe (v1.0: 10 of 139), and mid-bat-to-tip flips keep zero own-sling failures
+- [x] **BALL-03**: Plunger, nudge, bumper, slingshot and kickback speeds match v1.0 at the new ball size, unless the user retunes one by hand
+- [x] **BALL-04**: The user approves flipper feel ("heavy, not floaty") and how often the ball drains, by hand at 60 and 144 Hz on the refitted table
+- [x] **BALL-05**: The ball never escapes and does not get stuck: soak gates pass, every deliberately failing control still fails at the new size, and idle-flipper drops still in play after 40 s are no more frequent than in v1.0 (6 of 150)
+- [x] **BALL-06**: Player can follow the smaller ball easily against the dark playfield (bright rim and highlight), approved by eye
 
 ### Targets
 
@@ -107,12 +107,12 @@ Each requirement maps to exactly one phase of `ROADMAP.md`.
 |-------------|-------|--------|
 | MAINT-01 | Phase 7 | Complete |
 | MAINT-02 | Phase 7 | Complete |
-| BALL-01 | Phase 8 | Pending |
-| BALL-02 | Phase 8 | Pending |
-| BALL-03 | Phase 8 | Pending |
-| BALL-04 | Phase 8 | Pending |
-| BALL-05 | Phase 8 | Pending |
-| BALL-06 | Phase 8 | Pending |
+| BALL-01 | Phase 8 | Complete |
+| BALL-02 | Phase 8 | Complete |
+| BALL-03 | Phase 8 | Complete |
+| BALL-04 | Phase 8 | Complete |
+| BALL-05 | Phase 8 | Complete |
+| BALL-06 | Phase 8 | Complete |
 | TARG-01 | Phase 9 | Pending |
 | TARG-02 | Phase 9 | Pending |
 | SCOOP-01 | Phase 9 | Pending |

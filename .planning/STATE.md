@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
-status: executing
-stopped_at: Completed 08-17-PLAN.md
-last_updated: "2026-12-23T22:19:03.249Z"
+status: verifying
+stopped_at: Completed 08-18-PLAN.md
+last_updated: "2026-12-23T23:34:22.962Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: a0caeca40df67068f1b1ca92a4f03bd8ef473ef2
+state_head: c6054ac8ec7d5efcd4eaf4add0735bec6dade1a8
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 25
+  completed_plans: 26
   percent: 17
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
 Plan: 18 of 18
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-23 — Phase 08 execution started
 
 Progress: [██░░░░░░░░] 17%
@@ -180,6 +180,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P15 | 17min | 2 tasks | 15 files |
 | Phase 08 P16 | 31min | 2 tasks | 25 files |
 | Phase 08 P17 | 33min | 2 tasks | 13 files |
+| Phase 08 P18 | 20min | 3 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -253,6 +254,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: The user had both fixed before session 2 after all, as refit round 2 of 2: a sling fires only on its front (addb947, 25% fewer sling kicks a minute), and the ball save's post is a wide bar that kicks through the gap (3a63008, 77% of early drains sent back; 43% before, 84% on v1.0). It replaces D-07 of Phase 6. No refit round is left
 - [Phase 08]: Review round 2 found no defect in play, so the 0.10 m table goes to session 2 as it is; only comments and records changed
 - [Phase 08]: Both review rounds are closed on 033b087; nothing in src, scripts or index.html changes until the user has played
+- [Phase 08]: User decision, session 2, 2026-12-24: the 0.10 m table is approved at 60 and at 144 Hz for how the bats feel, how often it drains and how easy the ball is to follow (08-18).
+- [Phase 08]: The approved table is on record in src/harness/recordings/v1.1 and replay-v11.test.ts compares every unit run with it bit for bit; from Phase 9 on a difference has to be explained, never recorded over (08-18).
 
 ### Pending Todos
 
@@ -262,8 +265,6 @@ Roadmap choices for v1.1 (2026-12-22):
 
 v1.1 concerns:
 
-- [Phase 7 → 8]: The FLIP-04 gate now flings its ball at a bat in all 210 cases (07-08), but in 205 of them the bat is still held at that first, 104.7 m/s hit. A fast ball into a bat in full sweep is barely tested (16 hits above 40 m/s). Changing that means editing the launch in `soak.ts`. Phase 8 owns it (07 deferred-items.md).
-- [Phase 7 → 8]: The FLIP-04 gate misses a ball that sinks through a bat over several steps. At 0.2 m the first cases appear at 16 to 20 m/s; a full plunge is 11.9 m/s, so play is covered. Phase 8 owns the check.
 - [Phase 8, 9, 11]: These need research when planned: refit geometry and drain rate, saucer capture and eject, and save, lock and tilt rules.
 - [Phase 10 → 11]: RANK-01's first-jackpot promotion can only be connected in Phase 11; check RANK-01 again there.
 
@@ -272,7 +273,7 @@ Resolved v1.0 items were cleared at milestone close. Open items carried into the
 - [Phase 1/2]: Phases 1 and 2 have no VALIDATION.md, and Phase 2 has no SECURITY.md. Both predate those audits.
 - [Phase 3 → 5]: `#ef476f` is shared by the drain, the velocity arrow and the full meter (03-UI-REVIEW carry-forward).
 - [Phase 06.2]: 06.2-REVIEW-DISPOSITION.md has 6 open rows, untriaged. WR-01 is the most visible: a search give-up removes the ball mid-table while the drain cue and apron flash fire at the drain.
-- [Phase 06.3]: 06.3-REVIEW-DISPOSITION.md has 6 open info rows (IN-02..IN-07). IN-03: the trimmed obtuse corner acts as a kick zone on the passive face, and the `SLING_FACE_TOL` comment is stale.
+- [Phase 06.3]: 06.3-REVIEW-DISPOSITION.md still says open for IN-02..IN-07, but all six are closed in Phase 8 (`08-REVIEW-LEDGER.md`).
 - [Phase 06.4]: 06.4-REVIEW-DISPOSITION.md has 6 open rows. WR-01: the `apply-view.test.ts` boot-call guard can't fail. IN-01: bar row 2 may overflow below about 345 px with a 7-digit muted score (unmeasured).
 - [Phase 06.4.1]: 06.4.1-REVIEW-DISPOSITION.md has 4 rows deferred under 06.4.1.1 D-09. There are also favicon-gate residuals (a `rel=manifest` data: JSON case; jsdom vs browser XML parity), and `06.4.1-02-SUMMARY.md` frontmatter is not parseable YAML.
 - [Phase 06.4.1.1]: 06.4.1.1-REVIEW-DISPOSITION.md has 6 open info rows (IN-01..IN-06). The UI review asks to measure the bar hint at 320 and 345 px, where it may clip to "…← →…".
@@ -307,8 +308,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T22:19:02.086Z
-Stopped at: Completed 08-17-PLAN.md
+Last session: 2026-12-23T23:34:22.000Z
+Stopped at: Completed 08-18-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
