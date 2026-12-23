@@ -64,11 +64,11 @@ The order follows what depends on what. Every shot, target and mission sits on t
   - The refactor stores launch, nudge, ball-search and sling-threshold impulses as speeds, derives the plunger rest position from the radius, gives each physics world its own radius (the proof box stays at 0.2 m), and makes tests import the radius instead of repeating 0.2. Criteria 3 to 5 prepare BALL-01, BALL-03 and BALL-05.
   - Nothing here may change play on purpose. A change that alters a replay belongs in the next phase.
 
-**Plans**: 8 plans (8 waves)
+**Plans**: 1/8 plans executed (8 waves)
 
 Plans:
 **Wave 1**
-- [ ] 07-01-PLAN.md — Record v1.0 play as exact doubles, compare it in every test run, and add `npm run check` [wave 1]
+- [x] 07-01-PLAN.md — Record v1.0 play as exact doubles, compare it in every test run, and add `npm run check` [wave 1]
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 07-02-PLAN.md — Vite 8.4.5, `npm audit fix` and Planck 1.5.1, one commit each [wave 2]
@@ -209,7 +209,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 7. Updates & Groundwork | 0/8 | Not started | - |
+| 7. Updates & Groundwork | 1/8 | In Progress | - |
 | 8. Smaller Ball & Table Refit | 0/TBD | Not started | - |
 | 9. New Targets | 0/TBD | Not started | - |
 | 10. Missions & Ranks | 0/TBD | Not started | - |

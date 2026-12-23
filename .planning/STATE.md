@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Rescale & Progression
-current_phase: 7
+current_phase: 07
 current_phase_name: Updates & Groundwork
 status: executing
-stopped_at: Phase 7 planned (8 plans); execution not started
-last_updated: "2026-12-22T23:22:50.491Z"
+stopped_at: Completed 07-01-PLAN.md
+last_updated: "2026-12-23T00:36:20.191Z"
 last_activity: 2026-12-23
-last_activity_desc: Phase 7 planned (8 plans, 8 waves)
-state_head: 36021647d95e45ce1962a03f6541177ca47f72b5
+last_activity_desc: Phase 07 execution started
+state_head: ab597c2f80c6706eca1b67ef33253cf0c7f3d733
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 8
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-22)
 
 **Core value:** The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpers — feels satisfying, weighty, and true to real pinball.
-**Current focus:** Phase 7 — Updates & Groundwork (milestone v1.1 Rescale & Progression)
+**Current focus:** Phase 07 — Updates & Groundwork
 
 ## Current Position
 
-Phase: 7 (Updates & Groundwork) — READY TO EXECUTE
-Plan: 0 of 8 done (07-01 is next)
+Phase: 07 (Updates & Groundwork) — EXECUTING
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-12-23 — Phase 7 planned (8 plans, 8 waves)
+Last activity: 2026-12-23 — Phase 07 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -154,6 +154,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 06.4.1.1 P05 | 6 min | 2 tasks | 4 files |
 | Phase 06.4.1.1 P06 | 4min | 2 tasks | 4 files |
 | Phase 06.4.1.1 P07 | 3 min | 2 tasks | 2 files |
+| Phase 07 P01 | 33min | 3 tasks | 24 files |
 
 ## Accumulated Context
 
@@ -167,6 +168,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 9]: Combo shots are built with the targets they use, not at the end. The one-ball ledger refactor lands before the saucer.
 - [Phase 11]: The two-ball groundwork is the first wave of this phase, because no requirement belongs to it alone.
 - [Phase 12]: The finale has its own phase and nothing depends on it, so it can be cut cleanly.
+- [Phase 07]: v1.0 play is pinned by nine plain-text recordings compared bit for bit; they are never regenerated to make a check pass.
+- [Phase 07]: root-shot, sling-pinch and presentation.determinism have their own 60 s limit (user decision, 07-01). Global limits are unchanged; any other test file that times out is reported, not raised.
+- [Phase 07]: npm run check proves a commit: the unit suite runs alone after the other checks, and a skipped test fails it.
 
 ### Pending Todos
 
@@ -220,8 +224,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-22
-Stopped at: Phase 7 planned (8 plans); execution not started
+Last session: 2026-12-23T00:36:20.045Z
+Stopped at: Completed 07-01-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
