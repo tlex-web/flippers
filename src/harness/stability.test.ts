@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
+import { FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import { PROOF_BOX_SPEC } from "../table/spec";
+import { PROOF_BOX_BALL_RADIUS_M, PROOF_BOX_WORLD } from "../table/spec";
 import type { BallState, PhysicsWorld } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
 
@@ -192,7 +192,7 @@ function firstMonotonicIncrease(series: readonly number[], absEps: number): numb
 
 describe("resting-ball stillness + kinetic-energy-monotonic proof", () => {
   it("a dropped ball settles to rest and then sits perfectly still (no jitter)", () => {
-    const world: PhysicsWorld = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const world: PhysicsWorld = new PlanckWorld(PROOF_BOX_WORLD);
     // Drop straight down onto the CENTRE of the mirrored pair; held at the droop
     // limit the two bats form a deep, rigid V that catches and steadies the ball.
     world.addBall({ x: 1.0, y: 0.4, vx: 0 });
@@ -223,9 +223,9 @@ describe("resting-ball stillness + kinetic-energy-monotonic proof", () => {
   });
 
   it("a ball seeded into a wall corner settles to rest (no corner-sticking)", () => {
-    const world: PhysicsWorld = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const world: PhysicsWorld = new PlanckWorld(PROOF_BOX_WORLD);
     const b = bounds(world);
-    const r = BALL_RADIUS_M;
+    const r = PROOF_BOX_BALL_RADIUS_M;
     const step = makeStepper(world);
 
     // Hold both flippers RAISED first — lifting the right bat's near-corner base out
@@ -250,7 +250,7 @@ describe("resting-ball stillness + kinetic-energy-monotonic proof", () => {
   });
 
   it("kinetic energy is monotonically non-increasing once undisturbed (never spontaneously gains speed)", () => {
-    const world: PhysicsWorld = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const world: PhysicsWorld = new PlanckWorld(PROOF_BOX_WORLD);
     const b = bounds(world);
     const step = makeStepper(world);
 

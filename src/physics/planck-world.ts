@@ -83,26 +83,22 @@ const CAP_TIP_X = 0.43;
 const CAP_BASE_X = 0.07;
 
 // --- D-01 adaptive angular sub-stepping law -------------------------------- //
-// N = ceil(ω · FLIPPER_LENGTH_M · FIXED_DT / (0.5 · BALL_RADIUS_M)): the number
+// N = ceil(ω · FLIPPER_LENGTH_M · FIXED_DT / (0.5 · ballRadius)): the number
 // of Planck sub-steps that keep the fastest bat's per-sub-step TIP arc below
-// ~half a ball radius, so a whipping thin bat cannot sweep THROUGH the ball
-// between narrow-phase samples (Planck/Box2D TOI sweeps translation — handled by
-// the ball's setBullet — but "can miss" a large rotation; Erin Catto, GDC 2013).
+// ~half a ball radius (of the world's own ball), so a whipping thin bat cannot
+// sweep THROUGH the ball between narrow-phase samples (Planck/Box2D TOI sweeps
+// translation — handled by the ball's setBullet — but "can miss" a large
+// rotation; Erin Catto, GDC 2013).
 // Kept as a pure scalar function of the LIVE joint speed → deterministic, never
 // wall-clock (threat T-02-09 / replay).
-const SUB_STEP_TRAVEL_LIMIT = 0.5 * BALL_RADIUS_M;
 
-/** Sub-step count for a given peak flipper angular speed ω (rad/s). */
-function subStepsFor(omega: number): number {
-  return Math.max(1, Math.ceil((omega * FLIPPER_LENGTH_M * FIXED_DT) / SUB_STEP_TRAVEL_LIMIT));
+/**
+ * Sub-step count for a peak flipper angular speed ω (rad/s), given the farthest
+ * a bat tip may travel in one sub-step (meters).
+ */
+function subStepsFor(omega: number, travelLimit: number): number {
+  return Math.max(1, Math.ceil((omega * FLIPPER_LENGTH_M * FIXED_DT) / travelLimit));
 }
-
-// Secondary cap (D-02): the D-01 count clamped to the bound derived from the
-// pathological-ω ceiling FLIPPER_MAX_ANGULAR_SPEED (≈ N ≤ 4). A BOUND ONLY — the
-// non-penetration guarantee is the sub-stepping, never this clamp (see the
-// FLIPPER_MAX_ANGULAR_SPEED doc block). Computed once at module load (no per-step
-// work); FLIPPER_MAX_ANGULAR_SPEED = 96 → SUB_STEP_N_MAX = 4.
-const SUB_STEP_N_MAX = subStepsFor(FLIPPER_MAX_ANGULAR_SPEED);
 
 /** Internal, mutable view of a ball snapshot (returned read-only as BallState). */
 interface MutableBallState {
@@ -253,13 +249,34 @@ export interface PlanckWorldOptions {
    * The table to build (D-01/D-05). Every static collider and both flipper
    * mounts come from this one spec via a single `resolve()`. Defaults to
    * `TABLE_SPEC`, our original playfield with its two spec-placed flippers.
-   * Harness proofs calibrated against the throwaway rig pass `PROOF_BOX_SPEC`
-   * by name, so this default never moves a calibrated proof.
+   * Harness proofs calibrated against the throwaway rig pass `PROOF_BOX_WORLD`
+   * (its table and its ball radius), so neither default moves a calibrated proof.
    */
   readonly table?: TableSpec;
+
+  /**
+   * Radius (meters) of a ball added without one. Defaults to `BALL_RADIUS_M`.
+   * The sub-step limit and cap follow it, so worlds with different ball sizes
+   * work side by side. Must be finite and above zero.
+   */
+  readonly ballRadius?: number;
 }
 
 export class PlanckWorld implements PhysicsWorld {
+  /** Default radius (meters) of a ball added to this world. */
+  readonly ballRadius: number;
+
+  /** Farthest a bat tip may travel in one sub-step (meters): half a ball radius. */
+  private readonly subStepTravelLimit: number;
+
+  /**
+   * Secondary cap (D-02): the D-01 count at the pathological-ω ceiling
+   * FLIPPER_MAX_ANGULAR_SPEED. A BOUND ONLY — the non-penetration guarantee is
+   * the sub-stepping, never this clamp (see the FLIPPER_MAX_ANGULAR_SPEED doc
+   * block). It is 4 at a 0.2 m ball and grows as the ball shrinks.
+   */
+  private readonly subStepMax: number;
+
   private readonly world: World;
 
   /** Whether balls are created with CCD armed (see PlanckWorldOptions.bullet). */
@@ -341,6 +358,13 @@ export class PlanckWorld implements PhysicsWorld {
   private priming = false;
 
   constructor(options?: PlanckWorldOptions) {
+    const ballRadius = options?.ballRadius ?? BALL_RADIUS_M;
+    if (!Number.isFinite(ballRadius) || ballRadius <= 0) {
+      throw new RangeError(`ballRadius must be a finite number above 0, got ${ballRadius}`);
+    }
+    this.ballRadius = ballRadius;
+    this.subStepTravelLimit = 0.5 * ballRadius;
+    this.subStepMax = subStepsFor(FLIPPER_MAX_ANGULAR_SPEED, this.subStepTravelLimit);
     // CCD defaults ON; the soak's negative control passes { bullet: false }.
     this.bulletEnabled = options?.bullet ?? true;
     // Adaptive angular sub-stepping (D-01) defaults ON; plan 02-05's FLIP-04
@@ -604,7 +628,7 @@ export class PlanckWorld implements PhysicsWorld {
 
   addBall(spec: BallSpec): BallId {
     const id = this.nextId++;
-    const radius = spec.radius ?? BALL_RADIUS_M;
+    const radius = spec.radius ?? this.ballRadius;
     const vx = spec.vx ?? 0;
     const vy = spec.vy ?? 0;
 
@@ -727,9 +751,9 @@ export class PlanckWorld implements PhysicsWorld {
 
     let subSteps = 1;
     if (this.subSteppingEnabled) {
-      subSteps = subStepsFor(omega);
+      subSteps = subStepsFor(omega, this.subStepTravelLimit);
       // Secondary cap (D-02): a BOUND only — never the non-penetration mechanism.
-      if (subSteps > SUB_STEP_N_MAX) subSteps = SUB_STEP_N_MAX;
+      if (subSteps > this.subStepMax) subSteps = this.subStepMax;
     }
     this.lastSubStepCount = subSteps;
 

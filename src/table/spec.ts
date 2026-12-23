@@ -143,6 +143,22 @@ export const PROOF_BOX_SPEC: TableSpec = [
   { id: 1, kind: "flipper", pivot: { x: 1.65, y: 2.6 }, mirror: true },
 ];
 
+/**
+ * The ball radius (meters) every proof-box proof was calibrated with. It never
+ * follows `BALL_RADIUS_M`: the table's ball may change size, the box keeps this.
+ */
+export const PROOF_BOX_BALL_RADIUS_M = 0.2;
+
+/**
+ * World options for the proof box: its geometry and its own ball. Build every
+ * proof-box world from this, spreading it when another option is needed, so a
+ * change to the table's ball cannot move a calibrated proof.
+ */
+export const PROOF_BOX_WORLD = {
+  table: PROOF_BOX_SPEC,
+  ballRadius: PROOF_BOX_BALL_RADIUS_M,
+} as const;
+
 /* ------------------------------------------------------------------------- *
  * The playfield — our original table (D-03), sized from the unchanged Phase-2
  * feel constants (D-04): FLIPPER_LENGTH_M / WIDTH_M = 0.5 / 3.4 ≈ 1/6.8.

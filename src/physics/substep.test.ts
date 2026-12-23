@@ -1,14 +1,13 @@
 import { describe, it, expect } from "vitest";
 
 import {
-  BALL_RADIUS_M,
   FIXED_DT,
   FLIPPER_LENGTH_M,
   FLIPPER_MAX_ANGULAR_SPEED,
   FLIPPER_UP_SPEED,
 } from "./constants";
 import { PlanckWorld } from "./planck-world";
-import { PROOF_BOX_SPEC } from "../table/spec";
+import { PROOF_BOX_BALL_RADIUS_M, PROOF_BOX_WORLD } from "../table/spec";
 
 /**
  * Unit proof of the D-01 adaptive angular sub-stepping law in `PlanckWorld.step()`
@@ -16,7 +15,7 @@ import { PROOF_BOX_SPEC } from "../table/spec";
  * unit-level guard; the full seeded non-penetration PROOF (green with sub-stepping
  * ON, RED at peak ω with it OFF) is plan 02-05's gate.
  *
- * Four properties are pinned:
+ * Properties pinned:
  *   1. The sub-step count follows N = ceil(ω · L · dt / (0.5 · r)): N = 1 at rest,
  *      N = 2 at the feel-tuned FLIPPER_UP_SPEED (30 rad/s).
  *   2. N is bounded by the secondary cap (D-02): it never exceeds N_MAX (≈ 4)
@@ -26,6 +25,8 @@ import { PROOF_BOX_SPEC } from "../table/spec";
  *   4. Collision events ACCUMULATE across sub-steps: a ball in contact during a
  *      sub-stepped (N ≥ 2) step still drains ≥ 1 event — the sub-step loop does
  *      not swallow post-solve events (threat T-02-08).
+ *   5. The limit and the cap belong to one world and follow its ball radius
+ *      (threat T-07-11), and a radius that is not a positive number is refused.
  *
  * `PlanckWorld` is only CONSTRUCTED here (no `planck` symbol is imported — the
  * single-import invariant, D-05). `lastSubStepCount` is a concrete-class diagnostic
@@ -35,11 +36,11 @@ import { PROOF_BOX_SPEC } from "../table/spec";
 
 // The D-01/D-02 law recomputed independently in the test so a regression in EITHER
 // the FLIPPER_MAX_ANGULAR_SPEED constant or the adapter's formula is caught here.
-function subStepsFor(omega: number): number {
-  return Math.max(1, Math.ceil((omega * FLIPPER_LENGTH_M * FIXED_DT) / (0.5 * BALL_RADIUS_M)));
+function subStepsFor(omega: number, ballRadius: number = PROOF_BOX_BALL_RADIUS_M): number {
+  return Math.max(1, Math.ceil((omega * FLIPPER_LENGTH_M * FIXED_DT) / (0.5 * ballRadius)));
 }
 
-/** Cap-derived bound on N (D-02). With the tuned constants this is 4. */
+/** Cap-derived bound on N (D-02). With the proof box's 0.2 m ball this is 4. */
 const N_MAX = subStepsFor(FLIPPER_MAX_ANGULAR_SPEED);
 
 /** Expected N at the feel-tuned raise speed (the D-01 formula → 2). */
@@ -54,6 +55,28 @@ function settleAtRest(world: PlanckWorld): void {
   for (let i = 0; i < 40; i++) world.step(FIXED_DT);
 }
 
+/**
+ * Raise the left bat of every world at FLIPPER_UP_SPEED, stepping the worlds in
+ * turn, and return each one's peak sub-step count.
+ */
+function peakSubStepsSideBySide(worlds: readonly PlanckWorld[]): number[] {
+  for (const world of worlds) {
+    settleAtRest(world);
+    world.setFlipperMotor(LEFT_ID, -1);
+    world.step(FIXED_DT);
+    world.step(FIXED_DT);
+    world.setFlipperMotor(LEFT_ID, +1);
+  }
+  const peaks = worlds.map(() => 0);
+  for (let i = 0; i < 5; i++) {
+    worlds.forEach((world, w) => {
+      world.step(FIXED_DT);
+      peaks[w] = Math.max(peaks[w] ?? 0, world.lastSubStepCount);
+    });
+  }
+  return peaks;
+}
+
 describe("adaptive angular sub-stepping law (D-01) + cap (D-02) + off-switch", () => {
   it("the D-01/D-02 formula gives N=2 at up-speed and N_MAX=4 (numeric sanity)", () => {
     // Pin the numbers the phase reasons about, independent of the running engine:
@@ -63,7 +86,7 @@ describe("adaptive angular sub-stepping law (D-01) + cap (D-02) + off-switch", (
   });
 
   it("runs N = 1 sub-step when every flipper is at rest", () => {
-    const world = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const world = new PlanckWorld(PROOF_BOX_WORLD);
     settleAtRest(world);
     // One more step from the quiescent state: ω ≈ 0 → N = 1.
     world.step(FIXED_DT);
@@ -71,7 +94,7 @@ describe("adaptive angular sub-stepping law (D-01) + cap (D-02) + off-switch", (
   });
 
   it("runs N = 2 sub-steps when a flipper is driven to FLIPPER_UP_SPEED", () => {
-    const world = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const world = new PlanckWorld(PROOF_BOX_WORLD);
     settleAtRest(world);
 
     // Nudge off the rest limit into mid-arc (a bat jammed on a joint limit reads
@@ -95,7 +118,7 @@ describe("adaptive angular sub-stepping law (D-01) + cap (D-02) + off-switch", (
   });
 
   it("bounds N to the D-02 cap (≤ N_MAX) under a hard, sustained motor drive", () => {
-    const world = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const world = new PlanckWorld(PROOF_BOX_WORLD);
 
     // Drive BOTH flippers hard, alternating so they never jam on a limit (a bat
     // pinned against a limit reads ω ≈ 0 and would understate N). Assert the
@@ -116,7 +139,7 @@ describe("adaptive angular sub-stepping law (D-01) + cap (D-02) + off-switch", (
   });
 
   it("forces N = 1 with { subStepping: false } even at full flipper speed", () => {
-    const world = new PlanckWorld({ table: PROOF_BOX_SPEC, subStepping: false });
+    const world = new PlanckWorld({ ...PROOF_BOX_WORLD, subStepping: false });
 
     let peak = 0;
     for (let i = 0; i < 30; i++) {
@@ -132,14 +155,14 @@ describe("adaptive angular sub-stepping law (D-01) + cap (D-02) + off-switch", (
   });
 
   it("accumulates collision events across a sub-stepped (N ≥ 2) contacting step", () => {
-    const world = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const world = new PlanckWorld(PROOF_BOX_WORLD);
     world.setFlipperMotor(0, 0);
     world.setFlipperMotor(1, 0);
 
     // Ball resting on the floor (bottom at y = HEIGHT_M = 3) → a ball-wall contact
     // that fires a post-solve event every step while the ball is awake. It sits at
     // x = 1.5, clear of both flippers, so the ONLY contact is ball↔floor.
-    world.addBall({ x: 1.5, y: 3 - BALL_RADIUS_M });
+    world.addBall({ x: 1.5, y: 3 - PROOF_BOX_BALL_RADIUS_M });
 
     let totalEvents = 0;
     let contactingSubSteppedSteps = 0;
@@ -160,5 +183,40 @@ describe("adaptive angular sub-stepping law (D-01) + cap (D-02) + off-switch", (
     // ...and at least one of those events was drained on a genuinely sub-stepped
     // (N ≥ 2) step — proving cross-sub-step accumulation, not a lucky single-step.
     expect(contactingSubSteppedSteps).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("each world has its own ball radius and sub-step limit", () => {
+  it("a 0.1 m world needs more sub-steps than a 0.2 m world alive at the same time", () => {
+    // In both build orders: neither the first world nor the last may set the limit.
+    const big = (): PlanckWorld => new PlanckWorld(PROOF_BOX_WORLD);
+    const small = (): PlanckWorld => new PlanckWorld({ ...PROOF_BOX_WORLD, ballRadius: 0.1 });
+
+    expect(subStepsFor(FLIPPER_UP_SPEED, 0.1)).toBe(3);
+    expect(peakSubStepsSideBySide([big(), small()])).toEqual([N_AT_UP_SPEED, 3]);
+    expect(peakSubStepsSideBySide([small(), big()])).toEqual([3, N_AT_UP_SPEED]);
+  });
+
+  it("the cap follows the radius too: a 0.05 m world may go past the 0.2 m world's cap", () => {
+    const [small, big] = peakSubStepsSideBySide([
+      new PlanckWorld({ ...PROOF_BOX_WORLD, ballRadius: 0.05 }),
+      new PlanckWorld(PROOF_BOX_WORLD),
+    ]);
+    expect(small).toBeGreaterThan(N_MAX);
+    expect(big).toBe(N_AT_UP_SPEED);
+  });
+
+  it("addBall without a radius gives a ball of the world's radius, and an explicit one still wins", () => {
+    const world = new PlanckWorld({ ...PROOF_BOX_WORLD, ballRadius: 0.1 });
+    expect(world.ballRadius).toBe(0.1);
+    world.addBall({ x: 0.6, y: 0.5 });
+    world.addBall({ x: 1.4, y: 0.5, radius: 0.15 });
+    expect(world.getBalls().map((b) => b.radius)).toEqual([0.1, 0.15]);
+  });
+
+  it.each([0, -1, NaN, Infinity])("refuses a ball radius of %s", (ballRadius) => {
+    const make = (): PlanckWorld => new PlanckWorld({ ...PROOF_BOX_WORLD, ballRadius });
+    expect(make).toThrow(RangeError);
+    expect(make).toThrow(String(ballRadius));
   });
 });

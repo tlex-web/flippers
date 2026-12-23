@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import { FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import { PROOF_BOX_SPEC } from "../table/spec";
+import { PROOF_BOX_WORLD } from "../table/spec";
 import type { BallState, PhysicsWorld } from "../physics/types";
 import { FixedStepLoop } from "./loop";
 
@@ -55,7 +55,7 @@ interface Rig {
 }
 
 function makeRig(): Rig {
-  const world: PhysicsWorld = new PlanckWorld({ table: PROOF_BOX_SPEC });
+  const world: PhysicsWorld = new PlanckWorld(PROOF_BOX_WORLD);
   world.addBall(START);
   return { loop: new FixedStepLoop(world), world };
 }

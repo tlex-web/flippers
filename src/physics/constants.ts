@@ -208,7 +208,8 @@ export const FLIPPER_UPPER_ANGLE = Math.PI / 8;
  * exists to keep `N` bounded against a *pathological* ω that would otherwise blow
  * the 16.6 ms frame budget (threat T-02-07 — availability/feel DoS).
  *
- * Sized so `N ≤ ~4` at any ω: N = 4 corresponds to
+ * Sized so `N ≤ ~4` at any ω with a 0.2 m ball (a smaller ball raises the
+ * bound, see `PlanckWorld`): N = 4 corresponds to
  *   ω ≈ 4 · 0.5 · BALL_RADIUS_M / (FLIPPER_LENGTH_M · FIXED_DT)
  *     = 4 · 0.5 · 0.2 / (0.5 · 1/120) = 96 rad/s.
  * At the feel-tuned FLIPPER_UP_SPEED (30 rad/s) N = 2, far under this bound — the

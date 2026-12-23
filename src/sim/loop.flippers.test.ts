@@ -1,6 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { FIXED_DT, FLIPPER_LOWER_ANGLE, FLIPPER_UPPER_ANGLE } from "../physics/constants";
+import {
+  BALL_RADIUS_M,
+  FIXED_DT,
+  FLIPPER_LOWER_ANGLE,
+  FLIPPER_UPPER_ANGLE,
+} from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type {
   BallState,
@@ -161,6 +166,7 @@ const ANGLE_DELTAS = [0.01, -0.02] as const;
  * `angleHistory[k]` holds the angles after k steps.
  */
 class SpyWorld implements PhysicsWorld {
+  readonly ballRadius = BALL_RADIUS_M;
   steps = 0;
   readonly angleHistory: number[][];
   private readonly flippers: { -readonly [K in keyof FlipperState]: FlipperState[K] }[];

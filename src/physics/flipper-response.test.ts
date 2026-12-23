@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { FIXED_DT } from "./constants";
 import { PlanckWorld } from "./planck-world";
 import type { PhysicsWorld } from "./types";
-import { PROOF_BOX_SPEC } from "../table/spec";
+import { PROOF_BOX_WORLD } from "../table/spec";
 import { FixedStepLoop } from "../sim/loop";
 
 /**
@@ -64,7 +64,7 @@ const WORLDS = [
   { name: "TABLE_SPEC", make: (): PhysicsWorld => new PlanckWorld() },
   {
     name: "PROOF_BOX_SPEC",
-    make: (): PhysicsWorld => new PlanckWorld({ table: PROOF_BOX_SPEC }),
+    make: (): PhysicsWorld => new PlanckWorld(PROOF_BOX_WORLD),
   },
 ] as const;
 

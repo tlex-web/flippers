@@ -18,14 +18,9 @@
  * for the negative control ONLY, proving the gate goes RED on real tunneling.
  */
 
-import {
-  BALL_RADIUS_M,
-  FIXED_DT,
-  FLIPPER_LOWER_ANGLE,
-  FLIPPER_UPPER_ANGLE,
-} from "../physics/constants";
+import { FIXED_DT, FLIPPER_LOWER_ANGLE, FLIPPER_UPPER_ANGLE } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import { PROOF_BOX_SPEC } from "../table/spec";
+import { PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
 import type { TableSpec } from "../table/spec";
 import { flipperSweptTunnel, sweptEscaped } from "./containment";
 import { mulberry32 } from "./prng";
@@ -98,6 +93,8 @@ export interface SoakConfig {
    * The table the DEFAULT Planck factory builds. Defaults to `PROOF_BOX_SPEC`,
    * the calibrated fixture every Phase-1/2 gate (proof-box soak, FLIP-04, the
    * negative controls) assumes; pass `TABLE_SPEC` to soak the real playfield.
+   * The proof box always gets its own 0.2 m ball (`PROOF_BOX_WORLD`); any other
+   * table gets the shipped one.
    * Ignored when a custom `makeWorld` is supplied.
    */
   readonly table?: TableSpec;
@@ -220,8 +217,8 @@ const MAX_FLIPPER_PHASE_STEPS = 60;
 
 /**
  * Max origin draws per case before the clearance filter gives up. A drawn
- * origin strictly closer than `BALL_RADIUS_M + LAUNCH_MARGIN` to a solid
- * boundary segment (or than `radius + BALL_RADIUS_M + LAUNCH_MARGIN` to a
+ * origin strictly closer than `ballRadius + LAUNCH_MARGIN` to a solid
+ * boundary segment (or than `radius + ballRadius + LAUNCH_MARGIN` to a
  * circle's center) is redrawn from the SAME case stream; if every draw is
  * rejected the run THROWS naming the case seed, so a spawn region with no
  * valid origin fails loudly instead of silently skipping cases. The first
@@ -314,13 +311,13 @@ type OriginFilter = (x: number, y: number) => boolean;
 
 /**
  * Origin clearance filter, read off the interface alone: a spawn point is
- * clear iff it is at least `BALL_RADIUS_M + LAUNCH_MARGIN` from every solid
- * boundary segment and at least `radius + BALL_RADIUS_M + LAUNCH_MARGIN` from
+ * clear iff it is at least `ballRadius + LAUNCH_MARGIN` from every solid
+ * boundary segment and at least `radius + ballRadius + LAUNCH_MARGIN` from
  * every circle element's center (bumpers are circles, not segments, so the
  * boundary alone would let a ball spawn inside one).
  */
 function originClearanceFilter(world: PhysicsWorld, boundary: readonly Segment[]): OriginFilter {
-  const clearance = BALL_RADIUS_M + LAUNCH_MARGIN;
+  const clearance = world.ballRadius + LAUNCH_MARGIN;
   const circles = world
     .getElements()
     .map((el) => el.circle)
@@ -419,10 +416,11 @@ function makeCaseParams(
   config: SoakConfig,
   target: Vec2,
   bounds: Bounds,
+  ballRadius: number,
   isClear: OriginFilter,
 ): CaseParams {
   const rng = mulberry32(caseSeed);
-  const margin = BALL_RADIUS_M + LAUNCH_MARGIN;
+  const margin = ballRadius + LAUNCH_MARGIN;
 
   // Origin: the explicit spawn box when configured; otherwise an interior point
   // in the upper region (above the thin wall / flipper targets) so aimed
@@ -500,6 +498,7 @@ function runCase(
   makeWorld: (options: { readonly bullet: boolean }) => PhysicsWorld,
 ): { failure: SoakFailure | null; steps: number } {
   const world = makeWorld({ bullet });
+  const ballRadius = world.ballRadius;
   const boundary = world.getBoundarySegments();
   const bounds = boundsOf(boundary);
   const thin = config.aimTarget ?? thinWallTarget(boundary);
@@ -511,6 +510,7 @@ function runCase(
     config,
     thin,
     bounds,
+    ballRadius,
     originClearanceFilter(world, boundary),
   );
 
@@ -531,11 +531,11 @@ function runCase(
     y: launch.originY,
     vx: launch.vx,
     vy: launch.vy,
-    radius: BALL_RADIUS_M,
+    radius: ballRadius,
   });
 
   // Swept check uses a slop-aware effective radius (see CONTACT_SLOP).
-  const effRadius = BALL_RADIUS_M - CONTACT_SLOP;
+  const effRadius = ballRadius - CONTACT_SLOP;
   const totalSteps = Math.max(1, Math.round(config.durationSeconds / FIXED_DT));
 
   let prevX = launch.originX;
@@ -639,7 +639,7 @@ function runCase(
         flipperSweptTunnel(
           prev,
           next,
-          BALL_RADIUS_M,
+          ballRadius,
           { x: fl.pivotX, y: fl.pivotY },
           fl.length,
           fl.tipRadius,
@@ -707,8 +707,9 @@ export function runSoak(config: SoakConfig): SoakResult {
   // default (true) applies. `bullet` is passed independently so the two switches
   // stay orthogonal (CCD vs the rotational sub-stepping guarantee). The table is
   // named explicitly (default PROOF_BOX_SPEC) so the calibrated gates never
-  // depend on the adapter's own default.
+  // depend on the adapter's own default, and the box brings its own ball radius.
   const table = config.table ?? PROOF_BOX_SPEC;
+  const tableOptions = table === PROOF_BOX_SPEC ? PROOF_BOX_WORLD : { table };
   const makeWorld =
     config.makeWorld ??
     ((options) =>
@@ -717,8 +718,8 @@ export function runSoak(config: SoakConfig): SoakResult {
         // applies (exactOptionalPropertyTypes forbids passing an explicit
         // `undefined`); pass the concrete boolean only for the teeth control.
         config.subStepping === undefined
-          ? { bullet: options.bullet, table }
-          : { bullet: options.bullet, subStepping: config.subStepping, table },
+          ? { ...tableOptions, bullet: options.bullet }
+          : { ...tableOptions, bullet: options.bullet, subStepping: config.subStepping },
       ));
   const caseSeeds = config.seeds ? [...config.seeds] : deriveSeeds(config.seed, config.cases);
 

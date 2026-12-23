@@ -96,6 +96,10 @@ export class ReactiveSoakWorld implements PhysicsWorld {
     this.rules = new ReactiveElements(slice, this.router, ALWAYS_LIVE, undefined, hooks);
   }
 
+  get ballRadius(): number {
+    return this.inner.ballRadius;
+  }
+
   /** Kicks the rules have applied through this world since construction (post kicks included). */
   get kicks(): number {
     return this.kickCount;

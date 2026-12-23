@@ -1,14 +1,13 @@
 import { describe, it, expect } from "vitest";
 
 import {
-  BALL_RADIUS_M,
   FIXED_DT,
   FLIPPER_HALF_WIDTH_M,
   FLIPPER_LENGTH_M,
   FLIPPER_UP_SPEED,
 } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import { PROOF_BOX_SPEC } from "../table/spec";
+import { PROOF_BOX_BALL_RADIUS_M, PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
 import type { TableSpec } from "../table/spec";
 import type { PhysicsWorld } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
@@ -153,7 +152,7 @@ const SUSTAIN_STEPS = 3;
  * — so the honest v = ω·r comparison uses it, not the nominal horizontal reach).
  */
 function launchAtRadius(rFrac: number): LaunchResult {
-  const world: PhysicsWorld = new PlanckWorld({ table: OPEN_PROOF_BOX });
+  const world: PhysicsWorld = new PlanckWorld({ ...PROOF_BOX_WORLD, table: OPEN_PROOF_BOX });
   const step = makeStepper(world);
   const fl = world.getFlippers()[0];
   if (!fl) throw new Error("expected the left flipper");
@@ -176,9 +175,9 @@ function launchAtRadius(rFrac: number): LaunchResult {
   // Place the ball just above the bat face at horizontal reach r. The TRUE contact
   // radius is the pivot→ball distance (the face gap makes it > r, and dominates for
   // a base hit) — this is the radius the v = ω·r launch actually scales with.
-  const gap = BALL_RADIUS_M + FLIPPER_HALF_WIDTH_M + 0.01;
+  const gap = PROOF_BOX_BALL_RADIUS_M + FLIPPER_HALF_WIDTH_M + 0.01;
   const contactRadius = Math.hypot(r, gap);
-  world.addBall({ x: px + r, y: py - gap, vx: 0, vy: 0, radius: BALL_RADIUS_M });
+  world.addBall({ x: px + r, y: py - gap, vx: 0, vy: 0, radius: PROOF_BOX_BALL_RADIUS_M });
 
   // Raise (flick, motor +1 = the FSM's press command) and record the ball speed
   // each step; keep the far flipper DROOPED and out of the flung ball's path.
@@ -276,7 +275,7 @@ interface CradleTrace {
  * release the hold to show the ball then does NOT stay put.
  */
 function cradleTrace(hold: boolean): CradleTrace {
-  const world: PhysicsWorld = new PlanckWorld({ table: PROOF_BOX_SPEC });
+  const world: PhysicsWorld = new PlanckWorld(PROOF_BOX_WORLD);
   const step = makeStepper(world);
   const fl = world.getFlippers()[0];
   if (!fl) throw new Error("expected the left flipper");
@@ -291,7 +290,7 @@ function cradleTrace(hold: boolean): CradleTrace {
 
   // Drop the ball onto the bat's base reach, BELOW the thin wall (y=2.0).
   const dropEnergyBefore = 0;
-  world.addBall({ x: px + 0.1, y: py - 0.3, vx: 0, vy: 0, radius: BALL_RADIUS_M });
+  world.addBall({ x: px + 0.1, y: py - 0.3, vx: 0, vy: 0, radius: PROOF_BOX_BALL_RADIUS_M });
 
   // Settle.
   const confirm = Math.round(0.5 / FIXED_DT);

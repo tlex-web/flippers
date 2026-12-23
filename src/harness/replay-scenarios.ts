@@ -25,7 +25,7 @@ import {
   OPEN_FIELD_REGION,
   PLAYFIELD_CENTER_X,
   PLUNGER_REST,
-  PROOF_BOX_SPEC,
+  PROOF_BOX_WORLD,
   TABLE_SPEC,
 } from "../table/spec";
 import { playScriptedGame } from "./scripted-game";
@@ -248,7 +248,7 @@ const proofBoxLoop: ReplayScenario = {
   cadences: RENDER_RATES,
   run(frameMs) {
     const steps = 1200;
-    const world = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const world = new PlanckWorld(PROOF_BOX_WORLD);
     const id = world.addBall({ x: 1.0, y: 0.4, vx: 1.6, vy: 0.5 });
     const rows: number[][] = [];
     let contacts = 0;
@@ -564,7 +564,7 @@ const proofBoxFlippers: ReplayScenario = {
   run(frameMs) {
     const steps = 1200;
     const reverseEvery = 24;
-    const world = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const world = new PlanckWorld(PROOF_BOX_WORLD);
     const ids = batIds(world);
     const id = world.addBall({ x: 1.3, y: 1.6 });
     const rows: number[][] = [];

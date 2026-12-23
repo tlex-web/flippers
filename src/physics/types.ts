@@ -39,7 +39,7 @@ export interface BallSpec {
   /** Initial linear velocity (m/s). Defaults to 0. */
   readonly vx?: number;
   readonly vy?: number;
-  /** Radius (meters). Defaults to the reference-anchored `BALL_RADIUS_M`. */
+  /** Radius (meters). Defaults to the world's own `ballRadius`. */
   readonly radius?: number;
 }
 
@@ -155,6 +155,8 @@ export interface CollisionEvent {
  * hold these references across a `step()`; copy out what you need.
  */
 export interface PhysicsWorld {
+  /** Default radius (meters) of a ball added to this world. */
+  readonly ballRadius: number;
   /** Advance the simulation by exactly `dtSeconds` (a fixed step). */
   step(dtSeconds: number): void;
   /** Introduce a ball; returns its stable id (N-ball-ready). */

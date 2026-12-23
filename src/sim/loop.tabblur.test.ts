@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { FIXED_DT, MAX_FRAME_MS } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import { PROOF_BOX_SPEC } from "../table/spec";
+import { PROOF_BOX_WORLD } from "../table/spec";
 import type { BallState, PhysicsWorld, Segment } from "../physics/types";
 import { FixedStepLoop } from "./loop";
 
@@ -41,7 +41,7 @@ const FRAME_60_HZ = 1000 / 60;
 const START = { x: 1.0, y: 0.4 } as const;
 
 function makeRig(): { loop: FixedStepLoop; world: PhysicsWorld } {
-  const world: PhysicsWorld = new PlanckWorld({ table: PROOF_BOX_SPEC });
+  const world: PhysicsWorld = new PlanckWorld(PROOF_BOX_WORLD);
   world.addBall(START);
   return { loop: new FixedStepLoop(world), world };
 }
@@ -148,7 +148,7 @@ describe("FixedStepLoop tab-blur / large-dt clamp (threat T-01-02)", () => {
 
 describe("a throwing post-step hook leaves the accumulator consistent (03-REVIEW WR-04)", () => {
   it("the step that ran is subtracted and counted before onPostStep throws", () => {
-    const world = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const world = new PlanckWorld(PROOF_BOX_WORLD);
     world.addBall({ x: 1, y: 1 });
     const loop = new FixedStepLoop(world);
     const throwing = (): void => {

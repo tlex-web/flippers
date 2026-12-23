@@ -5,7 +5,7 @@ import { FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { CollisionEvent, PhysicsWorld } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { PROOF_BOX_SPEC } from "../table/spec";
+import { PROOF_BOX_WORLD } from "../table/spec";
 
 /**
  * CollisionRouter contract (plan 03-06 Task 2, D-11): fixed registration order,
@@ -108,7 +108,7 @@ describe("CollisionRouter (D-11)", () => {
   });
 
   it("driven by a real FixedStepLoop: 5 fixed steps = 5 dispatches over one reused drained view", () => {
-    const world = new PlanckWorld({ table: PROOF_BOX_SPEC });
+    const world = new PlanckWorld(PROOF_BOX_WORLD);
     world.addBall({ x: 0.5, y: 1.79 }); // resting on the thin wall: contacts every step
     const views: (readonly CollisionEvent[])[] = [];
     const source: Pick<PhysicsWorld, "drainEvents"> = {
