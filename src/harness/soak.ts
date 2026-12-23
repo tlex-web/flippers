@@ -18,12 +18,18 @@
  * for the negative control ONLY, proving the gate goes RED on real tunneling.
  */
 
-import { FIXED_DT, FLIPPER_LOWER_ANGLE, FLIPPER_UPPER_ANGLE } from "../physics/constants";
+import {
+  FIXED_DT,
+  FLIPPER_LOWER_ANGLE,
+  FLIPPER_RETURN_SPEED,
+  FLIPPER_UPPER_ANGLE,
+  FLIPPER_UP_SPEED,
+} from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import { PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
 import type { TableSpec } from "../table/spec";
 import { addContacts, countContact } from "./activity";
-import type { ContactCounts, ContactTally } from "./activity";
+import type { ContactCounts, ContactKey, ContactTally } from "./activity";
 import { contactSlop, flipperSweptTunnel, sweptEscaped } from "./containment";
 import { mulberry32 } from "./prng";
 import type { FlipperState, PhysicsWorld, Segment, Vec2 } from "../physics/types";
@@ -180,8 +186,14 @@ export interface SoakFailure {
 
 /** What a soak run really exercised, summed over all its cases. */
 export interface SoakActivity {
-  /** Bat sweeps the case driver started: from rest, or by reversing. */
+  /**
+   * Sweeps the driven bat really made, up or down, read from its angle. A motor
+   * command the bat did not follow is not a flip, and neither is a bat the ball
+   * turned (see `movedByMotor`).
+   */
   readonly flips: number;
+  /** Cases in which the driven bat made at least one such sweep. */
+  readonly sweptCases: number;
   readonly contacts: ContactCounts;
 }
 
@@ -310,6 +322,19 @@ export function circleSweptEscaped(
     }
   }
   return false;
+}
+
+/**
+ * Whether the motor turned this bat over the last step: the way `direction` asks
+ * (+1 raises it away from its rest limit, -1 returns it) and at the motor's own
+ * speed, within 10%. A bat that a ball turns moves at some other speed.
+ */
+function movedByMotor(bat: FlipperState, preAngle: number, direction: number): boolean {
+  if (direction === 0) return false;
+  const rest = bat.restLimitAngle;
+  const raised = Math.abs(bat.angle - rest) - Math.abs(preAngle - rest);
+  const asked = direction > 0 ? FLIPPER_UP_SPEED : FLIPPER_RETURN_SPEED;
+  return Math.abs((direction * raised) / FIXED_DT - asked) < 0.1 * asked;
 }
 
 /** A launch-origin acceptance test (true = the ball may spawn here). */
@@ -502,12 +527,13 @@ function runCase(
   config: SoakConfig,
   bullet: boolean,
   makeWorld: (options: { readonly bullet: boolean }) => PhysicsWorld,
-): { failure: SoakFailure | null; steps: number; activity: SoakActivity } {
+): { failure: SoakFailure | null; steps: number; flips: number; contacts: ContactCounts } {
   const world = makeWorld({ bullet });
   const ownCounts = (world as Partial<SelfCountingWorld>).contactCounts;
-  const contacts: ContactTally = {};
+  const drained: ContactTally = {};
+  const contacts: ContactCounts = ownCounts ?? drained;
   let flips = 0;
-  let drivenDir = 0;
+  let sweptDir = 0; // direction of the last counted sweep
   const ballRadius = world.ballRadius;
   const boundary = world.getBoundarySegments();
   const bounds = boundsOf(boundary);
@@ -559,6 +585,7 @@ function runCase(
   // adapter now, D-05/gap 01). Seeded initial dir + deterministic angles keep replay
   // byte-identical.
   const fl0Init = world.getFlippers()[0];
+  const drivenBat: ContactKey = `flipper${fl0Init?.id ?? 0}`;
   let sweepPrevAngle = fl0Init ? fl0Init.angle : 0;
 
   // Reusable per-flipper pre-step angle buffer (grow-only, index-aligned with
@@ -580,6 +607,7 @@ function runCase(
     // peak ω, avoiding the Box2D limit-jam whose jam-RELEASE burst would rotate the
     // bat a large arc in one step with a stale (≈0) joint speed — defeating the very
     // adaptive sub-stepping the FLIP-04 gate exists to prove.
+    let asked = 0; // what this step asks of the driven bat's motor
     const flippers = world.getFlippers();
     const flPre = flippers[0];
     if (flPre) {
@@ -594,10 +622,7 @@ function runCase(
           flipperDir = -flipperDir; // approaching a limit → sweep back the other way
         }
         world.setFlipperMotor(flPre.id, flipperDir);
-        if (flipperDir !== drivenDir) {
-          flips++;
-          drivenDir = flipperDir;
-        }
+        asked = flipperDir;
         sweepPrevAngle = flPre.angle;
       }
     }
@@ -612,12 +637,23 @@ function runCase(
       preAngles.push(f ? f.angle : NaN);
     }
 
+    const touchesBefore = contacts[drivenBat] ?? 0;
     world.step(FIXED_DT);
     if (ownCounts === undefined) {
       const events = world.drainEvents();
       for (let i = 0; i < events.length; i++) {
         const event = events[i];
-        if (event) countContact(contacts, event);
+        if (event) countContact(drained, event);
+      }
+    }
+
+    // One flip per sweep, on its first step at motor speed that no ball disturbed.
+    const untouched = (contacts[drivenBat] ?? 0) === touchesBefore;
+    const drivenPre = preAngles[0];
+    if (flPre && drivenPre !== undefined && asked !== sweptDir && untouched) {
+      if (movedByMotor(flPre, drivenPre, asked)) {
+        flips++;
+        sweptDir = asked;
       }
     }
 
@@ -705,18 +741,14 @@ function runCase(
             }
           : null,
       };
-      return { failure, steps: step, activity: { flips, contacts: ownCounts ?? contacts } };
+      return { failure, steps: step, flips, contacts };
     }
 
     prevX = nextX;
     prevY = nextY;
   }
 
-  return {
-    failure: null,
-    steps: totalSteps,
-    activity: { flips, contacts: ownCounts ?? contacts },
-  };
+  return { failure: null, steps: totalSteps, flips, contacts };
 }
 
 // --- Public entry ---------------------------------------------------------- //
@@ -753,14 +785,17 @@ export function runSoak(config: SoakConfig): SoakResult {
   let casesRun = 0;
   let simulatedSteps = 0;
   let flips = 0;
+  let sweptCases = 0;
   const contacts: ContactTally = {};
 
   for (const caseSeed of caseSeeds) {
-    const { failure, steps, activity } = runCase(caseSeed, config, bullet, makeWorld);
+    const ran = runCase(caseSeed, config, bullet, makeWorld);
+    const { failure } = ran;
     casesRun++;
-    simulatedSteps += steps;
-    flips += activity.flips;
-    addContacts(contacts, activity.contacts);
+    simulatedSteps += ran.steps;
+    flips += ran.flips;
+    if (ran.flips > 0) sweptCases++;
+    addContacts(contacts, ran.contacts);
     if (failure) {
       failures.push(failure);
       if (config.stopOnFirstFailure) break;
@@ -773,13 +808,14 @@ export function runSoak(config: SoakConfig): SoakResult {
     casesRun,
     simulatedSeconds: simulatedSteps * FIXED_DT,
     bullet,
-    activity: { flips, contacts },
+    activity: { flips, sweptCases, contacts },
   };
 }
 
 /** A run's flips and contacts as one flat record, for `reportActivity`. */
 export function soakCounts(result: SoakResult): Record<string, number> {
-  return { flips: result.activity.flips, ...result.activity.contacts };
+  const { flips, sweptCases, contacts } = result.activity;
+  return { flips, sweptCases, ...contacts };
 }
 
 /** One-line, replay-ready description of a failure (for the gate's CI log). */
