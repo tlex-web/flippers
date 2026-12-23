@@ -21,9 +21,12 @@ export const SENSOR_HALO_M = 0.18;
 
 /** Ball-shadow radius (m): 1.25 ball radii (06-UI-SPEC Depth, D-20). */
 export const SHADOW_RADIUS_M = 1.25 * BALL_RADIUS_M;
-/** Ball-shadow offset from the ball center (m), down-right to match the top-left glint. */
-export const SHADOW_OFFSET_X_M = 0.06;
-export const SHADOW_OFFSET_Y_M = 0.09;
+/**
+ * Ball-shadow offset from the ball center (m), down-right to match the top-left
+ * glint: 0.3 and 0.45 ball radii, the 0.06 and 0.09 m of the 0.2 m v1.0 ball.
+ */
+export const SHADOW_OFFSET_X_M = 0.3 * BALL_RADIUS_M;
+export const SHADOW_OFFSET_Y_M = 0.45 * BALL_RADIUS_M;
 
 /** Ball-shadow stop offset of SHADOW_MID. */
 const SHADOW_MID_STOP = 0.5;

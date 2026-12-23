@@ -4,9 +4,16 @@ import { resolve, type ResolvedElement } from "../table/resolve";
 import { TABLE_SPEC } from "../table/spec";
 import { buildLampShapes, type LampShape } from "./lamps";
 import {
+  BALL_CORE,
+  BALL_OUTLINE,
+  BALL_RIM,
   BG_BOTTOM,
   BG_TOP,
+  BUMPER_RING,
+  CHUTE,
   DROP_SHADOW,
+  FLIPPER_BODY,
+  FLIPPER_EDGE,
   LAMP_RIM,
   LIGHT_POOL,
   LIGHT_POOL_FADE,
@@ -18,6 +25,7 @@ import {
   SLING_RUBBER,
   VIGNETTE_CLEAR,
   VIGNETTE_EDGE,
+  WALL,
 } from "./palette";
 import * as palette from "./palette";
 import { bakeStatic, drawUnlitLenses, traceElement } from "./static-layer";
@@ -680,5 +688,61 @@ describe("SLING_RIM contrast and meaning (06.4; ELEM-02)", () => {
       .filter(([, v]) => (v as string).toLowerCase() === rim)
       .map(([k]) => k);
     expect(clashes).toEqual([]);
+  });
+});
+
+/**
+ * These ratios show that the outline exists on every surface the ball touches.
+ * They do not show that a player can follow the ball: the user judges that.
+ */
+describe("ball outline contrast and meaning (BALL-06)", () => {
+  /** What the ball is seen against: the playfield, the bats, the walls and the rubber. */
+  const SURFACES = {
+    BG_TOP,
+    BG_BOTTOM,
+    FLIPPER_BODY,
+    FLIPPER_EDGE,
+    WALL,
+    CHUTE,
+    SLING_RUBBER,
+    BUMPER_RING,
+  };
+
+  it("the bright rim clears 3:1 against both background gradient stops", () => {
+    expect(contrast(BALL_RIM, BG_TOP)).toBeGreaterThanOrEqual(3);
+    expect(contrast(BALL_RIM, BG_BOTTOM)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("the dark line clears 3:1 against the bats, the walls and the rim beside it", () => {
+    for (const [name, color] of Object.entries({
+      FLIPPER_BODY,
+      FLIPPER_EDGE,
+      WALL,
+      CHUTE,
+      BALL_RIM,
+    })) {
+      expect(contrast(BALL_OUTLINE, color), name).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("at least one of the two strokes clears 3:1 on every surface", () => {
+    for (const [name, color] of Object.entries(SURFACES)) {
+      const best = Math.max(contrast(BALL_RIM, color), contrast(BALL_OUTLINE, color));
+      expect(best, name).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("control: the ball's own white on a bat is under 3:1, which is why the outline exists", () => {
+    expect(contrast(BALL_CORE, FLIPPER_BODY)).toBeLessThan(3);
+  });
+
+  it("uses two colors no other palette export uses (one meaning per color)", () => {
+    for (const name of ["BALL_RIM", "BALL_OUTLINE"] as const) {
+      const clashes = Object.entries(palette)
+        .filter(([k, v]) => k !== name && typeof v === "string")
+        .filter(([, v]) => (v as string).toLowerCase() === palette[name].toLowerCase())
+        .map(([k]) => k);
+      expect(clashes, name).toEqual([]);
+    }
   });
 });

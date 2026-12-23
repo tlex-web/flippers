@@ -370,6 +370,14 @@ describe("TableRenderer ball shadows (PLSH-03, D-20)", () => {
     }
   });
 
+  it("sits 0.3 radii right of and 0.45 radii below the ball at every ball size, as in v1.0", () => {
+    const rig = makeRig();
+    rig.renderer.draw(frameOf(rig.world, { balls: [ball(1.2, 3.4)] }));
+    const [x, y, w, h] = (shadowDraws(rig)[0]?.args.slice(1) ?? []) as number[];
+    expect(((x ?? 0) + (w ?? 0) / 2 - 1.2) / BALL_RADIUS_M).toBeCloseTo(0.3, 12);
+    expect(((y ?? 0) + (h ?? 0) / 2 - 3.4) / BALL_RADIUS_M).toBeCloseTo(0.45, 12);
+  });
+
   it("stamps every shadow after the last bat fill and before the first ball fill, source-over at alpha 1", () => {
     const rig = makeRig();
     const balls = [ball(1.2, 3.4), ball(2.1, 5.3)];

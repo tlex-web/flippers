@@ -39,8 +39,8 @@
  *
  * Ball shadows (PLSH-03, D-20): one radial sprite baked per resize
  * (`bakeShadow`), stamped source-over at globalAlpha 1 with one `drawImage` per
- * ball at ball center + (SHADOW_OFFSET_X_M, SHADOW_OFFSET_Y_M), a fixed size
- * that never scales with speed.
+ * ball at ball center + (SHADOW_OFFSET_X_M, SHADOW_OFFSET_Y_M). Size and offset
+ * follow BALL_RADIUS_M and never scale with speed.
  *
  * Ball outline (BALL-06): over the body each ball gets a bright BALL_RIM whose
  * outer edge is exactly the ball radius, then a dark BALL_OUTLINE just outside
@@ -848,9 +848,9 @@ export class TableRenderer {
   }
 
   /**
-   * One baked soft shadow per ball, source-over at full alpha, offset
-   * down-right of its drawn center at a fixed size (D-20). Drawn after the bats
-   * and plunger and before the balls.
+   * One baked soft shadow per ball, source-over at full alpha, down-right of
+   * its drawn center (D-20). Its size and offset are fixed shares of
+   * BALL_RADIUS_M. Drawn after the bats and plunger and before the balls.
    */
   private drawBallShadows(balls: readonly BallState[]): void {
     const shadow = this.ballShadow;
