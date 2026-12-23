@@ -13,7 +13,7 @@
 <user_constraints>
 ## User Constraints
 
-**There is no CONTEXT.md.** Discussion was skipped (`--auto`). These are the constraints that ROADMAP.md, REQUIREMENTS.md and STATE.md record. Everything else in this document is a recommendation, and the choices that belong to the user are in [Open Questions](#open-questions).
+**There is no CONTEXT.md.** Discussion was skipped (`--auto`). These are the constraints that ROADMAP.md, REQUIREMENTS.md and STATE.md record. Everything else in this document is a recommendation, and the choices that belong to the user are in [Open Questions](#open-questions-resolved).
 
 ### Locked (from the project documents)
 
@@ -560,22 +560,22 @@ Phase 7 used two. Round 1 found 17 items, round 2 found 5, one of them a warning
 
 Ask for size, drain and visibility together in session 1. A size without its gap and its look cannot be judged. Session 2 needs a display set to 60 and then 144 Hz; ask beforehand whether the user has one.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-These belong to the user. Defaults let planning go ahead.
+**Resolved for planning only.** Questions 1 to 6 belong to the user, who has not answered them. The plans use the default and mark it as unconfirmed, and session 1 (plan 08-11) puts all six before the user.
 
-1. **How hard should it be?** Default: match v1.0's bot ball time (tip gap 1.7 ball widths). Tell the user in session 1 that this value can move.
-2. **Small or larger slings?** Default: small (face 0.27 m). The larger one makes the lower table livelier and longer-lasting, but breaks today's cross-shot cap at 0.10 and 0.09 m.
-3. **Is BALL-02 met by 54 to 55% as defined?** Default: yes, and report the on-bat share beside it. The user should know the definition counts flips that cannot succeed.
-4. **Where does the saucer go?** Default: reserve the center disc. Phase 9 decides after testing capture.
-5. **May the cabinet get 0.16 to 0.23 m narrower?** Default: yes. It is how the chute shrinks without moving the playfield.
-6. **Retire the v1.0 replay comparison when the size ships?** Default: yes, with a new v1.1 set recorded at the end.
+1. **How hard should it be?** Default: match v1.0's bot ball time (tip gap 1.7 ball widths). Tell the user in session 1 that this value can move. RESOLVED for planning: default used, unconfirmed, asked in 08-11.
+2. **Small or larger slings?** Default: small (face 0.27 m). The larger one makes the lower table livelier and longer-lasting, but breaks today's cross-shot cap at 0.10 and 0.09 m. RESOLVED for planning: default used, unconfirmed, asked in 08-11.
+3. **Is BALL-02 met by 54 to 55% as defined?** Default: yes, and report the on-bat share beside it. The user should know the definition counts flips that cannot succeed. RESOLVED for planning: default used, unconfirmed, asked in 08-11.
+4. **Where does the saucer go?** Default: reserve the center disc. Phase 9 decides after testing capture. RESOLVED for planning: default used, unconfirmed, asked in 08-11.
+5. **May the cabinet get 0.16 to 0.23 m narrower?** Default: yes. It is how the chute shrinks without moving the playfield. RESOLVED for planning: default used, unconfirmed, asked in 08-11.
+6. **Retire the v1.0 replay comparison when the size ships?** Default: yes, with a new v1.1 set recorded at the end. RESOLVED for planning: default used, unconfirmed, asked in 08-11.
 
-Technical, still open:
+Technical:
 
-- Why `reactive-table`'s bumper 202 case fails at 0.09 m. Look at it if 0.09 m is picked.
-- Whether the bar layout still looks right on a 375 px wide screen with the slimmer table.
-- The drain rate for a person. The bot only ranks tables.
+- Why `reactive-table`'s bumper 202 case fails at 0.09 m. Look at it if 0.09 m is picked. RESOLVED while planning (08-10): not a regression. The solver sends a second event with zero impulse for some hits, and the bumper scores once in every case.
+- Whether the bar layout still looks right on a 375 px wide screen with the slimmer table. RESOLVED by a task: 08-10 recalibrates the size test, and session 1 looks at the layout.
+- The drain rate for a person. The bot only ranks tables. RESOLVED by play: only the user can answer it, in sessions 1 and 2.
 
 ## Assumptions Log
 
