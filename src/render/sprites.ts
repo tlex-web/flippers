@@ -70,8 +70,9 @@ export function haloSide(sizePx: number): number {
 }
 
 /**
- * Bake one halo: a square layer of side `haloSide(sizePx)` device pixels, filled with a radial gradient from `hexColor` at alpha 0.9 in the center,
- * through 0.35 at 40 percent, to 0 at the edge.
+ * Bake one halo: a square layer of side `haloSide(sizePx)` device pixels, filled with
+ * a radial gradient from `hexColor` at alpha 0.9 in the center, through 0.35 at 40
+ * percent, to 0 at the edge.
  */
 export function bakeHalo(layers: LayerFactory, hexColor: string, sizePx: number): Layer {
   const [r, g, b] = hexChannels(hexColor);

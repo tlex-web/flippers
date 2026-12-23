@@ -443,11 +443,11 @@ export class PlanckWorld implements PhysicsWorld {
    * Build the table from the resolved spec. ONE static body receives, in spec
    * order, one fixture per non-mount element: a two-vertex open polyline becomes
    * an Edge, any longer or looped polyline a Chain of its vertices, a circle a
-   * Circle offset to its center, a post's bar an Edge as thick as the bar. Each fixture is tagged with its spec
-   * `{ kind, id }` and takes `isSensor` from the element. Flipper mounts are
-   * built after every static fixture, in spec order, so the body/fixture
-   * creation order for a given spec is fixed (the calibrated proofs depend on
-   * it). Returns the solid boundary segments: the concatenated `segments` of
+   * Circle offset to its center, a post's bar an Edge as thick as the bar. Each
+   * fixture is tagged with its spec `{ kind, id }` and takes `isSensor` from the
+   * element. Flipper mounts are built after every static fixture, in spec order, so the
+   * body/fixture creation order for a given spec is fixed (the calibrated proofs depend
+   * on it). Returns the solid boundary segments: the concatenated `segments` of
    * every non-sensor, non-mount element, same object references.
    */
   private buildTable(elements: readonly ResolvedElement[]): readonly Segment[] {

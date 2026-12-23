@@ -398,9 +398,10 @@ const SAVE_BAR_RADIUS_M = 0.045;
  *   any lower only slides off the rising tip.
  * - Width: its round ends sit under the round tips of the resting bats, so it spans the
  *   gap and both tips. A narrower one misses balls that cross the gap at a slant.
- * - Aim: the middle between the hinges. A kick straight away from the bar would send a
- *   ball at its end up against the underside of a bat: 22% of the early drains came back
- *   that way, 77% with the aim (drain bot, 800 balls).
+ * - Aim: the middle between the hinges. The other kicks we tried send more balls up
+ *   against the underside of a bat. Of the early drains (drain bot, 800 balls) 77% come
+ *   back with the aim, 45% with a kick straight up or away from the nearest point of the
+ *   bar, and 22% with a kick away from the bar's center.
  */
 function saveBar(r: number, pivot: Vec2): Bar {
   const drop = Math.sin(FLIPPER_UPPER_ANGLE);

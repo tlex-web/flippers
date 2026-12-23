@@ -138,7 +138,10 @@ export interface CollisionEvent {
    * ball's center at the moment the overlap began.
    */
   readonly point: Vec2;
-  /** The ball's center (meters) at the contact. For a sensor the same as `point`. */
+  /**
+   * The ball's center (meters). For a solid contact it is read after the engine has
+   * solved the hit and moved the ball for this step; for a sensor it equals `point`.
+   */
   readonly center: Vec2;
   /**
    * Solver normal impulse magnitude (kg·m/s), a proxy for hit strength. Always

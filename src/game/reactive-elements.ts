@@ -21,8 +21,8 @@
  * ball save's post has an aim point (see below); a slingshot's is the fixed
  * outward normal of its rubber face, derived once from the resolved geometry
  * (`deriveKickFace`). A slingshot answers only a ball whose center is in front of
- * that face. Burst collapse (R3): a per-element cooldown of `KICKER_REARM_STEPS` fixed steps; `service()` is the
- * step clock, never wall-clock.
+ * that face. Burst collapse (R3): a per-element cooldown of `KICKER_REARM_STEPS`
+ * fixed steps; `service()` is the step clock, never wall-clock.
  *
  * Sensors (R3/R4/R12): a rollover or inlane event that is armed and live arms
  * `SENSOR_REARM_STEPS` and awards its points. A rollover also lights; when
@@ -53,7 +53,8 @@
  * write) at `ReactiveConfig.kickbackSpeed` (default `KICKBACK_SPEED`). Its normal
  * points from the ball to the bar's aim point, the middle between the hinges, so
  * the ball goes up through the gap and not against a bat. It awards nothing and
- * reports no switch and no feedback: the save flourish reads the session's save counter instead.
+ * reports no switch and no feedback: the save flourish reads the session's save
+ * counter instead.
  *
  * Engine-agnostic: the world is a type-only `PhysicsWorld` slice. Steady state
  * allocates nothing (fixed kicker array, Map lookup, index loops).

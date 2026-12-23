@@ -21,7 +21,9 @@ const BALLS = 400;
 const MIN_SENT_BACK = 0.67;
 /**
  * Balls the post may meet although they would have stayed in play: the most that v1.0
- * took in one part (2 and 6, on these same seeds). The bar takes 1 and 3.
+ * took in one part (2 and 6, on these same seeds). The bar takes 1 and 3. A bar 0.1 m
+ * higher takes only 2 and 5, so this limit does not guard its height:
+ * `src/render/save-post.test.ts` does.
  */
 const MAX_TAKEN = 6;
 
