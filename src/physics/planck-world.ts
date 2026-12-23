@@ -256,8 +256,10 @@ export interface PlanckWorldOptions {
 
   /**
    * Radius (meters) of a ball added without one. Defaults to `BALL_RADIUS_M`.
-   * The sub-step limit and cap follow it, so worlds with different ball sizes
-   * work side by side. Must be finite and above zero.
+   * The sub-step limit and cap follow it, so the physics of worlds with different
+   * ball sizes works side by side. The rules do not follow it: the sling threshold,
+   * the strength of flashes and sounds and the ball-save exit test all use
+   * `BALL_RADIUS_M`, the shipped ball. Must be finite and above zero.
    */
   readonly ballRadius?: number;
 }
