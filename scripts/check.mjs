@@ -97,6 +97,7 @@ const CHECKS = {
       "sling-pinch",
       "ball-search",
       "ball-size",
+      "table-gaps",
     ],
   },
 };
