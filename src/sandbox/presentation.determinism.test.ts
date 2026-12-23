@@ -79,8 +79,13 @@ const FRAME_144_HZ = 1000 / 144;
 const EXPECTED_STEPS = 4800;
 const TOTAL_MS = (EXPECTED_STEPS + 0.5) * STEP_MS;
 
-/** game.determinism.test.ts's script constants (D-05 anchor, skip, tilt). */
-const ANCHOR_HOLD_STEPS = 62;
+/**
+ * game.determinism.test.ts's script constants (D-05 anchor, skip, tilt), except
+ * that the anchor is held for 61 steps here, not 62. That reaches the middle lane
+ * at every ball size: its band is 61 to 64 steps with the 0.2 m ball and 60 to 62 on
+ * the refits (08-10). The other script keeps 62, because a v1.0 recording plays it.
+ */
+const ANCHOR_HOLD_STEPS = 61;
 const ANCHOR_PRESS_STEP = 121;
 const ANCHOR_RELEASE_STEP = ANCHOR_PRESS_STEP + ANCHOR_HOLD_STEPS;
 const ANCHOR_CHARGE = ANCHOR_HOLD_STEPS * PLUNGER_CHARGE_RATE * FIXED_DT;
