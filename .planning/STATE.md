@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-14-PLAN.md
-last_updated: "2026-12-23T18:19:41.373Z"
+stopped_at: Completed 08-15-PLAN.md
+last_updated: "2026-12-23T18:39:55.097Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: 458772bf0161ebe96bf39bbc76b56d725f314206
+state_head: 24a090194936f8d0eab8985a213a6b22dee34b54
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 22
+  completed_plans: 23
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 15 of 18
+Plan: 16 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -177,6 +177,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P12 | 3min | 1 tasks | 1 files |
 | Phase 08 P13 | 7min | 2 tasks | 7 files |
 | Phase 08 P14 | 17min | 2 tasks | 9 files |
+| Phase 08 P15 | 17min | 2 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -240,6 +241,10 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: The 0.10 m ball is the default since 0be3140, and the bit-for-bit comparison with v1.0 ended in the same commit. The nine recordings stay unedited; ec3f8e2 or 5f8650f can replay them (08-13).
 - [Phase 08]: Every deliberately failing control fails with the 0.10 m default, with the numbers of 08-10. Until 08-18 records v1.1, no test compares whole games with stored play (08-13).
 - [Phase 08]: The ball-size setting stops at 0.12 m, the largest ball the refitted table was checked for; the first measured misfit is at 0.15 m (08-14)
+- [Phase 08]: The probes have no 0.2 m case left; the trap limit of 6 of 150 holds at every size, and every failing control still fails with the numbers of 08-13 (08-15).
+- [Phase 08]: FLIP-04 runs two balls, the proof box's 0.2 m and the one that ships; 0.12 and 0.09 m are soaked against the bats no more (08-15).
+- [Phase 08]: All nine replay scenarios fit the shipped table; ball-search plays v1.0's lower table with a 0.2 m ball, and the scripted game holds its first launch for 61 steps, so its hash is new while the game itself is unchanged (08-15).
+- [Phase 08]: npm run record:replays writes only to recordings/v1.1, on planck 1.5.1, vite 8.4.5 and 0.10 m. It was tried outside the repo through REPLAY_TRIAL_FOLDER; 08-18 records the set after the user's approval (08-15).
 
 ### Pending Todos
 
@@ -294,8 +299,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T18:19:40.917Z
-Stopped at: Completed 08-14-PLAN.md
+Last session: 2026-12-23T18:39:54.420Z
+Stopped at: Completed 08-15-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
