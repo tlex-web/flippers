@@ -123,7 +123,7 @@ coverage:
     human_judgment: true
     rationale: "The plan marks these prohibitions as judgment checks: read 08-MEASUREMENTS.md and the comment on refitLowerTable; root-shot.ts and root-shot.test.ts are in none of the four commits"
 
-duration: 28min
+duration: 26min
 completed: 2026-12-23
 status: complete
 ---
@@ -134,9 +134,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** 28 min
+- **Duration:** 26 min
 - **Started:** 2026-12-23T16:24:40Z
-- **Completed:** 2026-12-23T16:53Z
+- **Completed:** 2026-12-23T16:51Z
 - **Tasks:** 3
 - **Files modified:** 8
 

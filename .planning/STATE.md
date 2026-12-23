@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-08-PLAN.md
-last_updated: "2026-12-23T16:22:27.657Z"
+stopped_at: Completed 08-09-PLAN.md
+last_updated: "2026-12-23T16:50:55.698Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: 927156b8ee51618137beef6a84811225eceb2cb4
+state_head: e58174c32ed7cbb6be6d1bd66b778e1716973139
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 16
+  completed_plans: 17
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 9 of 18
+Plan: 10 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -171,6 +171,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P06 | 9 min | 3 tasks | 8 files |
 | Phase 08 P07 | 21min | 3 tasks | 9 files |
 | Phase 08 P08 | 30min | 2 tasks | 8 files |
+| Phase 08 P09 | 26min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -218,6 +219,10 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: sling-pinch compares the old sling with a control that has the same drop point; its ratios on the refit formulas are 1.3 to 1.9 (08-07).
 - [Phase 08]: User decision, 2026-12-23: at 0.2 m the trap sweep prints its counts as the v1.0 baseline and does not judge them; at every other size at most 6 of 150 may stay in play per run. 08-15 removes the exception (08-08).
 - [Phase 08]: Baselines of the real v1.0 table: 7, 8, 8 (open field) and 3, 2, 1 (whole playfield) of 150 stuck; the drain bot's mean over 800 balls is 15.8 s with an error of 0.5, 0.6% untouched. They replace the numbers in the 08-08 plan (08-08).
+- [Phase 08]: Refit round 1 took one try: hinges, funnels, troughs, slings, drain and chute follow the ball radius, and all limits are met at 0.12, 0.10 and 0.09 m (root share 55, 55 and 54%, no stuck ball). At exactly 0.2 m the table stays v1.0's until 08-14 (08-09).
+- [Phase 08]: The tip gap of 1.7 ball widths, the small slings, the saucer place and the narrower cabinet are defaults the user has not confirmed; 08-11 asks (08-09).
+- [Phase 08]: At 0.10 and 0.09 m about 14% of the bot's balls drain without touching a bat (0.12 m 3.3%, v1.0 0.6%), and 0.12 m has the fewest orbit shots: the right orbit gets 4 of 144 flips, exactly the minimum, counted where the lane begins (08-09).
+- [Phase 08]: npm run check -- --sizes judges the whole table at each candidate size in a stage of its own, and names every missed or accepted goal in the result line (08-09).
 
 ### Pending Todos
 
@@ -229,8 +234,6 @@ v1.1 concerns:
 
 - [Phase 7 → 8]: The FLIP-04 gate now flings its ball at a bat in all 210 cases (07-08), but in 205 of them the bat is still held at that first, 104.7 m/s hit. A fast ball into a bat in full sweep is barely tested (16 hits above 40 m/s). Changing that means editing the launch in `soak.ts`. Phase 8 owns it (07 deferred-items.md).
 - [Phase 7 → 8]: The FLIP-04 gate misses a ball that sinks through a bat over several steps. At 0.2 m the first cases appear at 16 to 20 m/s; a full plunge is 11.9 m/s, so play is covered. Phase 8 owns the check.
-- [Phase 7 → 8]: Bumpers still shrink with the ball (`BUMPER_RADIUS_M` is 1.1 times the ball radius), and the user approved the small builds that way. Fix it before the user compares sizes for BALL-01.
-- [Phase 8]: BALL-02's 50% root-shot target has not been shown to be reachable (17 to 32% on the v1.0 layout, 63 to 78% with no slings). A measured shortfall goes to the user as a decision.
 - [Phase 8, 9, 11]: These need research when planned: refit geometry and drain rate, saucer capture and eject, and save, lock and tilt rules.
 - [Phase 10 → 11]: RANK-01's first-jackpot promotion can only be connected in Phase 11; check RANK-01 again there.
 
@@ -274,8 +277,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T16:22:27.164Z
-Stopped at: Completed 08-08-PLAN.md
+Last session: 2026-12-23T16:50:55.054Z
+Stopped at: Completed 08-09-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
