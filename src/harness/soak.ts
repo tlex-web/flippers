@@ -86,8 +86,8 @@ export interface SoakConfig {
   /**
    * The drive mode that aims at the bat. When set, every case ignores the launch
    * generator and instead drops the ball straight DOWN through the test bat's
-   * horizontal reach at `maxLaunchSpeed`. At the speeds used it arrives on step 2,
-   * when the driver has not started the bat in most cases, so the bat is still
+   * horizontal reach at `maxLaunchSpeed`. At the speeds used it arrives within two
+   * steps, when the driver has not started the bat in most cases, so the bat is still
    * near-horizontal and hardly moves. It also SUPPRESSES the boundary-escape
    * check, isolating the flipper-swept invariant: with CCD off the fast ball also
    * tunnels the (thin) walls, and that boundary escape would otherwise trip first
@@ -624,11 +624,11 @@ function runCase(
   let flipperDir = params.flipperDir;
 
   // Sweep-reversal state of the driver used without `driveBothBats`, which always
-  // drives the left bat (index 0). It reverses from the OBSERVED motion direction vs the named world-angle limits — NOT from the motor sign — so
-  // it is independent of the adapter's per-flipper raise sign (the harness must not
-  // assume `+1 == toward FLIPPER_UPPER_ANGLE`; that per-flipper sign lives in the
-  // adapter now, D-05/gap 01). Seeded initial dir + deterministic angles keep replay
-  // byte-identical.
+  // drives the left bat (index 0). It reverses from the OBSERVED motion direction vs
+  // the named world-angle limits — NOT from the motor sign — so it is independent of
+  // the adapter's per-flipper raise sign (the harness must not assume `+1 == toward
+  // FLIPPER_UPPER_ANGLE`; that per-flipper sign lives in the adapter now, D-05/gap
+  // 01). Seeded initial dir + deterministic angles keep replay byte-identical.
   const flInit = world.getFlippers()[bat];
   const drivenBat: ContactKey = `flipper${flInit?.id ?? bat}`;
   let sweepPrevAngle = flInit ? flInit.angle : 0;

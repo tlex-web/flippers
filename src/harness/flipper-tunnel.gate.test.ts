@@ -9,35 +9,27 @@ import type { SoakConfig } from "./soak";
  * THE FLIP-04 pass/fail gate (D-03): no bat passes through the ball. The flipper
  * analogue of Phase-1's boundary soak gate.
  *
- * Every case drops the ball straight down onto the left bat at 105 m/s, spread
- * from mid-bat to tip. After a seeded delay the driver starts that bat, and it
- * sweeps at the feel speeds at least once in 160 cases (`sweptCases`). In 22 of
- * those it also stands still for more than half a second at a stretch.
- *
- * In the other 50 it never sweeps, because the driver turns around only when it
- * sees the bat move toward a limit (07-REVIEW-ROUND2 IN-13; owner: Phase 8):
- *   - In 44 it starts by asking the bat to return to the rest limit it already
- *     lies on. The bat does not move, so the command never changes.
- *   - In 6 it does ask for a raise, but the ball pushes the bat toward the rest
- *     limit. The driver takes that for a finished sweep, reverses, and presses the
- *     bat against that limit from then on.
+ * Every case drops the ball straight down onto one bat at 105 m/s, spread from
+ * mid-bat to tip. About half the cases use the right bat (`driveBothBats`). After a
+ * seeded delay the driver starts that bat and keeps it sweeping at the feel speeds
+ * for the rest of the case, wherever the ball pushes it.
  *
  * With the SHIPPING configuration — CCD on (`bullet: true`) AND adaptive angular
  * sub-stepping on (`subStepping: true`, D-01/plan 02-04) — the ball never passes
  * through a bat: `flipperSweptTunnel` never trips. It is checked on both bats
- * each step, but only the left one is driven and aimed at. The right bat stays on
- * its construction motor, so this gate says nothing about a right bat in motion
- * (07-REVIEW WR-03; owner: Phase 8).
+ * each step; the one that is not driven is held.
  *
  * The box is PROOF_BOX_SPEC WITHOUT its thin interior wall (id 3, y = 2.0,
  * x 0.2-0.8), from `open-proof-box.ts`. The drop starts at y = 1.4, above that
- * wall, and the wall covers most of the bat, so with CCD on it stopped every drop
- * first: only 32 of the 210 cases ever touched a bat, at 12.8 m/s at most (07-06).
- * In the open box the first contact of every case is a bat, at 104.7 m/s, and the
+ * wall, and the wall covers most of the left bat. Back when every case aimed there,
+ * it stopped every drop first with CCD on: only 32 of the 210 cases ever touched a
+ * bat, at 12.8 m/s at most (07-06).
+ * In the open box the first contact of every case is a bat, at 104.7 m/s or more, and the
  * gate fails if that stops being true (`batFirst`).
  *
- * What the first hit does not cover: it comes on the second step, before the
- * seeded delay has run out in all but a few cases, so the bat is then still held.
+ * What the first hit does not cover: it comes on the second step (on the first in 7
+ * right-bat cases), before the seeded delay has run out in all but a few cases, so
+ * the bat is then still held.
  * Hits on a bat in full sweep are mostly the slower rebounds that follow.
  *
  * The gate does not prove sub-stepping either: it passes with sub-stepping off as
@@ -64,10 +56,8 @@ const DEFAULT_MAX_LAUNCH_SPEED = 105;
 const DEFAULT_SEED = 0x5eed;
 
 const MIN_SIMULATED_SECONDS = 600; // D-03/D-04 floor: the 10-minute minimum.
-// Least share of the cases in which the driven bat must really sweep. Today it is
-// 160 of 210 (76%), because of the driver fault described above. The other gates
-// ask for 90%. Phase 8 raises this one to match once the driver is fixed.
-const MIN_SWEPT_SHARE = 0.7;
+// Least share of the cases in which the driven bat must really sweep.
+const MIN_SWEPT_SHARE = 0.9;
 
 /** Minimal `process.env` shape — read without depending on `@types/node`. */
 interface ProcessEnvLike {
@@ -82,7 +72,7 @@ function envNumber(name: string, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
 }
 
-describe("FLIP-04 gate — >=10-minute soak of drops at the left bat (CCD and sub-stepping ON)", () => {
+describe("FLIP-04 gate — >=10-minute soak of drops at both bats (CCD and sub-stepping ON)", () => {
   it("runs >=600s of simulated drops and no bat ever passes through the ball", () => {
     const durationSeconds = envNumber("FLIP04_DURATION", DEFAULT_DURATION_SECONDS);
     const cases = envNumber("FLIP04_CASES", DEFAULT_CASES);
@@ -102,6 +92,7 @@ describe("FLIP-04 gate — >=10-minute soak of drops at the left bat (CCD and su
       cases,
       bullet: true, // CCD on — the shipping configuration
       flipperNegativeControl: true, // drop the ball at the bat (boundary isolated)
+      driveBothBats: true,
       makeWorld: box.makeWorld,
     };
 
@@ -127,7 +118,7 @@ describe("FLIP-04 gate — >=10-minute soak of drops at the left bat (CCD and su
     reportActivity(
       "flipper-tunnel",
       { ...soakCounts(result), batFirst },
-      ["flips", "flipper0", "flipper1", "batFirst"],
+      ["flips", "sweptBat0", "sweptBat1", "flipper0", "flipper1", "batFirst"],
       result.setup,
     );
   }, 900_000);
