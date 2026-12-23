@@ -318,7 +318,7 @@ function isInside(p: Vec2, loop: readonly Vec2[]): boolean {
  * closed wall of the table, and not inside a slingshot, which is hollow. A table
  * without a closed wall has no outside.
  */
-function playArea(table: TableSpec): (p: Vec2) => boolean {
+export function playArea(table: TableSpec): (p: Vec2) => boolean {
   const loops = resolve(table).filter((el) => el.loop && !el.sensor);
   const slings = loops.filter((el) => el.kind === "slingshot");
   const cabinets = loops.filter((el) => el.kind !== "slingshot");

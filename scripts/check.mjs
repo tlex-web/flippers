@@ -98,6 +98,7 @@ const CHECKS = {
       "ball-search",
       "ball-size",
       "table-gaps",
+      "trap-sweep",
     ],
   },
 };
