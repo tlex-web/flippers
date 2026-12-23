@@ -14,7 +14,13 @@ import {
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
-import { FIXED_DT, PLUNGER_CHARGE_RATE, PLUNGER_MAX_CHARGE } from "../physics/constants";
+import {
+  BALL_RADIUS_M,
+  FIXED_DT,
+  PLUNGER_CHARGE_RATE,
+  PLUNGER_MAX_CHARGE,
+  V1_BALL_RADIUS_M,
+} from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState, CollisionEvent } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
@@ -31,16 +37,21 @@ vi.setConfig({ testTimeout: 30_000 });
  * session passed to `ReactiveElements` as its rule hooks. Driven by synthetic
  * keys, no mocks.
  *
- * D-05 anchor: a release after exactly 62 charging steps (charge 0.775) from a
- * settled ball on PLUNGER_REST sends the ball first to rollover 401 (the 81-step
- * probe in 06-RESEARCH Pattern 2). With 401 lit that is a skill shot.
+ * D-05 anchor: a release after exactly 61 charging steps (charge 0.7625) from a
+ * settled ball on PLUNGER_REST sends the ball first to rollover 401. With 401 lit
+ * that is a skill shot. Which hold reaches which lane depends on the ball size;
+ * the lane-order case below prints the bands.
  */
 
 /** Steps until a held charge reaches the cap (the clamp lands on this step). */
 const STEPS_TO_CAP = Math.ceil(PLUNGER_MAX_CHARGE / (PLUNGER_CHARGE_RATE * FIXED_DT));
 
-/** D-05: the anchor hold, in charging steps. */
-const ANCHOR_HOLD_STEPS = 62;
+/**
+ * D-05: the anchor hold, in charging steps. It reaches the middle lane at every
+ * ball size: that lane's band is 61 to 64 steps with the 0.2 m ball and 60 to 62
+ * on the refits (08-10). v1.0 used 62, the last step of the narrower band.
+ */
+const ANCHOR_HOLD_STEPS = 61;
 
 /** A full-charge hold: past the cap, so the charge is clamped at 1. */
 const FULL_HOLD_STEPS = STEPS_TO_CAP + 10;
@@ -250,7 +261,7 @@ function runToFirstSwitch(g: Game): FirstSwitchResult {
 }
 
 describe("skill shot on the real table (PLSH-05, D-01..D-05)", () => {
-  it("D-05 anchor: N=62 with 401 lit hits rollover 401 first and awards the skill shot", () => {
+  it("D-05 anchor: N=61 with 401 lit hits rollover 401 first and awards the skill shot", () => {
     const g = makeGame();
     pressEnter(g);
     expect(g.session.getSkillPhase()).toBe("rotating");
@@ -278,7 +289,7 @@ describe("skill shot on the real table (PLSH-05, D-01..D-05)", () => {
     expect(g.reactive.isLit(401)).toBe(true);
   });
 
-  it("the same N=62 shot with 400 lit hits 401 and awards nothing", () => {
+  it("the same N=61 shot with 400 lit hits 401 and awards nothing", () => {
     const g = makeGame();
     pressEnter(g);
     runSteps(g, WRAP_400_SETTLE_STEPS);
@@ -310,6 +321,51 @@ describe("skill shot on the real table (PLSH-05, D-01..D-05)", () => {
   });
 });
 
+/** The longest hold tried: one step past the cap. */
+const LONGEST_HOLD_STEPS = STEPS_TO_CAP + 1;
+
+/** Steps after a release in which a ball that gets that far has met its first switch: 4 s. */
+const LANE_CAP_STEPS = Math.round(4 / FIXED_DT);
+
+/** The top lanes by rollover id: right, middle, left. */
+const LANE_LETTER = new Map([
+  [402, "R"],
+  [401, "M"],
+  [400, "L"],
+]);
+
+/** The top lane a launch after `holdSteps` enters before any other switch, or "-". */
+function firstLane(holdSteps: number): string {
+  const g = makeGame();
+  pressEnter(g);
+  runSteps(g, ANCHOR_SETTLE_STEPS);
+  launch(g, holdSteps);
+  for (let i = 0; i < LANE_CAP_STEPS && g.firstSwitch() === null; i++) runSteps(g, 1);
+  return LANE_LETTER.get(g.firstSwitch()?.elementId ?? -1) ?? "-";
+}
+
+describe("which top lane a launch reaches (PLSH-05)", () => {
+  /**
+   * The ball flies out of the chute to the left, so a stronger launch has to carry
+   * it further left. On v1.0's own table it did not quite: 60 steps reached the left
+   * lane, between the right and the middle one, and 71 the middle one again. v1.0
+   * shipped that way, so at that size the sequence is only printed.
+   */
+  it("a stronger launch moves the ball from the right to the middle to the left lane, and never back", () => {
+    let lanes = "";
+    for (let hold = 0; hold <= LONGEST_HOLD_STEPS; hold++) lanes += firstLane(hold);
+    const bands = [...lanes.matchAll(/([RML])\1*/g)].map(
+      (m) => `${m[1]} ${m.index}-${m.index + m[0].length - 1}`,
+    );
+    console.log(`[lanes] ball=${BALL_RADIUS_M}: ${bands.join(", ")} (holds in steps)`);
+
+    expect(lanes[ANCHOR_HOLD_STEPS], `the anchor: ${lanes}`).toBe("M");
+    if (BALL_RADIUS_M === V1_BALL_RADIUS_M) return;
+    // Two holds in a row at least, so a player can hit each lane on purpose.
+    expect(lanes).toMatch(/^-*R{2,}-*M{2,}-*L{2,}-*$/);
+  });
+});
+
 /** A weak plunge: below the 0.637 fall-back edge (D-01), so the ball returns. */
 const WEAK_HOLD_STEPS = 40;
 
@@ -338,7 +394,7 @@ describe("skill shot arming on the real table (D-03)", () => {
     expect(g.session.getSkillShotCount()).toBe(1);
   });
 
-  it("a N=40 weak plunge falls back and reopens the rotation; a N=62 relaunch with 401 lit awards 5000", () => {
+  it("a N=40 weak plunge falls back and reopens the rotation; a N=61 relaunch with 401 lit awards 5000", () => {
     const g = makeGame();
     pressEnter(g);
     runSteps(g, ANCHOR_SETTLE_STEPS); // 401 lit
@@ -363,7 +419,7 @@ describe("skill shot arming on the real table (D-03)", () => {
     expect(r.scoreAfter - r.scoreBefore).toBe(ROLLOVER_POINTS + 5000);
   });
 
-  it("four nudges 32 steps apart after a N=62 launch tilt the ball before its first switch: no skill shot", () => {
+  it("four nudges 32 steps apart after a N=61 launch tilt the ball before its first switch: no skill shot", () => {
     const g = makeGame();
     pressEnter(g);
     runSteps(g, ANCHOR_SETTLE_STEPS); // 401 lit
