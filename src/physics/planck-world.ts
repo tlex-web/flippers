@@ -236,9 +236,8 @@ export interface PlanckWorldOptions {
    * When true, `step()` splits the fixed step into `N` Planck sub-steps derived
    * from the live flipper joint speed so the fastest bat can never sweep THROUGH
    * the ball (the primary rotational anti-tunnel guarantee, D-01). Set FALSE
-   * **only** for the FLIP-04 sub-stepping control, which forces N = 1 and goes RED.
-   * That control shows the effect on the ball's own path, not yet the rotational
-   * guarantee (see the header of `src/harness/flipper-tunnel.test.ts`).
+   * **only** for the FLIP-04 sub-stepping controls, which force N = 1 and go RED
+   * (see the header of `src/harness/flipper-tunnel.test.ts`).
    *
    * Independent of `bullet`: this toggles the ROTATIONAL guarantee only; the
    * ball's translational `setBullet` CCD is unaffected either way.

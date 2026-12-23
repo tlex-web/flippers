@@ -74,11 +74,12 @@ export interface SoakConfig {
   readonly bullet?: boolean;
   /**
    * Adaptive angular sub-stepping on/off (D-01, plan 02-04). Default TRUE (the
-   * PlanckWorld default). Set FALSE **only** for the FLIP-04 sub-stepping control
-   * (`flipper-tunnel.test.ts`, with CCD off): forcing N = 1 lets a very fast ball
-   * jump over the bat in one 120 Hz step and turns the swept check RED. The bat is
-   * held still at that moment, so this is no proof of the ROTATIONAL guarantee
-   * (07-REVIEW WR-01). `bullet` is independent of this switch.
+   * PlanckWorld default). Set FALSE **only** for the FLIP-04 controls in
+   * `flipper-tunnel.test.ts`, with CCD off. The one that proves the ROTATIONAL
+   * guarantee drops the ball onto a bat that is already sweeping
+   * (`dropOntoSweepingBat`): with N = 1 the ball comes out on the other side of the
+   * bat. `bullet` is independent of this switch. Ignored when a custom `makeWorld`
+   * is supplied; that control passes it to `openBoxWorlds`.
    */
   readonly subStepping?: boolean;
   /**
@@ -99,8 +100,9 @@ export interface SoakConfig {
    * check, isolating the flipper-swept invariant: with CCD off the fast ball also
    * tunnels the (thin) walls, and that boundary escape would otherwise trip first
    * and mask the flipper tunnel. With CCD off it proves the flipper-swept check has
-   * TEETH (fires on a real bat pass-through). The FLIP-04 gate uses the same drive
-   * with CCD on, so the name is historical.
+   * TEETH (fires on a real bat pass-through). A short test in
+   * `flipper-tunnel.test.ts` uses the same drive with CCD on, so the name is
+   * historical. For a bat in motion use `dropOntoSweepingBat`.
    */
   readonly flipperNegativeControl?: boolean;
   /**

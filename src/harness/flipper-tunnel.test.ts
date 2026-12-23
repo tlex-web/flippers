@@ -11,37 +11,41 @@ import type { SoakConfig, SoakFailure, SoakResult } from "./soak";
 vi.setConfig({ testTimeout: 30_000 });
 
 /**
- * FLIP-04 honesty tests — the fast, bounded counterparts of the full
- * `npm run soak` FLIP-04 gate, that DO run in the default `npm test`:
+ * FLIP-04 honesty tests, the short counterparts of the full `npm run soak` FLIP-04
+ * gate. They DO run in the default `npm test`.
  *
- *   1. Bounded GREEN — the shipping config (CCD on + sub-stepping on) flings the
- *      ball straight at the left bat; no bat ever passes through the ball across a
- *      short seeded sweep.
- *   2. SUB-STEPPING CONTROL — with CCD off, the same fling tunnels a bat when
- *      sub-stepping is off and does not when it is on. The flipper check can
- *      therefore fail, and sub-stepping has an effect. See below for what this does
- *      not show.
- *   3. Deterministic REPLAY — re-running the logged flipper seed reproduces the
- *      identical failure (same step, byte-identical ball + flipper state).
+ * ── The proof: a bat that is already sweeping ──
  *
- * ── What the sub-stepping control shows, and what it does not (07-REVIEW WR-01) ──
+ * The last describe drops the ball onto a bat in mid-raise, at speeds play can reach
+ * and at the candidate ball sizes. With sub-stepping no ball changes sides of the bat;
+ * without it at least 4 in 100 do. Only `subStepping` differs, so this is the control
+ * that fails when the guard against a sweeping bat breaks.
  *
- * It does NOT show that sub-stepping protects the ball from a rotating bat. In all
- * 32 cases the ball reaches the left bat on step 2, before the driver starts it, so
- * that bat is held still. Sub-stepping picks N = 2 there only because the RIGHT
- * bat, which this harness never drives, still runs on its construction motor. The
- * extra sample splits the ball's own 92 m/s path in two, and the ball no longer
- * jumps over the still bat. With the right bat's motor stopped, the sub-stepping-on
- * arm tunnels in 32 of 32 cases too.
+ * ── The older fling at 92 to 105 m/s: a sampling control on a still bat ──
  *
- * So what it shows is that N = 2 halves the ball's step and the check sees the
- * difference. A regression in the guard against a sweeping bat would not turn this
- * file red; `src/physics/substep.test.ts` only checks the count N. A control with a
- * bat that is already sweeping when the ball arrives is Phase 8 work.
+ *   1. Bounded GREEN: with CCD and sub-stepping on, a 105 m/s fling at the left bat
+ *      never passes it within one step.
+ *   2. SAMPLING CONTROL: with CCD off, a 92 m/s fling jumps over the bat when
+ *      sub-stepping is off and does not when it is on.
+ *   3. Deterministic REPLAY: re-running the logged seed reproduces the identical
+ *      failure (same step, byte-identical ball + flipper state).
  *
- * CCD is off in both arms because with it on this check never trips, sub-stepping
- * or not (210 of 210 cases green at 92, 105 and 130 m/s in the open proof box):
- * Planck's translational CCD catches the ball.
+ * What it can see: a clean pass within one step (`flipperSweptTunnel`), and that a
+ * second sample on the ball's path prevents it.
+ *
+ * What it cannot see:
+ *   - Anything about a sweeping bat. In all 32 cases of the control the ball arrives on
+ *     step 2, before the driver starts the bat. Sub-stepping picks N = 2 only because
+ *     the RIGHT bat, which is not driven here, still runs on its construction motor.
+ *     With that motor stopped, the sub-stepping-on arm tunnels in 32 of 32 cases too
+ *     (07-REVIEW WR-01).
+ *   - A ball that sinks into the bat and slides out steps later. At 40 to 105 m/s a
+ *     0.2 m ball does that to a sweeping bat in 629 of 5,000 cases with every
+ *     protection on. Play does not reach such speeds; the gate's header names the limit.
+ *
+ * CCD is off in both arms because with it on the one-step check never trips,
+ * sub-stepping or not (210 of 210 cases green at 92, 105 and 130 m/s in the open proof
+ * box): Planck's translational CCD catches the ball.
  *
  * The launch speed (92 m/s) sits in the window (89-95 m/s) where a whole step
  * carries the ball past the bat and half a step does not.
@@ -52,7 +56,7 @@ const TEETH_SPEED = 92; // in the window: half a step meets the bat, a whole one
 const TEETH_CASES = 32; // pinned: OFF yields 32/32 flipper tunnels, ON yields 0
 
 /**
- * The shared base of the control: drop the ball straight at the left bat, which
+ * The shared base of the sampling control: drop the ball straight at the left bat, which
  * is still held when the ball arrives, with the boundary check suppressed and CCD
  * OFF. Only `subStepping` differs between the two arms.
  */
@@ -82,13 +86,13 @@ function firstFlipperFailure(failures: readonly SoakFailure[]): SoakFailure {
   return f;
 }
 
-describe("FLIP-04 bounded green — shipping config holds the fling at the bat", () => {
+describe("FLIP-04 bounded green — no fling passes the bat within one step", () => {
   it("CCD + sub-stepping ON: no bat ever passes through the ball (short sweep)", () => {
     const box = openBoxWorlds({ subStepping: true });
     const result = runSoak({
       seed: 0xb0a7,
       durationSeconds: 3, // as in the gate
-      maxLaunchSpeed: 105, // same ~10× fling as the full gate
+      maxLaunchSpeed: 105, // far past play; the gate runs at play speeds
       cases: 12,
       bullet: true,
       flipperNegativeControl: true,
@@ -113,7 +117,7 @@ describe("FLIP-04 bounded green — shipping config holds the fling at the bat",
   });
 });
 
-describe("FLIP-04 sub-stepping control — the extra sample stops the ball at a still bat, RED when forced OFF", () => {
+describe("FLIP-04 sampling control — the extra sample stops the ball at a still bat, RED when forced OFF", () => {
   it("sub-stepping ON (CCD off): no case tunnels", () => {
     const result = runSoak(SUBSTEP_ON);
 
