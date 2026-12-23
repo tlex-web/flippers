@@ -121,7 +121,8 @@ const DROPPED =
 /**
  * The caller's environment with the ball size this check asks for. Anything in
  * `DROPPED` that the caller's shell set is always dropped. A ball size in an env
- * file would still reach Vite and Vitest, so `refuseBallSizeInFiles` stops first.
+ * file would still reach a check that asks for none, so `refuseBallSizeInFiles`
+ * stops first.
  */
 function childEnv(ballRadius) {
   const env = { ...process.env };
@@ -132,9 +133,14 @@ function childEnv(ballRadius) {
   return env;
 }
 
-/** Throw when an env file that one of these checks would read sets the ball size. */
+/**
+ * Throw when an env file that one of these checks would read sets the ball size.
+ * A check with its own `ballRadius` is left out: `childEnv` passes that size
+ * through the environment, which wins over any file.
+ */
 async function refuseBallSizeInFiles(checks) {
-  const modes = [...new Set(checks.map((check) => check.mode).filter(Boolean))];
+  const shipped = checks.filter((check) => check.ballRadius === undefined);
+  const modes = [...new Set(shipped.map((check) => check.mode).filter(Boolean))];
   if (modes.length === 0) return;
   const { loadEnv } = await import("vite");
   const found = modesSettingInFiles(BALL_SIZE, modes, (mode) => loadEnv(mode, ROOT, "VITE_"));
