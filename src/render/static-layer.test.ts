@@ -344,18 +344,17 @@ describe("bakeStatic depth (PLSH-03)", () => {
     expect(ids).toEqual(elements.filter(isBaked).map((el) => el.id));
   });
 
-  it("never bakes the virtual center post (610), not even an arc at its circle", () => {
+  it("never bakes the virtual center post (610), not even an arc at an end of its bar", () => {
     const { rec, ids } = bake();
     const post = elements.find((el) => el.kind === "post");
-    const c = post?.circle;
-    if (!post || !c) throw new Error("post 610 missing");
+    const bar = post?.bar;
+    if (!post || !bar) throw new Error("post 610 missing");
     expect(ids).not.toContain(post.id);
     const hits = worldCalls(rec).filter(
       (a) =>
         a.name === "arc" &&
-        a.args[0] === c.center.x &&
-        a.args[1] === c.center.y &&
-        a.args[2] === c.radius,
+        Math.abs(Math.abs((a.args[0] as number) - bar.center.x) - bar.halfSpan) < 1e-9 &&
+        a.args[1] === bar.center.y,
     );
     expect(hits).toHaveLength(0);
   });
@@ -533,6 +532,7 @@ describe("bakeStatic unlit lenses (D-21)", () => {
       lit: "#c77dff",
       unlit: "#3c264d",
       haloRadius: 0.22,
+      haloHalfSpan: 0,
       cx: 1,
       cy: 3,
       lensRadius: 0.2,

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { deriveKickFace } from "../game/reactive-elements";
 import { FIXED_DT } from "../physics/constants";
 import { resolve, type ResolvedElement } from "../table/resolve";
-import { TABLE_SPEC } from "../table/spec";
+import { TABLE_SPEC, type Bar } from "../table/spec";
 import {
   BUMPER_SPARK_LIFE_MAX,
   BUMPER_SPARK_LIFE_MIN,
@@ -97,11 +97,11 @@ function sensorMid(id: number): { x: number; y: number } {
   throw new Error(`sensor ${id}: midpoint not found`);
 }
 
-/** The ball-save post's circle (element 610, kind "post"). */
-function postCircle(): { cx: number; cy: number; r: number } {
-  const c = ELEMENTS.find((el) => el.kind === "post")?.circle;
-  if (!c) throw new Error("post missing");
-  return { cx: c.center.x, cy: c.center.y, r: c.radius };
+/** The ball-save post's bar (element 610, kind "post"). */
+function postBar(): Bar {
+  const bar = ELEMENTS.find((el) => el.kind === "post")?.bar;
+  if (!bar) throw new Error("post missing");
+  return bar;
 }
 
 /** Live slots of `kind`, by index. */
@@ -465,8 +465,8 @@ describe("EffectsTracker reward and save emitters (06-13, D-19)", () => {
     expect(none.particles.aliveCount()).toBe(0);
   });
 
-  it("onSave(kickback) emits exactly 10 SPARK_SAVE sparks from the post's top rim point, each within 80 degrees of straight up, with the impact speed and life", () => {
-    const post = postCircle();
+  it("onSave(kickback) emits exactly 10 SPARK_SAVE sparks spread evenly along the post's top edge, each within 80 degrees of straight up, with the impact speed and life", () => {
+    const post = postBar();
     const fx = new EffectsTracker(ELEMENTS);
     const p = fx.particles;
     for (let k = 0; k < 12; k++) {
@@ -474,9 +474,11 @@ describe("EffectsTracker reward and save emitters (06-13, D-19)", () => {
       const sparks = liveOf(p, SPARK_SAVE).filter((i) => p.age[i] === 0);
       expect(sparks).toHaveLength(10);
       expect(p.aliveCount()).toBe(10);
-      for (const i of sparks) {
-        expect(p.x[i]).toBeCloseTo(post.cx, 5);
-        expect(p.y[i]).toBeCloseTo(post.cy - post.r, 5);
+      for (const [k, i] of sparks.entries()) {
+        // From one end of the bar's flat top to the other.
+        const along = (2 * k) / 9 - 1;
+        expect(p.x[i]).toBeCloseTo(post.center.x + along * post.halfSpan, 5);
+        expect(p.y[i]).toBeCloseTo(post.center.y - post.radius, 5);
         const vx = p.vx[i] ?? 0;
         const vy = p.vy[i] ?? 0;
         expect(angleBetween(vx, vy, 0, -1)).toBeLessThanOrEqual(80 * DEG + F32);

@@ -644,8 +644,8 @@ describe("buildLampShapes (D-21 lamp table)", () => {
 
 /**
  * Ball-save ring lamp and post flourish (plan 06-10, PLSH-07, D-07, D-10,
- * D-22): the ring is one more row in the lamp table, concentric with the
- * "post" element's circle; the post flourish clock lives in the tracker and
+ * D-22): the ring is one more row in the lamp table, at the same distance all
+ * around the "post" element's bar; the post flourish clock lives in the tracker and
  * starts on a kickback save-count increment.
  */
 describe("Ball-save ring shape (plan 06-10, D-07, D-10)", () => {
@@ -657,15 +657,15 @@ describe("Ball-save ring shape (plan 06-10, D-07, D-10)", () => {
     expect(LAMP_COUNT).toBe(9);
   });
 
-  it("buildLampShapes adds one closed 48-point SAVE_LIT / SAVE_UNLIT stroke around the post circle: centerline R + 0.02 + 0.035 / 2, width 0.035, halo 0.22", () => {
+  it("buildLampShapes adds one closed 48-point SAVE_LIT / SAVE_UNLIT stroke around the post's bar: centerline R + 0.02 + 0.035 / 2, width 0.035, halo R + 0.13", () => {
     const shapes = buildLampShapes(elements);
     const rings = shapes.filter((s) => s.lamp === LAMP_SAVE);
     expect(rings).toHaveLength(1);
     const s = rings[0];
-    const c = post?.circle;
-    expect(c).toBeTruthy();
-    if (!s || !c) return;
-    const R = c.radius;
+    const bar = post?.bar;
+    expect(bar).toBeTruthy();
+    if (!s || !bar) return;
+    const R = bar.radius;
     const rc = R + 0.02 + 0.035 / 2;
     expect(s.style).toBe("stroke");
     expect(s.closed).toBe(true);
@@ -673,19 +673,27 @@ describe("Ball-save ring shape (plan 06-10, D-07, D-10)", () => {
     expect(s.lineWidth).toBe(0.035);
     expect(s.lit).toBe(SAVE_LIT);
     expect(s.unlit).toBe(SAVE_UNLIT);
-    expect(s.haloRadius).toBe(0.22);
-    expect(s.cx).toBe(c.center.x);
-    expect(s.cy).toBe(c.center.y);
+    // As far outside the post as the 0.22 m halo was outside the round one (R 0.09).
+    expect(s.haloRadius).toBeCloseTo(R + 0.13, 12);
+    expect(s.haloHalfSpan).toBe(bar.halfSpan);
+    expect(s.cx).toBe(bar.center.x);
+    expect(s.cy).toBe(bar.center.y);
     expect(s.lensRadius).toBeCloseTo(rc, 12);
     expect(s.xs).toBeInstanceOf(Float64Array);
     expect(s.ys).toBeInstanceOf(Float64Array);
     expect(s.xs.length).toBe(48);
     expect(s.ys.length).toBe(48);
     for (let i = 0; i < s.xs.length; i++) {
-      const d = Math.hypot((s.xs[i] ?? 0) - c.center.x, (s.ys[i] ?? 0) - c.center.y);
+      // Distance to the bar's center line, which ends at the middle of the round ends.
+      const dx = Math.max(0, Math.abs((s.xs[i] ?? 0) - bar.center.x) - bar.halfSpan);
+      const d = Math.hypot(dx, (s.ys[i] ?? 0) - bar.center.y);
       expect(d).toBeCloseTo(rc, 12);
     }
-    // Inner edge of the stroke sits 0.02 m outside the collider.
+    // The first quarter runs from the left tip to the middle of the top edge: the
+    // renderer puts the hot-spot there.
+    expect([s.xs[0], s.ys[0]]).toEqual([bar.center.x - bar.halfSpan - rc, bar.center.y]);
+    expect([s.xs[12], s.ys[12]]).toEqual([bar.center.x, bar.center.y - rc]);
+    // Inner edge of the stroke sits 0.02 m outside the sensor.
     expect(rc - s.lineWidth / 2).toBeCloseTo(R + 0.02, 12);
   });
 

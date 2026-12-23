@@ -17,11 +17,11 @@
  *
  * Kick law (R1/R2): the ball's speed along the kick normal is raised to the
  * kicker's target; its tangential velocity is kept and a ball already leaving
- * faster is not slowed. A bumper's normal is bumper-center -> ball-center; a
- * slingshot's is the fixed outward normal of its rubber face, derived once
- * from the resolved geometry (`deriveKickFace`). A slingshot answers only a ball
- * whose center is in front of that face. Burst collapse (R3): a
- * per-element cooldown of `KICKER_REARM_STEPS` fixed steps; `service()` is the
+ * faster is not slowed. A bumper's normal is bumper-center -> ball-center; the
+ * ball save's post has an aim point (see below); a slingshot's is the fixed
+ * outward normal of its rubber face, derived once from the resolved geometry
+ * (`deriveKickFace`). A slingshot answers only a ball whose center is in front of
+ * that face. Burst collapse (R3): a per-element cooldown of `KICKER_REARM_STEPS` fixed steps; `service()` is the
  * step clock, never wall-clock.
  *
  * Sensors (R3/R4/R12): a rollover or inlane event that is armed and live arms
@@ -45,15 +45,15 @@
  * world is still written only in the `service()` calls). The default is a
  * frozen no-op, so a `ReactiveElements` built without it scores as before.
  *
- * Center-post kickback (Phase 6, PLSH-07, D-06/D-07): the `"post"` circle
- * sensor (element 610) is a kicker with no points. A post overlap queues a kick
- * only when the rules are live, the ball's center is above the post center (so
- * the bumper-law normal points up-table, never down into the drain) and
+ * Center-post kickback (Phase 6, PLSH-07, D-06): the `"post"` bar sensor
+ * (element 610) is a kicker with no points. A post overlap queues a kick only
+ * when the rules are live, the ball's center is above the bar's center line and
  * `RuleHooks.trySave(ballId)` grants it, which spends the ball save. The kick
  * is applied in `service()` like every other kick (the single ordered world
- * write) with the bumper law at `ReactiveConfig.kickbackSpeed`
- * (default `KICKBACK_SPEED`). It awards nothing and reports no switch and no
- * feedback: the save flourish reads the session's save counter instead.
+ * write) at `ReactiveConfig.kickbackSpeed` (default `KICKBACK_SPEED`). Its normal
+ * points from the ball to the bar's aim point, the middle between the hinges, so
+ * the ball goes up through the gap and not against a bat. It awards nothing and
+ * reports no switch and no feedback: the save flourish reads the session's save counter instead.
  *
  * Engine-agnostic: the world is a type-only `PhysicsWorld` slice. Steady state
  * allocates nothing (fixed kicker array, Map lookup, index loops).
@@ -129,7 +129,7 @@ export interface RuleHooks {
   onSwitch(kind: SwitchKind, elementId: number, bank: boolean): void;
   /**
    * Ask to spend the ball save as a center-post kickback (PLSH-07). Consulted
-   * only for a live post overlap with the ball's center above the post center.
+   * only for a live post overlap with the ball's center above the post's.
    * Returning true consumes the save and queues the kick for `ballId`; false
    * leaves the ball to drain (and to the session's backstop). Must not touch
    * the world and must not allocate per call.
@@ -231,10 +231,13 @@ type KickerKind = "bumper" | "slingshot" | "post";
 interface Kicker {
   readonly id: number;
   readonly kind: KickerKind;
-  /** Bumper or post center (unused for a slingshot). */
+  /** Bumper center, or the point a post kicks toward (unused for a slingshot). */
   readonly cx: number;
   readonly cy: number;
-  /** Slingshot face endpoints and fixed outward normal (unused for a bumper). */
+  /**
+   * Slingshot face endpoints and fixed outward normal (unused for a bumper). For a
+   * post, `ay` is the height of its center line.
+   */
   readonly ax: number;
   readonly ay: number;
   readonly bx: number;
@@ -311,14 +314,14 @@ export class ReactiveElements {
           armedAtStep: 0,
           pendingBall: -1,
         });
-      } else if (el.kind === "post" && el.circle !== null) {
+      } else if (el.kind === "post" && el.bar !== null) {
         this.addKicker({
           id: el.id,
           kind: "post",
-          cx: el.circle.center.x,
-          cy: el.circle.center.y,
+          cx: el.bar.aim.x,
+          cy: el.bar.aim.y,
           ax: 0,
-          ay: 0,
+          ay: el.bar.center.y,
           bx: 0,
           by: 0,
           nx: 0,
@@ -401,13 +404,14 @@ export class ReactiveElements {
       let nx = k.nx;
       let ny = k.ny;
       if (k.kind !== "slingshot") {
-        // Bumper and post: the radial normal, center -> ball center.
+        // A bumper kicks away from its center, a post toward its aim point.
+        const sign = k.kind === "post" ? -1 : 1;
         const dx = b.x - k.cx;
         const dy = b.y - k.cy;
         const len = Math.hypot(dx, dy);
         if (len === 0) return;
-        nx = dx / len;
-        ny = dy / len;
+        nx = (sign * dx) / len;
+        ny = (sign * dy) / len;
       }
       const vn = b.vx * nx + b.vy * ny;
       if (vn < k.targetSpeed) {
@@ -452,15 +456,15 @@ export class ReactiveElements {
 
   /**
    * Center-post overlap (PLSH-07): queue a kickback only if live, the ball's
-   * center (a sensor event's point) is above the post center (Pitfall 6: never
-   * a downward kick into the drain) and the hooks spend the save. No award, no
+   * center (a sensor event's point) is above the bar's center line (one below it
+   * is already past the post) and the hooks spend the save. No award, no
    * switch, no feedback; `service()` applies the kick.
    */
   private onPost(e: CollisionEvent): void {
     const k = this.kickerById.get(e.elementId);
     if (!k || k.kind !== "post") return;
     if (!this.gate.isLive()) return;
-    if (!(e.point.y < k.cy)) return;
+    if (!(e.point.y < k.ay)) return;
     if (!this.hooks.trySave(e.ballId)) return;
     k.pendingBall = e.ballId;
   }

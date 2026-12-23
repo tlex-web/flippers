@@ -135,12 +135,12 @@ const ARROW_RISE_M = 0.23;
 /** Arrow halo radius (m). */
 const ARROW_HALO_M = 0.14;
 
-/** Ball-save ring: inner edge this far outside the post collider, this wide (m). */
+/** Ball-save ring: inner edge this far outside the post's sensor, this wide (m). */
 const SAVE_RING_GAP_M = 0.02;
 const SAVE_RING_WIDTH_M = 0.035;
-/** Ball-save ring halo radius (m). */
-const SAVE_RING_HALO_M = 0.22;
-/** Points on the ring's closed polyline. */
+/** The ring's halo ends this far outside the post's sensor (m). */
+const SAVE_RING_HALO_M = 0.13;
+/** Points on the ring's closed polyline: a multiple of 4, one set per quarter. */
 const SAVE_RING_POINTS = 48;
 
 /** Post flourish (UI-SPEC): rise, hold and sink lengths in fixed steps. */
@@ -174,6 +174,11 @@ export interface LampShape {
   readonly unlit: string;
   /** Halo radius (m), centered on (cx, cy). */
   readonly haloRadius: number;
+  /**
+   * A halo as long as a bar: it is stretched this far to either side (m), and its
+   * radius is then that of its round ends. 0 for a round halo.
+   */
+  readonly haloHalfSpan: number;
   /** Lens center (m). */
   readonly cx: number;
   readonly cy: number;
@@ -241,6 +246,7 @@ function rolloverShape(el: ResolvedElement, lamp: number): LampShape | null {
     lit: ROLLOVER_LIT,
     unlit: ROLLOVER_UNLIT,
     haloRadius: SENSOR_HALO_M,
+    haloHalfSpan: 0,
     cx: (first.x + last.x) / 2,
     cy: (first.y + last.y) / 2,
     lensRadius: Math.hypot(last.x - first.x, last.y - first.y) / 2,
@@ -273,6 +279,7 @@ function chevronShape(cx: number, cy: number, lamp: number): LampShape {
     lit: SKILL_LIT,
     unlit: SKILL_UNLIT,
     haloRadius: CHEVRON_HALO_M,
+    haloHalfSpan: 0,
     cx,
     cy,
     lensRadius: hw,
@@ -303,6 +310,7 @@ function arrowShape(cx: number, cy: number, lamp: number): LampShape {
     lit: INLANE_LIT,
     unlit: INLANE_UNLIT,
     haloRadius: ARROW_HALO_M,
+    haloHalfSpan: 0,
     cx,
     cy,
     lensRadius: hw,
@@ -310,21 +318,38 @@ function arrowShape(cx: number, cy: number, lamp: number): LampShape {
 }
 
 /**
- * The ball-save ring around a post circle: a closed polyline of
- * SAVE_RING_POINTS on the centerline R + gap + width / 2, stroked at the ring
- * width, so its inner edge sits SAVE_RING_GAP_M outside the collider (D-07).
+ * The ball-save ring around the post's bar: a closed polyline of SAVE_RING_POINTS on
+ * the bar's outline moved out by gap + width / 2, stroked at the ring width, so its
+ * inner edge sits SAVE_RING_GAP_M outside the sensor. It runs clockwise on screen from
+ * the left tip; the first quarter ends at the middle of the top edge.
  */
 function ringShape(el: ResolvedElement): LampShape | null {
-  const c = el.circle;
-  if (!c) return null;
-  const rc = c.radius + SAVE_RING_GAP_M + SAVE_RING_WIDTH_M / 2;
+  const bar = el.bar;
+  if (!bar) return null;
+  const rc = bar.radius + SAVE_RING_GAP_M + SAVE_RING_WIDTH_M / 2;
+  const { x: cx, y: cy } = bar.center;
   const xs = new Float64Array(SAVE_RING_POINTS);
   const ys = new Float64Array(SAVE_RING_POINTS);
-  for (let i = 0; i < SAVE_RING_POINTS; i++) {
-    const t = (2 * Math.PI * i) / SAVE_RING_POINTS;
-    xs[i] = c.center.x + rc * Math.cos(t);
-    ys[i] = c.center.y + rc * Math.sin(t);
+  const quarter = SAVE_RING_POINTS / 4;
+  for (let i = 0; i < quarter; i++) {
+    // From the tip up around the round end.
+    const t = (Math.PI / 2) * (i / (quarter - 1));
+    const dx = bar.halfSpan + rc * Math.cos(t);
+    const dy = rc * Math.sin(t);
+    xs[i] = cx - dx;
+    ys[i] = cy - dy;
+    xs[2 * quarter + i] = cx + dx;
+    ys[2 * quarter + i] = cy + dy;
+    if (i === 0) continue;
+    xs[2 * quarter - i] = cx + dx;
+    ys[2 * quarter - i] = cy - dy;
+    xs[SAVE_RING_POINTS - i] = cx - dx;
+    ys[SAVE_RING_POINTS - i] = cy + dy;
   }
+  xs[quarter] = cx;
+  ys[quarter] = cy - rc;
+  xs[3 * quarter] = cx;
+  ys[3 * quarter] = cy + rc;
   return {
     lamp: LAMP_SAVE,
     style: "stroke",
@@ -335,9 +360,10 @@ function ringShape(el: ResolvedElement): LampShape | null {
     elementDrawn: false,
     lit: SAVE_LIT,
     unlit: SAVE_UNLIT,
-    haloRadius: SAVE_RING_HALO_M,
-    cx: c.center.x,
-    cy: c.center.y,
+    haloRadius: bar.radius + SAVE_RING_HALO_M,
+    haloHalfSpan: bar.halfSpan,
+    cx,
+    cy,
     lensRadius: rc,
   };
 }
@@ -373,7 +399,7 @@ export function buildLampShapes(elements: readonly ResolvedElement[]): readonly 
     const m = pathMidpoint(el);
     out.push(arrowShape(m.x, m.y - ARROW_RISE_M, lamp));
   }
-  const post = elements.find((e) => e.kind === "post" && e.circle !== null);
+  const post = elements.find((e) => e.kind === "post");
   const ring = post ? ringShape(post) : null;
   if (ring) out.push(ring);
   return out;
@@ -381,7 +407,7 @@ export function buildLampShapes(elements: readonly ResolvedElement[]): readonly 
 
 /** The drawn post at one flourish age (a caller-owned, reused object). */
 export interface PostPose {
-  /** Drawn radius as a fraction of the collider radius R. */
+  /** Drawn size as a fraction of the sensor's. */
   scale: number;
   /** Disc and rim alpha. */
   alpha: number;
@@ -392,8 +418,8 @@ export interface PostPose {
 
 /**
  * Write the post pose at `age` fixed steps after the kick into `out` (no
- * allocation): rise 0.7R to R over POST_RISE_STEPS, hold R for
- * POST_HOLD_STEPS, sink R to 0.7R with alpha 1 to 0 over POST_SINK_STEPS, then
+ * allocation): rise from 0.7 to full size over POST_RISE_STEPS, hold for
+ * POST_HOLD_STEPS, sink to 0.7 with alpha 1 to 0 over POST_SINK_STEPS, then
  * hidden; the flash is `flashLevel` at the post kind's timing (FLASH_BUMPER).
  * A negative, non-finite or spent age is invisible.
  */

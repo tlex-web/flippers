@@ -33,9 +33,9 @@
  *
  * Post flourish (PLSH-07, D-07, D-10, 06-10): the frame's `LampReader` gives
  * the post age; the pure `postPose` turns it into scale, alpha and flash, and
- * the disc, its SAVE_LIT rim and the flash halo (the ring's SAVE_LIT sprite,
- * no extra bake) are drawn at the "post" element's own circle, after the
- * flash pass and before the bats.
+ * the bar, its SAVE_LIT rim and the flash halo (the ring's SAVE_LIT sprite,
+ * no extra bake) are drawn at the "post" element's own bar, after the flash
+ * pass and before the bats.
  *
  * Ball shadows (PLSH-03, D-20): one radial sprite baked per resize
  * (`bakeShadow`), stamped source-over at globalAlpha 1 with one `drawImage` per
@@ -88,10 +88,17 @@ import { BALL_RADIUS_M } from "../physics/constants";
 import type { BallState, FlipperState, PhysicsWorld } from "../physics/types";
 import { deriveKickFace } from "../game/reactive-elements";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
-import { PLUNGER_REST, PLUNGER_ZONE, type ElementKind } from "../table/spec";
+import { PLUNGER_REST, PLUNGER_ZONE, type Bar, type ElementKind } from "../table/spec";
 import type { EffectsReader } from "./effects";
 import { FLASH_EPS, FLASH_TIMING, type FlashTracker } from "./flash";
-import { buildLampShapes, postPose, type LampReader, type LampShape, type PostPose } from "./lamps";
+import {
+  buildLampShapes,
+  LAMP_SAVE,
+  postPose,
+  type LampReader,
+  type LampShape,
+  type PostPose,
+} from "./lamps";
 import {
   BALL_CORE,
   BALL_EDGE,
@@ -142,6 +149,7 @@ import {
   bakeHalo,
   bakeShadow,
   bakeStar,
+  haloSide,
   HALO_SCALE,
   SENSOR_HALO_M,
   SHADOW_OFFSET_X_M,
@@ -267,9 +275,8 @@ const LAMP_HOTSPOT_TO = 0.75;
 /** Fill-lens hot-spot disc: radius and up-left offset, as fractions of the lens radius. */
 const LAMP_HOTSPOT_DISC = 0.35;
 const LAMP_HOTSPOT_OFFSET = 0.2;
-/** Closed-stroke (ring) hot-spot: an arc on the centerline over the upper-left quarter. */
-const RING_HOTSPOT_FROM = Math.PI;
-const RING_HOTSPOT_TO = 1.5 * Math.PI;
+/** Closed-stroke (ring) hot-spot: the first share of the outline, its upper-left quarter. */
+const RING_HOTSPOT_SHARE = 0.25;
 
 /** Ball-save post rim stroke width (m, UI-SPEC post flourish). */
 const POST_RIM_M = 0.02;
@@ -291,10 +298,10 @@ export class TableRenderer {
   private readonly flashSensors: readonly FlashSensor[];
   private readonly flashPaths: readonly FlashPath[];
   private readonly maxBumperRadius: number;
-  /** The "post" element's circle (radius 0 without one): the sensor's own field (D-07). */
-  private readonly postX: number;
-  private readonly postY: number;
-  private readonly postR: number;
+  /** The "post" element's bar, the sensor's own field (null without one). */
+  private readonly postBar: Bar | null;
+  /** Radius of the post's halo, the one its ring has (m). */
+  private readonly postHaloR: number;
   /** Index of SAVE_LIT in `lampColors` / `lampHalos` (-1 without the ring). */
   private readonly postHaloSlot: number;
   /** This frame's post pose (renderer-owned, preallocated). */
@@ -310,6 +317,8 @@ export class TableRenderer {
   private starInlane: Layer | null = null;
   private starSkill: Layer | null = null;
   private lampHalos: (Layer | null)[] = [];
+  /** Side of each sprite in `lampHalos` (device px). */
+  private lampHaloSides: number[] = [];
   private flashLit = false;
   private ballGradient: CanvasGradient | null = null;
   /** Ball rim and outline widths (m, for a ball of BALL_RADIUS_M), set by `resize`. */
@@ -352,12 +361,10 @@ export class TableRenderer {
     }
     this.lampColors = colors;
     this.lampColorHaloR = colorR;
-    // The ball-save post: center and radius read from the resolved element's
-    // circle, the same field its sensor uses, and the ring's SAVE_LIT halo slot.
-    const post = this.elements.find((e) => e.kind === "post" && e.circle !== null)?.circle;
-    this.postX = post ? post.center.x : 0;
-    this.postY = post ? post.center.y : 0;
-    this.postR = post ? post.radius : 0;
+    // The ball-save post: the resolved element's bar, the same field its sensor uses,
+    // and the ring's halo.
+    this.postBar = this.elements.find((e) => e.kind === "post")?.bar ?? null;
+    this.postHaloR = this.lampShapes.find((s) => s.lamp === LAMP_SAVE)?.haloRadius ?? 0;
     this.postHaloSlot = colors.indexOf(SAVE_LIT);
     // The pooled flipper snapshots: geometry is constant, and `angle` is the
     // live fallback when a frame's angle array is short.
@@ -467,12 +474,15 @@ export class TableRenderer {
     this.ballShadow = bakeShadow(this.layers, 2 * SHADOW_RADIUS_M * view.scale);
     // One lamp halo per distinct lit color, sized from that color's largest radius.
     const lampHalos: (Layer | null)[] = [];
+    const sides: number[] = [];
     for (let i = 0; i < this.lampColors.length; i++) {
       const color = this.lampColors[i];
       const hr = this.lampColorHaloR[i] ?? 0;
       lampHalos.push(color && hr > 0 ? bakeHalo(this.layers, color, 2 * hr * view.scale) : null);
+      sides.push(haloSide(2 * hr * view.scale));
     }
     this.lampHalos = lampHalos;
+    this.lampHaloSides = sides;
     // One reward star per glint color, at its full on-screen size.
     const starPx = STAR_GLINT_M * view.scale;
     this.starRollover = bakeStar(this.layers, FLASH_SENSOR, starPx);
@@ -567,20 +577,24 @@ export class TableRenderer {
       }
 
       // 2. The halo, centered on the lens.
-      const halo = this.lampHalos[this.lampHaloSlot[i] ?? -1];
+      const slot = this.lampHaloSlot[i] ?? -1;
+      const halo = this.lampHalos[slot];
       if (halo) {
         const hr = s.haloRadius;
         ctx.globalCompositeOperation = "lighter";
-        ctx.drawImage(halo.canvas, s.cx - hr, s.cy - hr, 2 * hr, 2 * hr);
+        if (s.haloHalfSpan > 0) this.drawBarHalo(slot, s.cx, s.cy, s.haloHalfSpan, hr);
+        else ctx.drawImage(halo.canvas, s.cx - hr, s.cy - hr, 2 * hr, 2 * hr);
         ctx.globalCompositeOperation = "source-over";
       }
 
       // 3. The hot-spot.
       ctx.globalAlpha = LAMP_HOTSPOT_ALPHA * l;
       if (s.style === "stroke" && s.closed) {
-        // A ring: an arc on its centerline over the upper-left quarter.
+        // A ring: the upper-left quarter of its centerline, from the left tip to the top.
+        const last = Math.round(RING_HOTSPOT_SHARE * s.xs.length);
         ctx.beginPath();
-        ctx.arc(s.cx, s.cy, s.lensRadius, RING_HOTSPOT_FROM, RING_HOTSPOT_TO);
+        ctx.moveTo(s.xs[0] ?? 0, s.ys[0] ?? 0);
+        for (let k = 1; k <= last; k++) ctx.lineTo(s.xs[k] ?? 0, s.ys[k] ?? 0);
         ctx.strokeStyle = LAMP_HOTSPOT;
         ctx.lineWidth = LAMP_HOTSPOT_LINE_M;
         ctx.stroke();
@@ -617,17 +631,16 @@ export class TableRenderer {
   }
 
   /**
-   * The ball-save post flourish (D-07, D-10): at the lamp clock's post age, a
-   * POST_BODY disc of radius R * scale at the post center with a SAVE_LIT rim
-   * POST_RIM_M wide, both at the pose alpha, then, while the flash is above
-   * FLASH_EPS, the ring's SAVE_LIT halo sprite at HALO_SCALE * R under
-   * "lighter". R is the element's circle radius (collision always happens at
-   * R). Drawn between the flash pass and the bats; nothing without a flourish.
-   * Ends source-over at alpha 1.
+   * The ball-save post flourish (D-10): at the lamp clock's post age, a POST_BODY bar
+   * with round ends at the pose's scale and a SAVE_LIT rim POST_RIM_M wide, both at
+   * the pose alpha, then, while the flash is above FLASH_EPS, the ring's SAVE_LIT halo
+   * under "lighter". At scale 1 the bar covers exactly what the sensor covers. Drawn
+   * between the flash pass and the bats; nothing without a flourish. Ends source-over
+   * at alpha 1.
    */
   private drawPost(lamps: LampReader, alpha: number): void {
-    const r0 = this.postR;
-    if (!(r0 > 0)) return;
+    const bar = this.postBar;
+    if (!bar) return;
     const age = lamps.postAge(alpha);
     if (!(age >= 0)) return;
     const pose = this.postPose;
@@ -636,22 +649,43 @@ export class TableRenderer {
     const ctx = this.ctx;
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = pose.alpha < 1 ? pose.alpha : 1;
+    const { x, y } = bar.center;
+    const half = bar.halfSpan * pose.scale;
+    const r = bar.radius * pose.scale;
     ctx.beginPath();
-    ctx.arc(this.postX, this.postY, r0 * pose.scale, 0, TAU);
+    ctx.arc(x - half, y, r, 0.5 * Math.PI, 1.5 * Math.PI);
+    ctx.arc(x + half, y, r, -0.5 * Math.PI, 0.5 * Math.PI);
+    ctx.closePath();
     ctx.fillStyle = POST_BODY;
     ctx.fill();
     ctx.strokeStyle = SAVE_LIT;
     ctx.lineWidth = POST_RIM_M;
     ctx.stroke();
-    const halo = this.lampHalos[this.postHaloSlot];
-    if (halo && pose.flash > FLASH_EPS) {
-      const hr = HALO_SCALE * r0;
+    if (pose.flash > FLASH_EPS) {
       ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = pose.flash < 1 ? pose.flash : 1;
-      ctx.drawImage(halo.canvas, this.postX - hr, this.postY - hr, 2 * hr, 2 * hr);
+      this.drawBarHalo(this.postHaloSlot, x, y, bar.halfSpan, this.postHaloR);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
+  }
+
+  /**
+   * Stamp lamp halo `slot` along a bar: the sprite's left half at the left end, its
+   * right half at the right end, and its middle column stretched between them, so the
+   * glow keeps the same width all the way round. The caller sets "lighter", under which
+   * the three parts join without a seam.
+   */
+  private drawBarHalo(slot: number, cx: number, cy: number, halfSpan: number, r: number): void {
+    const halo = this.lampHalos[slot];
+    const n = this.lampHaloSides[slot] ?? 0;
+    if (!halo || !(n > 0)) return;
+    const ctx = this.ctx;
+    const mid = n / 2;
+    const top = cy - r;
+    ctx.drawImage(halo.canvas, 0, 0, mid, n, cx - halfSpan - r, top, r, 2 * r);
+    ctx.drawImage(halo.canvas, mid - 0.5, 0, 1, n, cx - halfSpan, top, 2 * halfSpan, 2 * r);
+    ctx.drawImage(halo.canvas, mid, 0, mid, n, cx + halfSpan, top, r, 2 * r);
   }
 
   /** Path of a lamp lens from its precomputed vertices. */

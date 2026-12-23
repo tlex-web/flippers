@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState } from "../physics/types";
-import { TABLE_SPEC } from "../table/spec";
+import { TABLE_SPEC, type Bar } from "../table/spec";
 import {
   CONTACT_FLASH_PEAK,
   FLASH_BUMPER as BUMPER_TIMING,
@@ -974,7 +974,7 @@ describe("TableRenderer lamp pass (PLSH-04, D-21, D-24)", () => {
     }
   });
 
-  it("every lamp at 1: one halo per shape, all before the bats; no gradient, blur, text or new layer; ends clean", () => {
+  it("every lamp at 1: one halo per shape (the bar's in three parts), all before the bats; no gradient, blur, text or new layer; ends clean", () => {
     const rig = makeRig();
     const atResize = rig.layers.createCount;
     const allowed = new Set<unknown>(rig.layers.layers.map((l) => l.canvas));
@@ -984,7 +984,7 @@ describe("TableRenderer lamp pass (PLSH-04, D-21, D-24)", () => {
       rig.rec.ctx.globalCompositeOperation = "lighter";
       rig.renderer.draw(frameOf(rig.world, { lamps: allLampsAt(1), alpha: 0.5 }));
       const halos = lampHaloDraws(rig);
-      expect(halos).toHaveLength(LAMP_SHAPES.length);
+      expect(halos).toHaveLength(LAMP_SHAPES.length + 2);
       const firstRotate = rig.rec.log.findIndex((e) => e.kind === "call" && e.name === "rotate");
       expect(firstRotate).toBeGreaterThan(0);
       for (const d of halos) expect(rig.rec.log.indexOf(d)).toBeLessThan(firstRotate);
@@ -1161,11 +1161,64 @@ describe("TableRenderer screen shake (PLSH-01, D-17, D-18, Pitfall 8)", () => {
   });
 });
 
-/** The resolved "post" element's circle: the one field the sensor and the drawing share (D-07). */
-function postCircle(rig: Rig): { cx: number; cy: number; r: number } {
-  const c = rig.world.getElements().find((e) => e.kind === "post")?.circle;
-  if (!c) throw new Error("no post element");
-  return { cx: c.center.x, cy: c.center.y, r: c.radius };
+/** The resolved "post" element's bar: the one field the sensor and the drawing share. */
+function postBar(rig: Rig): Bar {
+  const bar = rig.world.getElements().find((e) => e.kind === "post")?.bar;
+  if (!bar) throw new Error("no post element");
+  return bar;
+}
+
+/** The two round ends of the bar traced for the fill or stroke at log index `at`. */
+function barArcs(rec: Recorder, at: number): (readonly unknown[])[] {
+  const begin = lastCallIndexBefore(rec, at, "beginPath");
+  return rec.log
+    .slice(begin, at)
+    .filter((e): e is CallEntry => e.kind === "call" && e.name === "arc")
+    .map((e) => e.args);
+}
+
+/** Expect a bar at `scale` times the size of `bar`: two half circles, left and right. */
+function expectBarPath(rec: Recorder, at: number, bar: Bar, scale: number): void {
+  const { center, halfSpan, radius } = bar;
+  const ends = barArcs(rec, at);
+  expect(ends).toHaveLength(2);
+  for (const [k, side] of [-1, 1].entries()) {
+    const want = [
+      center.x + side * scale * halfSpan,
+      center.y,
+      scale * radius,
+      (-side * Math.PI) / 2,
+      (-side * Math.PI) / 2 + Math.PI,
+    ];
+    want.forEach((v, i) => expect(ends[k]?.[i]).toBeCloseTo(v, 12));
+  }
+}
+
+/** Expect `draws` to be one halo of radius `r` as long as `bar`, in three parts that meet. */
+function expectBarHalo(draws: readonly CallEntry[], bar: Bar, r: number): void {
+  expect(draws).toHaveLength(3);
+  const { center, halfSpan } = bar;
+  const edges = [
+    [center.x - halfSpan - r, r],
+    [center.x - halfSpan, 2 * halfSpan],
+    [center.x + halfSpan, r],
+  ];
+  for (const [k, d] of draws.entries()) {
+    const canvas = d.args[0] as { width: number };
+    const [sx, sy, sw, sh, x, y, w, h] = d.args.slice(1) as number[];
+    const n = canvas.width;
+    expect([sx, sy, sw, sh]).toEqual(
+      [
+        [0, 0, n / 2, n],
+        [n / 2 - 0.5, 0, 1, n],
+        [n / 2, 0, n / 2, n],
+      ][k],
+    );
+    expect(x).toBeCloseTo(edges[k]?.[0] ?? NaN, 12);
+    expect(w).toBeCloseTo(edges[k]?.[1] ?? NaN, 12);
+    expect(y).toBeCloseTo(center.y - r, 12);
+    expect(h).toBeCloseTo(2 * r, 12);
+  }
 }
 
 /** drawImage calls of the SAVE_LIT lamp halo sprite. */
@@ -1175,7 +1228,7 @@ function saveHaloDraws(rig: Rig): CallEntry[] {
 }
 
 describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10, D-24)", () => {
-  it("the ring at level 1: SAVE_LIT closed lens stroke at 0.035 m, the SAVE_LIT halo under lighter, a LAMP_HOTSPOT arc over its upper-left quarter at 0.8", () => {
+  it("the ring at level 1: SAVE_LIT closed lens stroke at 0.035 m, the SAVE_LIT halo under lighter, a LAMP_HOTSPOT line over its upper-left quarter at 0.8", () => {
     const rig = makeRig();
     const s = shapeOf(LAMP_SAVE);
     rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt({ [LAMP_SAVE]: 1 }) }));
@@ -1192,31 +1245,24 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     expect(path.filter((c) => c.name === "lineTo")).toHaveLength(47);
     expect(path.filter((c) => c.name === "closePath")).toHaveLength(1);
 
-    // 2. The halo: one SAVE_LIT sprite of radius 0.22 centered on the post, under lighter.
+    // 2. The halo: the SAVE_LIT sprite stretched along the bar, under lighter.
     const halos = lampHaloDraws(rig);
-    expect(halos).toHaveLength(1);
-    expect(halos[0]?.args[0]).toBe(lampHaloCanvas(rig, SAVE_LIT));
-    const [x, y, w, h] = (halos[0]?.args.slice(1) ?? []) as number[];
-    expect(w).toBeCloseTo(0.44, 12);
-    expect(h).toBeCloseTo(0.44, 12);
-    const post = postCircle(rig);
-    expect((x ?? 0) + (w ?? 0) / 2).toBeCloseTo(post.cx, 12);
-    expect((y ?? 0) + (h ?? 0) / 2).toBeCloseTo(post.cy, 12);
+    for (const d of halos) expect(d.args[0]).toBe(lampHaloCanvas(rig, SAVE_LIT));
+    expectBarHalo(halos, postBar(rig), s.haloRadius);
     const haloAt = halos[0] ? rig.rec.log.indexOf(halos[0]) : -1;
     expect(stateAt(rig.rec, haloAt, "globalCompositeOperation", "source-over")).toBe("lighter");
 
-    // 3. The hot-spot: a 0.01 m white arc on the ring's centerline from left (PI) to top (1.5 PI).
+    // 3. The hot-spot: a 0.01 m white line on the ring's centerline, left tip to top middle.
     expect(styledCalls(rig.rec, "strokeStyle", LAMP_HOTSPOT, "stroke")).toBe(1);
     const hot = callAfterSet(rig.rec, "strokeStyle", LAMP_HOTSPOT, "stroke");
     expect(stateAt(rig.rec, hot, "globalAlpha", 1)).toBeCloseTo(0.8, 12);
     expect(stateAt(rig.rec, hot, "lineWidth", 0)).toBe(0.01);
-    const arc = lastCallBefore(rig.rec, hot, "arc");
-    expect(arc?.args[0]).toBeCloseTo(s.cx, 12);
-    expect(arc?.args[1]).toBeCloseTo(s.cy, 12);
-    expect(arc?.args[2]).toBeCloseTo(s.lensRadius, 12);
-    expect(arc?.args[3]).toBeCloseTo(Math.PI, 12);
-    expect(arc?.args[4]).toBeCloseTo(1.5 * Math.PI, 12);
-    expect(lastCallIndexBefore(rig.rec, hot, "beginPath")).toBeGreaterThan(haloAt);
+    expect(lastCallBefore(rig.rec, hot, "moveTo")?.args).toEqual([s.xs[0], s.ys[0]]);
+    expect(lastCallBefore(rig.rec, hot, "lineTo")?.args).toEqual([s.cx, s.cy - s.lensRadius]);
+    const hotBegin = lastCallIndexBefore(rig.rec, hot, "beginPath");
+    expect(hotBegin).toBeGreaterThan(haloAt);
+    const hotPath = rig.rec.log.slice(hotBegin, hot);
+    expect(hotPath.filter((e) => e.kind === "call" && e.name === "lineTo")).toHaveLength(12);
 
     expect(lens).toBeLessThan(haloAt);
     expect(haloAt).toBeLessThan(hot);
@@ -1224,42 +1270,31 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
   });
 
-  it("a post at age 0 (rise start, flash 1): after the flash pass and before the bats, a POST_BODY disc of 0.7R at the post center, a 0.02 m SAVE_LIT rim, and the SAVE_LIT halo at HALO_SCALE * R under lighter", () => {
+  it("a post at age 0 (rise start, flash 1): after the flash pass and before the bats, a POST_BODY bar at 0.7 of its size, a 0.02 m SAVE_LIT rim, and the ring's SAVE_LIT halo under lighter", () => {
     const rig = makeRig();
-    const post = postCircle(rig);
-    // The drawn radius reads the collider's own field (D-07, T-6-21).
-    expect(post.r).toBe(0.09);
+    // The drawn bar reads the sensor's own field (T-6-21).
+    const post = postBar(rig);
     const flash = trackerFor(rig.world);
     flash.record(202, 1);
     rig.renderer.draw(frameOf(rig.world, { lamps: postAt(0), flash, alpha: 0 }));
 
-    // The disc.
+    // The body.
     expect(styledCalls(rig.rec, "fillStyle", POST_BODY, "fill")).toBe(1);
-    const disc = callAfterSet(rig.rec, "fillStyle", POST_BODY, "fill");
-    const discArc = lastCallBefore(rig.rec, disc, "arc");
-    expect(discArc?.args[0]).toBeCloseTo(post.cx, 12);
-    expect(discArc?.args[1]).toBeCloseTo(post.cy, 12);
-    expect(discArc?.args[2]).toBeCloseTo(0.7 * post.r, 12);
-    expect(discArc?.args[3]).toBe(0);
-    expect(discArc?.args[4]).toBeCloseTo(2 * Math.PI, 12);
-    expect(stateAt(rig.rec, disc, "globalAlpha", 1)).toBe(1);
-    expect(stateAt(rig.rec, disc, "globalCompositeOperation", "source-over")).toBe("source-over");
+    const body = callAfterSet(rig.rec, "fillStyle", POST_BODY, "fill");
+    expectBarPath(rig.rec, body, post, 0.7);
+    expect(stateAt(rig.rec, body, "globalAlpha", 1)).toBe(1);
+    expect(stateAt(rig.rec, body, "globalCompositeOperation", "source-over")).toBe("source-over");
 
     // The rim.
     expect(styledCalls(rig.rec, "strokeStyle", SAVE_LIT, "stroke")).toBe(1);
     const rim = callAfterSet(rig.rec, "strokeStyle", SAVE_LIT, "stroke");
     expect(stateAt(rig.rec, rim, "lineWidth", 0)).toBe(0.02);
-    expect(lastCallBefore(rig.rec, rim, "arc")?.args[2]).toBeCloseTo(0.7 * post.r, 12);
+    expectBarPath(rig.rec, rim, post, 0.7);
     expect(stateAt(rig.rec, rim, "globalCompositeOperation", "source-over")).toBe("source-over");
 
-    // The flash halo: the shape table's SAVE_LIT sprite at 2 * HALO_SCALE * R, centered.
+    // The flash halo: the ring's SAVE_LIT halo, at full length from the first frame.
     const halos = saveHaloDraws(rig);
-    expect(halos).toHaveLength(1);
-    const [x, y, w, h] = (halos[0]?.args.slice(1) ?? []) as number[];
-    expect(w).toBeCloseTo(2 * HALO_SCALE * post.r, 12);
-    expect(h).toBeCloseTo(2 * HALO_SCALE * post.r, 12);
-    expect((x ?? 0) + (w ?? 0) / 2).toBeCloseTo(post.cx, 12);
-    expect((y ?? 0) + (h ?? 0) / 2).toBeCloseTo(post.cy, 12);
+    expectBarHalo(halos, post, shapeOf(LAMP_SAVE).haloRadius);
     const haloAt = halos[0] ? rig.rec.log.indexOf(halos[0]) : -1;
     expect(stateAt(rig.rec, haloAt, "globalCompositeOperation", "source-over")).toBe("lighter");
     expect(stateAt(rig.rec, haloAt, "globalAlpha", 1)).toBe(1);
@@ -1271,8 +1306,8 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     const bumperAt = bumperHalo ? rig.rec.log.indexOf(bumperHalo) : -1;
     const firstRotate = rig.rec.log.findIndex((e) => e.kind === "call" && e.name === "rotate");
     expect(bumperAt).toBeGreaterThan(0);
-    expect(bumperAt).toBeLessThan(disc);
-    expect(disc).toBeLessThan(rim);
+    expect(bumperAt).toBeLessThan(body);
+    expect(body).toBeLessThan(rim);
     expect(rim).toBeLessThan(haloAt);
     expect(haloAt).toBeLessThan(firstRotate);
 
@@ -1280,14 +1315,13 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
   });
 
-  it("a post at age 63 (mid-sink): the disc at 0.85R and globalAlpha 0.5, and no halo once the flash has decayed", () => {
+  it("a post at age 63 (mid-sink): the bar at 0.85 of its size and globalAlpha 0.5, and no halo once the flash has decayed", () => {
     const rig = makeRig();
-    const post = postCircle(rig);
     rig.renderer.draw(frameOf(rig.world, { lamps: postAt(63) }));
-    const disc = callAfterSet(rig.rec, "fillStyle", POST_BODY, "fill");
-    expect(disc).toBeGreaterThan(0);
-    expect(lastCallBefore(rig.rec, disc, "arc")?.args[2]).toBeCloseTo(0.85 * post.r, 12);
-    expect(stateAt(rig.rec, disc, "globalAlpha", 1)).toBeCloseTo(0.5, 12);
+    const body = callAfterSet(rig.rec, "fillStyle", POST_BODY, "fill");
+    expect(body).toBeGreaterThan(0);
+    expectBarPath(rig.rec, body, postBar(rig), 0.85);
+    expect(stateAt(rig.rec, body, "globalAlpha", 1)).toBeCloseTo(0.5, 12);
     expect(saveHaloDraws(rig)).toHaveLength(0);
     expect(setsLighter(rig.rec)).toBe(false);
     expect(rig.rec.ctx.globalAlpha).toBe(1);
@@ -1326,10 +1360,9 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
       expect(rig.rec.calls("save")).toHaveLength(0);
       expect(rig.rec.calls("restore")).toHaveLength(0);
       for (const d of rig.rec.calls("drawImage")) expect(allowed.has(d.args[0])).toBe(true);
-      // The halo never exceeds the element footprint rule (HALO_SCALE * R, T-6-20).
-      for (const d of saveHaloDraws(rig)) {
-        expect(d.args[3]).toBeLessThanOrEqual(2 * HALO_SCALE * postCircle(rig).r + 1e-12);
-      }
+      // The flash never reaches farther than the ring's halo (T-6-20).
+      const flashes = saveHaloDraws(rig);
+      if (flashes.length > 0) expectBarHalo(flashes, postBar(rig), shapeOf(LAMP_SAVE).haloRadius);
       expect(rig.rec.ctx.globalAlpha).toBe(1);
       expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
     }

@@ -935,15 +935,21 @@ describe("ReactiveElements rule hooks: the onSwitch contract (06-01, PLSH-05)", 
 /* ------------------------------------------------------------------------- *
  * Center-post kickback gating (PLSH-07, plan 06-08 Task 2) against the spy
  * world: the post is a points-free kicker that asks the rule hooks to spend
- * the save and applies the bumper law in service() only.
+ * the save and applies its kick in service() only, toward the bar's aim point.
  * ------------------------------------------------------------------------- */
 
 const POST_ID = 610;
 const POST_C = { x: 1, y: 5 };
+const POST_AIM = { x: 1, y: 4.5 };
 
-/** Tiny table with one virtual post (a sensor circle) and a floor. */
+/** Tiny table with one virtual post (a bar sensor) and a floor. */
 const POST_SPEC: TableSpec = [
-  { id: POST_ID, kind: "post", center: POST_C, radius: 0.09, sensor: true },
+  {
+    id: POST_ID,
+    kind: "post",
+    bar: { center: POST_C, halfSpan: 0.24, radius: 0.045, aim: POST_AIM },
+    sensor: true,
+  },
   {
     id: 100,
     kind: "wall",
@@ -970,7 +976,7 @@ function postRig(
   return { ...makeRig(POST_SPEC, new SpyFeedback(log), log, spy, config), log, hooks: spy };
 }
 
-/** The bumper law expected for a ball at (x, y) moving (vx, vy) off the post. */
+/** The kick expected for a ball at (x, y) moving (vx, vy): toward the aim point. */
 function expectedKick(
   x: number,
   y: number,
@@ -978,8 +984,8 @@ function expectedKick(
   vy: number,
   target: number,
 ): { ix: number; iy: number } {
-  const dx = x - POST_C.x;
-  const dy = y - POST_C.y;
+  const dx = POST_AIM.x - x;
+  const dy = POST_AIM.y - y;
   const len = Math.hypot(dx, dy);
   const nx = dx / len;
   const ny = dy / len;
@@ -988,7 +994,7 @@ function expectedKick(
 }
 
 describe("ReactiveElements center-post kickback gating (06-08, PLSH-07)", () => {
-  it("live, above the center and granted: trySave is asked once and service() applies one bumper-law kick", () => {
+  it("live, above the center and granted: trySave is asked once and service() applies one kick toward the aim point", () => {
     const rig = postRig(true);
     // Up and to the right of the post, falling onto it.
     const bx = 1.12;
@@ -1007,9 +1013,9 @@ describe("ReactiveElements center-post kickback gating (06-08, PLSH-07)", () => 
     expect(call.ix).toBeCloseTo(want.ix, 12);
     expect(call.iy).toBeCloseTo(want.iy, 12);
     // Applying it raises the normal speed to exactly KICKBACK_SPEED.
-    const len = Math.hypot(bx - POST_C.x, by - POST_C.y);
-    const nx = (bx - POST_C.x) / len;
-    const ny = (by - POST_C.y) / len;
+    const len = Math.hypot(bx - POST_AIM.x, by - POST_AIM.y);
+    const nx = (POST_AIM.x - bx) / len;
+    const ny = (POST_AIM.y - by) / len;
     const m = ballMass(BALL_R);
     const vn = (-0.4 + call.ix / m) * nx + (1.6 + call.iy / m) * ny;
     expect(vn).toBeCloseTo(KICKBACK_SPEED, 10);
@@ -1033,7 +1039,7 @@ describe("ReactiveElements center-post kickback gating (06-08, PLSH-07)", () => 
     expect(rig.world.impulses).toHaveLength(0);
   });
 
-  it("ball center below the post center (a downward kick into the drain): never asked, nothing applied", () => {
+  it("ball center below the post center (already past the post): never asked, nothing applied", () => {
     const rig = postRig(true);
     rig.world.addBall(0, 1.05, 5.2);
     rig.step([postEv(0, 1.05, 5.2)]);

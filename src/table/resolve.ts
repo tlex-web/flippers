@@ -16,7 +16,7 @@
 
 import { BALL_RADIUS_M } from "../physics/constants";
 import type { Segment, Vec2 } from "../physics/types";
-import type { ArcNode, ElementKind, ElementSpec, PathNode, TableSpec } from "./spec";
+import type { ArcNode, Bar, ElementKind, ElementSpec, PathNode, PostSpec, TableSpec } from "./spec";
 
 /**
  * Max chord deviation (sagitta) of a tessellated arc from the true curve, in
@@ -43,7 +43,7 @@ const COINCIDENT_EPS = 1e-9;
 export interface ResolvedElement {
   readonly id: number;
   readonly kind: ElementKind;
-  /** Polyline vertices in path order (empty for circles and mounts). */
+  /** Polyline vertices in path order (empty for circles, posts and mounts). */
   readonly vertices: readonly Vec2[];
   /** Whether the polyline closes back to its first vertex. */
   readonly loop: boolean;
@@ -54,6 +54,8 @@ export interface ResolvedElement {
   readonly segments: readonly Segment[];
   /** Set for circle descriptors, else null. */
   readonly circle: { readonly center: Vec2; readonly radius: number } | null;
+  /** Set for the ball save's post, else null. */
+  readonly bar: Bar | null;
   /** True for non-solid triggers (drain line, lanes, rollovers). */
   readonly sensor: boolean;
   /** A slingshot's kick-face segment index (SlingshotSpec.kickFace); null for every other element. */
@@ -217,6 +219,27 @@ function resolvePolyline(
   return { vertices, segments };
 }
 
+/** Check a post's bar and copy it. */
+function resolveBar(el: PostSpec): Bar {
+  if (el.kind !== "post") fail(el, "only a post can be a bar");
+  if ((el as { readonly sensor?: boolean }).sensor !== true) {
+    fail(el, "a bar must be a sensor: the engine cannot collide with one");
+  }
+  const { halfSpan, radius } = el.bar;
+  for (const [name, value] of [
+    ["halfSpan", halfSpan],
+    ["radius", radius],
+  ] as const) {
+    if (!Number.isFinite(value) || value <= 0) {
+      fail(el, `${name} must be a positive finite number, got ${value}`);
+    }
+  }
+  const center = checkPoint(el, el.bar.center, "center");
+  const aim = checkPoint(el, el.bar.aim, "aim");
+  if (aim.y >= center.y - radius) fail(el, "the aim point must lie above the bar");
+  return { center, halfSpan, radius, aim };
+}
+
 /** The optional fields of either polyline type, before the checks. */
 interface LoosePolyline {
   readonly loop?: boolean;
@@ -243,6 +266,7 @@ export function resolve(spec: TableSpec): readonly ResolvedElement[] {
       if (kind === "slingshot" && el.path.some(isArc)) {
         fail(el, "a slingshot path takes no arc: it would move the kick face index");
       }
+      if (kind === "post") fail(el, "a post must be a bar with an aim point");
       const { vertices, segments } = resolvePolyline(el, loop);
       if (kind === "slingshot" && kickFace === undefined) {
         fail(el, "slingshot needs a kickFace (the segment index of its kick face)");
@@ -263,12 +287,27 @@ export function resolve(spec: TableSpec): readonly ResolvedElement[] {
         loop,
         segments,
         circle: null,
+        bar: null,
         sensor,
         kickFace: kickFace ?? null,
         mount: null,
       });
+    } else if ("bar" in el) {
+      out.push({
+        id: el.id,
+        kind: el.kind,
+        vertices: [],
+        loop: false,
+        segments: [],
+        circle: null,
+        bar: resolveBar(el),
+        sensor: true,
+        kickFace: null,
+        mount: null,
+      });
     } else if ("center" in el) {
       if (kind === "slingshot") fail(el, "a slingshot must be a polyline with a kickFace");
+      if (kind === "post") fail(el, "a post must be a bar with an aim point");
       const center = checkPoint(el, el.center, "center");
       if (!Number.isFinite(el.radius) || el.radius <= 0) {
         fail(el, `radius must be a positive finite number, got ${el.radius}`);
@@ -280,6 +319,7 @@ export function resolve(spec: TableSpec): readonly ResolvedElement[] {
         loop: false,
         segments: [],
         circle: { center, radius: el.radius },
+        bar: null,
         sensor: el.sensor ?? false,
         kickFace: null,
         mount: null,
@@ -293,6 +333,7 @@ export function resolve(spec: TableSpec): readonly ResolvedElement[] {
         loop: false,
         segments: [],
         circle: null,
+        bar: null,
         sensor: false,
         kickFace: null,
         mount: { pivot, mirror: el.mirror, restPose: el.restPose ?? false },

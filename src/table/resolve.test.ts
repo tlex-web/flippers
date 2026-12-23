@@ -107,6 +107,20 @@ describe("resolve() — shape", () => {
     expect(sensor?.sensor).toBe(true);
   });
 
+  it("a post yields its bar and no segments, and is always a sensor", () => {
+    const bar = { center: { x: 1, y: 5 }, halfSpan: 0.2, radius: 0.05, aim: { x: 1, y: 4 } };
+    const [post, bumper] = resolve([
+      { id: 1, kind: "post", bar, sensor: true },
+      { id: 2, kind: "bumper", center: { x: 1, y: 2 }, radius: 0.25 },
+    ]);
+    expect(post?.bar).toEqual(bar);
+    expect(post?.bar).not.toBe(bar);
+    expect(post?.circle).toBeNull();
+    expect(post?.segments).toHaveLength(0);
+    expect(post?.sensor).toBe(true);
+    expect(bumper?.bar).toBeNull();
+  });
+
   it("a mount yields mount set and no segments", () => {
     const [el] = resolve([{ id: 0, kind: "flipper", pivot: { x: 0.7, y: 5.4 }, mirror: true }]);
     expect(el?.mount).toEqual({ pivot: { x: 0.7, y: 5.4 }, mirror: true, restPose: false });
@@ -229,6 +243,25 @@ const CIRCLE_SLING: ElementSpec = {
   radius: 0.2,
 };
 
+const POST = {
+  id: 777,
+  kind: "post",
+  bar: { center: { x: 1, y: 5 }, halfSpan: 0.2, radius: 0.05, aim: { x: 1, y: 4 } },
+  sensor: true,
+} as const satisfies ElementSpec;
+
+const ROUND_POST: ElementSpec = {
+  id: 777,
+  kind: "post",
+  // @ts-expect-error a post is never a circle
+  center: { x: 1, y: 5 },
+  radius: 0.09,
+  sensor: true,
+};
+
+// @ts-expect-error a post is never solid
+const SOLID_POST: ElementSpec = { ...POST, sensor: false };
+
 const WALL_WITH_FACE: ElementSpec = {
   id: 777,
   kind: "wall",
@@ -331,6 +364,11 @@ describe("resolve() — rejection (throws naming the element id)", () => {
     ],
     ["a kickFace on a wall", [WALL_WITH_FACE]],
     ["a circle slingshot (no kickFace possible)", [CIRCLE_SLING]],
+    ["a round post", [ROUND_POST]],
+    ["a solid bar", [SOLID_POST]],
+    ["a bar without length", [{ ...POST, bar: { ...POST.bar, halfSpan: 0 } }]],
+    ["a bar without thickness", [{ ...POST, bar: { ...POST.bar, radius: NaN } }]],
+    ["a post that aims down", [{ ...POST, bar: { ...POST.bar, aim: { x: 1, y: 5 } } }]],
   ];
   for (const [name, spec] of cases) {
     it(`throws on ${name}`, () => {

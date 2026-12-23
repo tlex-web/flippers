@@ -64,14 +64,18 @@ function hexChannels(hex: string): readonly [number, number, number] {
   throw new Error(`bakeHalo: expected a #rgb or #rrggbb color, got "${hex}"`);
 }
 
+/** Side of a halo sprite asked for at `sizePx` (whole device pixels, at least 2). */
+export function haloSide(sizePx: number): number {
+  return Math.max(2, Number.isFinite(sizePx) ? Math.round(sizePx) : 2);
+}
+
 /**
- * Bake one halo: a square layer of side max(2, round(sizePx)) device pixels,
- * filled with a radial gradient from `hexColor` at alpha 0.9 in the center,
+ * Bake one halo: a square layer of side `haloSide(sizePx)` device pixels, filled with a radial gradient from `hexColor` at alpha 0.9 in the center,
  * through 0.35 at 40 percent, to 0 at the edge.
  */
 export function bakeHalo(layers: LayerFactory, hexColor: string, sizePx: number): Layer {
   const [r, g, b] = hexChannels(hexColor);
-  const n = Math.max(2, Number.isFinite(sizePx) ? Math.round(sizePx) : 2);
+  const n = haloSide(sizePx);
   const layer = layers.create(n, n);
   const ctx = layer.ctx;
   const c = n / 2;

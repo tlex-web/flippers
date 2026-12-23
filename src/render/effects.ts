@@ -15,7 +15,7 @@
  * - `ObserverFx` (from `PresentationObserver`): an accepted nudge kicks the view,
  *   a tilt adds TRAUMA_TILT, a drain adds TRAUMA_DRAIN; a skill-shot award
  *   plays the reward glint and motes in the skill kinds at the awarded lane, and
- *   a kickback save throws SAVE_SPARK_COUNT save sparks from the top of the post
+ *   a kickback save throws SAVE_SPARK_COUNT save sparks along the top of the post
  *   within SAVE_SPARK_SPREAD_RAD of straight up (06-13); a backstop save throws
  *   none (it already shakes as a drain).
  * `tick()` runs once per fixed step in `onPostStep` (after `lamps.update()`,
@@ -33,6 +33,7 @@ import type { SaveKind } from "../game/game-session";
 import type { NudgeDir } from "../game/tuning";
 import { FIXED_DT } from "../physics/constants";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
+import type { Bar } from "../table/spec";
 import { maxElementId } from "./flash";
 import {
   GLINT_INLANE,
@@ -73,7 +74,7 @@ export const SLING_SPARK_LIFE_MAX = 0.32;
 export const REWARD_MOTES_MIN = 3;
 /**
  * Kickback save sparks (UI-SPEC post flourish): this many, within +/- the
- * spread of straight up (0, -1) from the post's top rim, on the bumper
+ * spread of straight up (0, -1), evenly along the post's top edge, on the bumper
  * (impact) speed and life ranges.
  */
 export const SAVE_SPARK_COUNT = 10;
@@ -103,10 +104,8 @@ export class EffectsTracker implements FxSink, ObserverFx {
   private readonly sensorX: Float64Array;
   private readonly sensorY: Float64Array;
   private readonly sensorOk: Uint8Array;
-  /** The ball-save post's center and radius (radius 0 when the table has none). */
-  private postX = 0;
-  private postY = 0;
-  private postR = 0;
+  /** The ball-save post's bar (null when the table has none). */
+  private postBar: Bar | null = null;
   private readonly maxId: number;
 
   constructor(elements: readonly ResolvedElement[]) {
@@ -139,10 +138,8 @@ export class EffectsTracker implements FxSink, ObserverFx {
         this.sensorX[el.id] = mid.x;
         this.sensorY[el.id] = mid.y;
         this.sensorOk[el.id] = 1;
-      } else if (el.kind === "post" && el.circle) {
-        this.postX = el.circle.center.x;
-        this.postY = el.circle.center.y;
-        this.postR = el.circle.radius;
+      } else if (el.kind === "post") {
+        this.postBar = el.bar;
       }
     }
   }
@@ -258,20 +255,20 @@ export class EffectsTracker implements FxSink, ObserverFx {
 
   /**
    * A ball save: a kickback throws SAVE_SPARK_COUNT save sparks from the post's
-   * top rim point, spread around straight up; a backstop (or "none") emits
-   * nothing.
+   * top edge, end to end, each spread around straight up; a backstop (or "none")
+   * emits nothing.
    */
   onSave(kind: SaveKind | "none"): void {
     if (kind !== "kickback") return;
-    const r = this.postR;
-    if (!(r > 0)) return;
+    const bar = this.postBar;
+    if (!bar) return;
     const pool = this.particles;
-    const sx = this.postX;
-    const sy = this.postY - r;
+    const sy = bar.center.y - bar.radius;
     for (let k = 0; k < SAVE_SPARK_COUNT; k++) {
+      const along = (2 * k) / (SAVE_SPARK_COUNT - 1) - 1;
       pool.emitSpark(
         SPARK_SAVE,
-        sx,
+        bar.center.x + along * bar.halfSpan,
         sy,
         0,
         -1,

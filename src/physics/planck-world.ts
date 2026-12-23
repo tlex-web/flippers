@@ -443,7 +443,7 @@ export class PlanckWorld implements PhysicsWorld {
    * Build the table from the resolved spec. ONE static body receives, in spec
    * order, one fixture per non-mount element: a two-vertex open polyline becomes
    * an Edge, any longer or looped polyline a Chain of its vertices, a circle a
-   * Circle offset to its center. Each fixture is tagged with its spec
+   * Circle offset to its center, a post's bar an Edge as thick as the bar. Each fixture is tagged with its spec
    * `{ kind, id }` and takes `isSensor` from the element. Flipper mounts are
    * built after every static fixture, in spec order, so the body/fixture
    * creation order for a given spec is fixed (the calibrated proofs depend on
@@ -463,6 +463,16 @@ export class PlanckWorld implements PhysicsWorld {
       if (el.circle) {
         const c = el.circle;
         walls.createFixture(new Circle(Vec2(c.center.x, c.center.y), c.radius), fixtureOpts);
+      } else if (el.bar) {
+        // A bar only ever is a sensor, and a sensor is tested by distance alone,
+        // which takes the shape's radius into account. A solid Edge would not.
+        const { center, halfSpan, radius } = el.bar;
+        const bar = new Edge(
+          Vec2(center.x - halfSpan, center.y),
+          Vec2(center.x + halfSpan, center.y),
+        );
+        bar.m_radius = radius;
+        walls.createFixture(bar, fixtureOpts);
       } else {
         const v = el.vertices;
         const first = v[0];

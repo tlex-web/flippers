@@ -14,7 +14,13 @@
  * already modeled as reduced in-plane gravity, so no tilt geometry lives here).
  */
 
-import { BALL_RADIUS_M, V1_BALL_RADIUS_M } from "../physics/constants";
+import {
+  BALL_RADIUS_M,
+  FLIPPER_LENGTH_M,
+  FLIPPER_TIP_RADIUS_M,
+  FLIPPER_UPPER_ANGLE,
+  V1_BALL_RADIUS_M,
+} from "../physics/constants";
 import type { Vec2 } from "../physics/types";
 
 /**
@@ -22,10 +28,10 @@ import type { Vec2 } from "../physics/types";
  * identity (fixture tags, collision events, renderer styling, later rules and
  * audio) originates from this union.
  *
- * `"post"` (Phase 6, PLSH-07) is the virtual center post of the ball save: a
- * circle SENSOR on the mirror axis above the drain. It deflects nothing by
- * itself; while the save is armed the rules kick an overlapping ball back up
- * the table with the bumper kick law (D-06, D-07).
+ * `"post"` (Phase 6, PLSH-07) is the virtual center post of the ball save: a flat
+ * bar SENSOR across the mirror axis above the drain. It deflects nothing by itself;
+ * while the save is armed the rules kick an overlapping ball back up through the gap
+ * between the bats. It was a round post until the user chose the bar in Phase 8.
  */
 export type ElementKind =
   "wall" | "chute" | "drain" | "bumper" | "slingshot" | "lane" | "rollover" | "flipper" | "post";
@@ -59,7 +65,7 @@ export type PathNode = Vec2 | ArcNode;
  * line, lane, rollover) that reports contact but never deflects the ball.
  */
 export interface PolylineSpec extends ElementBase {
-  readonly kind: Exclude<ElementKind, "flipper" | "slingshot">;
+  readonly kind: Exclude<ElementKind, "flipper" | "slingshot" | "post">;
   readonly path: readonly PathNode[];
   readonly loop?: boolean;
   readonly sensor?: boolean;
@@ -81,12 +87,30 @@ export interface SlingshotSpec extends ElementBase {
   readonly kickFace: number;
 }
 
-/** A circle collider (bumper, post) or circular sensor (rollover button). */
+/** A circle collider (bumper) or circular sensor (rollover button). */
 export interface CircleSpec extends ElementBase {
-  readonly kind: Exclude<ElementKind, "flipper" | "slingshot">;
+  readonly kind: Exclude<ElementKind, "flipper" | "slingshot" | "post">;
   readonly center: Vec2;
   readonly radius: number;
   readonly sensor?: boolean;
+}
+
+/** A level bar with round ends. */
+export interface Bar {
+  readonly center: Vec2;
+  /** From the center to the middle of either round end (meters). */
+  readonly halfSpan: number;
+  /** Radius of the round ends, which is half the bar's thickness (meters). */
+  readonly radius: number;
+  /** The point its kick sends the ball toward. */
+  readonly aim: Vec2;
+}
+
+/** The ball save's post: always a sensor, because the engine has no solid bar. */
+export interface PostSpec extends ElementBase {
+  readonly kind: "post";
+  readonly bar: Bar;
+  readonly sensor: true;
 }
 
 /**
@@ -109,7 +133,7 @@ export interface MountSpec extends ElementBase {
 }
 
 /** One table element descriptor. */
-export type ElementSpec = PolylineSpec | SlingshotSpec | CircleSpec | MountSpec;
+export type ElementSpec = PolylineSpec | SlingshotSpec | CircleSpec | PostSpec | MountSpec;
 
 /** A whole table: an ordered descriptor list. Order is fixture-creation order. */
 export type TableSpec = readonly ElementSpec[];
@@ -355,6 +379,39 @@ interface LowerTable {
   readonly sling: readonly [Vec2, Vec2, Vec2];
   /** Left end of the drain sensor. */
   readonly drainX: number;
+  /** The ball save's bar, below the gap between the bats. */
+  readonly saveBar: Bar;
+}
+
+/**
+ * Half the thickness of the ball save's bar (meters). Not tied to the ball: it only has
+ * to be seen. At 0.09 m the bar is half as thick as the round post before it, and even
+ * its ring stays clear of the drain line.
+ */
+const SAVE_BAR_RADIUS_M = 0.045;
+
+/**
+ * The ball save's bar for a ball of radius `r` and the left hinge at `pivot`.
+ *
+ * - Height: just under the lowest ball a bat can still play, so it leaves the others
+ *   alone. That ball touches the round tip of a resting bat from straight ahead. A ball
+ *   any lower only slides off the rising tip.
+ * - Width: its round ends sit under the round tips of the resting bats, so it spans the
+ *   gap and both tips. A narrower one misses balls that cross the gap at a slant.
+ * - Aim: the middle between the hinges. A kick straight away from the bar would send a
+ *   ball at its end up against the underside of a bat: 22% of the early drains came back
+ *   that way, 77% with the aim (drain bot, 800 balls).
+ */
+function saveBar(r: number, pivot: Vec2): Bar {
+  const drop = Math.sin(FLIPPER_UPPER_ANGLE);
+  const lowestPlayableY = pivot.y + (FLIPPER_LENGTH_M + r) * drop;
+  const tipX = pivot.x + (FLIPPER_LENGTH_M - FLIPPER_TIP_RADIUS_M) * Math.cos(FLIPPER_UPPER_ANGLE);
+  return {
+    center: { x: PLAYFIELD_CENTER_X, y: lowestPlayableY + r + SAVE_BAR_RADIUS_M },
+    halfSpan: PLAYFIELD_CENTER_X - tipX,
+    radius: SAVE_BAR_RADIUS_M,
+    aim: { x: PLAYFIELD_CENTER_X, y: pivot.y },
+  };
 }
 
 /** x at height y on the straight line through a and b. */
@@ -374,6 +431,7 @@ function lineXAt(a: Vec2, b: Vec2, y: number): number {
  *   no gap behind the bat. The bend keeps clear of the raised bat (rule (4)).
  * - Sling: the same at every ball size, and far enough out that a flip from the
  *   root of the bat passes it.
+ * - Ball save's bar: see `saveBar`.
  *
  * The 1.7 ball widths, the size of the sling and its place are our defaults. The
  * user played them in 08-11 and asked for no change.
@@ -393,6 +451,7 @@ function refitLowerTable(r: number): LowerTable {
       { x: 0.644, y: 4.102 },
     ],
     drainX: lineXAt(troughTop, troughEnd, DRAIN_Y),
+    saveBar: saveBar(r, pivot),
   };
 }
 
@@ -474,8 +533,7 @@ export const RESERVED_SPACE = {
  * in a classic inverted-V whose droop-limit tip gap is 1.7 ball widths. Right-hand
  * elements are derived from their left twins with `mirrorX` / `mirrorPath`. Ids:
  * 0/1 flipper mounts, 1xx static walls, 2xx bumpers, 3xx slingshots, 4xx rollover
- * sensors, 5xx lane sensors, 600 drain, 610 the virtual center post (a ball-save
- * sensor).
+ * sensors, 5xx lane sensors, 600 drain, 610 the ball save's bar (a sensor).
  *
  * Wedge rule: a gap between one ball width and one ball width + 0.05 m can catch
  * a ball. A closed gap is not safe either, because a ball can lie on top of it. So
@@ -565,12 +623,11 @@ export const TABLE_SPEC: TableSpec = [
     path: [LEFT_DRAIN_END, mirrorX(LEFT_DRAIN_END)],
     sensor: true,
   },
-  // Virtual center post (D-06, D-07, PLSH-07): a sensor, not solid geometry,
-  // between the bat tips and DRAIN_Y on the mirror axis. While the ball save is
-  // armed the rules kick a center drain back up off it (bumper kick law). The
-  // live drawing (06-10) reads this same circle radius, so the bounce and the
-  // drawn post always agree. Inserted before the flipper mounts.
-  { id: 610, kind: "post", center: { x: PLAYFIELD_CENTER_X, y: 5.8 }, radius: 0.09, sensor: true },
+  // Virtual center post (D-06, PLSH-07): a sensor, not solid geometry, between the
+  // bat tips and DRAIN_Y. While the ball save is armed the rules kick a center drain
+  // back up off it. The live drawing reads this same bar, so the kick and the drawn
+  // post always agree. Inserted before the flipper mounts.
+  { id: 610, kind: "post", bar: LOWER.saveBar, sensor: true },
   { id: 0, kind: "flipper", pivot: LEFT_PIVOT, mirror: false, restPose: true },
   { id: 1, kind: "flipper", pivot: mirrorX(LEFT_PIVOT), mirror: true, restPose: true },
 ];

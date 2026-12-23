@@ -122,7 +122,7 @@ function include(b: Bounds, x: number, y: number): void {
   if (y > b.maxY) b.maxY = y;
 }
 
-/** Bounds of every element's vertices, circle extents and mount pivots. */
+/** Bounds of every element's vertices, circle and bar extents and mount pivots. */
 function boundsOf(elements: readonly ResolvedElement[]): Bounds {
   const b: Bounds = {
     minX: Infinity,
@@ -137,6 +137,11 @@ function boundsOf(elements: readonly ResolvedElement[]): Bounds {
       const r = el.circle.radius;
       include(b, c.x - r, c.y - r);
       include(b, c.x + r, c.y + r);
+    }
+    if (el.bar) {
+      const { center: c, halfSpan, radius: r } = el.bar;
+      include(b, c.x - halfSpan - r, c.y - r);
+      include(b, c.x + halfSpan + r, c.y + r);
     }
     if (el.mount) include(b, el.mount.pivot.x, el.mount.pivot.y);
   }
@@ -234,7 +239,7 @@ export class DebugRenderer {
 
   /**
    * Draw the resolved table: one path per polyline (closed for loops), stroked
-   * in the color of its kind; sensors dashed; circles filled and stroked.
+   * in the color of its kind; sensors dashed; circles and bars filled and stroked.
    * Mounts are skipped (drawFlippers draws the live bats). No allocation: the
    * styles and dash arrays are module-level and the geometry is read straight
    * off the resolve.
@@ -266,6 +271,21 @@ export class DebugRenderer {
           0,
           Math.PI * 2,
         );
+        ctx.fillStyle = style.fill;
+        ctx.fill();
+        ctx.stroke();
+        continue;
+      }
+      if (el.bar) {
+        const { center, halfSpan, radius } = el.bar;
+        const y = center.y * PIXELS_PER_METER;
+        const r = radius * PIXELS_PER_METER;
+        const left = (center.x - halfSpan) * PIXELS_PER_METER;
+        const right = (center.x + halfSpan) * PIXELS_PER_METER;
+        ctx.beginPath();
+        ctx.arc(left, y, r, Math.PI / 2, 1.5 * Math.PI);
+        ctx.arc(right, y, r, -Math.PI / 2, Math.PI / 2);
+        ctx.closePath();
         ctx.fillStyle = style.fill;
         ctx.fill();
         ctx.stroke();

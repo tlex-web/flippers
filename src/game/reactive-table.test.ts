@@ -7,7 +7,7 @@ import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, CollisionPartnerKind } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { BUMPER_RADIUS_M, OPEN_FIELD_REGION } from "../table/spec";
+import { BUMPER_RADIUS_M, OPEN_FIELD_REGION, type Bar } from "../table/spec";
 import {
   deriveKickFace,
   ReactiveElements,
@@ -491,16 +491,16 @@ describe("energy bound with every kick live (ELEM-01/02)", () => {
 
 /* ------------------------------------------------------------------------- *
  * Center-post kickback (PLSH-07, plan 06-08): the virtual post (element 610)
- * kicks an armed center drain back up the table with the bumper kick law.
+ * kicks an armed center drain back up the table, toward the middle between the hinges.
  * ------------------------------------------------------------------------- */
 
-/** The virtual center post's id and center, read through the one resolve. */
+/** The virtual center post's id and bar, read through the one resolve. */
 const POST_ID = 610;
 
-function postCenter(world: PlanckWorld): { x: number; y: number } {
-  const c = world.getElements().find((el) => el.id === POST_ID)?.circle;
-  if (!c) throw new Error("post 610 missing");
-  return c.center;
+function postBar(world: PlanckWorld): Bar {
+  const bar = world.getElements().find((el) => el.id === POST_ID)?.bar;
+  if (!bar) throw new Error("post 610 missing");
+  return bar;
 }
 
 /**
@@ -521,6 +521,8 @@ interface PostSeen {
 interface KickSeen {
   readonly step: number;
   readonly ballId: BallId;
+  readonly ix: number;
+  readonly iy: number;
 }
 
 interface ArmedRig {
@@ -562,7 +564,7 @@ function makeArmedRig(saves: number, config: ReactiveConfig = {}): ArmedRig {
     getElements: () => world.getElements(),
     getBalls: () => world.getBalls(),
     applyImpulse: (ballId, ix, iy) => {
-      kicks.push({ step, ballId });
+      kicks.push({ step, ballId, ix, iy });
       world.applyImpulse(ballId, ix, iy);
     },
   };
@@ -600,13 +602,13 @@ function makeArmedRig(saves: number, config: ReactiveConfig = {}): ArmedRig {
   };
 }
 
-/** Ball velocity along normalize(ball - post center), plus vy. */
+/** Ball velocity toward the point the post kicks to, plus vy. */
 function postExit(rig: ArmedRig, ballId: BallId): { vn: number; vy: number } {
   const b = rig.world.getBalls().find((x) => x.id === ballId);
   if (!b) throw new Error("ball missing");
-  const c = postCenter(rig.world);
-  const dx = b.x - c.x;
-  const dy = b.y - c.y;
+  const { aim } = postBar(rig.world);
+  const dx = aim.x - b.x;
+  const dy = aim.y - b.y;
   const len = Math.hypot(dx, dy);
   return { vn: (b.vx * dx + b.vy * dy) / len, vy: b.vy };
 }
@@ -631,6 +633,54 @@ describe("center-post kickback (PLSH-07)", () => {
     expect(out.vy).toBeLessThan(0);
     expect(out.vn).toBeGreaterThanOrEqual(KICKBACK_SPEED - 0.25);
   });
+
+  it("aims at the middle between the hinges", () => {
+    const world = new PlanckWorld();
+    const [left, right] = world.getFlippers();
+    if (!left || !right) throw new Error("missing bats");
+    const { aim } = postBar(world);
+    expect(aim.x).toBeCloseTo((left.pivotX + right.pivotX) / 2, 12);
+    expect(aim.y).toBeCloseTo((left.pivotY + right.pivotY) / 2, 12);
+  });
+
+  // From the left end over the middle to the right end. A kick away from the bar would
+  // send the outer balls outward, up against the underside of a bat.
+  it.each([-1, -0.5, 0, 0.5, 1])(
+    "at %f of its half length the kick points up and at the gap between the bats",
+    (along) => {
+      const rig = makeArmedRig(1);
+      const { center, halfSpan, aim } = postBar(rig.world);
+      const bat = rig.world.getFlippers()[0];
+      if (!bat) throw new Error("no bat");
+      // Just below the resting bat tips, and in the bar's upper half.
+      const tip = bat.length - bat.tipRadius;
+      const tipX = bat.pivotX + tip * Math.cos(bat.restLimitAngle);
+      const tipY = bat.pivotY + tip * Math.sin(bat.restLimitAngle);
+      const x = center.x + along * halfSpan;
+      const dx = Math.min(Math.abs(x - tipX), Math.abs(2 * center.x - x - tipX));
+      const clear = bat.tipRadius + BALL_RADIUS_M + 0.003;
+      const y = Math.max(
+        center.y - BALL_RADIUS_M,
+        tipY + Math.sqrt(Math.max(0, clear ** 2 - dx ** 2)),
+      );
+      expect(y).toBeLessThan(center.y);
+
+      rig.world.addBall({ x, y, vx: 0, vy: 1 });
+      rig.run(1);
+      expect(rig.postKicks()).toHaveLength(1);
+      expect(rig.kicks).toHaveLength(1);
+      const kick = rig.kicks[0];
+      const ball = rig.world.getBalls()[0];
+      if (!kick || !ball) throw new Error("no kick");
+      const j = Math.hypot(kick.ix, kick.iy);
+      const toAim = Math.hypot(aim.x - ball.x, aim.y - ball.y);
+      expect(kick.ix / j).toBeCloseTo((aim.x - ball.x) / toAim, 6);
+      expect(kick.iy / j).toBeCloseTo((aim.y - ball.y) / toAim, 6);
+      expect(kick.iy).toBeLessThan(0);
+      if (along === 0) expect(Math.abs(kick.ix / j)).toBeLessThan(1e-6);
+      else expect(kick.ix * Math.sign(along)).toBeLessThan(0);
+    },
+  );
 });
 
 interface ArmedDropResult {
@@ -719,7 +769,7 @@ function troughReleases(
   const dx = (bottom.x - top.x) / len;
   const dy = (bottom.y - top.y) / len;
   // Wall normal toward the post side of the wall.
-  const post = postCenter(probe);
+  const post = postBar(probe).center;
   let nx = -dy;
   let ny = dx;
   if (nx * (post.x - top.x) + ny * (post.y - top.y) < 0) {
@@ -741,8 +791,10 @@ function troughReleases(
   return out;
 }
 
-describe("trough exclusion: the post never reaches the outlane trough runners (PLSH-07, research A1)", () => {
-  it("seeded balls released inside either trough wall roll to the drain with zero post events", () => {
+describe("trough exclusion: the post never kicks the outlane trough runners (PLSH-07, research A1)", () => {
+  // With a 0.12 m ball some releases start against the lower half of the bar's round end,
+  // which is wider than the old post. The rules ignore a ball below the bar's center line.
+  it("seeded balls released inside either trough wall roll to the drain, never meet the post from above and spend no save", () => {
     const rand = mulberry32(TROUGH_SEED);
     const releases = [...troughReleases(130, rand), ...troughReleases(131, rand)];
     expect(releases).toHaveLength(2 * TROUGH_RELEASES);
@@ -752,14 +804,16 @@ describe("trough exclusion: the post never reaches the outlane trough runners (P
       // A fixed 2 s, past the drain event, so a late roll toward the post counts.
       rig.run(TWO_SECONDS);
       expect(rig.drained()).toBe(true);
-      expect(rig.posts).toEqual([]);
+      const { center } = postBar(rig.world);
+      expect(rig.posts.filter((p) => p.y < center.y)).toEqual([]);
+      expect(rig.grants).toEqual([]);
       expect(rig.kicks).toEqual([]);
     }
   });
 
   it("control: a ball dropped on the mirror axis above the post does produce a post event", () => {
     const rig = makeArmedRig(0);
-    const c = postCenter(rig.world);
+    const c = postBar(rig.world).center;
     rig.world.addBall({ x: c.x, y: c.y - 0.45 });
     rig.run(TWO_SECONDS);
     expect(rig.posts.length).toBeGreaterThan(0);

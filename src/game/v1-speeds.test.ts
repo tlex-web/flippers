@@ -147,11 +147,15 @@ interface Target {
   readonly normal: Vec2;
 }
 
-/** The top of circle `id`, with its normal straight up-table. */
+/**
+ * The middle of the top of circle or bar `id`, with its normal straight up-table. The
+ * save bar's aim point lies straight above its middle.
+ */
 function topOf(world: PlanckWorld, id: number): Target {
-  const circle = world.getElements().find((el) => el.id === id)?.circle;
-  if (!circle) throw new Error(`element ${id} has no circle`);
-  const { center, radius } = circle;
+  const el = world.getElements().find((e) => e.id === id);
+  const top = el?.circle ?? el?.bar;
+  if (!top) throw new Error(`element ${id} has neither a circle nor a bar`);
+  const { center, radius } = top;
   return { at: { x: center.x, y: center.y - radius }, normal: { x: 0, y: -1 } };
 }
 

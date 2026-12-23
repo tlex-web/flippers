@@ -8,15 +8,16 @@
  *
  * The bot launches at a random useful speed and flips a bat when the ball is on
  * it or about to land on it. It has a random aim point along the bat, a random
- * timing error, and misses some flips altogether. There is no ball save, so the
- * center post never kicks. Everything random comes from the ball's seed.
+ * timing error, and misses some flips altogether. The ball save's post does not kick
+ * unless `ballSave` asks for it. Everything random comes from the ball's seed.
  *
  * Do not change its decisions: the v1.0 numbers in 08-08-SUMMARY.md hold only
  * for the bot as it is.
  */
 
 import { CollisionRouter } from "../app/collision-router";
-import { ReactiveElements, type RulesGate } from "../game/reactive-elements";
+import { BallSave } from "../game/ball-save";
+import { ReactiveElements, type RuleHooks, type RulesGate } from "../game/reactive-elements";
 import {
   BALL_RADIUS_M,
   FIXED_DT,
@@ -58,6 +59,21 @@ export interface BotBallSetup {
   readonly noise: number;
   /** Share of the flips the bot misses, 0 to 1. */
   readonly miss: number;
+  /**
+   * Whether the ball save's post kicks the ball back, once, while the save runs. Off
+   * when left out: the bot then notes the meeting and the ball plays on as before.
+   */
+  readonly ballSave?: boolean;
+  /** Stop after this much play (seconds); 240 when left out. */
+  readonly maxSeconds?: number;
+}
+
+/** The first time a ball met the ball save's post from above while the save ran. */
+export interface PostMeeting {
+  /** Since the ball left the chute (seconds). */
+  readonly seconds: number;
+  /** The highest the ball's center got afterwards (y in meters, up is smaller). */
+  readonly highest: number;
 }
 
 /** One played ball. */
@@ -72,6 +88,8 @@ export interface BotBall {
   readonly batHits: number;
   /** Fastest the ball went after it left the chute (m/s). */
   readonly maxSpeed: number;
+  /** Null when the ball did not meet the post while the save ran. */
+  readonly post: PostMeeting | null;
 }
 
 /** What the bot is doing with one bat. */
@@ -111,7 +129,14 @@ function wantsFlip(ball: BallState, bat: FlipperState, aim: number): boolean {
 }
 
 /** Play one ball from the plunger to its end. The same setup always gives the same ball. */
-export function playBall({ table, seed, noise, miss }: BotBallSetup): BotBall {
+export function playBall({
+  table,
+  seed,
+  noise,
+  miss,
+  ballSave = false,
+  maxSeconds = MAX_PLAY_S,
+}: BotBallSetup): BotBall {
   const rng = mulberry32(seed);
   const gauss = (): number => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
   const launchSpeed = (): number => LAUNCH_MIN + rng() * LAUNCH_RANGE;
@@ -119,7 +144,19 @@ export function playBall({ table, seed, noise, miss }: BotBallSetup): BotBall {
   const world = new PlanckWorld({ table });
   const router = new CollisionRouter(world);
   // Rules first, listener second, as in main.ts.
-  const reactive = new ReactiveElements(world, router, LIVE);
+  const save = new BallSave();
+  save.arm();
+  let metAt = -1;
+  let highest = Infinity;
+  const hooks: RuleHooks = {
+    onSwitch: () => undefined,
+    trySave: () => {
+      if (!save.canSave() || metAt >= 0) return false;
+      metAt = step;
+      return ballSave && save.consume();
+    },
+  };
+  const reactive = new ReactiveElements(world, router, LIVE, undefined, hooks);
 
   let step = 0;
   let drained = false;
@@ -173,21 +210,25 @@ export function playBall({ table, seed, noise, miss }: BotBallSetup): BotBall {
   let still = 0;
   let maxSpeed = 0;
   const finish = (end: BotBall["end"]): BotBall => ({
-    seconds: end === "gave-up" ? MAX_PLAY_S : (step - entered) * FIXED_DT,
+    seconds: end === "gave-up" ? maxSeconds : (step - entered) * FIXED_DT,
     end,
     at: { x: ball.x, y: ball.y },
     flips,
     batHits,
     maxSpeed,
+    post: metAt < 0 ? null : { seconds: (metAt - entered) * FIXED_DT, highest },
   });
   for (step = 0; step < MAX_STEPS; step++) {
     bats.forEach((bat, i) => useBat(bat, hands[i] as Hand));
     world.step(FIXED_DT);
     router.dispatch();
     reactive.service();
+    // After the rules, as the game session does.
+    save.update(ball.x);
 
     const speed = Math.hypot(ball.vx, ball.vy);
     if (entered >= 0) maxSpeed = Math.max(maxSpeed, speed);
+    if (metAt >= 0) highest = Math.min(highest, ball.y);
     if (entered < 0 && ball.x + ball.radius < CHUTE_X) entered = step;
     // It did not get out of the chute, or fell back into it: launch it again.
     else if (ball.x > CHUTE_X && ball.y > HEIGHT_M - ball.radius - 0.02 && speed < 0.05) {
@@ -196,7 +237,7 @@ export function playBall({ table, seed, noise, miss }: BotBallSetup): BotBall {
     if (drained) return finish("drained");
     still = speed < STILL_SPEED && ball.x < CHUTE_X ? still + 1 : 0;
     if (still > TRAPPED_STEPS) return finish("trapped");
-    if (entered >= 0 && (step - entered) * FIXED_DT > MAX_PLAY_S) return finish("gave-up");
+    if (entered >= 0 && (step - entered) * FIXED_DT > maxSeconds) return finish("gave-up");
   }
   throw new Error(`drain-bot: seed ${seed}: the ball never left the chute`);
 }

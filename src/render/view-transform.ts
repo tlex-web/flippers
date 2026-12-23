@@ -85,7 +85,7 @@ function include(b: WorldBounds, x: number, y: number): void {
 }
 
 /**
- * Bounds of every element's vertices, circle extents and mount pivots, widened
+ * Bounds of every element's vertices, circle and bar extents and mount pivots, widened
  * right by `METER_MARGIN_X_M` and down by `PULLBACK_MARGIN_Y_M` for the plunger
  * meter and pullback. An empty list yields the unit box (plus margins).
  */
@@ -98,6 +98,11 @@ export function tableBounds(elements: readonly ResolvedElement[]): WorldBounds {
       const r = el.circle.radius;
       include(b, c.x - r, c.y - r);
       include(b, c.x + r, c.y + r);
+    }
+    if (el.bar) {
+      const { center: c, halfSpan, radius: r } = el.bar;
+      include(b, c.x - halfSpan - r, c.y - r);
+      include(b, c.x + halfSpan + r, c.y + r);
     }
     if (el.mount) include(b, el.mount.pivot.x, el.mount.pivot.y);
   }
