@@ -71,6 +71,7 @@ describe("reportActivity", () => {
       flips: 0,
       sweptCases: 0,
       sweptByBat: [0, 0],
+      turningHits: 0,
       contacts: {},
     });
     expect(() => reportActivity("demo", soakCounts(result), ["flips", "wall"])).toThrow(

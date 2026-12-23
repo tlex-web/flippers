@@ -225,6 +225,46 @@ export function flipperSweptTunnel(
   return false;
 }
 
+/** The side of a bat a ball is on: see `batSide`. */
+export type BatSide = -1 | 0 | 1;
+
+/**
+ * Which side of a bat's center line a ball center is on. +1 and -1 are the two
+ * sides; 0 means the ball is beside the hinge or the tip, not over the bat (the
+ * foot of the perpendicular lies outside hinge to tip). A center exactly on the
+ * line counts as +1: a 0 there would hide a ball that stops on the line and then
+ * comes out on the far side.
+ *
+ * `flipperSweptTunnel` needs the ball to be clear of the bat before and after one
+ * step, so it misses a ball that sinks in and slides out steps later. The side
+ * does not care how long the crossing took: see `batSideChanged`.
+ */
+export function batSide(
+  ballX: number,
+  ballY: number,
+  pivotX: number,
+  pivotY: number,
+  angle: number,
+  length: number,
+): BatSide {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const dx = ballX - pivotX;
+  const dy = ballY - pivotY;
+  const along = dx * cos + dy * sin;
+  if (along <= 0 || along >= length) return 0;
+  return dy * cos - dx * sin >= 0 ? 1 : -1;
+}
+
+/**
+ * Did the ball go through the bat between two consecutive steps? Only a direct move
+ * from one side to the other counts. A 0 in between starts afresh, so a ball that
+ * goes around the tip or the hinge is no failure.
+ */
+export function batSideChanged(before: BatSide, after: BatSide): boolean {
+  return before !== 0 && after === -before;
+}
+
 /**
  * `sweptEscaped` adapter over the interface's `BallState` snapshots: takes the
  * previous- and next-step ball states and uses the ball's own `radius`. This is

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
+import { FIXED_DT } from "../physics/constants";
 import { reportActivity } from "./activity";
 import { openBoxWorlds } from "./open-proof-box";
 import { runSoak, soakCounts } from "./soak";
@@ -120,6 +121,8 @@ describe("FLIP-04 sub-stepping control — the extra sample stops the ball at a 
     expect(result.passed).toBe(true);
     expect(flipperFailures(result.failures)).toEqual([]);
     expect(result.casesRun).toBe(TEETH_CASES);
+    // The bat is held here: the ball spins it, the motor does not.
+    expect(result.activity.turningHits).toBe(0);
     reportActivity(
       "flipper-tunnel/substep-on",
       soakCounts(result),
@@ -234,4 +237,70 @@ describe("FLIP-04 sub-stepping control — the extra sample stops the ball at a 
       replayed.setup,
     );
   });
+});
+
+/**
+ * The proof that sub-stepping keeps a sweeping bat from passing through the ball. The
+ * raise and the fall start together, so in most cases the ball meets the bat in
+ * mid-sweep (`turningHits`). The two arms differ only in `subStepping`; CCD is off in
+ * both, and the other bat's motor is stopped, so it cannot add a sub-step.
+ *
+ * It runs at the candidate ball sizes and at speeds play can reach. The proof box's
+ * 0.2 m ball shows the effect only above 20 m/s, so it is left out.
+ */
+describe("FLIP-04 sub-stepping control — a bat that is already sweeping", () => {
+  const CASES = 1000;
+
+  it("refuses a drop without the driver that does the sweep", () => {
+    expect(() =>
+      runSoak({
+        seed: 1,
+        durationSeconds: 1,
+        maxLaunchSpeed: 20,
+        cases: 1,
+        dropOntoSweepingBat: true,
+      }),
+    ).toThrow(/needs driveBothBats/);
+  });
+
+  it.each([0.12, 0.1, 0.09])(
+    "a %s m ball never changes sides with sub-stepping, and does without it",
+    (ballRadius) => {
+      const arm = (subStepping: boolean) =>
+        runSoak({
+          seed: 0x5eed,
+          durationSeconds: 30 * FIXED_DT,
+          maxLaunchSpeed: 20, // cases fall at 12 to 20 m/s
+          cases: CASES,
+          bullet: false,
+          driveBothBats: true,
+          dropOntoSweepingBat: true,
+          checkBatSides: true,
+          makeWorld: openBoxWorlds({ ballRadius, subStepping }).makeWorld,
+        });
+      const on = arm(true);
+      const off = arm(false);
+      const through = off.failures.filter((f) => f.kind === "flipper-side").length;
+
+      expect(on.casesRun).toBe(CASES);
+      expect(off.casesRun).toBe(CASES);
+      expect(on.failures).toEqual([]);
+      // Soft, so the counts below still print.
+      expect.soft(through, "side changes without sub-stepping").toBeGreaterThanOrEqual(40);
+      expect
+        .soft(on.activity.turningHits, "cases whose first hit meets a turning bat")
+        .toBeGreaterThanOrEqual(CASES / 2);
+      reportActivity(
+        `flipper-tunnel/turning-${ballRadius.toFixed(2)}`,
+        {
+          offFailures: through,
+          onFailures: on.failures.length,
+          turningHits: on.activity.turningHits,
+          offTurningHits: off.activity.turningHits,
+        },
+        ["offFailures", "turningHits"],
+        on.setup,
+      );
+    },
+  );
 });

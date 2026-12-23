@@ -30,7 +30,14 @@ import { PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
 import type { TableSpec } from "../table/spec";
 import { addContacts, countContact } from "./activity";
 import type { ContactCounts, ContactKey, ContactTally, RunSetup } from "./activity";
-import { contactSlop, flipperSweptTunnel, sweptEscaped } from "./containment";
+import {
+  batSide,
+  batSideChanged,
+  contactSlop,
+  flipperSweptTunnel,
+  sweptEscaped,
+} from "./containment";
+import type { BatSide } from "./containment";
 import { mulberry32 } from "./prng";
 import type { FlipperState, PhysicsWorld, Segment, Vec2 } from "../physics/types";
 
@@ -106,6 +113,24 @@ export interface SoakConfig {
    */
   readonly driveBothBats?: boolean;
   /**
+   * Drop the ball onto a bat that is already sweeping. The driven bat is first
+   * pressed to its rest limit with the other motor at 0. Then the ball falls at the
+   * case's `speed` onto a point 0.12 to 0.45 m along the bat, and the raise starts in
+   * the same step, without the seeded delay. The ball arrives 0 to 5 steps after that;
+   * a raise takes about 3. Place and arrival come from a second random stream, so no
+   * draw of the case itself moves.
+   *
+   * Like `flipperNegativeControl` it leaves the boundary checks out. It is opt-in, and
+   * `runSoak` refuses it without `driveBothBats`.
+   */
+  readonly dropOntoSweepingBat?: boolean;
+  /**
+   * Also fail a case when the ball's center changes sides of a bat between hinge and
+   * tip, however many steps that takes (`batSide`). Checked on both bats after every
+   * step and reported as "flipper-side". Opt-in, so the recorded soaks stay as they are.
+   */
+  readonly checkBatSides?: boolean;
+  /**
    * The table the DEFAULT Planck factory builds. Defaults to `PROOF_BOX_SPEC`,
    * the calibrated fixture every Phase-1/2 gate (proof-box soak, FLIP-04, the
    * negative controls) assumes; pass `TABLE_SPEC` to soak the real playfield.
@@ -173,9 +198,11 @@ export interface CaseParams {
 
 /**
  * Which barrier the ball tunnelled through: a boundary wall segment, a solid
- * circle element (a bumper, 03-REVIEW WR-05), or a moving flipper bat.
+ * circle element (a bumper, 03-REVIEW WR-05), or a moving flipper bat. "flipper" is
+ * a clean pass within one step; "flipper-side" is the ball on the other side of the
+ * bat, only looked for with `checkBatSides`. A pass that is both is "flipper-side".
  */
-export type EscapeKind = "boundary" | "circle" | "flipper";
+export type EscapeKind = "boundary" | "circle" | "flipper" | "flipper-side";
 
 /** A recorded escape: everything needed to replay and diagnose the failure. */
 export interface SoakFailure {
@@ -207,6 +234,12 @@ export interface SoakActivity {
   readonly sweptCases: number;
   /** `sweptCases` split by the bat that was driven: left, right. */
   readonly sweptByBat: readonly [number, number];
+  /**
+   * Cases whose first bat contact was with the driven bat while its motor turned it
+   * faster than `TURNING_SPEED`. The speed is read from the bat's angle over that step
+   * and only counts the way the motor asks: a hard hit can spin a bat that is held.
+   */
+  readonly turningHits: number;
   readonly contacts: ContactCounts;
 }
 
@@ -252,6 +285,15 @@ const FLIPPER_LIMIT_EPS = 0.02;
  * limit, and the bat stops after its first sweep.
  */
 const DRIVER_LIMIT_TOLERANCE = 0.06;
+
+/** A bat that turns faster than this (rad/s) is in mid-sweep. It raises at 30, returns at 20. */
+const TURNING_SPEED = 15;
+
+/** Steps `dropOntoSweepingBat` presses the bat to its rest limit. A full return takes 5. */
+const PRESS_STEPS = 12;
+
+/** Air gap (m) between ball and bat that `dropOntoSweepingBat` leaves at the closest start. */
+const DROP_GAP = 0.01;
 
 /** A bat's full travel (rad) between its rest limit and its raised limit. */
 const FLIPPER_TRAVEL = FLIPPER_UPPER_ANGLE - FLIPPER_LOWER_ANGLE;
@@ -350,6 +392,12 @@ export function circleSweptEscaped(
   return false;
 }
 
+/** How fast (rad/s) this bat rose from its rest limit over the last step; below 0 it fell. */
+function raiseRate(bat: FlipperState, preAngle: number): number {
+  const rest = bat.restLimitAngle;
+  return (Math.abs(bat.angle - rest) - Math.abs(preAngle - rest)) / FIXED_DT;
+}
+
 /**
  * Whether the motor turned this bat over the last step: the way `direction` asks
  * (+1 raises it away from its rest limit, -1 returns it) and at the motor's own
@@ -357,10 +405,8 @@ export function circleSweptEscaped(
  */
 function movedByMotor(bat: FlipperState, preAngle: number, direction: number): boolean {
   if (direction === 0) return false;
-  const rest = bat.restLimitAngle;
-  const raised = Math.abs(bat.angle - rest) - Math.abs(preAngle - rest);
   const asked = direction > 0 ? FLIPPER_UP_SPEED : FLIPPER_RETURN_SPEED;
-  return Math.abs((direction * raised) / FIXED_DT - asked) < 0.1 * asked;
+  return Math.abs(direction * raiseRate(bat, preAngle) - asked) < 0.1 * asked;
 }
 
 /** Which bat a case drives and aims at, as an index into `getFlippers()`: 0 left, 1 right. */
@@ -459,6 +505,37 @@ function flipperThroughLaunch(
   const originX = batReachX(fl, bat, 0.4 + 0.6 * frac);
   const originY = fl.pivotY - 1.2; // well above the bat so it arrives at full speed
   return { originX, originY, vx: 0, vy: maxLaunchSpeed };
+}
+
+/**
+ * The `dropOntoSweepingBat` launch, for a bat that lies at its rest limit. The height
+ * is counted from the level bat, which the raise passes halfway.
+ */
+function sweepingBatLaunch(
+  bat: FlipperState,
+  batIndex: BatIndex,
+  params: CaseParams,
+  ballRadius: number,
+  ceilingY: number,
+): { originX: number; originY: number; vx: number; vy: number } {
+  const rng = mulberry32(params.seed ^ 0x9e3779b9);
+  const along = 0.12 + rng() * 0.33;
+  const leadSteps = Math.floor(rng() * 5);
+  const jitterSteps = rng();
+  const fall = params.speed * FIXED_DT * (leadSteps + jitterSteps);
+  const originY = bat.pivotY - bat.halfWidth - ballRadius - DROP_GAP - fall;
+  if (originY - ballRadius < ceilingY) {
+    throw new Error(
+      `soak: no room to drop the ball at ${params.speed.toFixed(1)} m/s ` +
+        `(case seed=${params.seed}); lower maxLaunchSpeed`,
+    );
+  }
+  return {
+    originX: batReachX(bat, batIndex, along / bat.length),
+    originY,
+    vx: 0,
+    vy: params.speed,
+  };
 }
 
 // --- Seeded case generation ------------------------------------------------ //
@@ -567,6 +644,7 @@ function runCase(
   steps: number;
   bat: BatIndex;
   flips: number;
+  turningHit: boolean;
   contacts: ContactCounts;
   ballRadius: number;
 } {
@@ -579,6 +657,8 @@ function runCase(
   const contacts: ContactCounts = ownCounts ?? drained;
   let flips = 0;
   let sweptDir = 0; // direction of the last counted sweep
+  let batTouched = false; // whether the ball has met any bat yet
+  let turningHit = false;
   const ballRadius = world.ballRadius;
   const boundary = world.getBoundarySegments();
   const bounds = boundsOf(boundary);
@@ -599,14 +679,24 @@ function runCase(
   // the ball straight through the bat and SUPPRESSES the boundary check (a CCD-off
   // ball also tunnels the walls, which would otherwise trip first and mask the
   // flipper tunnel). Otherwise, use the seeded sweep launch.
-  const ignoreBoundary = config.flipperNegativeControl === true;
-  const launch = ignoreBoundary
-    ? flipperThroughLaunch(world, bat, params, config.maxLaunchSpeed)
-    : {
-        originX: params.originX,
-        originY: params.originY,
-        ...launchVelocity(params, thin, flipper),
-      };
+  // `dropOntoSweepingBat` leaves the boundary out in the same way.
+  const dropped = config.dropOntoSweepingBat === true ? world.getFlippers()[bat] : undefined;
+  const ignoreBoundary = config.flipperNegativeControl === true || dropped !== undefined;
+  if (dropped) {
+    const other = world.getFlippers()[1 - bat];
+    if (other) world.setFlipperMotor(other.id, 0);
+    world.setFlipperMotor(dropped.id, -1);
+    for (let i = 0; i < PRESS_STEPS; i++) world.step(FIXED_DT);
+  }
+  const launch = dropped
+    ? sweepingBatLaunch(dropped, bat, params, ballRadius, bounds.minY)
+    : ignoreBoundary
+      ? flipperThroughLaunch(world, bat, params, config.maxLaunchSpeed)
+      : {
+          originX: params.originX,
+          originY: params.originY,
+          ...launchVelocity(params, thin, flipper),
+        };
   world.addBall({
     x: launch.originX,
     y: launch.originY,
@@ -622,6 +712,8 @@ function runCase(
   let prevX = launch.originX;
   let prevY = launch.originY;
   let flipperDir = params.flipperDir;
+  // The drop times its ball against a raise that starts on the first step.
+  const phaseSteps = dropped ? 0 : params.flipperPhaseSteps;
 
   // Sweep-reversal state of the driver used without `driveBothBats`, which always
   // drives the left bat (index 0). It reverses from the OBSERVED motion direction vs
@@ -638,6 +730,13 @@ function runCase(
   // sector of EVERY bat is bounded by its own start angle (see the copy-out note
   // below). Declared once here — no per-step allocation in the loop body.
   const preAngles: number[] = [];
+
+  // The side of each bat the ball was on after the last step, for `checkBatSides`.
+  // It starts from the launch point, so a pass on the first step counts too.
+  const checkBatSides = config.checkBatSides === true;
+  const batSides: BatSide[] = world
+    .getFlippers()
+    .map((f) => batSide(prevX, prevY, f.pivotX, f.pivotY, f.angle, f.length));
 
   for (let step = 1; step <= totalSteps; step++) {
     // Drive the flipper phase on the AIMED flipper (the bat the launch targets):
@@ -665,7 +764,7 @@ function runCase(
       if (other) world.setFlipperMotor(other.id, 0);
     }
     if (flPre) {
-      if (step < params.flipperPhaseSteps) {
+      if (step < phaseSteps) {
         world.setFlipperMotor(flPre.id, 0);
         sweepPrevAngle = flPre.angle;
       } else {
@@ -717,6 +816,13 @@ function runCase(
       }
     }
 
+    if (!batTouched && (contacts.flipper ?? 0) > 0) {
+      batTouched = true;
+      if (flPre && drivenPre !== undefined && !untouched) {
+        turningHit = asked * raiseRate(flPre, drivenPre) > TURNING_SPEED;
+      }
+    }
+
     const ball = world.getBalls()[0];
     if (!ball) break;
     const nextX = ball.x;
@@ -724,7 +830,7 @@ function runCase(
     const prev: Vec2 = { x: prevX, y: prevY };
     const next: Vec2 = { x: nextX, y: nextY };
 
-    // Two per-step swept checks against the ball/flipper INTERFACE (D-05):
+    // The per-step checks against the ball/flipper INTERFACE (D-05):
     //   1. Static boundary (incl. the thin interior wall) via the slop-aware
     //      swept containment invariant — catches tunnel-through + poke-and-return.
     //   2. EVERY flipper: each bat is a MOVING thin wall that rotates up to
@@ -740,18 +846,29 @@ function runCase(
     //   3. Solid circles (bumpers) — not in the boundary segments, so checked
     //      with the circle analogue of (1) (03-REVIEW WR-05). Suppressed with
     //      the boundary check under the flipper negative control.
+    //   4. With `checkBatSides`, the side of each bat the ball is on: catches a ball
+    //      that sinks through over several steps, which (2) cannot see.
     const escapedBoundary = ignoreBoundary ? false : sweptEscaped(prev, next, effRadius, boundary);
     const escapedCircle =
       !ignoreBoundary && !escapedBoundary
         ? circleSweptEscaped(prev, next, effRadius, circles)
         : false;
-    let escapedFlipper = false;
+    let flipperKind: EscapeKind | null = null;
     let trippedFlipper: FlipperState | null = null;
     const flippersPost = world.getFlippers();
     for (let i = 0; i < flippersPost.length; i++) {
       const fl = flippersPost[i];
       const preAngle = preAngles[i];
       if (!fl || preAngle === undefined || Number.isNaN(preAngle)) continue;
+      if (checkBatSides) {
+        const side = batSide(nextX, nextY, fl.pivotX, fl.pivotY, fl.angle, fl.length);
+        if (batSideChanged(batSides[i] ?? 0, side)) {
+          flipperKind = "flipper-side";
+          trippedFlipper = fl;
+          break;
+        }
+        batSides[i] = side;
+      }
       if (
         flipperSweptTunnel(
           prev,
@@ -764,19 +881,24 @@ function runCase(
           fl.angle,
         )
       ) {
-        escapedFlipper = true;
+        flipperKind = "flipper";
         trippedFlipper = fl;
         break;
       }
     }
 
-    if (escapedBoundary || escapedCircle || escapedFlipper) {
+    const kind: EscapeKind | null = escapedBoundary
+      ? "boundary"
+      : escapedCircle
+        ? "circle"
+        : flipperKind;
+    if (kind !== null) {
       // Record the flipper that tripped (or, for a boundary escape, the aimed
       // flipper as context) so the failure replays with full state.
       const recordFl = trippedFlipper ?? flippersPost[bat] ?? null;
       const failure: SoakFailure = {
         seed: caseSeed,
-        kind: escapedBoundary ? "boundary" : escapedCircle ? "circle" : "flipper",
+        kind,
         step,
         simTime: step * FIXED_DT,
         params,
@@ -800,14 +922,22 @@ function runCase(
             }
           : null,
       };
-      return { failure, steps: step, bat, flips, contacts, ballRadius: ball.radius };
+      return {
+        failure,
+        steps: step,
+        bat,
+        flips,
+        turningHit,
+        contacts,
+        ballRadius: ball.radius,
+      };
     }
 
     prevX = nextX;
     prevY = nextY;
   }
 
-  return { failure: null, steps: totalSteps, bat, flips, contacts, ballRadius };
+  return { failure: null, steps: totalSteps, bat, flips, turningHit, contacts, ballRadius };
 }
 
 // --- Public entry ---------------------------------------------------------- //
@@ -818,6 +948,9 @@ function runCase(
  * failure record per failing case, each with a replayable seed + full state.
  */
 export function runSoak(config: SoakConfig): SoakResult {
+  if (config.dropOntoSweepingBat && !config.driveBothBats) {
+    throw new Error("soak: dropOntoSweepingBat needs driveBothBats");
+  }
   const bullet = config.bullet ?? true;
   // Thread the sub-stepping switch into the default Planck adapter (the FLIP-04
   // sub-stepping control passes { subStepping: false }); when undefined the
@@ -845,6 +978,7 @@ export function runSoak(config: SoakConfig): SoakResult {
   let casesRun = 0;
   let simulatedSteps = 0;
   let flips = 0;
+  let turningHits = 0;
   const sweptByBat: [number, number] = [0, 0];
   let ballRadius = NaN;
   const contacts: ContactTally = {};
@@ -857,6 +991,7 @@ export function runSoak(config: SoakConfig): SoakResult {
     flips += ran.flips;
     ballRadius = ran.ballRadius;
     if (ran.flips > 0) sweptByBat[ran.bat]++;
+    if (ran.turningHit) turningHits++;
     addContacts(contacts, ran.contacts);
     if (failure) {
       failures.push(failure);
@@ -877,15 +1012,21 @@ export function runSoak(config: SoakConfig): SoakResult {
       ...(config.seeds ? {} : { seed: config.seed }),
       cases: casesRun,
     },
-    activity: { flips, sweptCases: sweptByBat[0] + sweptByBat[1], sweptByBat, contacts },
+    activity: {
+      flips,
+      sweptCases: sweptByBat[0] + sweptByBat[1],
+      sweptByBat,
+      turningHits,
+      contacts,
+    },
   };
 }
 
 /** A run's flips and contacts as one flat record, for `reportActivity`. */
 export function soakCounts(result: SoakResult): Record<string, number> {
-  const { flips, sweptCases, sweptByBat, contacts } = result.activity;
+  const { flips, sweptCases, sweptByBat, turningHits, contacts } = result.activity;
   const [sweptBat0, sweptBat1] = sweptByBat;
-  return { flips, sweptCases, sweptBat0, sweptBat1, ...contacts };
+  return { flips, sweptCases, sweptBat0, sweptBat1, turningHits, ...contacts };
 }
 
 /** One-line, replay-ready description of a failure (for the gate's CI log). */

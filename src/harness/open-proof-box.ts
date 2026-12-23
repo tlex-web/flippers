@@ -27,11 +27,15 @@ class FirstContactWorld extends PlanckWorld {
 }
 
 /**
- * Soak worlds in the open box, with the box's own 0.2 m ball. `batFirst` counts
+ * Soak worlds in the open box, with the box's own 0.2 m ball unless `ballRadius`
+ * asks for another. `batFirst` counts
  * the cases whose first contact was a bat. A test that flings the ball at a bat
  * must see that in every case, or something else slowed the ball down first.
  */
-export function openBoxWorlds(options: { readonly subStepping: boolean }): {
+export function openBoxWorlds(options: {
+  readonly subStepping: boolean;
+  readonly ballRadius?: number;
+}): {
   readonly makeWorld: NonNullable<SoakConfig["makeWorld"]>;
   batFirst(): number;
 } {
@@ -41,6 +45,7 @@ export function openBoxWorlds(options: { readonly subStepping: boolean }): {
       const world = new FirstContactWorld({
         ...PROOF_BOX_WORLD,
         table: OPEN_PROOF_BOX,
+        ballRadius: options.ballRadius ?? PROOF_BOX_WORLD.ballRadius,
         bullet,
         subStepping: options.subStepping,
       });

@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
 
-import { contactSlop, flipperSweptTunnel, sweptEscaped, sweptEscapedForBall } from "./containment";
+import {
+  batSide,
+  batSideChanged,
+  contactSlop,
+  flipperSweptTunnel,
+  sweptEscaped,
+  sweptEscapedForBall,
+} from "./containment";
 import type { BallState, Segment, Vec2 } from "../physics/types";
 import { PROOF_BOX_BALL_RADIUS_M } from "../table/spec";
 
@@ -148,5 +155,70 @@ describe("flipperSweptTunnel — intra-step swept-sector flipper check", () => {
     const prev: Vec2 = { x: 0.2, y: 0.6 };
     const next: Vec2 = { x: 0.8, y: 0.6 };
     expect(flipperSweptTunnel(prev, next, R, PIVOT, LENGTH, HALF_WIDTH, -0.2, 0.2)).toBe(false);
+  });
+});
+
+describe("batSide — a ball that comes out on the other side of a bat", () => {
+  const LENGTH = 0.5;
+
+  /** Whether a ball at these centers, one per step, ever changes sides of a bat hinged at 0,0. */
+  function goesThrough(path: readonly Vec2[], angle = 0): boolean {
+    const sides = path.map((p) => batSide(p.x, p.y, 0, 0, angle, LENGTH));
+    return sides.some((side, i) => i > 0 && batSideChanged(sides[i - 1] ?? 0, side));
+  }
+
+  it("catches a crossing in one step", () => {
+    expect(
+      goesThrough([
+        { x: 0.3, y: -0.3 },
+        { x: 0.3, y: 0.3 },
+      ]),
+    ).toBe(true);
+  });
+
+  it("catches a crossing spread over four steps, which the one-step check misses", () => {
+    const path = [-0.2, -0.08, -0.02, 0.05, 0.2].map((y) => ({ x: 0.3, y }));
+    expect(goesThrough(path)).toBe(true);
+
+    const oneStep = path.some((next, i) => {
+      const prev = path[i - 1];
+      return prev && flipperSweptTunnel(prev, next, 0.1, { x: 0, y: 0 }, LENGTH, 0.07, 0, 0);
+    });
+    expect(oneStep).toBe(false);
+  });
+
+  it("does not flag a ball that goes around the tip or the hinge", () => {
+    for (const beside of [0.6, -0.1]) {
+      const path = [
+        { x: 0.3, y: -0.2 },
+        { x: beside, y: -0.1 },
+        { x: beside, y: 0.1 },
+        { x: 0.3, y: 0.2 },
+      ];
+      expect(goesThrough(path), `around x = ${beside}`).toBe(false);
+    }
+  });
+
+  it("does not flag a ball that bounces back to its own side", () => {
+    expect(goesThrough([-0.3, -0.15, -0.3].map((y) => ({ x: 0.3, y })))).toBe(false);
+  });
+
+  it("follows a mirrored bat, which points toward -x", () => {
+    const path = [-0.2, 0.2].map((y) => ({ x: -0.3, y }));
+    expect(goesThrough(path, Math.PI)).toBe(true);
+    expect(goesThrough(path, 0), "the same path beside an unmirrored bat").toBe(false);
+  });
+
+  it("sees a still ball that the bat turns past", () => {
+    const ball: Vec2 = { x: 0.3, y: 0 };
+    const before = batSide(ball.x, ball.y, 0, 0, 0.3, LENGTH);
+    const after = batSide(ball.x, ball.y, 0, 0, -0.3, LENGTH);
+    expect(batSideChanged(before, after)).toBe(true);
+  });
+
+  it("gives a ball exactly on the line a side, so a stop there does not hide a crossing", () => {
+    expect(batSide(0.3, 0, 0, 0, 0, LENGTH)).toBe(1);
+    expect(goesThrough([-0.2, 0, 0.2].map((y) => ({ x: 0.3, y })))).toBe(true);
+    expect(goesThrough([0.2, 0, -0.2].map((y) => ({ x: 0.3, y })))).toBe(true);
   });
 });
