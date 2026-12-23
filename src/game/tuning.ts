@@ -190,10 +190,10 @@ export const WARNING_FLASH_STEPS = 120;
 // Runs only while tilted, when the flippers, nudges and kickers are all dead
 // and nothing else can free a ball that came to rest (6590dce IN-04). On v1.0's
 // table that happened in a dead bat's hinge pocket or on a bumper apex. The refitted
-// table has no such place (table-gaps, trap-sweep), so this is a safety net now.
-// Real-pinball ball-search convention: kick the
-// ball, and if that fails, give it up and end the ball. Counted in fixed steps,
-// never a wall clock.
+// table has no such pocket, and none of the balls dropped on it stayed
+// (table-gaps, trap-sweep), so this is a safety net now. Real-pinball ball-search
+// convention: kick the ball, and if that fails, give it up and end the ball. Counted
+// in fixed steps, never a wall clock.
 
 /**
  * Consecutive still fixed steps (240 = 2 s at 120 Hz) outside PLUNGER_ZONE

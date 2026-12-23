@@ -63,8 +63,8 @@
  *
  * Ball search (plan 06.2-02, 6590dce IN-04, GAME-02/GAME-03): while
  * `"tilted"`, a ball can come to rest where nothing on a dead table frees it
- * (on v1.0's table a dead bat's hinge pocket or a bumper apex), and `onStart()` is refused while
- * tilted, so the game would hang. The last thing `tick()` does is
+ * (on v1.0's table a dead bat's hinge pocket or a bumper apex), and `onStart()` is
+ * refused while tilted, so the game would hang. The last thing `tick()` does is
  * `ballSearch()`: once the active ball has been still (speed below
  * `BALL_SEARCH_SPEED_EPS`) outside `PLUNGER_ZONE` for `ballSearchSteps`
  * consecutive steps (default `BALL_SEARCH_STEPS`), it gets one
