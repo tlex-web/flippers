@@ -10,10 +10,11 @@ import type {
   Vec2,
 } from "../physics/types";
 import { resolve, type ResolvedElement } from "../table/resolve";
-import { mirrorPath, TABLE_SPEC, type TableSpec } from "../table/spec";
+import { mirrorPath, mirrorX, TABLE_SPEC, type TableSpec } from "../table/spec";
 import {
   deriveKickFace,
   ReactiveElements,
+  type KickFace,
   type ReactiveConfig,
   type ReactiveFeedback,
   type ReactiveWorld,
@@ -307,14 +308,82 @@ function tableElement(id: number): ResolvedElement {
   return el;
 }
 
-/**
- * A strike on the trimmed sling-300 face (06.3 D-14): the face midpoint
- * (0.902, 3.976) pushed 0.0095 m out along the normal, the manifold offset
- * measured for the pre-trim point; impulse unchanged.
- */
-const FACE_STRIKE = { impulse: 0.0393, x: 0.911, y: 3.973 };
+/** The kick face of a table slingshot. */
+function kickFaceOf(id: number): KickFace {
+  const f = deriveKickFace(tableElement(id));
+  if (!f) throw new Error(`slingshot ${id} has no kick face`);
+  return f;
+}
 
-/** Sling 300 trimmed to t = 0.28 (06.3 D-14): its 0.266 m hypotenuse is shorter than the 0.75 m inlane edge and the 0.505 m lower face. */
+/*
+ * The left sling (300) as the table has it: everything below follows from its
+ * three corners, so the slings can move without touching these tests.
+ */
+const FACE = kickFaceOf(300);
+const SLING_CORNERS = tableElement(300).vertices;
+const TOP = SLING_CORNERS.reduce((a, b) => (b.y < a.y ? b : a));
+const RIGHT_CORNER = SLING_CORNERS.reduce((a, b) => (b.x > a.x ? b : a));
+const LOWER_LEFT = SLING_CORNERS.reduce((a, b) => (b.y > a.y ? b : a));
+
+/** Unit normal of the side a-b, pointing away from the sling's third corner. */
+function outwardNormal(a: Vec2, b: Vec2, third: Vec2): Vec2 {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const nx = (b.y - a.y) / len;
+  const ny = -(b.x - a.x) / len;
+  const sign = (a.x - third.x) * nx + (a.y - third.y) * ny > 0 ? 1 : -1;
+  return { x: sign * nx, y: sign * ny };
+}
+
+/** Planck reports a contact this far outside the side the ball touches (m, 06.3 D-14). */
+const CONTACT_OFFSET = 0.0095;
+
+/** Where a contact is reported, and the center of the ball that makes it. */
+interface Contact {
+  readonly x: number;
+  readonly y: number;
+  readonly ball: Vec2;
+}
+
+/** The contact of a ball lying on a side of the sling at `p`; `n` is the side's outward normal. */
+function contactAt(p: Vec2, n: Vec2): Contact {
+  return {
+    x: p.x + CONTACT_OFFSET * n.x,
+    y: p.y + CONTACT_OFFSET * n.y,
+    ball: { x: p.x + BALL_R * n.x, y: p.y + BALL_R * n.y },
+  };
+}
+
+/** A strike on the middle of the kick face; the impulse is one real hit's (06.3 D-14). */
+const FACE_STRIKE = {
+  impulse: 0.0393,
+  ...contactAt(
+    { x: (FACE.ax + FACE.bx) / 2, y: (FACE.ay + FACE.by) / 2 },
+    { x: FACE.nx, y: FACE.ny },
+  ),
+};
+
+/** A contact on the side a-b of the sling, `d` meters from `a`. */
+function sideContact(a: Vec2, b: Vec2, third: Vec2, d: number): Contact {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const p = { x: a.x + (d * (b.x - a.x)) / len, y: a.y + (d * (b.y - a.y)) / len };
+  return contactAt(p, outwardNormal(a, b, third));
+}
+
+/** A contact on the inner face, the side facing the bat, `d` meters below the right corner. */
+function innerFaceContact(d: number): Contact {
+  return sideContact(RIGHT_CORNER, LOWER_LEFT, TOP, d);
+}
+
+/** A contact on the vertical inlane face, `d` meters below the top vertex. */
+function inlaneFaceContact(d: number): Contact {
+  return sideContact(TOP, LOWER_LEFT, RIGHT_CORNER, d);
+}
+
+/**
+ * Sling 300 as 06.3 trimmed it (commit e2dbf10), kept as a fixed shape: its
+ * 0.266 m kick face is shorter than the 0.75 m inlane edge and the 0.505 m
+ * inner face, so it shows that the face is the named side, not the longest one.
+ */
 const TRIMMED_LEFT_SLING: readonly Vec2[] = [
   { x: 0.86, y: 3.85 },
   { x: 0.86, y: 4.6 },
@@ -331,22 +400,29 @@ function slingWithPath(id: number, path: readonly Vec2[]): ResolvedElement {
 }
 
 describe("slingshot kick face (ELEM-02 geometry)", () => {
-  it("the face of sling 300 is its hypotenuse, normal out to the field and up-table", () => {
-    const f = deriveKickFace(tableElement(300));
-    if (!f) throw new Error("no face");
-    // The hypotenuse, in whichever direction the loop closes it.
-    const ends = [`${f.ax},${f.ay}`, `${f.bx},${f.by}`].sort();
-    expect(ends).toEqual(["0.86,3.85", "0.944,4.102"]);
-    expect(f.nx).toBeCloseTo(0.9487, 3);
-    expect(f.ny).toBeCloseTo(-0.3162, 3);
+  /** A face's two ends in a fixed order: the loop may close it either way round. */
+  function endsOf(f: KickFace): Vec2[] {
+    return [
+      { x: f.ax, y: f.ay },
+      { x: f.bx, y: f.by },
+    ].sort((a, b) => a.y - b.y);
+  }
+
+  it("the face of sling 300 joins its top vertex and its right corner, normal out to the field and up-table", () => {
+    expect(new Set([TOP, RIGHT_CORNER, LOWER_LEFT]).size).toBe(3);
+    expect(endsOf(FACE)).toEqual([TOP, RIGHT_CORNER]);
+    const n = outwardNormal(TOP, RIGHT_CORNER, LOWER_LEFT);
+    expect(FACE.nx).toBeCloseTo(n.x, 12);
+    expect(FACE.ny).toBeCloseTo(n.y, 12);
+    expect(FACE.nx).toBeGreaterThan(0);
+    expect(FACE.ny).toBeLessThan(0);
   });
 
-  it("sling 301 is the mirror: normal (-0.9487, -0.3162)", () => {
-    const f = deriveKickFace(tableElement(301));
-    if (!f) throw new Error("no face");
-    expect(f.nx).toBeCloseTo(-0.9487, 3);
-    expect(f.ny).toBeCloseTo(-0.3162, 3);
-    expect(Math.hypot(f.ax - f.bx, f.ay - f.by)).toBeCloseTo(0.28 * Math.hypot(0.3, 0.9), 9);
+  it("the face of sling 301 is the mirror image of sling 300's", () => {
+    const f = kickFaceOf(301);
+    expect(endsOf(f)).toEqual([mirrorX(TOP), mirrorX(RIGHT_CORNER)]);
+    expect(f.nx).toBeCloseTo(-FACE.nx, 12);
+    expect(f.ny).toBeCloseTo(FACE.ny, 12);
   });
 
   it("the kick face is the named hypotenuse even where it is not the longest segment: sling 300 nx > 0, ny < 0, never the inlane edge; sling 301 mirrors it (06.3 D-09)", () => {
@@ -388,36 +464,65 @@ describe("slingshot kick face (ELEM-02 geometry)", () => {
 });
 
 describe("ReactiveElements slingshot filter (ELEM-02)", () => {
-  it("a contact on the passive vertical face never kicks or scores", () => {
+  /** One contact with sling 300, made by a ball at rest. */
+  function slingContact(c: Contact, impulse: number): Rig {
     const rig = makeRig(TABLE_SPEC);
-    rig.world.addBall(0, 0.66, 4.25);
-    rig.step([ev("slingshot", 300, 0.05, 0, 0.86, 4.25)]);
+    rig.world.addBall(0, c.ball.x, c.ball.y);
+    rig.step([ev("slingshot", 300, impulse, 0, c.x, c.y)]);
+    return rig;
+  }
+
+  function expectNothing(rig: Rig): void {
     expect(rig.gate.awards).toHaveLength(0);
     expect(rig.world.impulses).toHaveLength(0);
-  });
+  }
 
-  it("a rolling contact on the face (0.0015 for the v1.0 ball) never kicks or scores", () => {
-    const rig = makeRig(TABLE_SPEC);
-    rig.world.addBall(0, 1.15, 4.07);
-    const rolling = (0.0015 / ballMass(V1_BALL_RADIUS_M)) * ballMass(BALL_RADIUS_M);
-    rig.step([ev("slingshot", 300, rolling, 0, FACE_STRIKE.x, FACE_STRIKE.y)]);
-    expect(rig.gate.awards).toHaveLength(0);
-    expect(rig.world.impulses).toHaveLength(0);
-  });
-
-  it("a face strike (0.0393) scores SLING_POINTS and kicks once along the face normal", () => {
-    const rig = makeRig(TABLE_SPEC);
-    rig.world.addBall(0, 1.15, 4.07);
-    rig.step([ev("slingshot", 300, 0.0393, 0, FACE_STRIKE.x, FACE_STRIKE.y)]);
+  function expectKickAlongFaceNormal(rig: Rig): void {
     expect(rig.gate.awards).toEqual([SLING_POINTS]);
     expect(rig.world.impulses).toHaveLength(1);
     const call = rig.world.impulses[0];
-    const f = deriveKickFace(tableElement(300));
-    if (!call || !f) throw new Error("no impulse");
+    if (!call) throw new Error("no impulse");
     // Ball at rest: vn = 0, so the impulse is m * SLING_KICK_SPEED along n.
     const j = ballMass(BALL_R) * SLING_KICK_SPEED;
-    expect(call.ix).toBeCloseTo(j * f.nx, 12);
-    expect(call.iy).toBeCloseTo(j * f.ny, 12);
+    expect(call.ix).toBeCloseTo(j * FACE.nx, 12);
+    expect(call.iy).toBeCloseTo(j * FACE.ny, 12);
+  }
+
+  it("a contact in the middle of the vertical inlane face never kicks or scores", () => {
+    const half = Math.hypot(TOP.x - LOWER_LEFT.x, TOP.y - LOWER_LEFT.y) / 2;
+    expectNothing(slingContact(inlaneFaceContact(half), 0.05));
+  });
+
+  it("a rolling contact on the face (0.0015 for the v1.0 ball) never kicks or scores", () => {
+    const rolling = (0.0015 / ballMass(V1_BALL_RADIUS_M)) * ballMass(BALL_RADIUS_M);
+    expectNothing(slingContact(FACE_STRIKE, rolling));
+  });
+
+  it("a face strike (0.0393) scores SLING_POINTS and kicks once along the face normal", () => {
+    expectKickAlongFaceNormal(slingContact(FACE_STRIKE, FACE_STRIKE.impulse));
+  });
+
+  // The corner zones (06.3-REVIEW IN-03): SLING_FACE_TOL is measured to the
+  // nearest point of the face, so it also takes in the two other sides close to
+  // the corners they share with it. On the inner face that is about 0.049 m.
+  for (const d of [0.03, 0.048]) {
+    it(`corner zone: a hit on the inner face ${d} m below the corner kicks along the kick face's normal`, () => {
+      expectKickAlongFaceNormal(slingContact(innerFaceContact(d), FACE_STRIKE.impulse));
+    });
+  }
+
+  for (const d of [0.051, 0.1]) {
+    it(`below the corner zone: a hit on the inner face ${d} m below the corner never kicks or scores`, () => {
+      expectNothing(slingContact(innerFaceContact(d), FACE_STRIKE.impulse));
+    });
+  }
+
+  it("corner zone at the top vertex: the inlane face kicks for as long as it is within SLING_FACE_TOL of the kick face", () => {
+    // The two sides meet at a sharp angle, so this zone is longer: about 0.13 m.
+    const angle = Math.atan2(RIGHT_CORNER.x - TOP.x, RIGHT_CORNER.y - TOP.y);
+    const end = (SLING_FACE_TOL - CONTACT_OFFSET * Math.cos(angle)) / Math.sin(angle);
+    expectKickAlongFaceNormal(slingContact(inlaneFaceContact(end - 0.001), FACE_STRIKE.impulse));
+    expectNothing(slingContact(inlaneFaceContact(end + 0.001), FACE_STRIKE.impulse));
   });
 });
 
@@ -553,7 +658,7 @@ describe("ReactiveElements presentation feedback (Phase 5, AUD-01/RND-03)", () =
 
   it("while not live, no bumper, slingshot or sensor event produces a feedback call", () => {
     const rig = loggedRig(TABLE_SPEC);
-    rig.world.addBall(0, 1.15, 4.07);
+    rig.world.addBall(0, FACE_STRIKE.ball.x, FACE_STRIKE.ball.y);
     rig.gate.live = false;
     rig.step([
       ev("bumper", 200, 0.0048),
@@ -566,7 +671,7 @@ describe("ReactiveElements presentation feedback (Phase 5, AUD-01/RND-03)", () =
 
   it("a slingshot event below SLING_MIN_IMPULSE produces no feedback call", () => {
     const rig = loggedRig(TABLE_SPEC);
-    rig.world.addBall(0, 1.15, 4.07);
+    rig.world.addBall(0, FACE_STRIKE.ball.x, FACE_STRIKE.ball.y);
     const below = SLING_MIN_IMPULSE * 0.99;
     rig.step([ev("slingshot", 300, below, 0, FACE_STRIKE.x, FACE_STRIKE.y)]);
     expect(rig.log).toEqual([]);
@@ -574,20 +679,18 @@ describe("ReactiveElements presentation feedback (Phase 5, AUD-01/RND-03)", () =
 
   it("a slingshot event farther than SLING_FACE_TOL from the kick face produces no feedback call", () => {
     const rig = loggedRig(TABLE_SPEC);
-    rig.world.addBall(0, 1.15, 4.07);
-    const f = deriveKickFace(tableElement(300));
-    if (!f) throw new Error("no face");
+    rig.world.addBall(0, FACE_STRIKE.ball.x, FACE_STRIKE.ball.y);
     // Midpoint of the face, pushed out along the normal just past the tolerance.
     const off = SLING_FACE_TOL * 1.2;
-    const px = (f.ax + f.bx) / 2 + f.nx * off;
-    const py = (f.ay + f.by) / 2 + f.ny * off;
+    const px = (FACE.ax + FACE.bx) / 2 + FACE.nx * off;
+    const py = (FACE.ay + FACE.by) / 2 + FACE.ny * off;
     rig.step([ev("slingshot", 300, FACE_STRIKE.impulse, 0, px, py)]);
     expect(rig.log).toEqual([]);
   });
 
   it("a registered slingshot strike gives exactly one onKick(slingshot, id, impulse), after its award", () => {
     const rig = loggedRig(TABLE_SPEC);
-    rig.world.addBall(0, 1.15, 4.07);
+    rig.world.addBall(0, FACE_STRIKE.ball.x, FACE_STRIKE.ball.y);
     rig.step([ev("slingshot", 300, FACE_STRIKE.impulse, 0, FACE_STRIKE.x, FACE_STRIKE.y)]);
     expect(rig.log).toEqual([
       ["award", SLING_POINTS],
@@ -705,7 +808,7 @@ describe("ReactiveElements rule hooks: the onSwitch contract (06-01, PLSH-05)", 
 
   it("a registered sling strike calls onSwitch(slingshot, id, false) after its award", () => {
     const rig = hookedRig(TABLE_SPEC);
-    rig.world.addBall(0, 1.15, 4.07);
+    rig.world.addBall(0, FACE_STRIKE.ball.x, FACE_STRIKE.ball.y);
     rig.step([ev("slingshot", 300, FACE_STRIKE.impulse, 0, FACE_STRIKE.x, FACE_STRIKE.y)]);
     expect(rig.log).toEqual([
       ["award", SLING_POINTS],
@@ -716,13 +819,11 @@ describe("ReactiveElements rule hooks: the onSwitch contract (06-01, PLSH-05)", 
 
   it("a sub-threshold sling impulse and an off-face strike call nothing", () => {
     const rig = hookedRig(TABLE_SPEC);
-    rig.world.addBall(0, 1.15, 4.07);
+    rig.world.addBall(0, FACE_STRIKE.ball.x, FACE_STRIKE.ball.y);
     rig.step([ev("slingshot", 300, SLING_MIN_IMPULSE * 0.99, 0, FACE_STRIKE.x, FACE_STRIKE.y)]);
-    const f = deriveKickFace(tableElement(300));
-    if (!f) throw new Error("no face");
     const off = SLING_FACE_TOL * 1.2;
-    const px = (f.ax + f.bx) / 2 + f.nx * off;
-    const py = (f.ay + f.by) / 2 + f.ny * off;
+    const px = (FACE.ax + FACE.bx) / 2 + FACE.nx * off;
+    const py = (FACE.ay + FACE.by) / 2 + FACE.ny * off;
     rig.step([ev("slingshot", 300, FACE_STRIKE.impulse, 0, px, py)]);
     expect(rig.log).toEqual([]);
   });
@@ -744,7 +845,7 @@ describe("ReactiveElements rule hooks: the onSwitch contract (06-01, PLSH-05)", 
 
   it("any contact while the gate is not live calls nothing", () => {
     const rig = hookedRig(TABLE_SPEC);
-    rig.world.addBall(0, 1.15, 4.07);
+    rig.world.addBall(0, FACE_STRIKE.ball.x, FACE_STRIKE.ball.y);
     rig.gate.live = false;
     rig.step([
       ev("bumper", 200, 0.0048),
@@ -795,7 +896,7 @@ describe("ReactiveElements rule hooks: the onSwitch contract (06-01, PLSH-05)", 
     const plain = makeRig(TABLE_SPEC);
     const hooked = hookedRig(TABLE_SPEC);
     for (const rig of [plain, hooked]) {
-      rig.world.addBall(0, 1.15, 4.07);
+      rig.world.addBall(0, FACE_STRIKE.ball.x, FACE_STRIKE.ball.y);
       for (const b of batches()) rig.step(b);
     }
     expect(hooked.gate.awards).toEqual(plain.gate.awards);
