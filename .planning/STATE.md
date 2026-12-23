@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-02-PLAN.md
-last_updated: "2026-12-23T14:47:26.480Z"
+stopped_at: Completed 08-03-PLAN.md
+last_updated: "2026-12-23T14:55:28.145Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: 4ef6224bef45048a520e639111c4cc3eadf634a1
+state_head: e5807090522d33eed9803fcb804198f56d3190a0
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 10
+  completed_plans: 11
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 3 of 18
+Plan: 4 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -165,6 +165,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 07 P08 | 7min | 2 tasks | 3 files |
 | Phase 08 P01 | 9min | 2 tasks | 9 files |
 | Phase 08 P02 | 4min | 2 tasks | 5 files |
+| Phase 08 P03 | 5min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -199,6 +200,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: The soak driver turns a bat around within 0.06 rad of a limit, because a bat pressed on its rest limit settles 0.035 rad short of it (08-01).
 - [Phase 08]: The FLIP-04 gate requires swept cases in 90% of its cases, like the other three; all four measure 210 of 210 (08-01).
 - [Phase 08]: The ball has a bright rim inside its radius and a dark line outside it, because no single color shows on both the playfield and a bat. BALL-06 stays open for the user's eye (08-02).
+- [Phase 08]: A slingshot is its own spec type (SlingshotSpec) with a required kickFace and no arcs; the resolver and ReactiveElements also throw, because a cast gets past the types (08-03).
+- [Phase 08]: Hits near the ends of a sling's kick face still kick, as in v1.0: about 0.049 m down the inner face and 0.13 m down the inlane face. Both are tested and documented; the inlane one is open in 08 deferred-items.md (08-03).
 
 ### Pending Todos
 
@@ -255,8 +258,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T14:47:25.957Z
-Stopped at: Completed 08-02-PLAN.md
+Last session: 2026-12-23T14:55:27.625Z
+Stopped at: Completed 08-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
