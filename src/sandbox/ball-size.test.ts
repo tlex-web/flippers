@@ -209,6 +209,7 @@ it(`serves, launches and drains a ${BALL_RADIUS_M} m ball`, () => {
       contacts: (g.contacts.get(ballId) ?? 0) - contactsBefore,
       flips: g.flips() - flipsBefore,
     },
-    ["restSteps", "exitStep", "drainStep", "contacts", "flips"],
+    // The three steps are printed only: the asserts above already need them.
+    ["contacts", "flips"],
   );
 });
