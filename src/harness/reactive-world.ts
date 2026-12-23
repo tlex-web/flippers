@@ -40,15 +40,14 @@ import type {
   BallSpec,
   BallState,
   CollisionEvent,
-  CollisionPartnerKind,
   FlipperState,
   Segment,
   Vec2,
 } from "../physics/types";
 import type { ResolvedElement } from "../table/resolve";
 import { TABLE_SPEC } from "../table/spec";
-import { countContacts } from "./activity";
-import type { ContactCounts } from "./activity";
+import { countContact } from "./activity";
+import type { ContactCounts, ContactTally } from "./activity";
 import type { SelfCountingWorld } from "./soak";
 
 /** A rules gate that is always live and discards points (the soak scores nothing). */
@@ -69,7 +68,7 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
   private readonly rules: ReactiveElements;
   private kickCount = 0;
   private postKickCount = 0;
-  private readonly contacts: Partial<Record<CollisionPartnerKind, number>> = {};
+  private readonly contacts: ContactTally = {};
 
   /**
    * `bullet` passes through to the inner world (the CCD-off RED control);
@@ -102,7 +101,7 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
           };
     this.rules = new ReactiveElements(slice, this.router, ALWAYS_LIVE, undefined, hooks);
     // Registered after the rules, so they see every event first, as in the game.
-    this.router.register((e) => countContacts(this.contacts, e.elementKind));
+    this.router.register((e) => countContact(this.contacts, e));
   }
 
   get ballRadius(): number {
@@ -119,7 +118,7 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
     return this.postKickCount;
   }
 
-  /** Ball contacts per element kind since construction. */
+  /** Ball contacts per element kind and per bat since construction. */
   get contactCounts(): ContactCounts {
     return this.contacts;
   }

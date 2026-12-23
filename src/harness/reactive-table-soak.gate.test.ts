@@ -24,10 +24,9 @@ import type { SoakConfig } from "./soak";
  * A red run means a kick or the table geometry lets the ball tunnel: fix the
  * rules or the spec, never the invariant or the speeds.
  *
- * Like the table gate, only flipper 0 is swept here. Rotational coverage of
- * both bats comes from the PROOF_BOX_SPEC FLIP-04 gate. 03-REVIEW IN-04 is
- * deferred because sweeping per-seed bats would mean editing soak.ts, which
- * stays untouched.
+ * As in every soak gate, only flipper 0 (the left bat) is driven and aimed at.
+ * The ball must touch both bats, but the right one is never swept, so no gate
+ * covers it in motion (03-REVIEW IN-04, 07-REVIEW WR-03; owner: Phase 8).
  */
 
 const DEFAULT_DURATION_SECONDS = 3;
@@ -92,7 +91,8 @@ describe("reactive table soak gate — >=10-minute tunnel-proof soak with kicks 
     reportActivity("reactive-table-soak", { ...soakCounts(result), kicks, postKicks }, [
       "flips",
       "wall",
-      "flipper",
+      "flipper0",
+      "flipper1",
       "kicks",
       "postKicks",
     ]);

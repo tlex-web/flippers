@@ -5,18 +5,36 @@
  */
 
 import { BALL_RADIUS_M } from "../physics/constants";
-import type { CollisionPartnerKind } from "../physics/types";
+import type { CollisionEvent, CollisionPartnerKind } from "../physics/types";
 
-/** Ball contacts per element kind. A kind that was never touched is absent. */
-export type ContactCounts = Readonly<Partial<Record<CollisionPartnerKind, number>>>;
+/** An element kind, or one bat by its id: `flipper0` is the left one, `flipper1` the right. */
+export type ContactKey = CollisionPartnerKind | `flipper${number}`;
 
-/** Add `n` contacts of `kind` to `counts` in place. */
-export function countContacts(
-  counts: Partial<Record<CollisionPartnerKind, number>>,
-  kind: CollisionPartnerKind,
-  n = 1,
+/** Contact counts while they are being added up. */
+export type ContactTally = Partial<Record<ContactKey, number>>;
+
+/**
+ * Ball contacts per element kind, plus one count per bat. `flipper` is the sum of
+ * the bats. Anything that was never touched is absent.
+ */
+export type ContactCounts = Readonly<ContactTally>;
+
+/** Add one collision event to `counts` in place: its kind, and for a bat its id too. */
+export function countContact(
+  counts: ContactTally,
+  event: Pick<CollisionEvent, "elementKind" | "elementId">,
 ): void {
-  counts[kind] = (counts[kind] ?? 0) + n;
+  counts[event.elementKind] = (counts[event.elementKind] ?? 0) + 1;
+  if (event.elementKind !== "flipper") return;
+  const bat: ContactKey = `flipper${event.elementId}`;
+  counts[bat] = (counts[bat] ?? 0) + 1;
+}
+
+/** Add every count of `more` to `counts` in place. */
+export function addContacts(counts: ContactTally, more: ContactCounts): void {
+  for (const [key, n] of Object.entries(more) as [ContactKey, number][]) {
+    counts[key] = (counts[key] ?? 0) + n;
+  }
 }
 
 /**

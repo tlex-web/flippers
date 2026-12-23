@@ -10,7 +10,8 @@ import type { SoakConfig } from "./soak";
  * Runs the seeded swept-containment soak for >=10 MINUTES of SIMULATED
  * fixed-step (120 Hz) time, sweeping launch angle × speed × flipper phase with
  * speeds PAST the ball's real max velocity, flinging the ball at the thin wall
- * and the max-speed test flipper. With CCD on the ball must NEVER escape; any
+ * and the max-speed test flipper (the left one: the right bat is hit, but never
+ * driven or aimed at). With CCD on the ball must NEVER escape; any
  * escape fails the gate and prints the replayable seed(s). This file is
  * EXCLUDED from the default `npm test` (vitest.config.ts) and runs only via
  * `npm run soak` (vitest.gate.config.ts) so day-to-day tests stay fast.
@@ -68,6 +69,6 @@ describe("soak gate — >=10-minute tunnel-proof soak (CCD on)", () => {
     expect(result.simulatedSeconds).toBeGreaterThanOrEqual(MIN_SIMULATED_SECONDS);
     expect(result.failures).toEqual([]);
     expect(result.passed).toBe(true);
-    reportActivity("soak", soakCounts(result), ["flips", "wall", "flipper"]);
+    reportActivity("soak", soakCounts(result), ["flips", "wall", "flipper0", "flipper1"]);
   }, 900_000);
 });

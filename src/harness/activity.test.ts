@@ -1,8 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BALL_RADIUS_M } from "../physics/constants";
-import { reportActivity } from "./activity";
+import { addContacts, countContact, reportActivity } from "./activity";
+import type { ContactTally } from "./activity";
 import { runSoak, soakCounts } from "./soak";
+
+describe("contact counts", () => {
+  it("counts each bat apart, and their sum", () => {
+    const counts: ContactTally = {};
+    countContact(counts, { elementKind: "wall", elementId: 2 });
+    countContact(counts, { elementKind: "flipper", elementId: 0 });
+    countContact(counts, { elementKind: "flipper", elementId: 1 });
+    countContact(counts, { elementKind: "flipper", elementId: 1 });
+    expect(counts).toEqual({ wall: 1, flipper: 3, flipper0: 1, flipper1: 2 });
+
+    addContacts(counts, { flipper: 1, flipper1: 1, drain: 1 });
+    expect(counts).toEqual({ wall: 1, flipper: 4, flipper0: 1, flipper1: 3, drain: 1 });
+  });
+});
 
 describe("reportActivity", () => {
   // Swallow the lines: a real one from here could stand in for a missing probe

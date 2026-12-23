@@ -16,7 +16,7 @@ vi.setConfig({ testTimeout: 30_000 });
  * default `npm test`:
  *
  *   1. Bounded green: with CCD on, the ball never escapes a wall or passes
- *      through either bat on TABLE_SPEC.
+ *      through a bat on TABLE_SPEC (only the left bat is driven).
  *   2. CCD-off RED control: the same harness goes red on this geometry, so a
  *      green real-table gate means "no tunneling", not "check never runs".
  *   3. Deterministic replay of that failure from its logged seed.

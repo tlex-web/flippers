@@ -22,17 +22,11 @@ import { FIXED_DT, FLIPPER_LOWER_ANGLE, FLIPPER_UPPER_ANGLE } from "../physics/c
 import { PlanckWorld } from "../physics/planck-world";
 import { PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
 import type { TableSpec } from "../table/spec";
-import { countContacts } from "./activity";
-import type { ContactCounts } from "./activity";
+import { addContacts, countContact } from "./activity";
+import type { ContactCounts, ContactTally } from "./activity";
 import { contactSlop, flipperSweptTunnel, sweptEscaped } from "./containment";
 import { mulberry32 } from "./prng";
-import type {
-  CollisionPartnerKind,
-  FlipperState,
-  PhysicsWorld,
-  Segment,
-  Vec2,
-} from "../physics/types";
+import type { FlipperState, PhysicsWorld, Segment, Vec2 } from "../physics/types";
 
 /** An axis-aligned spawn box for launch origins (meters). */
 export interface OriginRegion {
@@ -196,7 +190,7 @@ export interface SoakActivity {
  * counts instead of draining it (a second drain would hide events from the rules).
  */
 export interface SelfCountingWorld extends PhysicsWorld {
-  /** Ball contacts per element kind since construction. */
+  /** Ball contacts per element kind and per bat since construction. */
   readonly contactCounts: ContactCounts;
 }
 
@@ -511,7 +505,7 @@ function runCase(
 ): { failure: SoakFailure | null; steps: number; activity: SoakActivity } {
   const world = makeWorld({ bullet });
   const ownCounts = (world as Partial<SelfCountingWorld>).contactCounts;
-  const contacts: Partial<Record<CollisionPartnerKind, number>> = {};
+  const contacts: ContactTally = {};
   let flips = 0;
   let drivenDir = 0;
   const ballRadius = world.ballRadius;
@@ -623,7 +617,7 @@ function runCase(
       const events = world.drainEvents();
       for (let i = 0; i < events.length; i++) {
         const event = events[i];
-        if (event) countContacts(contacts, event.elementKind);
+        if (event) countContact(contacts, event);
       }
     }
 
@@ -643,10 +637,11 @@ function runCase(
     //      sub-samples each bat's INTRA-STEP swept sector (its pre-angle ->
     //      post-angle, read off getFlippers) and trips iff the ball's chord
     //      crosses the bat while BOTH endpoints are clear of the (radius +
-    //      tipRadius) capsule band — a genuine pass-through. Iterating ALL
-    //      flippers (not just index 0) makes this the FLIP-04 two-flipper gate:
-    //      the ball can never be swept through by EITHER bat. Proves the property
-    //      independently of Planck's CCD (D-03), rather than leaning on the engine.
+    //      tipRadius) capsule band — a genuine pass-through. The check runs on
+    //      ALL flippers, but only index 0 is driven and aimed at: the other bat
+    //      keeps its construction motor, so for it this covers the hits it gets
+    //      where it stands, not a sweep. Proves the property independently of
+    //      Planck's CCD (D-03), rather than leaning on the engine.
     //   3. Solid circles (bumpers) — not in the boundary segments, so checked
     //      with the circle analogue of (1) (03-REVIEW WR-05). Suppressed with
     //      the boundary check under the flipper negative control.
@@ -758,16 +753,14 @@ export function runSoak(config: SoakConfig): SoakResult {
   let casesRun = 0;
   let simulatedSteps = 0;
   let flips = 0;
-  const contacts: Partial<Record<CollisionPartnerKind, number>> = {};
+  const contacts: ContactTally = {};
 
   for (const caseSeed of caseSeeds) {
     const { failure, steps, activity } = runCase(caseSeed, config, bullet, makeWorld);
     casesRun++;
     simulatedSteps += steps;
     flips += activity.flips;
-    for (const [kind, n] of Object.entries(activity.contacts)) {
-      countContacts(contacts, kind as CollisionPartnerKind, n);
-    }
+    addContacts(contacts, activity.contacts);
     if (failure) {
       failures.push(failure);
       if (config.stopOnFirstFailure) break;

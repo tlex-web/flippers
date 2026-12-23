@@ -16,8 +16,10 @@ import type { SoakConfig } from "./soak";
  * from mid-bat to tip, while that bat sweeps back and forth at the feel speeds
  * after a seeded delay. With the SHIPPING configuration — CCD on (`bullet: true`)
  * AND adaptive angular sub-stepping on (`subStepping: true`, D-01/plan 02-04) —
- * the ball never passes through a bat: `flipperSweptTunnel` (checked over ALL
- * `getFlippers()` each step) never trips.
+ * the ball never passes through a bat: `flipperSweptTunnel` never trips. It is
+ * checked on both bats each step, but only the left one is driven and aimed at.
+ * The right bat stays on its construction motor, so this gate says nothing about
+ * a right bat in motion (07-REVIEW WR-03; owner: Phase 8).
  *
  * The box is PROOF_BOX_SPEC WITHOUT its thin interior wall (id 3, y = 2.0,
  * x 0.2-0.8). The drop starts at y = 1.4, above that wall, and the wall covers
@@ -127,7 +129,8 @@ describe("FLIP-04 gate — >=10-minute flipper-primary peak-ω soak (sub-steppin
     expect(batFirst, "cases whose first contact is a bat").toBe(cases);
     reportActivity("flipper-tunnel", { ...soakCounts(result), batFirst }, [
       "flips",
-      "flipper",
+      "flipper0",
+      "flipper1",
       "batFirst",
     ]);
   }, 900_000);
