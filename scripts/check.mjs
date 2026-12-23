@@ -54,7 +54,7 @@ const CHECKS = {
     vitest: true,
     mode: "test",
     args: [...VITEST, "--config", "vitest.gate.config.ts", "--testTimeout=900000"],
-    activity: ["soak", "table-soak", "flipper-tunnel", "reactive-table-soak"],
+    activity: ["soak", "table-soak", "flipper-tunnel", "reactive-table-soak", "drain-bot"],
   },
   build: {
     stage: 1,
