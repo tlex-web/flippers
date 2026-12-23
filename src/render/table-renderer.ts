@@ -42,6 +42,12 @@
  * ball at ball center + (SHADOW_OFFSET_X_M, SHADOW_OFFSET_Y_M), a fixed size
  * that never scales with speed.
  *
+ * Ball outline (BALL-06): over the body each ball gets a bright BALL_RIM whose
+ * outer edge is exactly the ball radius, then a dark BALL_OUTLINE just outside
+ * it, then the glint. No single color shows on both the dark playfield and a
+ * light bat, so there are two. Both widths are a share of the ball radius with
+ * a floor in device pixels, computed once per resize.
+ *
  * Particle pass (PLSH-02, D-19, 06-12): drawn last, over the balls, under
  * "lighter" from `frame.effects.particles` at `frame.alpha`. One index loop per
  * particle kind with its color assigned once (rings and bumper sparks
@@ -90,6 +96,12 @@ import {
   BALL_CORE,
   BALL_EDGE,
   BALL_GLINT,
+  BALL_OUTLINE,
+  BALL_OUTLINE_MIN_PX,
+  BALL_OUTLINE_SHARE,
+  BALL_RIM,
+  BALL_RIM_MIN_PX,
+  BALL_RIM_SHARE,
   BG_BOTTOM,
   FLASH_BUMPER,
   FLASH_DRAIN,
@@ -300,6 +312,9 @@ export class TableRenderer {
   private lampHalos: (Layer | null)[] = [];
   private flashLit = false;
   private ballGradient: CanvasGradient | null = null;
+  /** Ball rim and outline widths (m, for a ball of BALL_RADIUS_M), set by `resize`. */
+  private ballRimM = 0;
+  private ballOutlineM = 0;
   private flipperGradients: CanvasGradient[] = [];
   private bakes = 0;
   /** This frame's shake offset in whole device px (renderer-owned, preallocated). */
@@ -421,6 +436,10 @@ export class TableRenderer {
     ball.addColorStop(0, BALL_CORE);
     ball.addColorStop(1, BALL_EDGE);
     this.ballGradient = ball;
+    // The rim stops at the full radius: on a canvas a few pixels high the pixel
+    // floor would exceed the ball, and `arc` throws on a negative radius.
+    this.ballRimM = Math.min(Math.max(BALL_RIM_SHARE * r, BALL_RIM_MIN_PX / view.scale), r);
+    this.ballOutlineM = Math.max(BALL_OUTLINE_SHARE * r, BALL_OUTLINE_MIN_PX / view.scale);
 
     // One cross-section gradient per bat, in flipper-local meters.
     const grads: CanvasGradient[] = [];
@@ -978,12 +997,17 @@ export class TableRenderer {
     }
   }
 
-  /** Each ball with the cached gradient plus a fixed glint, at its drawn position. */
+  /**
+   * Each ball at its drawn position: the cached gradient body, the bright rim
+   * inside its radius, the dark line outside it and a fixed glint.
+   */
   private drawBalls(balls: readonly BallState[]): void {
     const ctx = this.ctx;
     const grad = this.ballGradient;
     if (!grad) return;
     const r = BALL_RADIUS_M;
+    const rim = this.ballRimM;
+    const outline = this.ballOutlineM;
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
       if (!b) continue;
@@ -994,6 +1018,16 @@ export class TableRenderer {
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, TAU);
       ctx.fill();
+      ctx.strokeStyle = BALL_RIM;
+      ctx.lineWidth = rim;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - rim / 2, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = BALL_OUTLINE;
+      ctx.lineWidth = outline;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + outline / 2, 0, TAU);
+      ctx.stroke();
       ctx.fillStyle = BALL_GLINT;
       ctx.beginPath();
       ctx.arc(-r * GLINT_OFFSET, -r * GLINT_OFFSET, r * GLINT_RADIUS, 0, TAU);

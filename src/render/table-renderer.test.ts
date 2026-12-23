@@ -36,6 +36,13 @@ import {
   SPARK_SLING,
 } from "./particles";
 import {
+  BALL_GLINT,
+  BALL_OUTLINE,
+  BALL_OUTLINE_MIN_PX,
+  BALL_OUTLINE_SHARE,
+  BALL_RIM,
+  BALL_RIM_MIN_PX,
+  BALL_RIM_SHARE,
   BG_BOTTOM,
   FLASH_BUMPER,
   FLASH_FLIPPER,
@@ -62,6 +69,7 @@ import { ShakeTracker, type ShakeOut } from "./shake";
 import { TableRenderer, type CanvasTarget, type RenderFrame } from "./table-renderer";
 import {
   createRecordingContext,
+  GradientStub,
   RecordingLayerFactory,
   type CallEntry,
   type Recorder,
@@ -424,6 +432,142 @@ describe("TableRenderer ball shadows (PLSH-03, D-20)", () => {
     const [, , w, h] = (shadowDraws(rig)[0]?.args.slice(1) ?? []) as number[];
     expect(w).toBeCloseTo(2 * SHADOW_RADIUS_M, 12);
     expect(h).toBeCloseTo(2 * SHADOW_RADIUS_M, 12);
+  });
+});
+
+/** One paint call inside a ball's drawing, with the style, width and arc in force. */
+interface BallPaint {
+  readonly call: "fill" | "stroke";
+  readonly style: unknown;
+  readonly lineWidth: unknown;
+  /** Arguments of the only arc in the painted path. */
+  readonly arc: readonly number[];
+}
+
+/** One ball's drawing: from the translate to its center up to the next world transform. */
+interface BallDrawing {
+  readonly scales: readonly (readonly unknown[])[];
+  readonly paints: readonly BallPaint[];
+}
+
+/** The recorded drawing of the ball at (x, y). */
+function ballDrawing(rig: Rig, x: number, y: number): BallDrawing {
+  const log = rig.rec.log;
+  const at = log.findIndex(
+    (e) => e.kind === "call" && e.name === "translate" && e.args[0] === x && e.args[1] === y,
+  );
+  expect(at).toBeGreaterThan(0);
+  const scales: (readonly unknown[])[] = [];
+  const paints: BallPaint[] = [];
+  const props = new Map<string, unknown>();
+  let arcs: (readonly number[])[] = [];
+  for (let i = at + 1; i < log.length; i++) {
+    const e = log[i];
+    if (!e) continue;
+    if (e.kind === "set") {
+      props.set(e.name, e.value);
+      continue;
+    }
+    if (e.name === "setTransform") break;
+    if (e.name === "scale") scales.push(e.args);
+    if (e.name === "beginPath") arcs = [];
+    if (e.name === "arc") arcs.push(e.args as readonly number[]);
+    if (e.name === "fill" || e.name === "stroke") {
+      expect(arcs).toHaveLength(1);
+      paints.push({
+        call: e.name,
+        style: props.get(e.name === "fill" ? "fillStyle" : "strokeStyle"),
+        lineWidth: props.get("lineWidth"),
+        arc: arcs[0] ?? [],
+      });
+    }
+  }
+  return { scales, paints };
+}
+
+/** The rim and outline strokes of a ball drawn at `scale` device px per meter. */
+function outlineAt(scale: number, radius = BALL_RADIUS_M) {
+  const rig = makeRig();
+  rig.renderer.resize({ ...rig.view, scale });
+  rig.rec.clear();
+  rig.renderer.draw(frameOf(rig.world, { balls: [{ ...ball(1.2, 3.4), radius }] }));
+  const { scales, paints } = ballDrawing(rig, 1.2, 3.4);
+  const strokes = paints.filter((p) => p.call === "stroke");
+  expect(strokes).toHaveLength(2);
+  const read = (p: BallPaint | undefined) => ({
+    width: p?.lineWidth as number,
+    radius: p?.arc[2] as number,
+  });
+  return { scales, rim: read(strokes[0]), outline: read(strokes[1]) };
+}
+
+describe("TableRenderer ball outline (BALL-06)", () => {
+  const r = BALL_RADIUS_M;
+  /** Well above the scale where a pixel floor takes over (16.7 / r and 14.3 / r). */
+  const SHARE_SCALE = 40 / r;
+  /** Well below it. */
+  const FLOOR_SCALE = 8 / r;
+
+  it("paints one body fill, the rim, the outline and one glint fill per ball, in that order", () => {
+    const rig = makeRig();
+    for (const balls of [[ball(1.2, 3.4)], [ball(1.2, 3.4), ball(2.1, 5.3), ball(0.7, 1.9)]]) {
+      rig.rec.clear();
+      rig.renderer.draw(frameOf(rig.world, { balls }));
+      for (const b of balls) {
+        const { scales, paints } = ballDrawing(rig, b.x, b.y);
+        expect(paints.map((p) => p.call)).toEqual(["fill", "stroke", "stroke", "fill"]);
+        const [body, rim, outline, glint] = paints;
+        expect(body?.style).toBeInstanceOf(GradientStub);
+        expect(body?.arc.slice(0, 3)).toEqual([0, 0, r]);
+        expect(rim?.style).toBe(BALL_RIM);
+        expect(outline?.style).toBe(BALL_OUTLINE);
+        expect(glint?.style).toBe(BALL_GLINT);
+        for (const p of [rim, outline]) {
+          expect(p?.arc.slice(0, 2)).toEqual([0, 0]);
+          expect(p?.arc.slice(3)).toEqual([0, Math.PI * 2]);
+        }
+        expect(scales).toEqual([]);
+      }
+      expect(rig.rec.sets("strokeStyle").filter((s) => s.value === BALL_RIM)).toHaveLength(
+        balls.length,
+      );
+    }
+  });
+
+  it("takes both widths from the ball radius where the share is the wider one", () => {
+    const { rim, outline } = outlineAt(SHARE_SCALE);
+    expect(rim.width).toBeCloseTo(BALL_RIM_SHARE * r, 12);
+    expect(outline.width).toBeCloseTo(BALL_OUTLINE_SHARE * r, 12);
+  });
+
+  it("holds both widths at their pixel floor on a small display", () => {
+    const { rim, outline } = outlineAt(FLOOR_SCALE);
+    expect(rim.width * FLOOR_SCALE).toBeCloseTo(BALL_RIM_MIN_PX, 12);
+    expect(outline.width * FLOOR_SCALE).toBeCloseTo(BALL_OUTLINE_MIN_PX, 12);
+  });
+
+  it("keeps the rim inside the ball radius and the dark line outside it, touching at the radius", () => {
+    for (const scale of [SHARE_SCALE, FLOOR_SCALE]) {
+      const { rim, outline } = outlineAt(scale);
+      expect(rim.radius + rim.width / 2).toBeCloseTo(r, 12);
+      expect(outline.radius - outline.width / 2).toBeCloseTo(r, 12);
+    }
+  });
+
+  it("scales the outline with a ball that is not BALL_RADIUS_M", () => {
+    const usual = outlineAt(SHARE_SCALE);
+    const big = outlineAt(SHARE_SCALE, 1.5 * r);
+    expect(big.scales).toHaveLength(1);
+    expect(big.scales[0]?.[0]).toBeCloseTo(1.5, 12);
+    expect(big.scales[0]?.[1]).toBeCloseTo(1.5, 12);
+    expect(big.rim).toEqual(usual.rim);
+    expect(big.outline).toEqual(usual.outline);
+  });
+
+  it("never asks for a negative arc radius, even on a canvas a few pixels high", () => {
+    const { rim } = outlineAt(0.5 / r);
+    expect(rim.width).toBeCloseTo(r, 12);
+    expect(rim.radius).toBeCloseTo(r / 2, 12);
   });
 });
 

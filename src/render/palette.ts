@@ -56,6 +56,10 @@ export const BALL_CORE = "#ffffff";
 export const BALL_EDGE = "#8d99ae";
 /** Fixed specular glint on the ball. */
 export const BALL_GLINT = "rgba(255, 255, 255, 0.85)";
+/** Bright rim just inside the ball's edge: shows the ball on the dark playfield. */
+export const BALL_RIM = "#f4fbff";
+/** Dark line just outside the ball's edge: separates it from a light bat or a bright wall. */
+export const BALL_OUTLINE = "#10131f";
 /** Charge meter frame and quarter ticks. */
 export const METER_FRAME = "#9fb3c8";
 /** Charge meter fill while charging. */
@@ -126,3 +130,13 @@ export const SENSOR_LINE_M = 0.012;
 export const RUBBER_LINE_M = 0.03;
 /** Slingshot passive-face rim (half of RUBBER_LINE_M, 06.4). */
 export const SLING_RIM_LINE_M = 0.015;
+
+/** Ball outline widths: a share of the ball radius, but never thinner than a floor in device pixels. */
+/** Bright ball rim, as a share of the ball radius. */
+export const BALL_RIM_SHARE = 0.09;
+/** Thinnest the bright ball rim gets (device px). */
+export const BALL_RIM_MIN_PX = 1.5;
+/** Dark ball outline, as a share of the ball radius. */
+export const BALL_OUTLINE_SHARE = 0.07;
+/** Thinnest the dark ball outline gets (device px). */
+export const BALL_OUTLINE_MIN_PX = 1;
