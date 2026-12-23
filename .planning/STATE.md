@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Rescale & Progression
-current_phase: 8
+current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Phase 7 complete, ready to plan Phase 8
-last_updated: "2026-12-23T14:30:52.593Z"
+stopped_at: Completed 08-01-PLAN.md
+last_updated: "2026-12-23T14:41:48.268Z"
 last_activity: 2026-12-23
-last_activity_desc: Phase 7 complete, transitioned to Phase 8
-state_head: ab75aef40bfa50941249c10cd7d7deb68052dd4b
+last_activity_desc: Phase 08 execution started
+state_head: 33b2ee30b299a7458f31a0a68130b82984902e5e
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 8
+  completed_plans: 9
   percent: 17
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-23)
 
 **Core value:** The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpers — feels satisfying, weighty, and true to real pinball.
-**Current focus:** Phase 8 — Smaller Ball & Table Refit
+**Current focus:** Phase 08 — Smaller Ball & Table Refit
 
 ## Current Position
 
-Phase: 8 (Smaller Ball & Table Refit) — READY TO EXECUTE
-Plan: Not started
+Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
+Plan: 2 of 18
 Status: Ready to execute
-Last activity: 2026-12-23 — Phase 7 complete, transitioned to Phase 8
+Last activity: 2026-12-23 — Phase 08 execution started
 
 Progress: [██░░░░░░░░] 17%
 
@@ -163,6 +163,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 07 P06 | 9min | 1 tasks | 18 files |
 | Phase 07 P07 | 8min | 1 tasks | 6 files |
 | Phase 07 P08 | 7min | 2 tasks | 3 files |
+| Phase 08 P01 | 9min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -193,6 +194,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 07]: Below 0.2 m only nine real-table test files fail (12, 23 and 15 tests at 0.12, 0.10 and 0.09 m); Phase 8 refits those. The per-file list is in 07-07-SUMMARY.md.
 - [Phase 07]: npm run check -- --sizes plays one headless ball at 0.12, 0.10 and 0.09 m and fails when a run used another size than the one asked for; the user approved all four browser builds (07-08).
 - [Phase 07]: The FLIP-04 gate runs in the proof box without its thin wall and fails unless every case touches a bat first (user decision, 07-08). PROOF_BOX_SPEC is unchanged.
+- [Phase 08]: All four soak gates drive and aim at both bats through the opt-in SoakConfig.driveBothBats; a soak without it plays exactly as before (08-01).
+- [Phase 08]: The soak driver turns a bat around within 0.06 rad of a limit, because a bat pressed on its rest limit settles 0.035 rad short of it (08-01).
+- [Phase 08]: The FLIP-04 gate requires swept cases in 90% of its cases, like the other three; all four measure 210 of 210 (08-01).
 
 ### Pending Todos
 
@@ -249,8 +253,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T11:07:48.711Z
-Stopped at: Phase 7 complete, ready to plan Phase 8
+Last session: 2026-12-23T14:41:47.653Z
+Stopped at: Completed 08-01-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
