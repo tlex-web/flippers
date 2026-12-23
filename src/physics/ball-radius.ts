@@ -14,8 +14,12 @@
  */
 export const DEFAULT_BALL_RADIUS_M = 0.1;
 
-/** The smallest radius the setting accepts. */
-export const BALL_RADIUS_MIN_M = 0.05;
+/**
+ * The smallest radius the setting accepts, and the smallest one the table was
+ * checked for. At 0.08 m two balls in the chute already lean too far, and at 0.05 m
+ * the table traps balls (08-REVIEW-ROUND1 R1-WR-01).
+ */
+export const BALL_RADIUS_MIN_M = 0.09;
 
 /**
  * The largest radius the setting accepts. It is the largest one the table was

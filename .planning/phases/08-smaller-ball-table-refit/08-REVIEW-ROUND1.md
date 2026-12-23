@@ -114,10 +114,10 @@ These numbers were checked again and hold:
 | Radius | What fails |
 |---|---|
 | 0.05 m | Resting spots on the table, more than 6 of 150 balls stuck, 44% of root flips clear, 4 cross shots knocked down, two balls in the chute lean 58° |
-| 0.07 m | Resting spots on the table, two balls in the chute lean 36° (limit 30°) |
+| 0.07 m | A spot beside each hinge that a ball leaves by only 10° (limit 12°), two balls in the chute lean 36° (limit 30°) |
 | 0.08 m | Two balls in the chute lean 32° |
 
-So a build at 0.07 m starts without a word and can hold a ball. The shipped page never sets this.
+So a build at 0.05 m starts without a word and traps balls. The shipped page never sets this.
 **Fix:** `BALL_RADIUS_MIN_M = 0.09`, with the same reason as the upper limit.
 
 ### R1-WR-02: The proof-box soak passes with a bat that stands still almost all the time
