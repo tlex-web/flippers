@@ -23,6 +23,8 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
+import { modesSettingInFiles } from "./env-files.mjs";
+
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
 
@@ -40,6 +42,7 @@ const SIZE_NOTE =
  * Each check is Node running the tool's own entry file, with no shell, so it
  * behaves the same in Git Bash and PowerShell. `vitest: true` applies the two
  * extra rules of `vitestProblems`; `activity` names who must report activity.
+ * `mode` is the Vite mode the tool runs in, which decides the env files it reads.
  * `optional` is the switch that adds the check; `ballRadius` is the ball it plays.
  */
 const CHECKS = {
@@ -49,11 +52,22 @@ const CHECKS = {
   soak: {
     stage: 1,
     vitest: true,
+    mode: "test",
     args: [...VITEST, "--config", "vitest.gate.config.ts", "--testTimeout=900000"],
     activity: ["soak", "table-soak", "flipper-tunnel", "reactive-table-soak"],
   },
-  build: { stage: 1, optional: "--build", args: ["node_modules/vite/bin/vite.js", "build"] },
-  "dev-server": { stage: 1, optional: "--build", args: [SELF, "--dev-server-probe"] },
+  build: {
+    stage: 1,
+    optional: "--build",
+    mode: "production",
+    args: ["node_modules/vite/bin/vite.js", "build"],
+  },
+  "dev-server": {
+    stage: 1,
+    optional: "--build",
+    mode: "development",
+    args: [SELF, "--dev-server-probe"],
+  },
   ...Object.fromEntries(
     CANDIDATE_SIZES.map((ballRadius) => [
       `size-${ballRadius}`,
@@ -61,6 +75,7 @@ const CHECKS = {
         stage: 1,
         optional: "--sizes",
         vitest: true,
+        mode: "test",
         args: [...VITEST, "src/sandbox/ball-size.test.ts"],
         activity: ["ball-size"],
         ballRadius,
@@ -70,6 +85,7 @@ const CHECKS = {
   test: {
     stage: 2,
     vitest: true,
+    mode: "test",
     args: VITEST,
     activity: [
       "soak",
@@ -89,8 +105,11 @@ const RED_CONTROL = { stage: 1, args: ["-e", "process.exit(3)"] };
 const RED_SKIP = {
   stage: 1,
   vitest: true,
+  mode: "test",
   args: [...VITEST, "src/harness/replay-v1.test.ts", "-t", FILE_SET_TEST],
 };
+
+const BALL_SIZE = "VITE_BALL_RADIUS_M";
 
 /**
  * Settings that change what a check tests: the ball size, and the density, speed
@@ -101,15 +120,29 @@ const DROPPED =
 
 /**
  * The caller's environment with the ball size this check asks for. Anything in
- * `DROPPED` that the caller set is always dropped.
+ * `DROPPED` that the caller's shell set is always dropped. A ball size in an env
+ * file would still reach Vite and Vitest, so `refuseBallSizeInFiles` stops first.
  */
 function childEnv(ballRadius) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
     if (DROPPED.test(key)) delete env[key];
   }
-  if (ballRadius !== undefined) env.VITE_BALL_RADIUS_M = ballRadius;
+  if (ballRadius !== undefined) env[BALL_SIZE] = ballRadius;
   return env;
+}
+
+/** Throw when an env file that one of these checks would read sets the ball size. */
+async function refuseBallSizeInFiles(checks) {
+  const modes = [...new Set(checks.map((check) => check.mode).filter(Boolean))];
+  if (modes.length === 0) return;
+  const { loadEnv } = await import("vite");
+  const found = modesSettingInFiles(BALL_SIZE, modes, (mode) => loadEnv(mode, ROOT, "VITE_"));
+  if (found.length > 0) {
+    throw new Error(
+      `an env file in the project folder sets ${BALL_SIZE} (Vite mode ${found.join(", ")}), so these checks would not play the shipped ball. Remove it there and run again`,
+    );
+  }
 }
 
 /**
@@ -270,6 +303,7 @@ async function main(argv) {
   if (argv[0] === "--dev-server-probe") return probeDevServer();
 
   const chosen = select(argv);
+  await refuseBallSizeInFiles(chosen.map(([, check]) => check));
   const results = [];
   for (const stage of [1, 2]) {
     const now = chosen.filter(([, check]) => check.stage === stage);
