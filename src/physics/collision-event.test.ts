@@ -5,7 +5,7 @@ import { FIXED_DT } from "./constants";
 import { normalizeContact, PlanckWorld, type ContactIdentity } from "./planck-world";
 import type { BallId, CollisionEventType, CollisionPartnerKind } from "./types";
 import { FixedStepLoop } from "../sim/loop";
-import { PROOF_BOX_WORLD } from "../table/spec";
+import { PLUNGER_REST, PROOF_BOX_WORLD } from "../table/spec";
 
 /**
  * The typed bus tracer (plan 03-06 Task 1, D-11/D-12): a real solver contact on
@@ -169,9 +169,11 @@ describe("addBall touches nothing but the ball it adds", () => {
 
   /**
    * A ball rolls down the left funnel wall and over the bat. After BEFORE steps it
-   * is rolling; then optionally add a second ball 1 m to its right, which falls
-   * between the bats. Two balls that touch, or that touch the same bat, do move
-   * each other, so that throws. Returns x, y, vx, vy of the first ball on each of
+   * is rolling; then optionally add a second ball at the same height in the chute,
+   * where it falls to the floor. The chute wall keeps the two apart at every ball
+   * size: between the bats, where the second ball used to fall, small balls meet
+   * (08-10). Two balls that touch, or that touch the same bat, do move each other,
+   * so that throws. Returns x, y, vx, vy of the first ball on each of
    * the next AFTER steps, and how many contacts it had meanwhile.
    */
   function rollingPath(options: { addSecond: boolean; primeStep?: boolean }): {
@@ -187,7 +189,7 @@ describe("addBall touches nothing but the ball it adds", () => {
     if (options.addSecond) {
       const b = world.getBalls()[0];
       if (!b) throw new Error("the rolling ball vanished");
-      world.addBall({ x: b.x + 1, y: b.y });
+      world.addBall({ x: PLUNGER_REST.x, y: b.y });
     }
     const path: [number, number, number, number][] = [];
     let contacts = 0;
