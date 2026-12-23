@@ -86,13 +86,14 @@ export interface SoakConfig {
   /**
    * The drive mode that aims at the bat. When set, every case ignores the launch
    * generator and instead drops the ball straight DOWN through the test bat's
-   * horizontal reach at `maxLaunchSpeed`, sweeping the flipper phase per case so
-   * some case coincides with a near-horizontal bat. It also SUPPRESSES the
-   * boundary-escape check, isolating the flipper-swept invariant: with CCD off
-   * the fast ball also tunnels the (thin) walls, and that boundary escape would
-   * otherwise trip first and mask the flipper tunnel. With CCD off it proves the
-   * flipper-swept check has TEETH (fires on a real bat pass-through). The FLIP-04
-   * gate uses the same drive with CCD on, so the name is historical.
+   * horizontal reach at `maxLaunchSpeed`. At the speeds used it arrives on step 2,
+   * when the driver has not started the bat in most cases, so the bat is still
+   * near-horizontal and hardly moves. It also SUPPRESSES the boundary-escape
+   * check, isolating the flipper-swept invariant: with CCD off the fast ball also
+   * tunnels the (thin) walls, and that boundary escape would otherwise trip first
+   * and mask the flipper tunnel. With CCD off it proves the flipper-swept check has
+   * TEETH (fires on a real bat pass-through). The FLIP-04 gate uses the same drive
+   * with CCD on, so the name is historical.
    */
   readonly flipperNegativeControl?: boolean;
   /**
@@ -406,10 +407,10 @@ function flipperTarget(world: PhysicsWorld): Vec2 {
 /**
  * FLIPPER negative-control launch: drop the ball straight DOWN through the bat's
  * horizontal reach at max speed. The x offset along the bat is derived from the
- * case's sweep angle (deterministic), so cases spread across the bat while the
- * per-case flipper phase spreads the bat angle at arrival — together guaranteeing
- * some case meets a near-horizontal bat and cleanly tunnels it (CCD off). Read
- * off the interface (`getFlippers`), never Planck.
+ * case's sweep angle (deterministic), so cases spread across the bat. The ball
+ * arrives within two steps, while the bat is mostly still held near-horizontal, and
+ * cleanly tunnels it with CCD off. Read off the interface (`getFlippers`), never
+ * Planck.
  */
 function flipperThroughLaunch(
   world: PhysicsWorld,
@@ -606,16 +607,16 @@ function runCase(
   for (let step = 1; step <= totalSteps; step++) {
     // Drive the flipper phase on the AIMED flipper (index 0 — the bat the launch
     // targets): hold through the phase delay, then sweep back and forth across its
-    // full arc at the feel speeds so some seeded phase has the ball arriving
-    // mid-sweep at peak ω. Reverse the motor just BEFORE the bat reaches the limit
-    // it is heading toward, detected from the OBSERVED motion direction (angleDelta)
-    // against the named world-angle limits (valid for index 0, whose world angle
-    // equals its joint angle, referenceAngle 0). Reading the observed direction —
-    // not the motor sign — keeps this independent of the adapter's per-flipper raise
-    // sign (gap 01); reversing BEFORE the limit keeps the bat sweeping SMOOTHLY at
-    // peak ω, avoiding the Box2D limit-jam whose jam-RELEASE burst would rotate the
-    // bat a large arc in one step with a stale (≈0) joint speed — defeating the very
-    // adaptive sub-stepping the FLIP-04 gate exists to prove.
+    // full arc at the feel speeds so the ball can also meet it mid-sweep. Reverse
+    // the motor just BEFORE the bat reaches the limit it is heading toward, detected
+    // from the OBSERVED motion direction (angleDelta) against the named world-angle
+    // limits (valid for index 0, whose world angle equals its joint angle,
+    // referenceAngle 0). Reading the observed direction — not the motor sign — keeps
+    // this independent of the adapter's per-flipper raise sign (gap 01); reversing
+    // BEFORE the limit keeps the bat sweeping SMOOTHLY at peak ω, avoiding the Box2D
+    // limit-jam whose jam-RELEASE burst would rotate the bat a large arc in one step
+    // with a stale (≈0) joint speed, from which adaptive sub-stepping would pick too
+    // few sub-steps.
     let asked = 0; // what this step asks of the driven bat's motor
     const flippers = world.getFlippers();
     const flPre = flippers[0];

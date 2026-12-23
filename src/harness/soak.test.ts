@@ -36,14 +36,14 @@ const NEGATIVE_CONTROL: SoakConfig = {
 };
 
 /**
- * CCD-off FLIPPER negative control: drop the ball straight through the fast
- * moving bat at max velocity, sweeping the flipper phase across cases so some
- * case meets a near-horizontal bat and cleanly tunnels it. `flipperNegativeControl`
- * isolates the flipper-swept invariant (it suppresses the boundary check, which a
- * CCD-off ball also trips). This proves the ENHANCED intra-step flipper-swept
- * check has TEETH: it fires on a real dynamic-bat pass-through (D-03), rather than
- * the make-or-break flipper tunnel case leaning on Planck's CCD. The seed/cases
- * are pinned so ≥1 case deterministically produces a flipper tunnel.
+ * CCD-off FLIPPER negative control: drop the ball straight through the left bat at
+ * max velocity. `flipperNegativeControl` isolates the flipper-swept invariant (it
+ * suppresses the boundary check, which a CCD-off ball also trips). This proves the
+ * flipper-swept check has TEETH: it fires on a real pass-through (D-03), and does
+ * not lean on Planck's CCD. It says little about a bat in motion: all 47 tunnels
+ * happen on step 2, and in 43 of them the bat turns slower than 2 rad/s. In the
+ * other 4 it is sweeping (07-REVIEW-ROUND2 IN-14). The seed/cases are pinned so ≥1
+ * case deterministically produces a flipper tunnel.
  */
 const FLIPPER_NEGATIVE_CONTROL: SoakConfig = {
   seed: 0xcafe,
@@ -59,7 +59,7 @@ const FLIPPER_NEGATIVE_CONTROL: SoakConfig = {
   // the clean window (~100–115): slower straddles the bat at the far endpoint,
   // faster at the near one. Still isolates the flipper-swept invariant.
   maxLaunchSpeed: 105,
-  cases: 48, // sweeps flipper phase/x so many cases cleanly tunnel the bat
+  cases: 48, // spread from mid-bat to tip; 47 of them tunnel the bat
   bullet: false, // CCD OFF — the whole point of the control
   flipperNegativeControl: true, // straight-through-the-bat launch; boundary isolated
 };
@@ -155,17 +155,18 @@ describe("soak gate honesty — bounded green + CCD-off negative control", () =>
 });
 
 /**
- * FLIPPER negative control — proves the ENHANCED intra-step flipper-swept check
- * has teeth. The bat rotates ~19°/step, so a naive check against only the bat's
- * POST-step centerline would MISS a ball that passes through where the bat was
- * mid-sweep; the phase gate would then silently lean on Planck's CCD for its
- * headline dynamic-flipper tunnel case (rejected by D-03). With CCD OFF a fast
- * ball dropped straight through the moving bat DOES tunnel it, and the swept
- * check must report `passed === false` with a replayable seed + full state — the
- * flipper analogue of the wall control above.
+ * FLIPPER negative control — proves that the flipper-swept check can fail. With
+ * CCD OFF a fast ball dropped straight at the bat DOES tunnel it, and the check
+ * must report `passed === false` with a replayable seed + full state — the flipper
+ * analogue of the wall control above. Without it a green gate could silently lean
+ * on Planck's CCD (rejected by D-03).
+ *
+ * The bat is nearly still in 43 of the 47 tunnels (see FLIPPER_NEGATIVE_CONTROL).
+ * The case the check samples the bat's path for, a ball passing where a sweeping
+ * bat WAS within the step, is tested in `containment.test.ts`.
  */
 describe("flipper-swept check honesty — CCD-off flipper negative control", () => {
-  it("negative control: CCD off + straight-through launch tunnels the moving bat (enhanced check goes RED)", () => {
+  it("negative control: CCD off + straight-through launch tunnels the bat (the check goes RED)", () => {
     const result = runSoak(FLIPPER_NEGATIVE_CONTROL);
 
     expect(result.bullet).toBe(false);

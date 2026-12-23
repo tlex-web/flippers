@@ -680,7 +680,7 @@ const SOAK_CASES: readonly SoakConfig[] = [
     bullet: false,
     forceMode: "thin-wall",
   },
-  // flipper-tunnel.test.ts: sub-stepping off, straight through the moving bat.
+  // flipper-tunnel.test.ts: sub-stepping off, straight through a bat held still.
   {
     seed: 0xf11,
     durationSeconds: 1,

@@ -6,8 +6,8 @@ import { describeFailure, runSoak, soakCounts } from "./soak";
 import type { SoakConfig } from "./soak";
 
 /**
- * THE FLIP-04 rotational-anti-tunnel pass/fail gate (D-03) — the phase's headline
- * proof, the flipper analogue of Phase-1's boundary soak gate.
+ * THE FLIP-04 pass/fail gate (D-03): no bat passes through the ball. The flipper
+ * analogue of Phase-1's boundary soak gate.
  *
  * Every case drops the ball straight down onto the left bat at 105 m/s, spread
  * from mid-bat to tip. After a seeded delay the driver starts that bat, and it
@@ -39,6 +39,11 @@ import type { SoakConfig } from "./soak";
  * What the first hit does not cover: it comes on the second step, before the
  * seeded delay has run out in all but a few cases, so the bat is then still held.
  * Hits on a bat in full sweep are mostly the slower rebounds that follow.
+ *
+ * The gate does not prove sub-stepping either: it passes with sub-stepping off as
+ * well, because Planck's CCD alone catches the ball (07-REVIEW WR-01). See the header of
+ * `flipper-tunnel.test.ts`; a control with a bat already in full sweep is Phase 8
+ * work.
  *
  * `flipperNegativeControl` is the drive mode that drops the ball at the bat and
  * leaves the boundary-escape check out; its name is historical. Boundary
@@ -77,8 +82,8 @@ function envNumber(name: string, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
 }
 
-describe("FLIP-04 gate — >=10-minute flipper-primary peak-ω soak (sub-stepping ON)", () => {
-  it("runs >=600s of simulated peak-ω sweep and the fast bat never passes through the ball", () => {
+describe("FLIP-04 gate — >=10-minute soak of drops at the left bat (CCD and sub-stepping ON)", () => {
+  it("runs >=600s of simulated drops and no bat ever passes through the ball", () => {
     const durationSeconds = envNumber("FLIP04_DURATION", DEFAULT_DURATION_SECONDS);
     const cases = envNumber("FLIP04_CASES", DEFAULT_CASES);
     const maxLaunchSpeed = envNumber("FLIP04_MAXSPEED", DEFAULT_MAX_LAUNCH_SPEED);
@@ -96,7 +101,7 @@ describe("FLIP-04 gate — >=10-minute flipper-primary peak-ω soak (sub-steppin
       maxLaunchSpeed,
       cases,
       bullet: true, // CCD on — the shipping configuration
-      flipperNegativeControl: true, // flipper-primary drive at peak ω (boundary isolated)
+      flipperNegativeControl: true, // drop the ball at the bat (boundary isolated)
       makeWorld: box.makeWorld,
     };
 

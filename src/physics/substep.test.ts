@@ -11,9 +11,11 @@ import { PROOF_BOX_BALL_RADIUS_M, PROOF_BOX_WORLD } from "../table/spec";
 
 /**
  * Unit proof of the D-01 adaptive angular sub-stepping law in `PlanckWorld.step()`
- * — the FLIP-04 rotational anti-tunnel MECHANISM (plan 02-04). This is the
- * unit-level guard; the full seeded non-penetration PROOF (green with sub-stepping
- * ON, RED at peak ω with it OFF) is plan 02-05's gate.
+ * — the FLIP-04 rotational anti-tunnel MECHANISM (plan 02-04). It checks the count
+ * N, not that N keeps a sweeping bat from passing through the ball. No test shows
+ * that yet: the FLIP-04 gate passes with sub-stepping off too, and in its red
+ * control the bat is held still (07-REVIEW WR-01, see the header of
+ * `src/harness/flipper-tunnel.test.ts`; owner: Phase 8).
  *
  * Properties pinned:
  *   1. The sub-step count follows N = ceil(ω · L · dt / (0.5 · r)): N = 1 at rest,
@@ -21,7 +23,7 @@ import { PROOF_BOX_BALL_RADIUS_M, PROOF_BOX_WORLD } from "../table/spec";
  *   2. N is bounded by the secondary cap (D-02): it never exceeds N_MAX (≈ 4)
  *      even under a hard motor drive (threat T-02-07 — frame-budget DoS).
  *   3. `{ subStepping: false }` forces N = 1 even at full flipper speed — the
- *      02-05 negative-control hook.
+ *      switch the FLIP-04 sub-stepping control uses.
  *   4. Collision events ACCUMULATE across sub-steps: a ball in contact during a
  *      sub-stepped (N ≥ 2) step still drains ≥ 1 event — the sub-step loop does
  *      not swallow post-solve events (threat T-02-08).
@@ -149,8 +151,8 @@ describe("adaptive angular sub-stepping law (D-01) + cap (D-02) + off-switch", (
       world.step(FIXED_DT);
       peak = Math.max(peak, world.lastSubStepCount);
     }
-    // Sub-stepping disabled: N is pinned to 1 regardless of ω — the 02-05 teeth
-    // control that must make the seeded gate go RED at peak ω.
+    // Sub-stepping disabled: N is pinned to 1 regardless of ω. The FLIP-04 control
+    // relies on this; there it lets a fast ball jump over a bat that is held still.
     expect(peak).toBe(1);
   });
 
