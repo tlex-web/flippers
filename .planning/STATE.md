@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 07
 current_phase_name: Updates & Groundwork
 status: executing
-stopped_at: Completed 07-05-PLAN.md
-last_updated: "2026-12-23T01:12:12.170Z"
+stopped_at: Completed 07-06-PLAN.md
+last_updated: "2026-12-23T01:23:50.082Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 07 execution started
-state_head: 6061078ccdfd547934b59ac5c98ff0bf1c9d31ab
+state_head: 0c981f51388405dab7fe2c0db717eb5f08d54714
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 8
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-22)
 ## Current Position
 
 Phase: 07 (Updates & Groundwork) — EXECUTING
-Plan: 6 of 8
+Plan: 7 of 8
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 07 execution started
 
@@ -159,6 +159,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 07 P03 | 6min | 2 tasks | 12 files |
 | Phase 07 P04 | 5min | 1 tasks | 16 files |
 | Phase 07 P05 | 3min | 1 tasks | 15 files |
+| Phase 07 P06 | 9min | 1 tasks | 18 files |
 
 ## Accumulated Context
 
@@ -183,6 +184,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 07]: The proof box keeps a 0.2 m ball through PROOF_BOX_WORLD, in its tests and in the soak runner. Table tests follow the shipped radius.
 - [Phase 07]: Contact slop in the soak runner and the swept-escape tests is contactSlop(radius), a quarter of the ball radius and exactly 0.05 m at 0.2 m (07-05).
 - [Phase 07]: Tests take the table ball's radius and mass from BALL_RADIUS_M and ballMass; an impulse measured on the v1.0 ball is scaled by mass.
+- [Phase 07]: Every gate and probe reports its activity through reportActivity and fails at zero; npm run check also fails when one of the twelve printed no line (07-06).
+- [Phase 07]: The short FLIP-04 green runs 3 s instead of 1 s, because in 1 s no case ever reached a bat. The FLIP-04 gate's own launch is unchanged and logged in the phase's deferred-items.md.
 
 ### Pending Todos
 
@@ -192,6 +195,7 @@ Roadmap choices for v1.1 (2026-12-22):
 
 v1.1 concerns:
 
+- [Phase 7 → 8]: The FLIP-04 gate never flings a ball at a bat with CCD on: the proof box's thin wall stops every drop first, and only 32 of 210 cases touch a bat, at 12.8 m/s at most. Decide on its launch before the resize (07 deferred-items.md).
 - [Phase 8]: BALL-02's 50% root-shot target has not been shown to be reachable (17 to 32% on the v1.0 layout, 63 to 78% with no slings). A measured shortfall goes to the user as a decision.
 - [Phase 8, 9, 11]: These need research when planned: refit geometry and drain rate, saucer capture and eject, and save, lock and tilt rules.
 - [Phase 10 → 11]: RANK-01's first-jackpot promotion can only be connected in Phase 11; check RANK-01 again there.
@@ -236,8 +240,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T01:12:12.124Z
-Stopped at: Completed 07-05-PLAN.md
+Last session: 2026-12-23T01:23:49.909Z
+Stopped at: Completed 07-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
