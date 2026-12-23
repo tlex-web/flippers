@@ -6,6 +6,10 @@
  * ones that are missing. Every `run` throws when nothing happened in it, so a
  * scenario that went quiet can neither be recorded nor compared.
  *
+ * Every world built here has `primeStep` on: v1.0 ran a hidden world step in
+ * `addBall`, and four recordings contain it. The soak worlds are built by
+ * `runSoak` without it and match all the same.
+ *
  * Do not re-tune a scenario to make a comparison pass: its recording is the
  * reference for how v1.0 plays.
  */
@@ -143,7 +147,7 @@ function makeRules(
   options: GameSessionOptions,
   onImpulse: (ballId: BallId, ix: number, iy: number) => void,
 ): RulesRig {
-  const world = new PlanckWorld();
+  const world = new PlanckWorld({ primeStep: true });
   const watched = watchImpulses(world, onImpulse);
   const controller = new FlipperController(world);
   const plunger = new PlungerController(watched);
@@ -234,6 +238,7 @@ const game: ReplayScenario = {
           },
         });
       },
+      { primeStep: true },
     );
     requireActivity("game", "collision events", events);
     requireActivity("game", "contact flashes", flashes);
@@ -248,7 +253,7 @@ const proofBoxLoop: ReplayScenario = {
   cadences: RENDER_RATES,
   run(frameMs) {
     const steps = 1200;
-    const world = new PlanckWorld(PROOF_BOX_WORLD);
+    const world = new PlanckWorld({ ...PROOF_BOX_WORLD, primeStep: true });
     const id = world.addBall({ x: 1.0, y: 0.4, vx: 1.6, vy: 0.5 });
     const rows: number[][] = [];
     let contacts = 0;
@@ -304,7 +309,7 @@ const flipperLoop: ReplayScenario = {
   cadences: RENDER_RATES,
   run(frameMs) {
     const steps = 300;
-    const world = new PlanckWorld({ table: TABLE_SPEC });
+    const world = new PlanckWorld({ table: TABLE_SPEC, primeStep: true });
     const controller = new FlipperController(world);
     const ids = batIds(world);
     const rows: number[][] = [];
@@ -350,7 +355,7 @@ const plungerSteps: ReplayScenario = {
     const followed = 12;
     const rows: number[][] = [];
     for (let k = 0; k <= MAX_CHARGE_STEPS; k++) {
-      const world = new PlanckWorld({ table: TABLE_SPEC });
+      const world = new PlanckWorld({ table: TABLE_SPEC, primeStep: true });
       const id = world.addBall({ x: PLUNGER_REST.x, y: PLUNGER_REST.y });
       let impulses = 0;
       let ix = NaN;
@@ -564,7 +569,7 @@ const proofBoxFlippers: ReplayScenario = {
   run(frameMs) {
     const steps = 1200;
     const reverseEvery = 24;
-    const world = new PlanckWorld(PROOF_BOX_WORLD);
+    const world = new PlanckWorld({ ...PROOF_BOX_WORLD, primeStep: true });
     const ids = batIds(world);
     const id = world.addBall({ x: 1.3, y: 1.6 });
     const rows: number[][] = [];

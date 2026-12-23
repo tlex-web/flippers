@@ -269,6 +269,14 @@ export interface PlanckWorldOptions {
    * finite and above zero.
    */
   readonly ballRadius?: number;
+
+  /**
+   * TEMPORARY. Run the hidden world step that `addBall` had in v1.0 (see
+   * `primeBallCcd`). Defaults to FALSE. Only the v1.0 replays set it, because
+   * their recordings were made with it. It goes when they retire. Never turn it
+   * on in a game: every ball already in play would move one extra step.
+   */
+  readonly primeStep?: boolean;
 }
 
 export class PlanckWorld implements PhysicsWorld {
@@ -294,6 +302,9 @@ export class PlanckWorld implements PhysicsWorld {
 
   /** Whether balls are created with CCD armed (see PlanckWorldOptions.bullet). */
   private readonly bulletEnabled: boolean;
+
+  /** Whether addBall runs the v1.0 hidden step (see PlanckWorldOptions.primeStep). */
+  private readonly primeStepEnabled: boolean;
 
   /** Whether step() adapts N sub-steps to flipper ω (see options.subStepping). */
   private readonly subSteppingEnabled: boolean;
@@ -377,6 +388,7 @@ export class PlanckWorld implements PhysicsWorld {
     this.sizeSubSteps();
     // CCD defaults ON; the soak's negative control passes { bullet: false }.
     this.bulletEnabled = options?.bullet ?? true;
+    this.primeStepEnabled = options?.primeStep ?? false;
     // Adaptive angular sub-stepping (D-01) defaults ON; plan 02-05's FLIP-04
     // negative control passes { subStepping: false } to force N = 1.
     this.subSteppingEnabled = options?.subStepping ?? true;
@@ -675,12 +687,13 @@ export class PlanckWorld implements PhysicsWorld {
     const tag: BodyTag = { kind: "ball", id };
     body.setUserData(tag);
 
-    // Planck issue #167 guard: `setBullet` CCD can no-op for a body that has
-    // never had a contact, so a freshly-added ball could tunnel on its very
-    // first high-speed step. Arm CCD now by forcing one real contact on init.
-    // (No-op work when CCD is off — the negative control WANTS to tunnel.)
+    // Planck issue #167 says `setBullet` CCD can do nothing for a body that never
+    // had a contact. v1.0 forced one here with a hidden step of the whole world.
+    // Planck 1.5.1 does not need it: a fast ball added right above a thin wall
+    // stops at it on its first step (`collision-event.test.ts`). Only the v1.0
+    // replays still run that step.
     // https://github.com/piqnt/planck.js/issues/167
-    if (this.bulletEnabled) {
+    if (this.primeStepEnabled && this.bulletEnabled) {
       this.primeBallCcd(body, spec.x, spec.y, vx, vy, radius);
     }
 
@@ -715,12 +728,13 @@ export class PlanckWorld implements PhysicsWorld {
   }
 
   /**
-   * Give a newly-added ball its first contact so Planck's CCD is armed before
-   * any high-speed launch (issue #167). A tiny temporary static "primer" fixture
-   * is overlapped with the ball for a single fixed sub-step so the narrow phase
-   * registers a real contact, then the primer is removed and the ball is
-   * restored to its exact requested transform + velocity — so priming is
-   * invisible to callers (the ball starts precisely where it was specified).
+   * v1.0 replays only (`PlanckWorldOptions.primeStep`). Give a newly-added ball
+   * its first contact, as v1.0 did against Planck issue #167. A tiny temporary
+   * static "primer" fixture is overlapped with the ball for a single fixed
+   * sub-step so the narrow phase registers a real contact, then the primer is
+   * removed and the ball is restored to its exact requested transform + velocity.
+   * The new ball starts where it was specified, but every other body has moved
+   * one extra step.
    */
   private primeBallCcd(
     body: PlanckBody,
@@ -737,8 +751,7 @@ export class PlanckWorld implements PhysicsWorld {
     // One direct sub-step: the broad+narrow phase creates the ball↔primer
     // contact and puts the ball in a solver island, arming its CCD. The primer
     // has no BodyTag, so `post-solve` ignores it → no spurious collision event.
-    // The step runs the WHOLE world (load-bearing: the FLIP-04 calibration reads
-    // flipper[0]'s post-prime angle), so its solid events — the new ball on the
+    // The step runs the WHOLE world, so its solid events — the new ball on the
     // floor, any other ball's contacts — are suppressed (see `priming`); the
     // caller runs addBall at a fixed-step boundary (sandbox: `onPostStep`).
     this.priming = true;

@@ -5,7 +5,7 @@ import { FIXED_DT } from "./constants";
 import { normalizeContact, PlanckWorld, type ContactIdentity } from "./planck-world";
 import type { BallId, CollisionEventType, CollisionPartnerKind } from "./types";
 import { FixedStepLoop } from "../sim/loop";
-import { PLUNGER_REST } from "../table/spec";
+import { PROOF_BOX_WORLD } from "../table/spec";
 
 /**
  * The typed bus tracer (plan 03-06 Task 1, D-11/D-12): a real solver contact on
@@ -159,26 +159,107 @@ describe("normalizeContact (D-12): order-independent identity", () => {
 });
 
 /**
- * Regression for 03-REVIEW WR-01: `addBall`'s CCD-priming step runs the whole
- * world outside the fixed-step loop. Its solid contacts must not leak into the
- * next real step's batch (the priming impulse is discarded with the restored
- * spawn state); a contact that persists is reported by the next real step.
+ * v1.0's `addBall` ran a hidden step of the whole world, so every ball already in
+ * play moved one step too far (08-06). `primeStep` still does that for the v1.0
+ * replays; the last test here shows what it did, and goes with the option.
  */
-describe("addBall's CCD-priming step emits no solid events (WR-01)", () => {
-  it("feeding a ball between steps adds nothing to the pool until a real step", () => {
-    const world = new PlanckWorld();
+describe("addBall touches nothing but the ball it adds", () => {
+  const BEFORE = 60;
+  const AFTER = 120;
+
+  /**
+   * A ball rolls down the left funnel wall and over the bat. After BEFORE steps it
+   * is rolling; then optionally add a second ball 1 m to its right, which falls
+   * between the bats. Two balls that touch, or that touch the same bat, do move
+   * each other, so that throws. Returns x, y, vx, vy of the first ball on each of
+   * the next AFTER steps, and how many contacts it had meanwhile.
+   */
+  function rollingPath(options: { addSecond: boolean; primeStep?: boolean }): {
+    path: [number, number, number, number][];
+    contacts: number;
+  } {
+    const world = new PlanckWorld({ primeStep: options.primeStep ?? false });
     for (const f of world.getFlippers()) world.setFlipperMotor(f.id, 0);
-    // A ball parked and settled on the plunger: its floor contact is live.
-    const loop = new FixedStepLoop(world);
-    const parked = world.addBall(PLUNGER_REST);
-    for (let i = 0; i < 60; i++) loop.advance(FIXED_DT * 1000);
+    const rolling = world.addBall({ x: 0.3, y: 4.5 });
+    for (let i = 0; i < BEFORE; i++) world.step(FIXED_DT);
     world.drainEvents();
+    if (world.getContactPoints().length === 0) throw new Error("the ball is not rolling yet");
+    if (options.addSecond) {
+      const b = world.getBalls()[0];
+      if (!b) throw new Error("the rolling ball vanished");
+      world.addBall({ x: b.x + 1, y: b.y });
+    }
+    const path: [number, number, number, number][] = [];
+    let contacts = 0;
+    for (let i = 0; i < AFTER; i++) {
+      world.step(FIXED_DT);
+      for (const e of world.drainEvents()) {
+        if (e.ballId === rolling && e.type !== "ball-ball") contacts++;
+        else if (e.type !== "ball-wall") throw new Error("the two balls can move each other");
+      }
+      const b = world.getBalls().find((ball) => ball.id === rolling);
+      if (!b) throw new Error("the rolling ball vanished");
+      path.push([b.x, b.y, b.vx, b.vy]);
+    }
+    return { path, contacts };
+  }
 
-    // Feed a second ball in free air between steps, as the sandbox feed does.
-    world.addBall({ x: 1.45, y: 3.0 });
-    expect(world.drainEvents()).toHaveLength(0);
+  it("another ball's path is the same to the last bit whether or not a second one is added", () => {
+    const alone = rollingPath({ addSecond: false });
+    const joined = rollingPath({ addSecond: true });
+    expect(alone.contacts).toBeGreaterThan(0);
+    expect(alone.path).toHaveLength(AFTER);
+    alone.path.forEach((row, step) => {
+      ["x", "y", "vx", "vy"].forEach((name, k) => {
+        expect(joined.path[step]?.[k], `${name}, step ${step + 1} after addBall`).toBe(row[k]);
+      });
+    });
+  });
 
-    // The parked ball is untouched by the hidden step's discarded reports.
-    expect(world.getBalls().some((b) => b.id === parked)).toBe(true);
+  it("control: with the hidden step of v1.0 the path changes on the next step", () => {
+    const alone = rollingPath({ addSecond: false, primeStep: true });
+    const joined = rollingPath({ addSecond: true, primeStep: true });
+    expect(joined.path[0]).not.toEqual(alone.path[0]);
+  });
+});
+
+/**
+ * The hidden step was there because of Planck issue #167: CCD might do nothing for
+ * a ball that never had a contact. These balls meet the wall on their first steps.
+ */
+describe("a fast ball stops at a thin wall on its first steps (PHYS-02)", () => {
+  /** The proof box's thin wall, id 3, from (0.2, 2.0) to (0.8, 2.0). */
+  const WALL = { x: 0.5, y: 2.0 };
+  const STEPS = 6;
+  const GAPS = 10;
+
+  /**
+   * Shoot balls straight down at the wall from 0.001 m to one step of travel above
+   * it, each in its own world. Returns how many were ever below the wall's line.
+   */
+  function shoot(ballRadius: number, bullet: boolean): { shots: number; through: number } {
+    let shots = 0;
+    let through = 0;
+    for (const speed of [12, 40, 105]) {
+      for (let g = 0; g < GAPS; g++) {
+        const gap = 0.001 + (g / (GAPS - 1)) * (speed * FIXED_DT - 0.001);
+        const world = new PlanckWorld({ ...PROOF_BOX_WORLD, ballRadius, bullet });
+        world.addBall({ x: WALL.x, y: WALL.y - ballRadius - gap, vy: speed });
+        let below = false;
+        for (let i = 0; i < STEPS; i++) {
+          world.step(FIXED_DT);
+          below ||= (world.getBalls()[0]?.y ?? Infinity) > WALL.y;
+        }
+        shots++;
+        if (below) through++;
+      }
+    }
+    return { shots, through };
+  }
+
+  it.each([0.2, 0.12, 0.1, 0.09])("no %s m ball at 12 to 105 m/s passes the wall", (radius) => {
+    expect(shoot(radius, true)).toEqual({ shots: 3 * GAPS, through: 0 });
+    // The same shots without CCD do pass, so the line above can fail.
+    expect(shoot(radius, false).through).toBeGreaterThan(0);
   });
 });

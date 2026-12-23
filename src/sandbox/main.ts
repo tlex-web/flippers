@@ -152,10 +152,10 @@ function main(): void {
   //
   // ORDER (idle-symmetry fix): build the controller — whose constructor commands
   // motor 0 on every flipper — BEFORE the first ball, so the controller's
-  // resting == motor-0 invariant already holds when the first ball's CCD-priming
-  // step runs the world. TABLE_SPEC mounts use `restPose`, so both bats are built
-  // at their droop limit with motor 0: they rest DROOPED in the inverted-V,
-  // mirror-symmetric, until a key press (not level; 03-REVIEW IN-03).
+  // resting == motor-0 invariant already holds when the first ball is added.
+  // TABLE_SPEC mounts use `restPose`, so both bats are built at their droop limit
+  // with motor 0: they rest DROOPED in the inverted-V, mirror-symmetric, until a
+  // key press (not level; 03-REVIEW IN-03).
   // On Windows the input heals the both-Shift merge (G-04-17).
   const input = new FlipperInput({ windowsShiftHeal: isWindowsPlatform(navigator) });
   input.attach();
