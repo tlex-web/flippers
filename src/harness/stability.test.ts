@@ -220,10 +220,12 @@ describe("resting-ball stillness + kinetic-energy-monotonic proof", () => {
     }
     expect(maxSpeed).toBeLessThan(REST_SPEED_EPS);
     expect(maxDrift).toBeLessThan(JITTER_EPS);
-    reportActivity("stability/dropped", { contacts: contacts(), restSteps }, [
-      "contacts",
-      "restSteps",
-    ]);
+    reportActivity(
+      "stability/dropped",
+      { contacts: contacts(), restSteps },
+      ["contacts", "restSteps"],
+      PROOF_BOX_WORLD,
+    );
   });
 
   it("a ball seeded into a wall corner settles to rest (no corner-sticking)", () => {
@@ -254,10 +256,12 @@ describe("resting-ball stillness + kinetic-energy-monotonic proof", () => {
       maxSpeed = Math.max(maxSpeed, speed);
     }
     expect(maxSpeed).toBeLessThan(REST_SPEED_EPS);
-    reportActivity("stability/corner", { contacts: contacts(), restSteps }, [
-      "contacts",
-      "restSteps",
-    ]);
+    reportActivity(
+      "stability/corner",
+      { contacts: contacts(), restSteps },
+      ["contacts", "restSteps"],
+      PROOF_BOX_WORLD,
+    );
   });
 
   it("kinetic energy is monotonically non-increasing once undisturbed (never spontaneously gains speed)", () => {
@@ -321,6 +325,7 @@ describe("resting-ball stillness + kinetic-energy-monotonic proof", () => {
       "stability/energy",
       { contacts: contacts(), restSteps, energySamples: series.length },
       ["contacts", "energySamples"],
+      PROOF_BOX_WORLD,
     );
   });
 

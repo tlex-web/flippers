@@ -69,6 +69,11 @@ describe("soak gate — >=10-minute tunnel-proof soak (CCD on)", () => {
     expect(result.simulatedSeconds).toBeGreaterThanOrEqual(MIN_SIMULATED_SECONDS);
     expect(result.failures).toEqual([]);
     expect(result.passed).toBe(true);
-    reportActivity("soak", soakCounts(result), ["flips", "wall", "flipper0", "flipper1"]);
+    reportActivity(
+      "soak",
+      soakCounts(result),
+      ["flips", "wall", "flipper0", "flipper1"],
+      result.setup,
+    );
   }, 900_000);
 });

@@ -37,22 +37,32 @@ export function addContacts(counts: ContactTally, more: ContactCounts): void {
   }
 }
 
+/** What a run was made with. Printed before the counts, never required. */
+export interface RunSetup {
+  /** Radius (meters) of the ball that was really simulated. */
+  readonly ballRadius: number;
+}
+
+/** The setup of a run on the table, with the table's own ball. */
+const TABLE_RUN: RunSetup = { ballRadius: BALL_RADIUS_M };
+
 /**
  * Print `[activity] <label> ball=<radius>: <key>=<count> ...` on one line, then
  * throw unless every key in `required` was counted above zero.
  *
  * `label` is the gate or probe name with an optional `/case`, and no spaces:
  * `scripts/check.mjs` reads the name up to the first `/` or space and fails when
- * a gate or probe printed nothing. `<radius>` is the table ball this run was
- * built with; a proof-box world still uses its own 0.2 m ball.
+ * a gate or probe printed nothing. A run that may use another ball than the
+ * table's (every soak, every proof-box world) must pass its own `setup`.
  */
 export function reportActivity(
   label: string,
   counts: Readonly<Record<string, number>>,
   required: readonly string[],
+  setup: RunSetup = TABLE_RUN,
 ): void {
   const list = Object.entries(counts).map(([key, count]) => `${key}=${count}`);
-  console.log(`[activity] ${label} ball=${BALL_RADIUS_M}: ${list.join(" ")}`);
+  console.log(`[activity] ${label} ball=${setup.ballRadius}: ${list.join(" ")}`);
 
   if (required.length === 0) throw new Error(`${label}: no required activity was named`);
   for (const key of required) {

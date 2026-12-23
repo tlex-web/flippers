@@ -38,6 +38,11 @@ describe("reportActivity", () => {
     ]);
   });
 
+  it("prints the ball the run was made with when it is not the table's", () => {
+    reportActivity("demo", { wall: 1 }, ["wall"], { ballRadius: 0.05 });
+    expect(log.mock.calls).toEqual([["[activity] demo ball=0.05: wall=1"]]);
+  });
+
   it("passes on a single contact", () => {
     expect(() => reportActivity("demo", { wall: 1 }, ["wall"])).not.toThrow();
   });

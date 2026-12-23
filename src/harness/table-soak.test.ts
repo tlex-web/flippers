@@ -63,7 +63,12 @@ describe("table soak — swept containment on TABLE_SPEC", () => {
     expect(result.passed).toBe(true);
     expect(result.casesRun).toBe(8);
     expect(result.simulatedSeconds).toBeGreaterThan(0);
-    reportActivity("table-soak/green", soakCounts(result), ["flips", "wall", "flipper"]);
+    reportActivity(
+      "table-soak/green",
+      soakCounts(result),
+      ["flips", "wall", "flipper"],
+      result.setup,
+    );
   });
 
   it("(2) CCD-off RED control: a max-velocity launch tunnels a real-table wall", () => {
@@ -86,7 +91,7 @@ describe("table soak — swept containment on TABLE_SPEC", () => {
     }
     expect(Math.hypot(b.vx, b.vy)).toBeGreaterThan(10);
     const wallEscapes = result.failures.filter((f) => f.kind === "boundary").length;
-    reportActivity("table-soak/ccd-off", { failures: wallEscapes }, ["failures"]);
+    reportActivity("table-soak/ccd-off", { failures: wallEscapes }, ["failures"], result.setup);
   });
 
   it("(3) deterministic replay: the logged seed reproduces the identical failure", () => {
@@ -99,9 +104,12 @@ describe("table soak — swept containment on TABLE_SPEC", () => {
     expect(again.step).toBe(original.step);
     expect(again.kind).toBe(original.kind);
     expect(again.ballState).toEqual(original.ballState);
-    reportActivity("table-soak/ccd-off-replay", { failures: replayed.failures.length }, [
-      "failures",
-    ]);
+    reportActivity(
+      "table-soak/ccd-off-replay",
+      { failures: replayed.failures.length },
+      ["failures"],
+      replayed.setup,
+    );
   });
 
   it("(4) filter exhaustion: a spawn region inside bumper 202 throws with the case seed", () => {
@@ -151,14 +159,19 @@ describe("table soak — bumpers are part of the swept invariant (03-REVIEW WR-0
     expect(result.passed).toBe(false);
     expect(result.failures.some((f) => f.kind === "circle")).toBe(true);
     const circleEscapes = result.failures.filter((f) => f.kind === "circle").length;
-    reportActivity("table-soak/bumper-ccd-off", { failures: circleEscapes }, ["failures"]);
+    reportActivity(
+      "table-soak/bumper-ccd-off",
+      { failures: circleEscapes },
+      ["failures"],
+      result.setup,
+    );
   });
 
   it("(5b) the same launches with CCD on never enter a bumper", () => {
     const result = runSoak({ ...AT_BUMPER, bullet: true });
     expect(result.failures).toEqual([]);
     expect(result.passed).toBe(true);
-    reportActivity("table-soak/bumper", soakCounts(result), ["flips", "bumper"]);
+    reportActivity("table-soak/bumper", soakCounts(result), ["flips", "bumper"], result.setup);
   });
 
   it("(5c) the circle check: pass-through and penetration trip; a clear chord does not", () => {

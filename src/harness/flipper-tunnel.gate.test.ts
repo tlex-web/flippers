@@ -127,11 +127,11 @@ describe("FLIP-04 gate — >=10-minute flipper-primary peak-ω soak (sub-steppin
     // Every drop reached a bat before anything else could slow it down.
     const batFirst = worlds.filter((world) => world.firstContact === "flipper").length;
     expect(batFirst, "cases whose first contact is a bat").toBe(cases);
-    reportActivity("flipper-tunnel", { ...soakCounts(result), batFirst }, [
-      "flips",
-      "flipper0",
-      "flipper1",
-      "batFirst",
-    ]);
+    reportActivity(
+      "flipper-tunnel",
+      { ...soakCounts(result), batFirst },
+      ["flips", "flipper0", "flipper1", "batFirst"],
+      result.setup,
+    );
   }, 900_000);
 });

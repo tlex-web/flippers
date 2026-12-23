@@ -106,7 +106,7 @@ describe("FLIP-04 bounded green — shipping config holds the peak-ω fling", ()
     // Non-vacuous: the sweep actually ran.
     expect(result.casesRun).toBe(12);
     expect(result.simulatedSeconds).toBeGreaterThan(0);
-    reportActivity("flipper-tunnel/green", soakCounts(result), ["flips", "flipper"]);
+    reportActivity("flipper-tunnel/green", soakCounts(result), ["flips", "flipper"], result.setup);
   });
 });
 
@@ -118,7 +118,12 @@ describe("FLIP-04 sub-stepping teeth — the mechanism holds it, RED when forced
     expect(result.passed).toBe(true);
     expect(flipperFailures(result.failures)).toEqual([]);
     expect(result.casesRun).toBe(TEETH_CASES);
-    reportActivity("flipper-tunnel/substep-on", soakCounts(result), ["flips", "flipper"]);
+    reportActivity(
+      "flipper-tunnel/substep-on",
+      soakCounts(result),
+      ["flips", "flipper"],
+      result.setup,
+    );
   });
 
   it("sub-stepping OFF (CCD off) tunnels the moving bat with a replayable seed + full state (gate goes RED)", () => {
@@ -157,7 +162,7 @@ describe("FLIP-04 sub-stepping teeth — the mechanism holds it, RED when forced
       expect(Number.isFinite(value)).toBe(true);
     }
     const tunnels = flipperFailures(result.failures).length;
-    reportActivity("flipper-tunnel/substep-off", { failures: tunnels }, ["failures"]);
+    reportActivity("flipper-tunnel/substep-off", { failures: tunnels }, ["failures"], result.setup);
   });
 
   it("isolation: only sub-stepping flips the outcome — CCD is off in BOTH arms, and with CCD ON the same fling stays green", () => {
@@ -192,6 +197,7 @@ describe("FLIP-04 sub-stepping teeth — the mechanism holds it, RED when forced
         ccdOnFlipper: ccdOnSubstepOff.activity.contacts.flipper ?? 0,
       },
       ["failures", "onFlips", "onFlipper", "ccdOnFlips", "ccdOnFlipper"],
+      on.setup,
     );
   });
 
@@ -210,8 +216,11 @@ describe("FLIP-04 sub-stepping teeth — the mechanism holds it, RED when forced
     // Byte-identical ball + flipper state at the escape (deterministic loop/PRNG).
     expect(again.ballState).toEqual(original.ballState);
     expect(again.flipperState).toEqual(original.flipperState);
-    reportActivity("flipper-tunnel/substep-off-replay", { failures: replayed.failures.length }, [
-      "failures",
-    ]);
+    reportActivity(
+      "flipper-tunnel/substep-off-replay",
+      { failures: replayed.failures.length },
+      ["failures"],
+      replayed.setup,
+    );
   });
 });

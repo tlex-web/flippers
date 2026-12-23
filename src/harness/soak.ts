@@ -29,7 +29,7 @@ import { PlanckWorld } from "../physics/planck-world";
 import { PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
 import type { TableSpec } from "../table/spec";
 import { addContacts, countContact } from "./activity";
-import type { ContactCounts, ContactKey, ContactTally } from "./activity";
+import type { ContactCounts, ContactKey, ContactTally, RunSetup } from "./activity";
 import { contactSlop, flipperSweptTunnel, sweptEscaped } from "./containment";
 import { mulberry32 } from "./prng";
 import type { FlipperState, PhysicsWorld, Segment, Vec2 } from "../physics/types";
@@ -215,6 +215,8 @@ export interface SoakResult {
   /** Total SIMULATED fixed-step time actually run (seconds). */
   readonly simulatedSeconds: number;
   readonly bullet: boolean;
+  /** What the run was made with, for `reportActivity`. The ball is NaN if no case ran. */
+  readonly setup: RunSetup;
   /** A green result means nothing unless this is above zero: see `reportActivity`. */
   readonly activity: SoakActivity;
 }
@@ -527,7 +529,13 @@ function runCase(
   config: SoakConfig,
   bullet: boolean,
   makeWorld: (options: { readonly bullet: boolean }) => PhysicsWorld,
-): { failure: SoakFailure | null; steps: number; flips: number; contacts: ContactCounts } {
+): {
+  failure: SoakFailure | null;
+  steps: number;
+  flips: number;
+  contacts: ContactCounts;
+  ballRadius: number;
+} {
   const world = makeWorld({ bullet });
   const ownCounts = (world as Partial<SelfCountingWorld>).contactCounts;
   const drained: ContactTally = {};
@@ -741,14 +749,14 @@ function runCase(
             }
           : null,
       };
-      return { failure, steps: step, flips, contacts };
+      return { failure, steps: step, flips, contacts, ballRadius: ball.radius };
     }
 
     prevX = nextX;
     prevY = nextY;
   }
 
-  return { failure: null, steps: totalSteps, flips, contacts };
+  return { failure: null, steps: totalSteps, flips, contacts, ballRadius };
 }
 
 // --- Public entry ---------------------------------------------------------- //
@@ -786,6 +794,7 @@ export function runSoak(config: SoakConfig): SoakResult {
   let simulatedSteps = 0;
   let flips = 0;
   let sweptCases = 0;
+  let ballRadius = NaN;
   const contacts: ContactTally = {};
 
   for (const caseSeed of caseSeeds) {
@@ -794,6 +803,7 @@ export function runSoak(config: SoakConfig): SoakResult {
     casesRun++;
     simulatedSteps += ran.steps;
     flips += ran.flips;
+    ballRadius = ran.ballRadius;
     if (ran.flips > 0) sweptCases++;
     addContacts(contacts, ran.contacts);
     if (failure) {
@@ -808,6 +818,7 @@ export function runSoak(config: SoakConfig): SoakResult {
     casesRun,
     simulatedSeconds: simulatedSteps * FIXED_DT,
     bullet,
+    setup: { ballRadius },
     activity: { flips, sweptCases, contacts },
   };
 }

@@ -87,17 +87,22 @@ describe("reactive table soak gate — >=10-minute tunnel-proof soak with kicks 
     expect(kicks.kicks).toBeGreaterThan(0);
     // The always-armed ball save kicked off the center post (D-10).
     expect(kicks.postKicks).toBeGreaterThan(0);
-    reportActivity("reactive-table-soak", { ...soakCounts(result), ...kicks }, [
-      "flips",
-      "wall",
-      "flipper0",
-      "flipper1",
-      "bumper",
-      "slingshot",
-      "kicks",
-      "bumperKicks",
-      "slingKicks",
-      "postKicks",
-    ]);
+    reportActivity(
+      "reactive-table-soak",
+      { ...soakCounts(result), ...kicks },
+      [
+        "flips",
+        "wall",
+        "flipper0",
+        "flipper1",
+        "bumper",
+        "slingshot",
+        "kicks",
+        "bumperKicks",
+        "slingKicks",
+        "postKicks",
+      ],
+      result.setup,
+    );
   }, 900_000);
 });

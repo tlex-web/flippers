@@ -68,13 +68,11 @@ describe("table soak gate — >=10-minute tunnel-proof soak on TABLE_SPEC (CCD o
     expect(result.failures).toEqual([]);
     expect(result.passed).toBe(true);
     expect(result.casesRun).toBe(cases);
-    reportActivity("table-soak", soakCounts(result), [
-      "flips",
-      "wall",
-      "flipper0",
-      "flipper1",
-      "bumper",
-      "slingshot",
-    ]);
+    reportActivity(
+      "table-soak",
+      soakCounts(result),
+      ["flips", "wall", "flipper0", "flipper1", "bumper", "slingshot"],
+      result.setup,
+    );
   }, 900_000);
 });

@@ -83,17 +83,22 @@ describe("reactive soak — swept containment on TABLE_SPEC with every kick live
     expect(kicks.kicks).toBeGreaterThan(0);
     // The always-armed ball save kicked off the center post too (D-10).
     expect(kicks.postKicks).toBeGreaterThan(0);
-    reportActivity("reactive-soak/green", { ...soakCounts(result), ...kicks }, [
-      "flips",
-      "wall",
-      "flipper",
-      "bumper",
-      "slingshot",
-      "kicks",
-      "bumperKicks",
-      "slingKicks",
-      "postKicks",
-    ]);
+    reportActivity(
+      "reactive-soak/green",
+      { ...soakCounts(result), ...kicks },
+      [
+        "flips",
+        "wall",
+        "flipper",
+        "bumper",
+        "slingshot",
+        "kicks",
+        "bumperKicks",
+        "slingKicks",
+        "postKicks",
+      ],
+      result.setup,
+    );
   });
 
   it("(2) CCD-off RED control: the rules-wrapped world tunnels a real-table wall", () => {
@@ -108,7 +113,7 @@ describe("reactive soak — swept containment on TABLE_SPEC with every kick live
     expect(typeof failure.seed).toBe("number");
     expect(Number.isFinite(failure.seed)).toBe(true);
     const wallEscapes = result.failures.filter((f) => f.kind === "boundary").length;
-    reportActivity("reactive-soak/ccd-off", { failures: wallEscapes }, ["failures"]);
+    reportActivity("reactive-soak/ccd-off", { failures: wallEscapes }, ["failures"], result.setup);
   });
 
   it("(3) deterministic replay: the logged seed reproduces the identical failure", () => {
@@ -128,8 +133,11 @@ describe("reactive soak — swept containment on TABLE_SPEC with every kick live
     expect(again.kind).toBe(original.kind);
     expect(again.step).toBe(original.step);
     expect(again.ballState).toEqual(original.ballState);
-    reportActivity("reactive-soak/ccd-off-replay", { failures: replayed.failures.length }, [
-      "failures",
-    ]);
+    reportActivity(
+      "reactive-soak/ccd-off-replay",
+      { failures: replayed.failures.length },
+      ["failures"],
+      replayed.setup,
+    );
   });
 });
