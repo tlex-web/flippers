@@ -1,0 +1,11 @@
+# scenario=sling-threshold
+# planck=1.5.1
+# vite=8.4.5
+# node=v26.15.1
+# ballRadius=0.1
+# playedBalls=0.1
+# rows=3
+# columns=impulse,points,ix,iy,flashes
+0.004999999999999999,0,0,0,0
+0.005,500,0.13411694158824738,-0.0447056471960824,1
+0.005000000000000001,,,,

@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { BALL_RADIUS_M } from "../physics/constants";
+import { V11_META, compareRecording, decodeRecording, describeDifference } from "./replay-record";
+import { REPLAY_SCENARIOS } from "./replay-scenarios";
+
+// Heavy simulation suite: the 5 s default timeout is too tight under load.
+vi.setConfig({ testTimeout: 30_000 });
+
+/**
+ * The table the user approved on 2026-12-24, bit for bit (plan 08-18).
+ *
+ * The determinism suites compare 60, 120 and 144 Hz with each other, so a change
+ * that moved all three together would pass them. This suite compares each one with
+ * the doubles that the approved table produced: the 0.10 m ball, on Planck 1.5.1
+ * and Vite 8.4.5, recorded from a clean checkout of the build the user played.
+ *
+ * A failure here means that the game no longer plays like that table. From Phase 9
+ * on such a difference has to be explained. Never record over it to make it pass.
+ */
+
+const RECORDINGS = import.meta.glob<string>("./recordings/v1.1/*.txt", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+/** The ball radius the recordings were made at. */
+const RECORDED_RADIUS_M = Number(V11_META.ballRadius);
+const otherRadius = BALL_RADIUS_M !== RECORDED_RADIUS_M;
+
+const fileOf = (name: string): string => `./recordings/v1.1/${name}.txt`;
+
+describe("the v1.1 recordings", () => {
+  it("there is exactly one recording per scenario, with the packages and balls of v1.1", () => {
+    expect(Object.keys(RECORDINGS).sort()).toEqual(
+      REPLAY_SCENARIOS.map((s) => fileOf(s.name)).sort(),
+    );
+    for (const { name, balls } of REPLAY_SCENARIOS) {
+      const recording = decodeRecording(RECORDINGS[fileOf(name)] ?? "");
+      expect(recording.scenario).toBe(name);
+      expect(recording.meta, name).toMatchObject({
+        ...V11_META,
+        playedBalls: balls.join(" ") || "none",
+      });
+    }
+  });
+});
+
+if (otherRadius) {
+  console.log(
+    `v1.1 replays skipped: the ball radius is ${BALL_RADIUS_M} m, recorded at ${RECORDED_RADIUS_M} m`,
+  );
+}
+
+describe.skipIf(otherRadius)(
+  `replays equal the approved table bit for bit (skipped unless the ball radius is ${RECORDED_RADIUS_M} m)`,
+  () => {
+    for (const scenario of REPLAY_SCENARIOS) {
+      for (const hz of scenario.cadences) {
+        it(`${scenario.name} at ${hz} Hz`, () => {
+          const text = RECORDINGS[fileOf(scenario.name)];
+          if (text === undefined) throw new Error(`no v1.1 recording of ${scenario.name}`);
+          const diff = compareRecording(decodeRecording(text), {
+            columns: scenario.columns,
+            rows: scenario.run(1000 / hz),
+          });
+          if (diff) expect.fail(describeDifference(scenario.name, hz, diff));
+        });
+      }
+    }
+  },
+);
