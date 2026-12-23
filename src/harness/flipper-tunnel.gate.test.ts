@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
 
+import { PlanckWorld } from "../physics/planck-world";
+import type { CollisionEvent } from "../physics/types";
+import { PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
+import type { TableSpec } from "../table/spec";
 import { reportActivity } from "./activity";
 import { describeFailure, runSoak, soakCounts } from "./soak";
 import type { SoakConfig } from "./soak";
@@ -8,21 +12,27 @@ import type { SoakConfig } from "./soak";
  * THE FLIP-04 rotational-anti-tunnel pass/fail gate (D-03) — the phase's headline
  * proof, the flipper analogue of Phase-1's boundary soak gate.
  *
- * It extends the seeded swept-containment soak into a FLIPPER-PRIMARY, two-flipper
- * non-penetration gate: every case drops the ball straight through a flipper's
- * horizontal reach at ~10× the ball's real max velocity while the bat sweeps at
- * the feel-tuned PEAK ω (FLIPPER_UP_SPEED), spreading the seeded per-case flipper
- * PHASE OFFSET densely so some case has the ball arriving mid-sweep at peak
- * angular speed. With the SHIPPING configuration — CCD on (`bullet: true`) AND
- * adaptive angular sub-stepping on (`subStepping: true`, D-01/plan 02-04) — the
- * fast bat can never be swept through the ball: `flipperSweptTunnel` (checked over
- * ALL `getFlippers()` each step) never trips across the whole dense sweep.
+ * Every case drops the ball straight down onto the left bat at 105 m/s, spread
+ * from mid-bat to tip, while that bat sweeps back and forth at the feel speeds
+ * after a seeded delay. With the SHIPPING configuration — CCD on (`bullet: true`)
+ * AND adaptive angular sub-stepping on (`subStepping: true`, D-01/plan 02-04) —
+ * the ball never passes through a bat: `flipperSweptTunnel` (checked over ALL
+ * `getFlippers()` each step) never trips.
  *
- * `flipperNegativeControl` here is the flipper-primary DRIVE MODE (drop straight
- * through the peak-ω bat, boundary-escape check suppressed to isolate the
- * flipper); its name is historical — with the mechanisms ON it is the GREEN gate,
- * asserting `passed === true`. Boundary containment is proven separately by
- * `soak.gate.test.ts`; this gate isolates the FLIP-04 flipper property.
+ * The box is PROOF_BOX_SPEC WITHOUT its thin interior wall (id 3, y = 2.0,
+ * x 0.2-0.8). The drop starts at y = 1.4, above that wall, and the wall covers
+ * most of the bat, so with CCD on it stopped every drop first: only 32 of the 210
+ * cases ever touched a bat, at 12.8 m/s at most (07-06). In the open box the first
+ * contact of every case is a bat, at 104.7 m/s, and the gate fails if that stops
+ * being true (`batFirst`).
+ *
+ * What the first hit does not cover: it comes on the second step, before the
+ * seeded delay has run out in all but a few cases, so the bat is then still held.
+ * Hits on a bat in full sweep are mostly the slower rebounds that follow.
+ *
+ * `flipperNegativeControl` is the drive mode that drops the ball at the bat and
+ * leaves the boundary-escape check out; its name is historical. Boundary
+ * containment is proven separately by `soak.gate.test.ts`.
  *
  * Excluded from `npm test` (vitest.config.ts) — runs ONLY via `npm run soak`
  * (vitest.gate.config.ts) so day-to-day tests stay fast. Duration is SIMULATED
@@ -30,10 +40,24 @@ import type { SoakConfig } from "./soak";
  * time; density is env-tunable for CI, defaults ARE the full gate.
  */
 
+/** The proof box without its thin interior wall (id 3), which covers the bat. */
+const OPEN_PROOF_BOX: TableSpec = PROOF_BOX_SPEC.filter((el) => el.id !== 3);
+
+/** A world that remembers what its ball touched first. */
+class FirstContactWorld extends PlanckWorld {
+  firstContact: CollisionEvent["elementKind"] | null = null;
+
+  override drainEvents(): readonly CollisionEvent[] {
+    const events = super.drainEvents();
+    this.firstContact ??= events[0]?.elementKind ?? null;
+    return events;
+  }
+}
+
 const DEFAULT_DURATION_SECONDS = 3;
 const DEFAULT_CASES = 210; // 210 × 3s = 630s simulated (>= the 600s / 10-min floor)
 // ~10× the ball's real max velocity (~6 m/s). At this fling the ball would punch
-// straight through the peak-ω bat in a single 120 Hz step WITHOUT the mechanisms
+// straight through the bat in a single 120 Hz step WITHOUT the mechanisms
 // (see flipper-tunnel.test.ts's sub-stepping teeth control); the gate proves the
 // shipping config holds it anyway.
 const DEFAULT_MAX_LAUNCH_SPEED = 105;
@@ -64,14 +88,26 @@ describe("FLIP-04 gate — >=10-minute flipper-primary peak-ω soak (sub-steppin
     // The configured sweep must cover at least the 10-minute simulated floor.
     expect(cases * durationSeconds).toBeGreaterThanOrEqual(MIN_SIMULATED_SECONDS);
 
+    const worlds: FirstContactWorld[] = []; // one per case
     const config: SoakConfig = {
       seed,
       durationSeconds,
       maxLaunchSpeed,
       cases,
       bullet: true, // CCD on — the shipping configuration
-      subStepping: true, // adaptive angular sub-stepping on (D-01) — the gate's star
       flipperNegativeControl: true, // flipper-primary drive at peak ω (boundary isolated)
+      // Built here and not through `config.table`, which would bring the shipped
+      // ball: PROOF_BOX_WORLD keeps this gate's own 0.2 m ball.
+      makeWorld: ({ bullet }) => {
+        const world = new FirstContactWorld({
+          ...PROOF_BOX_WORLD,
+          table: OPEN_PROOF_BOX,
+          bullet,
+          subStepping: true, // adaptive angular sub-stepping on (D-01)
+        });
+        worlds.push(world);
+        return world;
+      },
     };
 
     const result = runSoak(config);
@@ -86,6 +122,13 @@ describe("FLIP-04 gate — >=10-minute flipper-primary peak-ω soak (sub-steppin
     expect(result.passed).toBe(true);
     // Non-vacuous: the full dense sweep actually ran.
     expect(result.casesRun).toBe(cases);
-    reportActivity("flipper-tunnel", soakCounts(result), ["flips", "flipper"]);
+    // Every drop reached a bat before anything else could slow it down.
+    const batFirst = worlds.filter((world) => world.firstContact === "flipper").length;
+    expect(batFirst, "cases whose first contact is a bat").toBe(cases);
+    reportActivity("flipper-tunnel", { ...soakCounts(result), batFirst }, [
+      "flips",
+      "flipper",
+      "batFirst",
+    ]);
   }, 900_000);
 });
