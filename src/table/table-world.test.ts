@@ -537,9 +537,8 @@ describe("TABLE_SPEC layout", () => {
     const clearance = BALL_RADIUS_M + 0.05;
     const tooClose = (p: Vec2): boolean =>
       walls.some((s) => distToSegment(p, s) < clearance) ||
-      circles.some(
-        (c) => Math.abs(Math.hypot(p.x - c.center.x, p.y - c.center.y) - c.radius) < clearance,
-      );
+      // From the center, not the rim: a small ball fits inside a bumper.
+      circles.some((c) => Math.hypot(p.x - c.center.x, p.y - c.center.y) < c.radius + clearance);
 
     // One seeded stream for all eight drops (replay: same seed, same index).
     const SEED = 0x0302;
