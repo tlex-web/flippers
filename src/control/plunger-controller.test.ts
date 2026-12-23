@@ -36,7 +36,7 @@ class SpyWorld implements PlungerWorld {
   readonly calls: ImpulseCall[] = [];
   readonly balls: BallState[] = [];
 
-  /** Script one ball at (x, y) moving at (vx, vy); at rest and v1.0-sized by default. */
+  /** Script one ball at (x, y) moving at (vx, vy); by default at rest and of the configured size. */
   putBall(id: BallId, x: number, y: number, vx = 0, vy = 0, radius = RADIUS): void {
     this.balls.push({ id, x, y, vx, vy, radius, angle: 0 });
   }

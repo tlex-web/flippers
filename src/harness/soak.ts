@@ -84,15 +84,15 @@ export interface SoakConfig {
   /** Force every case's aim (negative control targets the thin wall). */
   readonly forceMode?: LaunchMode;
   /**
-   * FLIPPER negative control ONLY. When set, every case ignores the launch
+   * The drive mode that aims at the bat. When set, every case ignores the launch
    * generator and instead drops the ball straight DOWN through the test bat's
    * horizontal reach at `maxLaunchSpeed`, sweeping the flipper phase per case so
    * some case coincides with a near-horizontal bat. It also SUPPRESSES the
    * boundary-escape check, isolating the flipper-swept invariant: with CCD off
    * the fast ball also tunnels the (thin) walls, and that boundary escape would
-   * otherwise trip first and mask the flipper tunnel. This exists solely to prove
-   * the enhanced flipper-swept check has TEETH (fires on a real bat pass-through);
-   * it is never used by the CCD-on gate.
+   * otherwise trip first and mask the flipper tunnel. With CCD off it proves the
+   * flipper-swept check has TEETH (fires on a real bat pass-through). The FLIP-04
+   * gate uses the same drive with CCD on, so the name is historical.
    */
   readonly flipperNegativeControl?: boolean;
   /**

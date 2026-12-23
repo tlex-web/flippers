@@ -24,8 +24,8 @@ vi.setConfig({ testTimeout: 30_000 });
  *      on a real-table wall, so a green rules-live gate can fail.
  *   3. Deterministic replay of that failure from its logged seed, save armed.
  *
- * The rules join the soak only through `SoakConfig.makeWorld`; soak.ts is
- * unchanged.
+ * The rules join the soak only through `SoakConfig.makeWorld`; soak.ts knows
+ * nothing about them.
  */
 
 /** A `makeWorld` that keeps every world it builds so a run's kicks can be summed. */

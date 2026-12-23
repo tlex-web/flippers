@@ -11,7 +11,7 @@ import type { SoakConfig } from "./soak";
  * same seeded swept-containment soak as `table-soak.gate.test.ts`, on
  * TABLE_SPEC with origins drawn from OPEN_FIELD_REGION, but every world is a
  * `ReactiveSoakWorld`, so every bumper and slingshot contact kicks the ball.
- * The rules join through `SoakConfig.makeWorld`; soak.ts stays unchanged.
+ * The rules join through `SoakConfig.makeWorld`; soak.ts knows nothing of them.
  * With CCD on the ball must never escape a wall, enter a bumper, or pass
  * through a bat over >= 600 SIMULATED seconds at ~10x its real max speed, and
  * bumpers and slings must each be hit and kick (bumperKicks and slingKicks > 0,

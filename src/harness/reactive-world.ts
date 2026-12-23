@@ -1,7 +1,7 @@
 /**
- * A harness decorator that brings the Phase-4 rules into the UNCHANGED soak
- * engine through `SoakConfig.makeWorld` (soak.ts and containment.ts stay
- * byte-identical; the rules join only through that existing hook).
+ * A harness decorator that brings the Phase-4 rules into the soak engine. They
+ * join only through `SoakConfig.makeWorld`: soak.ts and containment.ts know
+ * nothing about the rules.
  *
  * It wraps a real `PlanckWorld` built on TABLE_SPEC with the same wiring the
  * game uses: a `CollisionRouter` over the inner world and a `ReactiveElements`

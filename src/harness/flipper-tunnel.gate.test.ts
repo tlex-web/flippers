@@ -10,20 +10,22 @@ import type { SoakConfig } from "./soak";
  * proof, the flipper analogue of Phase-1's boundary soak gate.
  *
  * Every case drops the ball straight down onto the left bat at 105 m/s, spread
- * from mid-bat to tip, while that bat sweeps back and forth at the feel speeds
- * after a seeded delay. With the SHIPPING configuration — CCD on (`bullet: true`)
- * AND adaptive angular sub-stepping on (`subStepping: true`, D-01/plan 02-04) —
- * the ball never passes through a bat: `flipperSweptTunnel` never trips. It is
+ * from mid-bat to tip. After a seeded delay that bat sweeps back and forth at the
+ * feel speeds in 160 cases (`sweptCases`). In the other 50 the driver keeps
+ * pressing it against a limit it already rests on, so it stands still.
+ *
+ * With the SHIPPING configuration — CCD on (`bullet: true`) AND adaptive angular
+ * sub-stepping on (`subStepping: true`, D-01/plan 02-04) — the ball never passes through a bat: `flipperSweptTunnel` never trips. It is
  * checked on both bats each step, but only the left one is driven and aimed at.
  * The right bat stays on its construction motor, so this gate says nothing about
  * a right bat in motion (07-REVIEW WR-03; owner: Phase 8).
  *
  * The box is PROOF_BOX_SPEC WITHOUT its thin interior wall (id 3, y = 2.0,
- * x 0.2-0.8), from `open-proof-box.ts`. The drop starts at y = 1.4, above that wall, and the wall covers
- * most of the bat, so with CCD on it stopped every drop first: only 32 of the 210
- * cases ever touched a bat, at 12.8 m/s at most (07-06). In the open box the first
- * contact of every case is a bat, at 104.7 m/s, and the gate fails if that stops
- * being true (`batFirst`).
+ * x 0.2-0.8), from `open-proof-box.ts`. The drop starts at y = 1.4, above that
+ * wall, and the wall covers most of the bat, so with CCD on it stopped every drop
+ * first: only 32 of the 210 cases ever touched a bat, at 12.8 m/s at most (07-06).
+ * In the open box the first contact of every case is a bat, at 104.7 m/s, and the
+ * gate fails if that stops being true (`batFirst`).
  *
  * What the first hit does not cover: it comes on the second step, before the
  * seeded delay has run out in all but a few cases, so the bat is then still held.
