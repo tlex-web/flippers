@@ -17,8 +17,12 @@ export const DEFAULT_BALL_RADIUS_M = 0.1;
 /** The smallest radius the setting accepts. */
 export const BALL_RADIUS_MIN_M = 0.05;
 
-/** The largest radius the setting accepts. */
-export const BALL_RADIUS_MAX_M = 0.2;
+/**
+ * The largest radius the setting accepts. It is the largest one the table was
+ * built and checked for: the lower table does not fit a much larger ball. From
+ * 0.15 m on a ball can wedge between the funnel wall and the slingshot.
+ */
+export const BALL_RADIUS_MAX_M = 0.12;
 
 /**
  * The radius for the raw text of the setting. Only `undefined` means "unset". A

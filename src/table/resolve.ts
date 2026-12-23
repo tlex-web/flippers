@@ -20,10 +20,10 @@ import type { ArcNode, ElementKind, ElementSpec, PathNode, TableSpec } from "./s
 
 /**
  * Max chord deviation (sagitta) of a tessellated arc from the true curve, in
- * meters: 0.1 · BALL_RADIUS_M = 0.02 m. Chord-error tessellation (angular step
- * Δθ = 2·acos(1 − ε/r)) keeps every arc this close to its circle at ANY radius,
- * so the ball never catches on a facet and the polyline stays smooth. Tied to
- * the ball radius so resolution scales with the table scale.
+ * meters: 0.1 · BALL_RADIUS_M, 0.01 m for the 0.10 m ball that ships. Chord-error
+ * tessellation (angular step Δθ = 2·acos(1 − ε/r)) keeps every arc this close to
+ * its circle at ANY radius, so the ball never catches on a facet and the polyline
+ * stays smooth. Tied to the ball radius so resolution scales with the table scale.
  */
 export const ARC_CHORD_EPS = 0.1 * BALL_RADIUS_M;
 

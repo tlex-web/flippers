@@ -10,7 +10,6 @@ describe("parseBallRadius (VITE_BALL_RADIUS_M)", () => {
 
   it.each([
     ["0.05", 0.05],
-    ["0.2", 0.2],
     ["0.12", 0.12],
     ["0.10", 0.1],
     ["0.09", 0.09],
@@ -18,14 +17,24 @@ describe("parseBallRadius (VITE_BALL_RADIUS_M)", () => {
     expect(parseBallRadius(raw)).toBe(radius);
   });
 
-  it.each(["0.0499", "0.2001", "0", "-0.1", "", "   ", "abc", "0.1m", "NaN", "Infinity"])(
-    'refuses "%s", naming the setting, the range and the text',
-    (raw) => {
-      expect(() => parseBallRadius(raw)).toThrow(
-        `VITE_BALL_RADIUS_M must be a number from 0.05 to 0.2 (metres), got "${raw}".`,
-      );
-    },
-  );
+  it.each([
+    "0.0499",
+    "0.1201",
+    "0.13",
+    "0.2",
+    "0",
+    "-0.1",
+    "",
+    "   ",
+    "abc",
+    "0.1m",
+    "NaN",
+    "Infinity",
+  ])('refuses "%s", naming the setting, the range and the text', (raw) => {
+    expect(() => parseBallRadius(raw)).toThrow(
+      `VITE_BALL_RADIUS_M must be a number from 0.05 to 0.12 (metres), got "${raw}".`,
+    );
+  });
 });
 
 it.skipIf(import.meta.env.VITE_BALL_RADIUS_M !== undefined)(

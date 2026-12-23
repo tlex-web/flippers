@@ -236,9 +236,9 @@ export const CHUTE_X = 2.9;
 const CHUTE_LANE_M = 2 * BALL_RADIUS_M + 0.1;
 
 /**
- * Cabinet width (meters): the 2.9 m playfield plus the chute lane, 3.4 with the
- * v1.0 ball. A smaller ball makes the cabinet narrower and leaves the playfield
- * where it is.
+ * Cabinet width (meters): the 2.9 m playfield plus the chute lane, 3.2 with the
+ * 0.10 m ball. Another ball size changes the width of the lane and leaves the
+ * playfield where it is.
  */
 export const WIDTH_M = CHUTE_X + CHUTE_LANE_M;
 
@@ -248,8 +248,7 @@ const CHUTE_TOP_Y = 1.9;
 /**
  * Drain line (y). The drain sensor (id 600) lies on this line between the
  * trough walls and fires on begin-contact, when the ball's rim first overlaps
- * it: about one ball radius (0.2 m for the v1.0 ball) before the ball's
- * center reaches the line.
+ * it: about one ball radius before the ball's center reaches the line.
  */
 export const DRAIN_Y = 6.05;
 
@@ -268,9 +267,9 @@ export const PLUNGER_ZONE = {
 } as const;
 
 /**
- * Bumper radius (meters): 0.22 at every ball size. It is written as 1.1 v1.0 ball
- * radii because that is one rounding step above 0.22, and the v1.0 recordings
- * were made with that number: with a plain 0.22 they no longer match.
+ * Bumper radius (meters): 0.22 at every ball size. Keep it written as 1.1 v1.0
+ * ball radii: that is one rounding step above 0.22, and a plain 0.22 changes the
+ * path of every ball that hits a bumper, so stored play no longer matches.
  */
 export const BUMPER_RADIUS_M = 1.1 * V1_BALL_RADIUS_M;
 
@@ -282,8 +281,7 @@ const BUMPER_UPPER_LEFT: Vec2 = { x: 0.95, y: 2.55 };
 
 /**
  * Lower (center) bumper of the cluster, on the mirror axis. Its rim gap to each
- * upper bumper is ≈ 0.46 m, wide enough even for the 0.40 m v1.0 ball, so no
- * wedge forms.
+ * upper bumper is ≈ 0.46 m, far wider than a ball, so no wedge forms.
  */
 const BUMPER_LOWER: Vec2 = { x: PLAYFIELD_CENTER_X, y: 3.3 };
 
@@ -365,19 +363,20 @@ function lineXAt(a: Vec2, b: Vec2, y: number): number {
 }
 
 /**
- * The lower table for a ball of radius `r` (meters), below the v1.0 size.
+ * The left half of the lower table for a ball of radius `r` (meters), up to
+ * BALL_RADIUS_MAX_M.
  *
  * - Hinge: puts the resting bat tips 1.7 ball widths apart (0.408 m for a 0.12 m
  *   ball). That gap decides how soon a ball drains.
- * - Funnel: ends above the hinge, so a ball rolls from it onto the bat. The v1.0
- *   funnel ended beside the hinge and left a pocket in which a ball could lie.
+ * - Funnel: ends above the hinge, so a ball rolls from it onto the bat. A funnel
+ *   that ends beside the hinge leaves a pocket in which a ball can lie.
  * - Trough: starts where the funnel ends and bends around the hinge, so there is
  *   no gap behind the bat. The bend keeps clear of the raised bat (rule (4)).
- * - Sling: the v1.0 triangle, 0.3 m further out, so that a flip from the root of
- *   the bat passes it.
+ * - Sling: the same at every ball size, and far enough out that a flip from the
+ *   root of the bat passes it.
  *
- * The 1.7 ball widths, the size of the sling and its place are defaults the user
- * has not confirmed yet; 08-11 asks.
+ * The 1.7 ball widths, the size of the sling and its place are our defaults. The
+ * user played them in 08-11 and asked for no change.
  */
 function refitLowerTable(r: number): LowerTable {
   const pivot: Vec2 = { x: 0.9827 - 1.7 * r, y: 5.45 };
@@ -397,36 +396,8 @@ function refitLowerTable(r: number): LowerTable {
   };
 }
 
-/**
- * The lower table of v1.0, number for number. `refitLowerTable(0.2)` would be
- * another table, and one the 0.2 m ball does not fit.
- */
-const V1_LOWER_TABLE: LowerTable = {
-  pivot: { x: 0.69, y: 5.45 },
-  funnel: [
-    { x: 0.0, y: 4.5 },
-    { x: 0.6, y: 5.37 },
-  ],
-  trough: [
-    { x: 0.62, y: 5.62 },
-    { x: 1.05, y: HEIGHT_M },
-  ],
-  sling: [
-    { x: 0.86, y: 3.85 },
-    { x: 0.86, y: INLANE_Y },
-    { x: 0.944, y: 4.102 }, // t = 0.28 up the pre-trim hypotenuse (06.3 D-14)
-  ],
-  drainX: 0.86,
-};
-
-/**
- * TEMPORARY until 08-14: at exactly the v1.0 ball size the table is the v1.0
- * table, so that a build without VITE_BALL_RADIUS_M still plays v1.0 and the nine
- * recordings keep checking every shared line. 08-14 removes that branch and
- * V1_LOWER_TABLE, unless the user wants to keep the comparison.
- */
-const LOWER: LowerTable =
-  BALL_RADIUS_M === V1_BALL_RADIUS_M ? V1_LOWER_TABLE : refitLowerTable(BALL_RADIUS_M);
+/** The left half of the lower table for the ball this build plays with. */
+const LOWER = refitLowerTable(BALL_RADIUS_M);
 
 /** Left flipper hinge. The right hinge is its mirror. */
 const LEFT_PIVOT = LOWER.pivot;
@@ -476,7 +447,8 @@ const LEFT_DRAIN_END: Vec2 = { x: LOWER.drainX, y: DRAIN_Y };
  * TABLE_SPEC: nothing here is solid yet. pads.test.ts checks that no solid of the
  * table lies in it, and that flips from the bats reach every part of it.
  *
- * The place of the saucer is a default the user has not confirmed yet; 08-11 asks.
+ * The place of the saucer is our default. 08-11 asked the user about it and got no
+ * comment.
  */
 export const RESERVED_SPACE = {
   /**
@@ -499,18 +471,17 @@ export const RESERVED_SPACE = {
 /**
  * Our original table (D-03). Outer cabinet with rounded top corners, a
  * right-side launch chute, a center-bottom drain funnel, and two lower flippers
- * in a classic inverted-V whose droop-limit tip gap is wider than the ball: 1.7
- * ball widths on the refit, 0.585 m for the 0.40 m wide v1.0 ball. Right-hand
- * elements are derived from their left twins with
- * `mirrorX` / `mirrorPath`. Ids: 0/1 flipper mounts, 1xx static walls, 2xx
- * bumpers, 3xx slingshots, 4xx rollover sensors, 5xx lane sensors, 600 drain,
- * 610 the virtual center post (a ball-save sensor).
+ * in a classic inverted-V whose droop-limit tip gap is 1.7 ball widths. Right-hand
+ * elements are derived from their left twins with `mirrorX` / `mirrorPath`. Ids:
+ * 0/1 flipper mounts, 1xx static walls, 2xx bumpers, 3xx slingshots, 4xx rollover
+ * sensors, 5xx lane sensors, 600 drain, 610 the virtual center post (a ball-save
+ * sensor).
  *
  * Wedge rule: a gap between one ball width and one ball width + 0.05 m can catch
- * a ball. A closed gap is not safe either, because a ball can lie on top of it, as
- * it did beside the v1.0 hinges. So table-gaps.test.ts looks for places where a
- * ball could rest, not only for gaps, and trap-sweep.test.ts drops balls all over
- * the table. Run both whenever a position moves.
+ * a ball. A closed gap is not safe either, because a ball can lie on top of it. So
+ * table-gaps.test.ts looks for places where a ball could rest, not only for gaps,
+ * and trap-sweep.test.ts drops balls all over the table. Run both whenever a
+ * position moves.
  */
 export const TABLE_SPEC: TableSpec = [
   {
