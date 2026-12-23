@@ -96,7 +96,7 @@ coverage:
     human_judgment: true
     rationale: "The plan marks this prohibition as a judgment check: read isAllowedRest in src/harness/table-gaps.ts"
 
-duration: 8min
+duration: 7min
 completed: 2026-12-23
 status: complete
 ---
@@ -107,9 +107,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** 8 min
+- **Duration:** 7 min
 - **Started:** 2026-12-23T15:08:18Z
-- **Completed:** 2026-12-23T15:16Z
+- **Completed:** 2026-12-23T15:15Z
 - **Tasks:** 2
 - **Files modified:** 5
 

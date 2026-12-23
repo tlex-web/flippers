@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-04-PLAN.md
-last_updated: "2026-12-23T15:07:14.392Z"
+stopped_at: Completed 08-05-PLAN.md
+last_updated: "2026-12-23T15:15:41.610Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: a4b83a789fb5401a868cbf5029569273faea0769
+state_head: 41df7a09ecd79df87dba0f07d8b727cec974cf77
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 12
+  completed_plans: 13
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 5 of 18
+Plan: 6 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -167,6 +167,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P02 | 4min | 2 tasks | 5 files |
 | Phase 08 P03 | 5min | 2 tasks | 6 files |
 | Phase 08 P04 | 10min | 2 tasks | 9 files |
+| Phase 08 P05 | 7min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -205,6 +206,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: Hits near the ends of a sling's kick face still kick, as in v1.0: about 0.049 m down the inner face and 0.13 m down the inlane face. Both are tested and documented; the inlane one is open in 08 deferred-items.md (08-03).
 - [Phase 08]: The proof of sub-stepping is the CCD-off control on a sweeping bat (flipper-tunnel.test.ts); the FLIP-04 gate hardly notices when sub-stepping is off, because CCD covers for it (08-04).
 - [Phase 08]: turningHits counts a first hit only when the bat turns the way its motor asks, because a hard hit can spin a held bat (08-04).
+- [Phase 08]: table-gaps.test.ts judges the whole table for wedge gaps and resting spots at any ball size; a spot counts unless a ball rolls off it by 12 degrees or more, and only the area below the drain line and the cradle on a raised bat are allowed (08-05).
+- [Phase 08]: v1-layout.ts keeps the v1.0 lower table and slings as frozen data for the failing controls. On that table a 0.10 or 0.09 m ball also has a weaker pocket behind the bat (0-130), which the 08-09 wall behind the hinge closes (08-05).
 
 ### Pending Todos
 
@@ -261,8 +264,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T15:07:13.879Z
-Stopped at: Completed 08-04-PLAN.md
+Last session: 2026-12-23T15:15:41.217Z
+Stopped at: Completed 08-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
