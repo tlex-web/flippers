@@ -72,3 +72,60 @@ While testing the check itself I moved the slings for a moment. With the inlane 
 - Geometry and gaps: `table-gaps.ts` and `spec.ts` at each size. Lean: the `[table]` line of `table-world.test.ts`.
 - Bot: both parts of the soak gate at each size (0.12 m: 13.64 and 16.77 s; 0.10 m: 13.45 and 13.30 s; 0.09 m: 13.79 and 13.35 s). The gate prints each part by itself, so I played the same 800 balls again and pooled them. The means of the parts are the same. For v1.0 this gives the values of 08-08.
 - The bumper radius in the game is `1.1 * 0.2`, which is 0.22000000000000003. The planner's prototype used exactly 0.22, which is enough to change single balls, so its numbers differ a little from these.
+
+## Sorted tests
+
+Plan 08-10, 2026-12-23. The full unit suite on the round 1 tables, at 0.12, 0.10 and 0.09 m. Before: 11, 10 and 10 of 1,729 tests failed. After: none of 1,732, with 24 skipped at each size (23 comparisons with the v1.0 recordings, and the case for an unset ball size).
+
+No failure was a regression of the game, and none was obsolete. No code in `src` outside the tests changed.
+
+| Test | Failed at | Cause | Verdict and fix | Commit |
+|---|---|---|---|---|
+| `ball-search.table.test.ts`, all 4 cases | all | The hinge pocket in which these cases put a ball is gone, so nothing got stuck | Recalibrated: the frozen v1.0 lower table with the 0.2 m ball, at every build size. Ball search is still proven on a ball that is really stuck | `44f5811` |
+| `reactive-table.test.ts`, trough exclusion | all | The test took the trough's first segment, now a short joint behind the hinge, and started the ball 0.22 to 0.28 m from the wall | Recalibrated: the last segment, and a start at the ball radius plus 0.02 to 0.08 m | `766314d` |
+| `reactive-table.test.ts`, bumper 202 | 0.09 m | The test waited for a second event with zero impulse, which the solver sends for some hits only. A drop 0.05 m off center causes it at 0.2, 0.12 and 0.10 m, not at 0.09 m | Recalibrated, no regression: the bumper scores exactly once in every drop. Offsets 0.03 to 0.10 m instead of one. The event comes at 1 of 5 offsets at 0.2 m, and at 4, 5 and 4 of 8 on the refits | `766314d` |
+| `game-e2e.test.ts`, three-ball game | 0.12 m | A hold of 62 steps is the last one that reaches the middle top lane, and this launch missed it | Recalibrated: 61 steps, the middle of the band | `b32ebaa` |
+| `game-e2e.test.ts`, bonus tally | all | The ball drains inside the ball-save window and comes back, so no tally starts. At 0.12 m the 62-step launch missed the lane too | Recalibrated: 61 steps, and the save off. With the save on it still fails at all three sizes. The save has its own cases, which pass | `b32ebaa` |
+| `lamps.test.ts`, inlane arrows | all | The arrow's x was the v1.0 inlane written out as a number | Recalibrated: the middle of lane sensors 500 and 501. The drawing was right already | `94b56b9` |
+| `view-transform.test.ts`, 375 x 812 | 0.10, 0.09 m | The slimmer cabinet is limited by the height under the bar: 356 and 354 px wide instead of 360 | Recalibrated: the test works out the limiting side, and covers both cases on fixed bounds. To look at in session 1 | `996f831` |
+| `collision-event.test.ts`, `addBall`, 2 cases | all | Not in the plan's list. The second ball falls between the bats, and 63 to 67 steps later the first one rolls into it. The test itself refuses two balls that touch | Recalibrated: the second ball falls in the chute, where they cannot meet at any size. The path of the first is still the same to the last bit | `1a6d9b5` |
+| `drain-bot.test.ts`, seeds one after the other | 0.12 m | Not in the plan's list. Over the 5 s limit in both full runs (5.3 and 7.2 s, about 1 s when run alone): ball 1002 lasts 59 s there and is played twice | Recalibrated: seeds 1060 to 1062, together at most 16 s of play. Same checks and as many balls. The limit was not raised | `c20757c` |
+
+Two files passed and were changed with the others, because they used the same launch: `skill-shot-e2e.test.ts` (`1f712a9`) and `presentation.determinism.test.ts` (`35b73bd`), 62 to 61 steps. The script behind the v1.0 recording keeps 62.
+
+### First top lane by hold
+
+A new case in `skill-shot-e2e.test.ts` tries every hold from 0 to 81 steps. On the refits a stronger launch moves the ball from right to middle to left and never back.
+
+| Ball | Right | Middle | Left |
+|---|---|---|---|
+| 0.2 m (v1.0, printed only) | 57 to 59 | 61 to 64, 71 | 60, 68 to 70, 72 |
+| 0.12 m | 57 to 59 | 60 to 62 | 63 to 68 |
+| 0.10 m | 57 to 59 | 60 to 62 | 63 to 67 |
+| 0.09 m | 57 to 59 | 60 to 62 | 63 to 67 |
+
+One step is 8.3 ms, so the middle lane is open for three steps, 25 ms, on the refits and for four on v1.0.
+
+## Failing controls
+
+Every control must fail, or its partner proves nothing. All of them still fail on the refitted tables, so none had to be aimed again. Numbers from the full suites above; the top speeds of the last row were printed by a temporary copy of the test.
+
+| Control | What must go wrong | 0.12 m | 0.10 m | 0.09 m |
+|---|---|---|---|---|
+| Pre-trim sling (`root-shot`) | own-sling failures, more than 0 | 26 | 12 | 12 |
+| Old sling (`sling-pinch`), left and right bat | speed ratio above 1.1 | 1.890, 1.890 | 1.893, 1.426 | **1.311, 1.311** |
+| the same | flips past the limit, of 75 | 9, 9 | 3, 7 | 6, 6 |
+| Walled-off inlane (`root-shot`) | kept flips under 6 per bat | 0, 0 | 0, 0 | 0, 0 |
+| Walled-off inlane (`sling-pinch`), left and right bat | live flips at most 60 of 75 | 0, 0 | 0, 0 | 0, 0 |
+| CCD off on the table (`table-soak`) | cases through a wall, of 4 | 2 | 2 | 2 |
+| CCD off at bumper 202 (`table-soak`) | cases through the bumper, of 6 | 5 | 4 | 4 |
+| CCD off with the kicks live (`reactive-soak`) | failures in 4 cases | 2 | 2 | 2 |
+| v1.0 hinge (`table-gaps`) | pocket beside the hinge, held by | 18.3° | 23.4° | 26.8° |
+| v1.0 hinge (`trap-sweep`), seeds 1, 2, 3 | more than 6 of 150 stuck | 16, 22, 19 | 40, 31, 26 | 42, 35, 30 |
+| Sub-stepping off (`flipper-tunnel`, sweeping bat) | balls through the bat, of 1,000 | 75 | 140 | 185 |
+| Ball search off (`ball-search`), left and right pocket | steps stuck, of 3,000 | 3,000, 3,000 | 3,000, 3,000 | 3,000, 3,000 |
+| `kickbackSpeed: 20` (`reactive-table`) | top speed above 15 m/s | 20.0 | 20.1 | 20.0 |
+
+- The old sling at 0.09 m has the least room, as in 08-07 and 08-09. Its number did not move.
+- Ball search runs with the 0.2 m ball on the v1.0 hinge in every build, so its three columns are the same run.
+- With the normal kickback speed the top speed in the last test is 8.5, 7.2 and 6.9 m/s.
