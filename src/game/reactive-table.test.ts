@@ -7,7 +7,7 @@ import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, CollisionPartnerKind } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { OPEN_FIELD_REGION } from "../table/spec";
+import { BUMPER_RADIUS_M, OPEN_FIELD_REGION } from "../table/spec";
 import {
   deriveKickFace,
   ReactiveElements,
@@ -120,10 +120,10 @@ function bumperCenter(world: PlanckWorld, id: number): { x: number; y: number } 
   return c.center;
 }
 
-/** Drop a ball onto bumper 202 from 1 m above, slightly right of center. */
-function dropOnLowerBumper(rig: Rig): BallId {
+/** Drop a ball onto bumper 202 from 1 m above, `offset` meters right of center. */
+function dropOnLowerBumper(rig: Rig, offset = 0.05): BallId {
   const c = bumperCenter(rig.world, 202);
-  return rig.world.addBall({ x: c.x + 0.05, y: c.y - 1.0 });
+  return rig.world.addBall({ x: c.x + offset, y: c.y - 1.0 });
 }
 
 /** Ball velocity along normalize(ball - bumper center). */
@@ -150,21 +150,38 @@ function runToFirstTouch(rig: Rig): boolean {
 }
 
 describe("bumper rule on the real table (ELEM-01 tracer)", () => {
+  // For some hits the solver sends a second event one step later, with zero impulse.
+  // Whether it does depends on where exactly the ball lands and on its size, so one
+  // drop alone may not show it: 0.05 m off center it comes at 0.2, 0.12 and 0.10 m,
+  // but not at 0.09 m (08-10). So this drops at 0.03 to 0.10 m, as far as the ball
+  // falls past the upper bumpers without touching one: 0.07 m for the 0.2 m ball.
   it("the first touch on bumper 202 scores BUMPER_POINTS exactly once, despite the duplicate event", () => {
-    const rig = makeRig(true);
-    dropOnLowerBumper(rig);
-    expect(runToFirstTouch(rig)).toBe(true);
-    // At the end of the trigger step: exactly one award.
-    expect(rig.gate.score).toBe(BUMPER_POINTS);
-    // On this table the zero-impulse TOI duplicate lands one step later; it is
-    // delivered, and it still scores nothing.
-    const triggerStep = rig.seen.find(isTouch202)?.step ?? -1;
-    rig.run(1);
-    const duplicate = rig.seen.find(
-      (e) => e.elementId === 202 && e.step === triggerStep + 1 && e.normalImpulse === 0,
+    const withDuplicate: string[] = [];
+    let drops = 0;
+    for (let cm = 3; cm <= 10; cm++) {
+      const offset = cm / 100;
+      const rig = makeRig(true);
+      const toUpper = bumperCenter(rig.world, 201).x - bumperCenter(rig.world, 202).x;
+      if (toUpper - offset < BUMPER_RADIUS_M + BALL_RADIUS_M + 0.005) break;
+      drops++;
+      dropOnLowerBumper(rig, offset);
+      expect(runToFirstTouch(rig), `${offset} m off center`).toBe(true);
+      // At the end of the trigger step: exactly one award.
+      expect(rig.gate.score, `${offset} m off center`).toBe(BUMPER_POINTS);
+      const triggerStep = rig.seen.find(isTouch202)?.step ?? -1;
+      rig.run(1);
+      expect(rig.gate.score, `${offset} m off center, a step later`).toBe(BUMPER_POINTS);
+      const duplicate = rig.seen.some(
+        (e) => e.elementId === 202 && e.step === triggerStep + 1 && e.normalImpulse === 0,
+      );
+      if (duplicate) withDuplicate.push(offset.toFixed(2));
+    }
+    console.log(
+      `[bumper] ball=${BALL_RADIUS_M}: second event at offsets ${withDuplicate.join(", ")}`,
     );
-    expect(duplicate).toBeDefined();
-    expect(rig.gate.score).toBe(BUMPER_POINTS);
+    expect(drops).toBeGreaterThanOrEqual(5);
+    // Not vacuous: the event that must score nothing did arrive.
+    expect(withDuplicate.length).toBeGreaterThan(0);
   });
 
   it("one step after the trigger the ball leaves along the outward normal at the kick speed", () => {
@@ -624,29 +641,35 @@ const TROUGH_SEED = 0x0608;
 /** Releases per trough wall (each side). */
 const TROUGH_RELEASES = 6;
 /**
- * Release window along the trough wall, in metres from its top end: the
+ * Release window along the long trough segment, in metres from its top end: the
  * drooped bat covers the wall above about 0.47 m, so a ball released higher
- * would start inside the bat (measured, 06-08 Task 2).
+ * would start inside the bat (measured, 06-08 Task 2). The segment has the same
+ * length, slope and place below the hinge at every ball size (08-09).
  */
 const TROUGH_T_MIN = 0.47;
 const TROUGH_T_MAX = 0.62;
-/** Release depth inside the wall line, ball center to wall (m). */
-const TROUGH_OFFSET_MIN = 0.22;
-const TROUGH_OFFSET_MAX = 0.28;
+/** Release depth inside the wall line, ball center to wall (m): just off the wall. */
+const TROUGH_OFFSET_MIN = BALL_RADIUS_M + 0.02;
+const TROUGH_OFFSET_MAX = BALL_RADIUS_M + 0.08;
 /** Push down the wall at release (m/s). */
 const TROUGH_PUSH_MAX = 1.0;
 
 /**
  * Seeded releases just inside trough wall `wallId` (130 left, 131 right): a
  * point TROUGH_T along the wall from its top, pushed TROUGH_OFFSET toward the
- * playfield center, moving down the wall. Geometry is read from the resolve.
+ * playfield center, moving down the wall. Geometry is read from the resolve; the
+ * last segment is the long one down to the floor. On a refitted table shorter ones
+ * behind the hinge come before it.
  */
 function troughReleases(
   wallId: number,
   rand: () => number,
 ): { x: number; y: number; vx: number; vy: number }[] {
   const probe = new PlanckWorld();
-  const seg = probe.getElements().find((el) => el.id === wallId)?.segments[0];
+  const seg = probe
+    .getElements()
+    .find((el) => el.id === wallId)
+    ?.segments.at(-1);
   if (!seg) throw new Error(`trough wall ${wallId} missing`);
   // Top end first (smaller y).
   const top = seg.a.y < seg.b.y ? seg.a : seg.b;
