@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { CollisionRouter } from "../app/collision-router";
 import type { PlungerPhase } from "../control/plunger-controller";
 import {
+  BALL_RADIUS_M,
   PLUNGER_MAX_SPEED,
   PLUNGER_MIN_SPEED,
   V1_BALL_RADIUS_M,
@@ -121,7 +122,7 @@ describe("GameSession score (GAME-01)", () => {
 const SPAWN: BallSpec = PLUNGER_REST;
 
 /** Radius of the spy balls by default, and the impulses the two kicks come to on it. */
-const RADIUS = 0.2;
+const RADIUS = BALL_RADIUS_M;
 const NUDGE_J = NUDGE_SPEED * ballMass(RADIUS);
 const SEARCH_J = BALL_SEARCH_KICK_SPEED * ballMass(RADIUS);
 

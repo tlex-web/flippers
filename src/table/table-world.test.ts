@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { sweptEscaped } from "../harness/containment";
+import { contactSlop, sweptEscaped } from "../harness/containment";
 import { mulberry32 } from "../harness/prng";
 import {
   BALL_RADIUS_M,
@@ -87,7 +87,7 @@ describe("TABLE_SPEC world", () => {
       if (!b) return;
       expect(Number.isFinite(b.x) && Number.isFinite(b.y)).toBe(true);
       const next: Vec2 = { x: b.x, y: b.y };
-      if (sweptEscaped(prev, next, BALL_RADIUS_M - 0.05, walls)) {
+      if (sweptEscaped(prev, next, BALL_RADIUS_M - contactSlop(BALL_RADIUS_M), walls)) {
         throw new Error(
           `ball escaped at step ${i}: (${prev.x},${prev.y}) -> (${next.x},${next.y})`,
         );
@@ -552,7 +552,7 @@ describe("TABLE_SPEC layout", () => {
         const b = world.getBalls().find((x) => x.id === id);
         if (!b) throw new Error(`${where}: ball vanished`);
         const next: Vec2 = { x: b.x, y: b.y };
-        if (sweptEscaped(prev, next, BALL_RADIUS_M - 0.05, boundary)) {
+        if (sweptEscaped(prev, next, BALL_RADIUS_M - contactSlop(BALL_RADIUS_M), boundary)) {
           throw new Error(`${where}: escaped at step ${i}`);
         }
         prev = next;

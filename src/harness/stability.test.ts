@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { FIXED_DT } from "../physics/constants";
+import { FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import { PROOF_BOX_BALL_RADIUS_M, PROOF_BOX_WORLD } from "../table/spec";
 import type { BallState, PhysicsWorld } from "../physics/types";
@@ -31,22 +31,13 @@ vi.setConfig({ testTimeout: 30_000 });
  *      spontaneous energy gain", not "the check never fires".
  */
 
-// --- Diagnostic mass model (mirrors the adapter + sandbox HUD) -------------- //
+// --- Energy model (the solver's own ball mass) ------------------------------ //
 
 /**
- * Solver density (kg/m²) — mirrors the adapter's `BALL_DENSITY` (planck-world.ts)
- * and the sandbox HUD so this energy series matches the simulated ball. Mass is a
- * positive constant, so it scales the energy's units (J) only and changes NONE of
- * the monotonic/settle conclusions.
+ * Total kinetic energy across all balls: Σ 0.5·m·(vx² + vy²) (the plan's metric).
+ * `ballMass` is a positive constant per ball, so it scales the energy's units (J)
+ * only and changes NONE of the monotonic/settle conclusions.
  */
-const BALL_DENSITY = 1;
-
-/** 2D disk mass = density · area (Box2D computes planar mass the same way). */
-function ballMass(radius: number): number {
-  return BALL_DENSITY * Math.PI * radius * radius;
-}
-
-/** Total kinetic energy across all balls: Σ 0.5·m·(vx² + vy²) (the plan's metric). */
 function totalKineticEnergy(world: PhysicsWorld): number {
   let ke = 0;
   for (const b of world.getBalls()) {

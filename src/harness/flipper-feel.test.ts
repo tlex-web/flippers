@@ -5,6 +5,7 @@ import {
   FLIPPER_HALF_WIDTH_M,
   FLIPPER_LENGTH_M,
   FLIPPER_UP_SPEED,
+  ballMass,
 } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import { PROOF_BOX_BALL_RADIUS_M, PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
@@ -52,14 +53,7 @@ const OPEN_PROOF_BOX: TableSpec = PROOF_BOX_SPEC.filter((el) => el.id !== 3);
  * Claude's discretion, 02-CONTEXT § "Claude's Discretion".)
  */
 
-// --- Mass / energy model (mirrors the adapter + stability.test.ts) ---------- //
-
-const BALL_DENSITY = 1;
-
-/** 2D disk mass = density · area (Box2D computes planar mass the same way). */
-function ballMass(radius: number): number {
-  return BALL_DENSITY * Math.PI * radius * radius;
-}
+// --- Energy model (same metric as stability.test.ts) ------------------------ //
 
 /** Total kinetic energy across all balls: Σ 0.5·m·(vx² + vy²). */
 function totalKineticEnergy(world: PhysicsWorld): number {

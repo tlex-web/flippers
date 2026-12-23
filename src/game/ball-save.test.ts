@@ -14,11 +14,14 @@ import { BALL_SAVE_BLINK_STEPS, BALL_SAVE_STEPS } from "./tuning";
 /** Inside the chute: the plunger lane centre. */
 const IN_CHUTE_X = 3.15;
 
-/** Just clear of the chute: 2.69 + 0.2 = 2.89 < 2.9. */
-const CLEAR_X = 2.69;
+/** Just clear of the chute: the ball's edge is 0.01 m left of the chute line. */
+const CLEAR_X = CHUTE_X - BALL_RADIUS_M - 0.01;
 
-/** On the line: 2.70 + 0.2 = 2.9, not strictly less, so not clear. */
-const ON_LINE_X = 2.7;
+/**
+ * One double past the line (2 * EPSILON is the gap between doubles from 2 to 4):
+ * the ball's edge is not strictly left of it, so not clear.
+ */
+const ON_LINE_X = CHUTE_X - BALL_RADIUS_M + 2 * Number.EPSILON;
 
 /** A save armed and started on its first update. */
 function started(): BallSave {
@@ -41,7 +44,7 @@ describe("BallSave chute-exit start (D-09, research Pitfall 3)", () => {
     expect(s.canSave()).toBe(false);
   });
 
-  it("update(2.69) starts it (2.89 < 2.9)", () => {
+  it("a ball 0.01 m clear of the chute line starts it", () => {
     const s = new BallSave();
     s.arm();
     s.update(CLEAR_X);
@@ -49,7 +52,7 @@ describe("BallSave chute-exit start (D-09, research Pitfall 3)", () => {
     expect(s.canSave()).toBe(true);
   });
 
-  it("update(2.70) does not start it (2.9 is not strictly left of the chute line)", () => {
+  it("a ball one double past the chute line does not start it", () => {
     const s = new BallSave();
     s.arm();
     s.update(ON_LINE_X);
@@ -58,7 +61,7 @@ describe("BallSave chute-exit start (D-09, research Pitfall 3)", () => {
   });
 
   it("a ball exactly on the line (x + BALL_RADIUS_M === CHUTE_X in floating point) does not start it: the test is strict", () => {
-    // 2.70 + 0.2 is 2.9000000000000004 in binary floating point, so it cannot
+    // ON_LINE_X sums to just past CHUTE_X in binary floating point, so it cannot
     // tell < from <=; CHUTE_X - BALL_RADIUS_M sums back to CHUTE_X exactly.
     const x = CHUTE_X - BALL_RADIUS_M;
     expect(x + BALL_RADIUS_M).toBe(CHUTE_X);

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
-import { ballMass } from "../physics/constants";
+import { BALL_RADIUS_M, V1_BALL_RADIUS_M, ballMass } from "../physics/constants";
 import type {
   BallId,
   BallState,
@@ -42,7 +42,7 @@ import {
  * simulated step is router.dispatch() then reactive.service(), as in main.ts.
  */
 
-const BALL_R = 0.2;
+const BALL_R = BALL_RADIUS_M;
 const BUMPER_R = 0.22;
 
 /** Tiny inline table: three bumpers and one wall. */
@@ -384,10 +384,11 @@ describe("ReactiveElements slingshot filter (ELEM-02)", () => {
     expect(rig.world.impulses).toHaveLength(0);
   });
 
-  it("a rolling contact on the face (0.0015) never kicks or scores", () => {
+  it("a rolling contact on the face (0.0015 for the v1.0 ball) never kicks or scores", () => {
     const rig = makeRig(TABLE_SPEC);
     rig.world.addBall(0, 1.15, 4.07);
-    rig.step([ev("slingshot", 300, 0.0015, 0, FACE_STRIKE.x, FACE_STRIKE.y)]);
+    const rolling = (0.0015 / ballMass(V1_BALL_RADIUS_M)) * ballMass(BALL_RADIUS_M);
+    rig.step([ev("slingshot", 300, rolling, 0, FACE_STRIKE.x, FACE_STRIKE.y)]);
     expect(rig.gate.awards).toHaveLength(0);
     expect(rig.world.impulses).toHaveLength(0);
   });

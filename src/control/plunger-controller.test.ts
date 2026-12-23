@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  BALL_RADIUS_M,
   FIXED_DT,
   PLUNGER_AXIS,
   PLUNGER_CHARGE_RATE,
@@ -27,7 +28,7 @@ interface ImpulseCall {
 }
 
 /** Radius of the scripted ball, and the impulses its two launch speeds come to. */
-const RADIUS = 0.2;
+const RADIUS = BALL_RADIUS_M;
 const MIN_IMPULSE = PLUNGER_MIN_SPEED * ballMass(RADIUS);
 const MAX_IMPULSE = PLUNGER_MAX_SPEED * ballMass(RADIUS);
 

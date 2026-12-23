@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { sweptEscaped } from "../harness/containment";
+import { contactSlop, sweptEscaped } from "../harness/containment";
 import {
   BALL_RADIUS_M,
   FIXED_DT,
@@ -31,8 +31,8 @@ vi.setConfig({ testTimeout: 30_000 });
  * The chute's wall x and top y are read from the resolved `chute` element, so
  * the proof follows the spec rather than duplicating its numbers.
  *
- * Containment uses the same `BALL_RADIUS_M - 0.05` swept radius as the table
- * flow proofs: the chute lane leaves 0.05 m of side clearance by design.
+ * Containment sweeps the ball radius minus its contact slop, as the table flow
+ * proofs do. For a 0.2 m ball the slop equals the chute lane's side clearance.
  */
 
 /** Steps until a held charge reaches the cap (the clamp lands on this step). */
@@ -83,7 +83,7 @@ function makeRig(): Rig {
     if (n !== 1) throw new Error(`expected exactly 1 fixed step, got ${n}`);
     const b = ball();
     const next: Vec2 = { x: b.x, y: b.y };
-    if (sweptEscaped(prev, next, BALL_RADIUS_M - 0.05, boundary)) {
+    if (sweptEscaped(prev, next, BALL_RADIUS_M - contactSlop(BALL_RADIUS_M), boundary)) {
       throw new Error(
         `ball escaped at step ${stepNo}: (${prev.x},${prev.y}) -> (${next.x},${next.y})`,
       );

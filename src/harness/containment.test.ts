@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 
-import { flipperSweptTunnel, sweptEscaped, sweptEscapedForBall } from "./containment";
+import { contactSlop, flipperSweptTunnel, sweptEscaped, sweptEscapedForBall } from "./containment";
 import type { BallState, Segment, Vec2 } from "../physics/types";
+import { PROOF_BOX_BALL_RADIUS_M } from "../table/spec";
 
 /**
  * The swept containment invariant is the correctness core of the tunnel-proof
@@ -21,12 +22,27 @@ const OUTER: Segment[] = [seg(0, 0, 2, 0), seg(2, 0, 2, 3), seg(2, 3, 0, 3), seg
 const THIN = seg(0.2, 2.0, 0.8, 2.0);
 const WALLS: readonly Segment[] = [...OUTER, THIN];
 
-const RADIUS = 0.2;
+/** These walls copy the proof box, so the ball is the proof box's too. */
+const RADIUS = PROOF_BOX_BALL_RADIUS_M;
 
 /** Naive "is the center inside the box AABB" check — the INSUFFICIENT one. */
 function naiveCenterInside(p: Vec2): boolean {
   return p.x >= 0 && p.x <= 2 && p.y >= 0 && p.y <= 3;
 }
+
+describe("contactSlop — solver slop follows the ball radius", () => {
+  it("is exactly 0.05 m for a 0.2 m ball", () => {
+    expect(contactSlop(0.2)).toBe(0.05);
+  });
+
+  it.each([
+    [0.12, 0.03],
+    [0.1, 0.025],
+    [0.09, 0.0225],
+  ])("a %s m ball gets a quarter of its radius, %s m", (radius, slop) => {
+    expect(contactSlop(radius)).toBeCloseTo(slop, 12);
+  });
+});
 
 describe("sweptEscaped — swept containment invariant", () => {
   it("returns false for a contained path clear of every wall", () => {
@@ -92,7 +108,7 @@ describe("flipperSweptTunnel — intra-step swept-sector flipper check", () => {
   const PIVOT: Vec2 = { x: 0, y: 0 };
   const LENGTH = 1;
   const HALF_WIDTH = 0.05;
-  const R = 0.2; // clearance = R + HALF_WIDTH = 0.25
+  const R = PROOF_BOX_BALL_RADIUS_M; // clearance = R + HALF_WIDTH = 0.25
 
   it("catches an intra-step tunnel that a POST-step-only centerline check MISSES", () => {
     // The bat rotates from angle 0 -> 0.6 rad during the step. A fast ball

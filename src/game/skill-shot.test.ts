@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { isRestingInZone, PLUNGER_REST_SPEED_EPS } from "../control/plunger-controller";
+import { BALL_RADIUS_M } from "../physics/constants";
 import type { BallState } from "../physics/types";
 import { PLUNGER_ZONE } from "../table/spec";
 import { SkillShot } from "./skill-shot";
@@ -27,7 +28,7 @@ function idle(s: SkillShot, n: number): void {
 
 /** A ball snapshot at (x, y) moving at `speed` m/s along +x. */
 function ballAt(x: number, y: number, speed: number): BallState {
-  return { id: 1, x, y, vx: speed, vy: 0, radius: 0.2, angle: 0 };
+  return { id: 1, x, y, vx: speed, vy: 0, radius: BALL_RADIUS_M, angle: 0 };
 }
 
 const CX = (PLUNGER_ZONE.minX + PLUNGER_ZONE.maxX) / 2;

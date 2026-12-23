@@ -22,6 +22,27 @@
 
 import type { BallState, PhysicsWorld, Segment, Vec2 } from "../physics/types";
 
+/** Solver slop as a fraction of the ball radius (see `contactSlop`). */
+export const CONTACT_SLOP_RATIO = 0.25;
+
+/**
+ * Solver-slop tolerance (m) to subtract from a ball's radius before the swept
+ * check: a quarter of the radius, which is 0.05 m for a 0.2 m ball.
+ *
+ * Box2D/Planck keep contacting bodies separated only to within a small "linear
+ * slop" (~5 mm) and can transiently penetrate a hair deeper right after a hard
+ * impact before the position solver corrects — so a legitimately resting or
+ * bouncing ball sits at a center-to-wall distance of `radius − (a few mm)`. A
+ * STRICT `radius` check would mis-read that as an escape. Comparing against
+ * `radius − contactSlop(radius)` contains real solver slop, while a genuine
+ * tunnel (a full crossing → center-to-wall distance ≈ 0) still trips far clear
+ * of the slop band — no false greens. At 0.2 m the value matches the
+ * resting-contact epsilon of the smoke test.
+ */
+export function contactSlop(radius: number): number {
+  return CONTACT_SLOP_RATIO * radius;
+}
+
 /** Axis-aligned bounds of a set of wall segments. */
 interface Bounds {
   minX: number;

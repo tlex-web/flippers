@@ -22,7 +22,7 @@ import { FIXED_DT, FLIPPER_LOWER_ANGLE, FLIPPER_UPPER_ANGLE } from "../physics/c
 import { PlanckWorld } from "../physics/planck-world";
 import { PROOF_BOX_SPEC, PROOF_BOX_WORLD } from "../table/spec";
 import type { TableSpec } from "../table/spec";
-import { flipperSweptTunnel, sweptEscaped } from "./containment";
+import { contactSlop, flipperSweptTunnel, sweptEscaped } from "./containment";
 import { mulberry32 } from "./prng";
 import type { FlipperState, PhysicsWorld, Segment, Vec2 } from "../physics/types";
 
@@ -188,20 +188,6 @@ export interface SoakResult {
 }
 
 // --- Sweep tuning ---------------------------------------------------------- //
-
-/**
- * Solver-slop tolerance (m) subtracted from the ball radius before the swept
- * check. Box2D/Planck keep contacting bodies separated only to within a small
- * "linear slop" (~5 mm) and can transiently penetrate a hair deeper right after
- * a hard impact before the position solver corrects — so a legitimately
- * resting/bouncing ball sits at a center-to-wall distance of `radius − (a few
- * mm)`. A STRICT `radius` check would mis-read that as an escape. Comparing
- * against `radius − CONTACT_SLOP` contains real solver slop while a genuine
- * tunnel (a full crossing → center-to-wall distance ≈ 0) still trips far clear
- * of the slop band. 0.05 m matches the resting-contact epsilon already used by
- * the smoke test and is a quarter of the 0.2 m radius — no false greens.
- */
-const CONTACT_SLOP = 0.05;
 
 /** Clearance (m) beyond the ball radius keeping a launch origin off every wall. */
 const LAUNCH_MARGIN = 0.05;
@@ -534,8 +520,8 @@ function runCase(
     radius: ballRadius,
   });
 
-  // Swept check uses a slop-aware effective radius (see CONTACT_SLOP).
-  const effRadius = ballRadius - CONTACT_SLOP;
+  // Swept check uses a slop-aware effective radius (see `contactSlop`).
+  const effRadius = ballRadius - contactSlop(ballRadius);
   const totalSteps = Math.max(1, Math.round(config.durationSeconds / FIXED_DT));
 
   let prevX = launch.originX;

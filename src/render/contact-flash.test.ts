@@ -4,6 +4,7 @@ import { CollisionRouter } from "../app/collision-router";
 import { CueFeedback, CueQueue, type FlashSink } from "../app/cue-queue";
 import { ReactiveElements, type ReactiveWorld, type RulesGate } from "../game/reactive-elements";
 import { SLING_MIN_IMPULSE } from "../game/tuning";
+import { BALL_RADIUS_M, V1_BALL_RADIUS_M, ballMass } from "../physics/constants";
 import type { BallState, CollisionEvent, CollisionPartnerKind } from "../physics/types";
 import { resolve } from "../table/resolve";
 import { TABLE_SPEC } from "../table/spec";
@@ -98,9 +99,12 @@ describe("ContactFlash passive-surface rule (RND-03)", () => {
     expect(sink.records).toBe(peaks(100));
   });
 
-  it("rolling (0.0015) and resting (0.0048) contacts record nothing", () => {
+  it("rolling and resting contacts (0.0015 and 0.0048 for the v1.0 ball) record nothing", () => {
     const { bus, sink } = rig();
-    bus.step([ev("wall", 100, 0.0015), ev("wall", 100, 0.0048)]);
+    // Measured on the v1.0 ball; both impulses scale with the ball's mass.
+    const rolling = (0.0015 / ballMass(V1_BALL_RADIUS_M)) * ballMass(BALL_RADIUS_M);
+    const resting = (0.0048 / ballMass(V1_BALL_RADIUS_M)) * ballMass(BALL_RADIUS_M);
+    bus.step([ev("wall", 100, rolling), ev("wall", 100, resting)]);
     expect(sink.records).toBe("");
   });
 

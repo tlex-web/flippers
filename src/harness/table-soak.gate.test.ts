@@ -14,7 +14,7 @@ import type { SoakConfig } from "./soak";
  * CI tuning; the defaults ARE the full gate.
  *
  * A red run means the spec has a seam gap, a narrow wedge or a coarse arc
- * chord: fix the geometry, never the invariant, CONTACT_SLOP or the speeds.
+ * chord: fix the geometry, never the invariant, contactSlop or the speeds.
  */
 
 const DEFAULT_DURATION_SECONDS = 3;

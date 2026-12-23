@@ -10,6 +10,7 @@ import {
   type GameSessionWorld,
   type SaveKind,
 } from "../game/game-session";
+import { BALL_RADIUS_M } from "../physics/constants";
 import type { BallId, CollisionEvent } from "../physics/types";
 import { PLUNGER_REST } from "../table/spec";
 import {
@@ -919,7 +920,7 @@ describe("PresentationObserver over a real GameSession: the kickback grace re-se
       },
       // Every ball sits at x = 0, clear of the chute: the save timer starts at once.
       getBalls: () =>
-        [...live].map((id) => ({ id, x: 0, y: 0, vx: 0, vy: 0, radius: 0.2, angle: 0 })),
+        [...live].map((id) => ({ id, x: 0, y: 0, vx: 0, vy: 0, radius: BALL_RADIUS_M, angle: 0 })),
       applyImpulse: () => {},
     };
     let batch: CollisionEvent[] = [];
