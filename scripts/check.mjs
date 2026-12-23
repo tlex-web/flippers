@@ -2,6 +2,7 @@
 //
 //   npm run check                      typecheck, lint, format, soak, then test
 //   npm run check -- --build           the same, plus build and dev-server
+//   npm run check -- --sizes           the same, plus one headless ball at each candidate size
 //   npm run check -- --only lint,test  just the named checks
 //
 // Two switches prove that the runner cannot hide a failure. Each must exit 1:
@@ -10,7 +11,8 @@
 //
 // The soak and test checks also fail when one of their gates or probes printed no
 // `[activity]` line (src/harness/activity.ts): a gate that says nothing may have
-// checked nothing.
+// checked nothing. A size check also fails when its line names another ball size
+// than the one asked for.
 //
 // Stage 1 runs side by side. The unit suite uses every core and times out next to
 // other work, so it runs alone in stage 2, and runs even when stage 1 failed.
@@ -29,10 +31,16 @@ const VITEST = ["node_modules/vitest/vitest.mjs", "run", "--reporter=default"];
 /** The one test of replay-v1.test.ts that compares nothing: `-t` on it skips the rest. */
 const FILE_SET_TEST = "there is exactly one recording per scenario, made on the v1.0 packages";
 
+/** The ball radii Phase 8 chooses from, as the names of the size checks spell them. */
+const CANDIDATE_SIZES = ["0.12", "0.10", "0.09"];
+const SIZE_NOTE =
+  "The size checks play one ball each. The full suite is not expected to pass at these sizes until Phase 8.";
+
 /**
  * Each check is Node running the tool's own entry file, with no shell, so it
  * behaves the same in Git Bash and PowerShell. `vitest: true` applies the two
  * extra rules of `vitestProblems`; `activity` names who must report activity.
+ * `optional` is the switch that adds the check; `ballRadius` is the ball it plays.
  */
 const CHECKS = {
   typecheck: { stage: 1, args: ["node_modules/typescript/bin/tsc", "--noEmit"] },
@@ -44,8 +52,21 @@ const CHECKS = {
     args: [...VITEST, "--config", "vitest.gate.config.ts", "--testTimeout=900000"],
     activity: ["soak", "table-soak", "flipper-tunnel", "reactive-table-soak"],
   },
-  build: { stage: 1, optional: true, args: ["node_modules/vite/bin/vite.js", "build"] },
-  "dev-server": { stage: 1, optional: true, args: [SELF, "--dev-server-probe"] },
+  build: { stage: 1, optional: "--build", args: ["node_modules/vite/bin/vite.js", "build"] },
+  "dev-server": { stage: 1, optional: "--build", args: [SELF, "--dev-server-probe"] },
+  ...Object.fromEntries(
+    CANDIDATE_SIZES.map((ballRadius) => [
+      `size-${ballRadius}`,
+      {
+        stage: 1,
+        optional: "--sizes",
+        vitest: true,
+        args: [...VITEST, "src/sandbox/ball-size.test.ts"],
+        activity: ["ball-size"],
+        ballRadius,
+      },
+    ]),
+  ),
   test: {
     stage: 2,
     vitest: true,
@@ -59,6 +80,7 @@ const CHECKS = {
       "root-shot",
       "sling-pinch",
       "ball-search",
+      "ball-size",
     ],
   },
 };
@@ -70,12 +92,16 @@ const RED_SKIP = {
   args: [...VITEST, "src/harness/replay-v1.test.ts", "-t", FILE_SET_TEST],
 };
 
-/** The caller's environment without the ball-size override, which would change the results. */
-function childEnv() {
+/**
+ * The caller's environment with the ball size this check asks for. A size the
+ * caller set is always dropped, because it would change the results.
+ */
+function childEnv(ballRadius) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
     if (key.toUpperCase() === "VITE_BALL_RADIUS_M") delete env[key];
   }
+  if (ballRadius !== undefined) env.VITE_BALL_RADIUS_M = ballRadius;
   return env;
 }
 
@@ -108,13 +134,21 @@ function activityProblems(lines, expected) {
     .map((name) => `no [activity] line from ${name}`);
 }
 
+/** One problem per `[activity]` line that names no ball or another one than `asked`. */
+function sizeProblems(lines, asked) {
+  return lines
+    .map((line) => / ball=([^:\s]*):/.exec(line)?.[1])
+    .filter((ran) => Number(ran) !== Number(asked))
+    .map((ran) => `asked for ${asked} m, ran at ${ran} m`);
+}
+
 function run(name, check) {
   return new Promise((done) => {
     const start = performance.now();
     let output = "";
     const child = spawn(process.execPath, check.args, {
       cwd: ROOT,
-      env: childEnv(),
+      env: childEnv(check.ballRadius),
       stdio: ["ignore", "pipe", "pipe"],
     });
     for (const stream of [child.stdout, child.stderr]) {
@@ -129,6 +163,8 @@ function run(name, check) {
       const problems = check.vitest ? vitestProblems(plain) : [];
       const activity = check.activity ? activityLines(plain) : [];
       if (check.activity) problems.push(...activityProblems(activity, check.activity));
+      if (check.ballRadius !== undefined)
+        problems.push(...sizeProblems(activity, check.ballRadius));
       const seconds = ((performance.now() - start) / 1000).toFixed(1);
       const ok = exit === 0 && !problems.length;
       done({ name, exit, seconds, problems, activity, output: plain, ok });
@@ -195,7 +231,9 @@ function select(argv) {
     if (arg === "--only") {
       only = (argv[++i] ?? "").split(",").filter(Boolean);
       if (only.length === 0) throw new Error("--only needs a comma-separated list of checks");
-    } else if (["--build", "--with-failing-check", "--with-skipped-tests"].includes(arg)) {
+    } else if (
+      ["--build", "--sizes", "--with-failing-check", "--with-skipped-tests"].includes(arg)
+    ) {
       switches.add(arg);
     } else {
       throw new Error(`unknown option "${arg}"`);
@@ -207,7 +245,7 @@ function select(argv) {
     throw new Error(`unknown check "${unknown.join('", "')}". Known: ${names.join(", ")}`);
   }
   const chosen = Object.entries(CHECKS).filter(([name, check]) =>
-    only ? only.includes(name) : !check.optional || switches.has("--build"),
+    only ? only.includes(name) : !check.optional || switches.has(check.optional),
   );
   if (switches.has("--with-failing-check")) chosen.push(["red-control", RED_CONTROL]);
   if (switches.has("--with-skipped-tests")) chosen.push(["red-skip", RED_SKIP]);
@@ -227,6 +265,7 @@ async function main(argv) {
     const failed = r.problems.length > 0 ? ` FAILED: ${r.problems.join(", ")}` : "";
     console.log(`${r.name} exit ${r.exit} ${r.seconds}s${failed}`);
   }
+  if (chosen.some(([, check]) => check.ballRadius !== undefined)) console.log(SIZE_NOTE);
   for (const r of results.filter((r) => r.activity.length > 0)) {
     console.log(`\n${r.name}:\n${r.activity.join("\n")}`);
   }
