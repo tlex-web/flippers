@@ -106,7 +106,7 @@ coverage:
     human_judgment: true
     rationale: "The plan marks these prohibitions as judgment checks. Today: TARGET_RECORDS is empty, and spec.ts is in none of the four commits"
 
-duration: 23min
+duration: 21min
 completed: 2026-12-23
 status: complete
 ---
@@ -117,9 +117,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** 23 min
+- **Duration:** 21 min
 - **Started:** 2026-12-23T15:29:37Z
-- **Completed:** 2026-12-23T15:52Z
+- **Completed:** 2026-12-23T15:50Z
 - **Tasks:** 3
 - **Files modified:** 9
 
@@ -234,7 +234,7 @@ The three kicks are read one step after the hit, so gravity and damping have alr
 ### Differences from the plan's text
 
 - **One acceptance criterion cannot be met at 0.10 m.** The plan wants the whole probe to pass there on the old layout with an open record. That layout keeps 0 inlane flips per bat at 0.10 m (the plan's own table says so), and the plan also says that no record can excuse the liveness floor. With the record, the 50% test itself passes at 0.10 m and prints MISSED, and two liveness tests still fail. At 0.09 m, where 9 flips per bat are kept, the whole file passes with a record and fails when 0.09 m is the size that ships.
-- **The old-sling control in sling-pinch has lower ratios than the plan names.** The plan let me add the table to the control's key. I also gave the old sling its own control with the same drop point, because on a refit table the two drops would differ by up to 0.2 m, and part of the ratio would come from that. On the refit formulas the control still fails at every size:
+- **The old-sling control in sling-pinch has lower ratios than the plan names.** The plan let me add the table to the control's key. I also gave the old sling its own control with the same drop point, because on a refit table the two drops would differ by about 0.2 m, and part of the ratio would come from that. On the refit formulas the control still fails at every size:
 
 | Ball | Plan's ratio | Ratio with an equal drop, left / right | Pinched flips, left / right |
 |---|---|---|---|

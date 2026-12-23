@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 08
 current_phase_name: Smaller Ball & Table Refit
 status: executing
-stopped_at: Completed 08-06-PLAN.md
-last_updated: "2026-12-23T15:26:40.954Z"
+stopped_at: Completed 08-07-PLAN.md
+last_updated: "2026-12-23T15:50:47.233Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 08 execution started
-state_head: 85800abc9093be9f909d012763e9f28e4f33f9bf
+state_head: 5c8b2e0f49a00e3b7a8b14181b0901c9cd166ebf
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 26
-  completed_plans: 14
+  completed_plans: 15
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 08 (Smaller Ball & Table Refit) — EXECUTING
-Plan: 7 of 18
+Plan: 8 of 18
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 08 execution started
 
@@ -169,6 +169,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 08 P04 | 10min | 2 tasks | 9 files |
 | Phase 08 P05 | 7min | 2 tasks | 5 files |
 | Phase 08 P06 | 9 min | 3 tasks | 8 files |
+| Phase 08 P07 | 21min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -211,6 +212,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: v1-layout.ts keeps the v1.0 lower table and slings as frozen data for the failing controls. On that table a 0.10 or 0.09 m ball also has a weaker pocket behind the bat (0-130), which the 08-09 wall behind the hinge closes (08-05).
 - [Phase 08]: The hidden world step in addBall is gone in every world but the v1.0 replays (primeStep, deleted in 08-14) (08-06).
 - [Phase 08]: Two balls that touch the same bat do change each other's path; that is real contact, not an effect of addBall (08-06).
+- [Phase 08]: The root-shot probe is frozen: drop rule, bands and 50% goal do not change after 08-07, and v1.0's table must give exactly 10 of 142 at every build size (08-07).
+- [Phase 08]: A missed goal passes only on record in target-records.ts, reads MISSED, and never passes at the size that ships without the user's words (08-07).
+- [Phase 08]: sling-pinch compares the old sling with a control that has the same drop point; its ratios on the refit formulas are 1.3 to 1.9 (08-07).
 
 ### Pending Todos
 
@@ -267,8 +271,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T15:26:40.298Z
-Stopped at: Completed 08-06-PLAN.md
+Last session: 2026-12-23T15:50:46.760Z
+Stopped at: Completed 08-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
