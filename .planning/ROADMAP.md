@@ -112,7 +112,7 @@ Plans:
 **Planning notes**:
   - Ball size, slings, hinges and hinge pockets, lanes, drain gap and chute width are one change, tuned together. A first round on the old layout may narrow the range, but the size is not picked there.
   - The drain gap is 0.585 m at rest: 1.5 ball widths today, and 2.4 to 3.3 at the candidate sizes. Left alone, the center drain gets much harsher.
-  - The chute must be narrow enough that two balls can only stack, never sit side by side; multiball needs this later. Bumpers keep their 0.22 m radius instead of shrinking with the ball.
+  - The chute must be narrow enough that two balls can only stack, never sit side by side; multiball needs this later. Bumpers keep their 0.22 m radius instead of shrinking with the ball. Today they still shrink (`BUMPER_RADIUS_M` in `spec.ts` is 1.1 times the ball), so fix this before comparing sizes by eye.
   - The hidden world step inside `addBall` is removed here as its own commit, before the size changes. Look into the `sling-pinch` failure it causes first; the fallback is to skip the step only while another ball is live.
   - Re-prove each deliberately failing control at the new size before trusting its passing partner, and sort failing tests one by one (recalibrate, real regression, obsolete). Never bulk-update expected values.
   - Keep the `v1.0` tag playable for side-by-side comparison. It points at `be2a2e4`, the shipped commit, since 2026-12-23; before that it pointed at a commit without a table. New v1.0 replays are recorded on `ec3f8e2`, which has the recorder.

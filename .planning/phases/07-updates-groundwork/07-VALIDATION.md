@@ -52,7 +52,7 @@ Each row's command is the task's `<automated>` block. `[rec]` is the check that 
 | 07-05-T1 | 05 | 5 | MAINT-02 | T-07-12 | Tolerances follow the radius and stay the same at 0.2 m | unit + replay + grep | plan 07-05, task 1 | ✅ | ✅ green |
 | 07-06-T1 | 06 | 6 | MAINT-01, MAINT-02 | T-07-15, T-07-16 | Every gate and probe reports its counts and fails at zero | unit + gate | plan 07-06, task 1; `npm run soak` | ✅ | ✅ green |
 | 07-07-T1 | 07 | 7 | MAINT-02 | T-07-14, T-07-22 | Bad sizes stop the build; the suite runs at the small sizes | build + unit | plan 07-07, task 1 | ✅ | ✅ green |
-| 07-08-T1 | 08 | 8 | MAINT-02 | T-07-20 | Serve, plunge, flips, drain and game over at each size | headless game | `npm run check -- --sizes` | ✅ `src/sandbox/ball-size.test.ts` | ✅ green |
+| 07-08-T1 | 08 | 8 | MAINT-02 | T-07-20 | Serve, plunge, flips and the first drain at each size | headless game | `npm run check -- --sizes` | ✅ `src/sandbox/ball-size.test.ts` | ✅ green |
 | 07-08-T2 | 08 | 8 | MAINT-02 | T-07-18, T-07-19 | N/A | browser | see Manual-Only | n/a | ✅ done |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
@@ -85,7 +85,7 @@ These do not leave a Phase 7 requirement untested. All are owned by Phase 8 and 
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| The game runs in a browser at 0.2, 0.12, 0.10 and 0.09 m | MAINT-02 | Rendering and frame pace need a real browser | Done 2026-12-23 with scripted play in Chromium, about 8 s per size: median frame 16.6 to 16.7 ms, no console messages. Game over was not reached in the browser; `ball-size.test.ts` covers it |
+| The game runs in a browser at 0.2, 0.12, 0.10 and 0.09 m | MAINT-02 | Rendering and frame pace need a real browser | Done 2026-12-23 with scripted play in Chromium, about 8 s per size: median frame 16.6 to 16.7 ms, no console messages. Game over was not reached in the browser, and `ball-size.test.ts` stops at the first drain. The verifier played 40 scripted three-ball games per size to game over, in a copy; no committed test does. In these builds the bumpers are 1.1 times the ball (0.11 m at 0.10 m), not 0.22 m |
 | `npm run check` refuses a ball size set in a real env file | MAINT-02 | A guard keeps Claude away from env files. The rule is proven with a stubbed loader only | Put `VITE_BALL_RADIUS_M=0.1` in a local env file in the project folder, run `npm run check -- --only test`. It must stop at once and name the setting. Delete the file. **Not run yet** |
 
 ---
