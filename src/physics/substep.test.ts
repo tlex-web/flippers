@@ -26,8 +26,9 @@ import { PROOF_BOX_BALL_RADIUS_M, PROOF_BOX_WORLD } from "../table/spec";
  *   4. Collision events ACCUMULATE across sub-steps: a ball in contact during a
  *      sub-stepped (N ≥ 2) step still drains ≥ 1 event — the sub-step loop does
  *      not swallow post-solve events (threat T-02-08).
- *   5. The limit and the cap belong to one world and follow its ball radius
- *      (threat T-07-11), and a radius that is not a positive number is refused.
+ *   5. The limit and the cap belong to one world and follow the smaller of its
+ *      ball radius and its smallest live ball (threats T-07-11, T-08-10). A radius
+ *      that is not a positive number is refused, by the world and by `addBall`.
  *
  * `PlanckWorld` is only CONSTRUCTED here (no `planck` symbol is imported — the
  * single-import invariant, D-05). `lastSubStepCount` is a concrete-class diagnostic
@@ -219,5 +220,47 @@ describe("each world has its own ball radius and sub-step limit", () => {
     const make = (): PlanckWorld => new PlanckWorld({ ...PROOF_BOX_WORLD, ballRadius });
     expect(make).toThrow(RangeError);
     expect(make).toThrow(String(ballRadius));
+  });
+});
+
+describe("sub-steps follow the smallest live ball, and addBall checks its radius (07 IN-02)", () => {
+  /** A 0.2 m world with one ball per radius, side by side above the bats. */
+  function worldWithBalls(...radii: number[]): PlanckWorld {
+    const world = new PlanckWorld(PROOF_BOX_WORLD);
+    radii.forEach((radius, i) => world.addBall({ x: 0.5 + 0.5 * i, y: 0.3, radius }));
+    return world;
+  }
+
+  it.each([0, -1, NaN, Infinity])(
+    "addBall refuses a radius of %s before anything is added",
+    (radius) => {
+      const world = new PlanckWorld(PROOF_BOX_WORLD);
+      const add = (): number => world.addBall({ x: 1, y: 0.5, radius });
+      expect(add).toThrow(RangeError);
+      expect(add).toThrow(String(radius));
+      expect(world.getBalls()).toHaveLength(0);
+      expect(world.addBall({ x: 1, y: 0.5 })).toBe(0);
+    },
+  );
+
+  it("a small ball in a 0.2 m world raises the count, past the 0.2 m cap if it must", () => {
+    expect(peakSubStepsSideBySide([worldWithBalls(0.1), worldWithBalls(0.2, 0.05)])).toEqual([
+      subStepsFor(FLIPPER_UP_SPEED, 0.1),
+      subStepsFor(FLIPPER_UP_SPEED, 0.05),
+    ]);
+    expect(subStepsFor(FLIPPER_UP_SPEED, 0.1)).toBe(3);
+    expect(subStepsFor(FLIPPER_UP_SPEED, 0.05)).toBeGreaterThan(N_MAX);
+  });
+
+  it("the count goes back when the small ball is removed", () => {
+    const world = worldWithBalls(0.1, 0.2);
+    expect(peakSubStepsSideBySide([world])).toEqual([3]);
+    world.removeBall(0);
+    expect(peakSubStepsSideBySide([world])).toEqual([N_AT_UP_SPEED]);
+  });
+
+  it("two balls of the world's size, larger balls and an empty world use the world's own limit", () => {
+    const worlds = [worldWithBalls(0.2, 0.2), worldWithBalls(0.24), worldWithBalls()];
+    expect(peakSubStepsSideBySide(worlds)).toEqual([N_AT_UP_SPEED, N_AT_UP_SPEED, N_AT_UP_SPEED]);
   });
 });
