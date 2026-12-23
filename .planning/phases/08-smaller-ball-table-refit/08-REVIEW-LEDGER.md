@@ -58,4 +58,48 @@ Everything was measured again on that commit, see "Final" in 08-MEASUREMENTS.md.
 | 08-09 | The right orbit is entered 4 of 144 times at 0.12 m, exactly the minimum | No finding. That size does not ship. 0.10 m gives 11 |
 | 08-15 | The FLIP-04 gate no longer runs at 0.12 and 0.09 m | No finding. Neither ships, `flipper-tunnel.test.ts` runs both, and the gate's run at both was repeated by hand in this review: no failure |
 | 08-15 | Recordings name the wrong ball; no test plays the scenarios | Fixed as R1-IN-04 |
-| 06.3, 07 | Older ledgers still list items that are fixed in code | Task 3 of 08-18 names each one: 06.3 IN-02 to IN-07; 07 WR-01, WR-03, IN-02, IN-13, RS-01 to RS-04; the four open entries of 07's deferred-items.md. The one entry in this phase's own deferred-items.md is not in that plan. It is R1-WR-05, fixed in `addb947` |
+| 06.3, 07 | Older ledgers still list items that are fixed in code | Each one has a row under "Items other phases handed over" below. The one entry in this phase's own deferred-items.md is R1-WR-05, fixed in `addb947` |
+
+## Items other phases handed over
+
+Written in 08-18, after the user approved the table. Each commit was looked up and its result checked in today's code. All 18 are closed. The ledgers of 06.3 and 07 keep their old text; this table is the later word on these rows.
+
+| Id | What it was | Disposition | Commit |
+|---|---|---|---|
+| 06.3 IN-02 | Rest flips are sorted by where the ball was placed, not by where it is at the flip | closed, documented | `5a639da`. The sorting stays, because the v1.0 count and the 50% goal were made with it. The header of `root-shot.ts` says so, and the probe prints how many flips would change group |
+| 06.3 IN-03 | A hit just past the sling's right corner kicks, and the comment denied it | fixed | `f7d3611`. Tests at 0.03, 0.048, 0.051 and 0.1 m from the corner, and a true comment. Since `addb947` the inlane face no longer kicks at all |
+| 06.3 IN-04 | Sling tests placed the ball for the old sling | fixed | `f7d3611`. The positions follow the table |
+| 06.3 IN-05 | The sling's corners had outdated names | fixed | `52dfaae`. Right corner, inner face, and a note about the 9.6 degree spike |
+| 06.3 IN-06 | `kickFace` was checked only at runtime, and an arc would shift it | fixed | `c5a9a09`. A type of its own with a required `kickFace`; the resolver refuses arcs |
+| 06.3 IN-07 | A sling without a kick face was skipped silently | fixed | `c5a9a09`. The constructor throws |
+| 07 WR-01 | The sub-stepping control worked through the wrong bat | fixed | `5d707f3`. A control with a bat that is already sweeping: at 0.10 m, 140 of 1,000 balls get through without sub-stepping and none with it (CCD off) |
+| 07 WR-03 | No soak gate drove the right bat | fixed | `8fd9ddf`, `609f343`. All four gates drive and aim at both |
+| 07 IN-02 | `addBall` took any radius, and a small ball got too few sub-steps | fixed | `32dc017`. A bad radius throws, and sub-steps follow the smallest live ball |
+| 07 IN-13 | The soak driver stalled for a second reason | fixed | `8fd9ddf`, `609f343`. The bat turns around by its position; 210 of 210 cases sweep |
+| 07 RS-01 | Resting spot beside the left hinge, 0.10 m | fixed | `52dfaae`. The pocket is gone. `table-gaps.test.ts` (`17e50d5`) finds it again on the v1.0 hinge |
+| 07 RS-02 | Resting spot beside the right hinge, 0.12 m | fixed | the same |
+| 07 RS-03 | Resting spot beside the right hinge, 0.10 m | fixed | the same |
+| 07 RS-04 | Resting spot beside the right hinge, 0.09 m | fixed | the same |
+| 07 deferred-items | FLIP-04's fast hit met a bat that was held still | fixed | `8a1085b` |
+| 07 deferred-items | FLIP-04 missed a ball that sinks through a bat | fixed | `5d707f3`, `8a1085b` |
+| 07 deferred-items | The soak driver left its bat at rest | fixed | `8fd9ddf`, `609f343` |
+| 07 deferred-items | Two comments with outdated numbers | fixed | `e61c3b9` |
+
+The pending todo `2026-11-24-rescale-bat-to-ball-for-root-shots` is answered by BALL-02: 83 of 152 root flips clear the sling (55%), against 10 of 142 on v1.0, and no flip from mid-bat to the tip fails on its own sling. `/gsd-execute-phase` closes it by itself.
+
+## Handed on to later phases
+
+| Owner | Item |
+|---|---|
+| Phase 9 | 07 IN-10: move the copied composition of `main.ts` into one shared harness function before the wiring changes |
+| Phase 9 | The final place of the saucer. The space at (1.45, 4.35) is a default that the user did not comment on, and nobody has tested capture or eject there |
+| Phase 9 | The cross-shot cap (at most 30 contacts, 2 knocked down), if the drop bank changes it. Today it is 17 and 0 |
+| Phase 9 | `replay-v11.test.ts` fails as soon as play differs from the approved table, also when a new target causes it. The difference has to be explained, and the recordings are never written over |
+| Phase 11 | A second ball needs a reset of the ball save |
+| Phase 11 | The chute stacks two balls, one above the other, so nothing may launch while a second one waits there |
+
+All six are in the planning notes of their phase in ROADMAP.md.
+
+## The automatic review after this phase
+
+It writes to `08-REVIEW.md` and `08-REVIEW-DISPOSITION.md`, never to this file. The session that runs `/gsd-execute-phase 8` owns what it finds. Before that session marks the phase complete, every finding ends as `fixed`, as `skipped` with a reason, or as `deferred` to Phase 9 by name. It is one pass with no review after it, so the cap of 2 rounds holds. The full rule is in `08-18-SUMMARY.md`.

@@ -199,6 +199,10 @@ Plans:
     - The ball save's center post is a wide bar below the bats that kicks the ball up through the gap between them (R1-WR-04). 77% of the early drains come back above the bats; on v1.0 it was 84%.
     - A sling scores and kicks only for a ball in front of its kick face (R1-WR-05).
   - Handed over from Phase 7 (07 IN-10): before changing the wiring in `main.ts`, move the input-free composition into one shared harness function. `ball-size.test.ts`, `replay-scenarios.ts` and `scripted-game.ts` each hold a copy.
+  - Handed over from Phase 8 (`08-REVIEW-LEDGER.md`):
+    - The place kept free for the saucer, (1.45, 4.35), is a default the user did not comment on. Decide the final place after testing capture and eject.
+    - Cross shots may meet the other sling at most 30 times and be knocked down at most twice (17 and 0 today). Look at this cap again if the drop bank changes it.
+    - `replay-v11.test.ts` compares play with the table the user approved, bit for bit. It fails as soon as a new target changes play. Decide when planning how to explain such a difference; never write over the nine recordings.
 
 **Plans**: TBD
 **UI hint**: yes
@@ -240,6 +244,7 @@ Plans:
   - The first wave is groundwork with no visible change: a drain list instead of one slot, kicks and cooldowns kept per ball, drawing matched by ball id, a separate path for feeding an extra ball, and a two-ball soak. Single-ball replays must stay bit-identical before any multiball rule lands.
   - That groundwork is not its own phase because no requirement belongs to it alone.
   - Two balls that touch each other or the same bat change each other's path (08-06). A test that compares one ball's path with and without a second one has to keep them apart.
+  - Handed over from Phase 8: a second ball needs a reset of the ball save, and the chute stacks two balls, one above the other.
   - Never feed the plunger while a ball is in the chute. The multiball save is armed once per multiball, never by a returned ball.
   - Check that neither doing nothing nor repeating one shot outscores simple aimed play, and that a jackpot sound is never cut off by bumpers.
 
