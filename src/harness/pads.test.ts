@@ -207,7 +207,7 @@ const isIn = (p: Vec2, area: Area): boolean => Math.min(...edgeDistances(p, area
  *
  * `highInLane` is the stricter count, taken at the height of the spinner. With a
  * 0.12 m ball the right lane gets 4 at its mouth, which is just enough, and 3 at
- * the spinner. Balls that graze a wall on their way up are in neither count.
+ * the spinner. A ball that touches a wall first is in neither count.
  */
 function reachOf(id: 0 | 1): Reach {
   const reach = { flights: 0, dropBank: 0, saucer: 0, leftOrbit: 0, rightOrbit: 0, highInLane: 0 };

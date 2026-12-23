@@ -2,7 +2,7 @@
 //
 //   npm run check                      typecheck, lint, format, soak, then test
 //   npm run check -- --build           the same, plus build and dev-server
-//   npm run check -- --sizes           the same, plus one headless ball at each candidate size
+//   npm run check -- --sizes           the same, plus the whole-table checks at each candidate size
 //   npm run check -- --only lint,test  just the named checks (not with --build or --sizes)
 //
 // Two switches prove that the runner cannot hide a failure. Each must exit 1:
@@ -11,11 +11,17 @@
 //
 // The soak and test checks also fail when one of their gates or probes printed no
 // `[activity]` line (src/harness/activity.ts): a gate that says nothing may have
-// checked nothing. A size check also fails when its line names another ball size
-// than the one asked for.
+// checked nothing. A size check also fails when its ball had another size than the
+// one asked for.
 //
-// Stage 1 runs side by side. The unit suite uses every core and times out next to
-// other work, so it runs alone in stage 2, and runs even when stage 1 failed.
+// Some goals may be missed on record (src/harness/target-records.ts). The size and
+// test checks fail when the probe did not judge such a goal, and their result line
+// names every goal that was missed or accepted, also when they pass.
+//
+// The checks of one stage run side by side, and a stage starts when the one before
+// it has ended, whether it passed or not. Three size checks beside the gates would
+// need more than 16 cores, so they have stage 2 to themselves. The unit suite uses
+// every core and times out next to other work, so it runs alone in stage 3.
 
 import { spawn } from "node:child_process";
 import { createServer as createTcpServer } from "node:net";
@@ -36,12 +42,27 @@ const FILE_SET_TEST = "there is exactly one recording per scenario, made on the 
 /** The ball radii Phase 8 chooses from, as the names of the size checks spell them. */
 const CANDIDATE_SIZES = ["0.12", "0.10", "0.09"];
 const SIZE_NOTE =
-  "The size checks play one ball each. The full suite is not expected to pass at these sizes until Phase 8.";
+  "The size checks judge the whole table at each size. The full unit suite at these sizes follows in plan 08-10.";
+
+/** What a size check runs: everything that judges the table, and one played ball. */
+const SIZE_FILES = [
+  "src/sandbox/ball-size.test.ts",
+  "src/harness/table-gaps.test.ts",
+  "src/harness/trap-sweep.test.ts",
+  "src/harness/root-shot.test.ts",
+  "src/harness/sling-pinch.test.ts",
+  "src/harness/pads.test.ts",
+  "src/table/table-world.test.ts",
+];
+
+/** The goals that the root-shot probe judges, one `[target]` line each. */
+const GOALS = ["root-share", "cross-shots"];
 
 /**
  * Each check is Node running the tool's own entry file, with no shell, so it
  * behaves the same in Git Bash and PowerShell. `vitest: true` applies the two
- * extra rules of `vitestProblems`; `activity` names who must report activity.
+ * extra rules of `vitestProblems`; `activity` names who must report activity, and
+ * `goals` which goals must be judged.
  * `mode` is the Vite mode the tool runs in, which decides the env files it reads.
  * `optional` is the switch that adds the check; `ballRadius` is the ball it plays.
  */
@@ -72,18 +93,19 @@ const CHECKS = {
     CANDIDATE_SIZES.map((ballRadius) => [
       `size-${ballRadius}`,
       {
-        stage: 1,
+        stage: 2,
         optional: "--sizes",
         vitest: true,
         mode: "test",
-        args: [...VITEST, "src/sandbox/ball-size.test.ts"],
-        activity: ["ball-size"],
+        args: [...VITEST, "--maxWorkers=4", ...SIZE_FILES],
+        activity: ["ball-size", "table-gaps", "trap-sweep", "root-shot", "sling-pinch", "pads"],
+        goals: GOALS,
         ballRadius,
       },
     ]),
   ),
   test: {
-    stage: 2,
+    stage: 3,
     vitest: true,
     mode: "test",
     args: VITEST,
@@ -94,12 +116,15 @@ const CHECKS = {
       "flipper-tunnel",
       "stability",
       "root-shot",
+      "root-shot-v1",
       "sling-pinch",
       "ball-search",
       "ball-size",
       "table-gaps",
       "trap-sweep",
+      "pads",
     ],
+    goals: GOALS,
   },
 };
 
@@ -176,18 +201,46 @@ function activityLines(output) {
 
 /** One problem per expected gate or probe that printed no `[activity]` line. */
 function activityProblems(lines, expected) {
-  const seen = new Set(lines.map((line) => /^\[activity\] ([^/ ]*)/.exec(line)?.[1]));
+  const seen = new Set(lines.map(reporterOf));
   return expected
     .filter((name) => !seen.has(name))
     .map((name) => `no [activity] line from ${name}`);
 }
 
-/** One problem per `[activity]` line that names no ball or another one than `asked`. */
+/** The gate or probe an `[activity]` line comes from. */
+function reporterOf(line) {
+  return /^\[activity\] ([^/ ]*)/.exec(line)?.[1];
+}
+
+/**
+ * One problem when the played ball of a size check had another size than `asked`.
+ * Only `ball-size` is compared: some failing controls name another ball on purpose.
+ */
 function sizeProblems(lines, asked) {
   return lines
+    .filter((line) => reporterOf(line) === "ball-size")
     .map((line) => / ball=([^:\s]*)/.exec(line)?.[1])
     .filter((ran) => Number(ran) !== Number(asked))
     .map((ran) => `asked for ${asked} m, ran at ${ran} m`);
+}
+
+/** The `[target]` lines of an output, as printed by root-shot.test.ts. */
+function targetLines(output) {
+  return output.match(/^\[target\] .*$/gm) ?? [];
+}
+
+/** One problem per expected goal that no `[target]` line judges. */
+function goalProblems(lines, expected) {
+  const judged = new Set(lines.map((line) => line.split(" ")[1]));
+  return expected.filter((goal) => !judged.has(goal)).map((goal) => `no [target] line for ${goal}`);
+}
+
+/** The goals that were missed or accepted, as `root-share MISSED 71 of 152`. */
+function missedGoals(lines) {
+  return lines.flatMap((line) => {
+    const found = /^\[target\] (\S+) ball=\S+ (MISSED|ACCEPTED) ([^,]*)/.exec(line);
+    return found ? [`${found[1]} ${found[2]} ${found[3].replace(/ clear$/, "")}`] : [];
+  });
 }
 
 function run(name, check) {
@@ -211,11 +264,13 @@ function run(name, check) {
       const problems = check.vitest ? vitestProblems(plain) : [];
       const activity = check.activity ? activityLines(plain) : [];
       if (check.activity) problems.push(...activityProblems(activity, check.activity));
+      const targets = check.goals ? targetLines(plain) : [];
+      if (check.goals) problems.push(...goalProblems(targets, check.goals));
       if (check.ballRadius !== undefined)
         problems.push(...sizeProblems(activity, check.ballRadius));
       const seconds = ((performance.now() - start) / 1000).toFixed(1);
       const ok = exit === 0 && !problems.length;
-      done({ name, exit, seconds, problems, activity, output: plain, ok });
+      done({ name, exit, seconds, problems, activity, targets, output: plain, ok });
     };
     child.on("error", (error) => {
       output += `\n${error.stack}`;
@@ -313,15 +368,19 @@ async function main(argv) {
   const chosen = select(argv);
   await refuseBallSizeInFiles(chosen.map(([, check]) => check));
   const results = [];
-  for (const stage of [1, 2]) {
+  for (const stage of [1, 2, 3]) {
     const now = chosen.filter(([, check]) => check.stage === stage);
     results.push(...(await Promise.all(now.map(([name, check]) => run(name, check)))));
   }
   for (const r of results) {
+    const missed = missedGoals(r.targets).map((goal) => `, ${goal}`);
     const failed = r.problems.length > 0 ? ` FAILED: ${r.problems.join(", ")}` : "";
-    console.log(`${r.name} exit ${r.exit} ${r.seconds}s${failed}`);
+    console.log(`${r.name} exit ${r.exit} ${r.seconds}s${missed.join("")}${failed}`);
   }
   if (chosen.some(([, check]) => check.ballRadius !== undefined)) console.log(SIZE_NOTE);
+  for (const r of results.filter((r) => r.targets.length > 0)) {
+    console.log(`\n${r.name}:\n${r.targets.join("\n")}`);
+  }
   for (const r of results.filter((r) => r.activity.length > 0)) {
     console.log(`\n${r.name}:\n${r.activity.join("\n")}`);
   }
