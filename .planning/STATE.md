@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 07
 current_phase_name: Updates & Groundwork
 status: executing
-stopped_at: Completed 07-04-PLAN.md
-last_updated: "2026-12-23T01:06:20.461Z"
+stopped_at: Completed 07-05-PLAN.md
+last_updated: "2026-12-23T01:12:12.170Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 07 execution started
-state_head: 58c1b65cfaf8353aa153ce489b36f3d646677224
+state_head: 6061078ccdfd547934b59ac5c98ff0bf1c9d31ab
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 8
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-22)
 ## Current Position
 
 Phase: 07 (Updates & Groundwork) — EXECUTING
-Plan: 5 of 8
+Plan: 6 of 8
 Status: Ready to execute
 Last activity: 2026-12-23 — Phase 07 execution started
 
@@ -158,6 +158,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 07 P02 | 9min | 3 tasks | 5 files |
 | Phase 07 P03 | 6min | 2 tasks | 12 files |
 | Phase 07 P04 | 5min | 1 tasks | 16 files |
+| Phase 07 P05 | 3min | 1 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -180,6 +181,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 07]: The plunger blends between two impulses, not two speeds, and its rest height is HEIGHT_M - BALL_RADIUS_M.
 - [Phase 07]: Each PlanckWorld has its own ball radius, and its sub-step limit and cap follow it; the cap of 4 holds at 0.2 m and rises for a smaller ball (07-04).
 - [Phase 07]: The proof box keeps a 0.2 m ball through PROOF_BOX_WORLD, in its tests and in the soak runner. Table tests follow the shipped radius.
+- [Phase 07]: Contact slop in the soak runner and the swept-escape tests is contactSlop(radius), a quarter of the ball radius and exactly 0.05 m at 0.2 m (07-05).
+- [Phase 07]: Tests take the table ball's radius and mass from BALL_RADIUS_M and ballMass; an impulse measured on the v1.0 ball is scaled by mass.
 
 ### Pending Todos
 
@@ -233,8 +236,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T01:06:20.386Z
-Stopped at: Completed 07-04-PLAN.md
+Last session: 2026-12-23T01:12:12.124Z
+Stopped at: Completed 07-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
