@@ -12,8 +12,8 @@ Points, timers and counts marked "about" are starting values to tune by playing.
 
 ### Maintenance
 
-- [ ] **MAINT-01**: The project builds on Vite 8.4.5 with `npm audit fix` applied, `npm audit` reports no critical or high advisory, and all tests and soak gates pass
-- [ ] **MAINT-02**: The game runs on Planck.js 1.5.1 with all tests, soak gates and replays passing, in its own commit
+- [x] **MAINT-01**: The project builds on Vite 8.4.5 with `npm audit fix` applied, `npm audit` reports no critical or high advisory, and all tests and soak gates pass
+- [x] **MAINT-02**: The game runs on Planck.js 1.5.1 with all tests, soak gates and replays passing, in its own commit
 
 ### Rescale
 
@@ -105,8 +105,8 @@ Each requirement maps to exactly one phase of `ROADMAP.md`.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| MAINT-01 | Phase 7 | Pending |
-| MAINT-02 | Phase 7 | Pending |
+| MAINT-01 | Phase 7 | Complete |
+| MAINT-02 | Phase 7 | Complete |
 | BALL-01 | Phase 8 | Pending |
 | BALL-02 | Phase 8 | Pending |
 | BALL-03 | Phase 8 | Pending |

@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: Rescale & Progression
 current_phase: 07
 current_phase_name: Updates & Groundwork
-status: executing
-stopped_at: Completed 07-07-PLAN.md
-last_updated: "2026-12-23T01:36:49.515Z"
+status: verifying
+stopped_at: Completed 07-08-PLAN.md
+last_updated: "2026-12-23T08:59:28.762Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 07 execution started
-state_head: f6a1d38441177f267604070e51b5e703f468b276
+state_head: 243a8f33b2f6ae10bc0dd0898e3930fd9f1ddff4
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 8
-  completed_plans: 7
+  completed_plans: 8
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-22)
 
 Phase: 07 (Updates & Groundwork) — EXECUTING
 Plan: 8 of 8
-Status: Ready to execute
+Status: All 8 plans done — ready for verification
 Last activity: 2026-12-23 — Phase 07 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -161,6 +161,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 07 P05 | 3min | 1 tasks | 15 files |
 | Phase 07 P06 | 9min | 1 tasks | 18 files |
 | Phase 07 P07 | 8min | 1 tasks | 6 files |
+| Phase 07 P08 | 7min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -186,9 +187,11 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 07]: Contact slop in the soak runner and the swept-escape tests is contactSlop(radius), a quarter of the ball radius and exactly 0.05 m at 0.2 m (07-05).
 - [Phase 07]: Tests take the table ball's radius and mass from BALL_RADIUS_M and ballMass; an impulse measured on the v1.0 ball is scaled by mass.
 - [Phase 07]: Every gate and probe reports its activity through reportActivity and fails at zero; npm run check also fails when one of the twelve printed no line (07-06).
-- [Phase 07]: The short FLIP-04 green runs 3 s instead of 1 s, because in 1 s no case ever reached a bat. The FLIP-04 gate's own launch is unchanged and logged in the phase's deferred-items.md.
+- [Phase 07]: The short FLIP-04 green runs 3 s instead of 1 s, because in 1 s no case ever reached a bat. The FLIP-04 gate itself was fixed in 07-08.
 - [Phase 07]: VITE_BALL_RADIUS_M chooses the table ball radius: unset is exactly 0.2 m, and a blank, non-numeric or out-of-range value (0.05 to 0.2) stops the dev server and the build. The deployed site never sets it (07-07).
 - [Phase 07]: Below 0.2 m only nine real-table test files fail (12, 23 and 15 tests at 0.12, 0.10 and 0.09 m); Phase 8 refits those. The per-file list is in 07-07-SUMMARY.md.
+- [Phase 07]: npm run check -- --sizes plays one headless ball at 0.12, 0.10 and 0.09 m and fails when a run used another size than the one asked for; the user approved all four browser builds (07-08).
+- [Phase 07]: The FLIP-04 gate runs in the proof box without its thin wall and fails unless every case touches a bat first (user decision, 07-08). PROOF_BOX_SPEC is unchanged.
 
 ### Pending Todos
 
@@ -198,7 +201,7 @@ Roadmap choices for v1.1 (2026-12-22):
 
 v1.1 concerns:
 
-- [Phase 7 → 8]: The FLIP-04 gate never flings a ball at a bat with CCD on: the proof box's thin wall stops every drop first, and only 32 of 210 cases touch a bat, at 12.8 m/s at most. Decide on its launch before the resize (07 deferred-items.md).
+- [Phase 7 → 8]: The FLIP-04 gate now flings its ball at a bat in all 210 cases (07-08), but in 205 of them the bat is still held at that first, 104.7 m/s hit. A fast ball into a bat in full sweep is barely tested (16 hits above 40 m/s). Changing that means editing the launch in `soak.ts`; the phase review gives it an owner (07 deferred-items.md).
 - [Phase 8]: BALL-02's 50% root-shot target has not been shown to be reachable (17 to 32% on the v1.0 layout, 63 to 78% with no slings). A measured shortfall goes to the user as a decision.
 - [Phase 8, 9, 11]: These need research when planned: refit geometry and drain rate, saucer capture and eject, and save, lock and tilt rules.
 - [Phase 10 → 11]: RANK-01's first-jackpot promotion can only be connected in Phase 11; check RANK-01 again there.
@@ -243,8 +246,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-23T01:36:49.420Z
-Stopped at: Completed 07-07-PLAN.md
+Last session: 2026-12-23T08:59:28.627Z
+Stopped at: Completed 07-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
