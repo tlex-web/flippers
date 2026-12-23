@@ -115,12 +115,12 @@ Plans:
   - The chute must be narrow enough that two balls can only stack, never sit side by side; multiball needs this later. Bumpers keep their 0.22 m radius instead of shrinking with the ball.
   - The hidden world step inside `addBall` is removed here as its own commit, before the size changes. Look into the `sling-pinch` failure it causes first; the fallback is to skip the step only while another ball is live.
   - Re-prove each deliberately failing control at the new size before trusting its passing partner, and sort failing tests one by one (recalibrate, real regression, obsolete). Never bulk-update expected values.
-  - Keep the `v1.0` tag playable for side-by-side comparison.
+  - Keep the `v1.0` tag playable for side-by-side comparison. It points at `be2a2e4`, the shipped commit, since 2026-12-23; before that it pointed at a commit without a table. New v1.0 replays are recorded on `ec3f8e2`, which has the recorder.
   - v1.0 review rows in reach: 06.3 IN-02 to IN-07 (sling geometry, comments and fixtures).
   - Resting spots found while planning Phase 7, with idle bats on the old layout: beside the left hinge at (0.695, 5.317) for 0.10 m, and beside the right hinge near (2.20, 5.30) for 0.12 m, (2.20, 5.32) for 0.10 m and (2.21, 5.33) for 0.09 m. The refit has to clear them.
   - Handed over from Phase 7 (details in its 07-REVIEW.md and deferred-items.md). Do the first three before the size changes, so the flipper gates can be trusted at the new size:
     - Give sub-stepping a control in which the bat is already sweeping when the ball arrives (07 WR-01). Today nothing shows that it protects the ball from a rotating bat: with CCD on, the FLIP-04 gate passes without it.
-    - Drive and aim at both bats in the soaks (07 WR-03), have the bat in full sweep at the first hit, and free the driven bat that never sweeps in 50 of 210 FLIP-04 gate cases.
+    - Drive and aim at both bats in the soaks (07 WR-03), have the bat in full sweep at the first hit, and fix the driver that leaves the bat at rest in 50 of 210 FLIP-04 gate cases (07 IN-13, two causes). Then raise that gate's `sweptCases` floor from 70% to 90%.
     - Add the side-of-bat check to the FLIP-04 gate and take its speed from what play can reach. The gate misses a ball that sinks through a bat over several steps. At 0.2 m the first ones appear at 16 to 20 m/s; none up to 16 m/s.
     - Check the ball radius in `addBall`, and size its sub-steps from the smallest live ball (07 IN-02).
     - Changes to launches or bat driving in `soak.ts` must be opt-in: the `soak-cases` recording runs through it.

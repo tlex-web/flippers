@@ -39,6 +39,14 @@
 - The soak driver leaves its bat at rest for whole cases
   status: open
   **Owner:** Phase 8 (planning notes in ROADMAP.md).
-  **What:** the driver in `soak.ts` turns the bat around only when it sees the bat move. A bat that starts out pressed against its rest limit never moves, so it is never turned around.
-  **Measured (review round 1 fixes, default seeds):** in 50 of 210 FLIP-04 gate cases and 3 of 210 proof-box soak cases the driven bat never sweeps. The gates stay valid because the other cases sweep 10,465 and 14,725 times. The activity lines print `sweptCases`.
+  **What:** the driver in `soak.ts` turns the bat around only when it sees the bat move. Two causes:
+  - 44 of the 50 cases below: the driver asks the bat to return to the rest limit it already lies on. It never moves, so the command never changes.
+  - The other 6: a raise is commanded, but the ball pushes the bat toward its rest limit. The driver takes that for a finished sweep and reverses the command.
+  **Measured (review round 1 fixes, default seeds):** in 50 of 210 FLIP-04 gate cases and 3 of 210 proof-box soak cases the driven bat never sweeps. The gates stay valid because the other cases sweep 10,465 and 14,725 times. The activity lines print `sweptCases`, and since 0b281cc each gate requires a share of swept cases: 90%, and 70% for FLIP-04. In 22 of FLIP-04's 160 swept cases the bat still stands still for more than half a second at a stretch.
+  **A fix:** take the direction from the bat's position: at the rest limit ask for a raise, at the raised limit ask for a return. A better starting direction alone leaves the 6 cases. Then raise the FLIP-04 floor to 90%.
   **Why not fixed in Phase 7:** the fix changes motor commands, and the `soak-cases` recording runs through them.
+
+- Two comments give outdated numbers
+  status: open
+  **Owner:** Phase 8, which changes these files.
+  **What:** `soak.ts:681` and `containment.ts:167` say a bat turns about 19 degrees per step. At today's 30 rad/s it is about 14. `plunger-controller.ts:129` says "about a third of the 81 charge steps"; measured, it is 32 of 81.
