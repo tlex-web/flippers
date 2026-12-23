@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { OPEN_FIELD_REGION } from "../table/spec";
 import { reportActivity } from "./activity";
-import { ReactiveSoakWorld } from "./reactive-world";
+import { ReactiveSoakWorld, sumKicks } from "./reactive-world";
 import { describeFailure, runSoak, soakCounts } from "./soak";
 import type { SoakConfig } from "./soak";
 
@@ -14,8 +14,8 @@ import type { SoakConfig } from "./soak";
  * The rules join through `SoakConfig.makeWorld`; soak.ts stays unchanged.
  * With CCD on the ball must never escape a wall, enter a bumper, or pass
  * through a bat over >= 600 SIMULATED seconds at ~10x its real max speed, and
- * the kicks must actually fire (summed kicks > 0), so the green is never
- * vacuous. The ball save is armed on every post overlap (the
+ * bumpers and slings must each be hit and kick (bumperKicks and slingKicks > 0,
+ * counted apart from the post's), so the green is never vacuous. The ball save is armed on every post overlap (the
  * `ReactiveSoakWorld` default, plan 06-14, D-10), so center-post kickbacks
  * join the stress, and they must fire too (summed postKicks > 0). Excluded
  * from `npm test`; runs under `npm run soak`. Env vars override density for
@@ -74,8 +74,7 @@ describe("reactive table soak gate — >=10-minute tunnel-proof soak with kicks 
     };
 
     const result = runSoak(config);
-    const kicks = worlds.reduce((sum, w) => sum + w.kicks, 0);
-    const postKicks = worlds.reduce((sum, w) => sum + w.postKicks, 0);
+    const kicks = sumKicks(worlds);
 
     for (const failure of result.failures) {
       console.error(describeFailure(failure));
@@ -85,15 +84,19 @@ describe("reactive table soak gate — >=10-minute tunnel-proof soak with kicks 
     expect(result.failures).toEqual([]);
     expect(result.passed).toBe(true);
     expect(result.casesRun).toBe(cases);
-    expect(kicks).toBeGreaterThan(0);
+    expect(kicks.kicks).toBeGreaterThan(0);
     // The always-armed ball save kicked off the center post (D-10).
-    expect(postKicks).toBeGreaterThan(0);
-    reportActivity("reactive-table-soak", { ...soakCounts(result), kicks, postKicks }, [
+    expect(kicks.postKicks).toBeGreaterThan(0);
+    reportActivity("reactive-table-soak", { ...soakCounts(result), ...kicks }, [
       "flips",
       "wall",
       "flipper0",
       "flipper1",
+      "bumper",
+      "slingshot",
       "kicks",
+      "bumperKicks",
+      "slingKicks",
       "postKicks",
     ]);
   }, 900_000);

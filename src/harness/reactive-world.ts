@@ -10,8 +10,9 @@
  * BETWEEN fixed steps, exactly as `onPostStep` does in the game.
  *
  * The rules gate is always live (no session, no FSM): every bumper and
- * slingshot contact kicks. Each `applyImpulse` the rules issue is counted, so
- * a soak can assert its green run is non-vacuous (kicks > 0).
+ * slingshot contact kicks. Each `applyImpulse` the rules issue is counted by the
+ * kind of element that kicked (`kickCounts`), so a soak can assert that bumpers
+ * and slings each really kicked. The post cannot stand in for them.
  *
  * The ball save joins the soak (plan 06-14, D-10): with `saveArmed` (the
  * default) the rules get always-armed `RuleHooks` whose `trySave` returns true
@@ -33,7 +34,12 @@
 
 import { CollisionRouter } from "../app/collision-router";
 import { ReactiveElements } from "../game/reactive-elements";
-import type { ReactiveWorld, RuleHooks, RulesGate } from "../game/reactive-elements";
+import type {
+  ReactiveFeedback,
+  ReactiveWorld,
+  RuleHooks,
+  RulesGate,
+} from "../game/reactive-elements";
 import { PlanckWorld } from "../physics/planck-world";
 import type {
   BallId,
@@ -62,12 +68,38 @@ const ALWAYS_LIVE: RulesGate = {
  */
 const NO_EVENTS: readonly CollisionEvent[] = [];
 
+/** Impulses the rules applied, by the element that kicked, plus the saves granted. */
+export type KickCounts = {
+  /** Every kick, whatever kind it was. */
+  readonly kicks: number;
+  readonly bumperKicks: number;
+  readonly slingKicks: number;
+  /**
+   * Center-post saves granted. A save applies no impulse when the ball already
+   * moves away fast enough, so this can exceed the post's share of `kicks`.
+   */
+  readonly postKicks: number;
+};
+
+/** The kick counts of several worlds added up. */
+export function sumKicks(worlds: readonly ReactiveSoakWorld[]): KickCounts {
+  const sum = { kicks: 0, bumperKicks: 0, slingKicks: 0, postKicks: 0 };
+  for (const { kickCounts } of worlds) {
+    sum.kicks += kickCounts.kicks;
+    sum.bumperKicks += kickCounts.bumperKicks;
+    sum.slingKicks += kickCounts.slingKicks;
+    sum.postKicks += kickCounts.postKicks;
+  }
+  return sum;
+}
+
 export class ReactiveSoakWorld implements SelfCountingWorld {
   private readonly inner: PlanckWorld;
   private readonly router: CollisionRouter;
   private readonly rules: ReactiveElements;
-  private kickCount = 0;
-  private postKickCount = 0;
+  private readonly kicked = { kicks: 0, bumperKicks: 0, slingKicks: 0, postKicks: 0 };
+  /** Kinds queued to kick in this step's `service()`. */
+  private readonly queued = new Set<"bumper" | "slingshot" | "post">();
   private readonly contacts: ContactTally = {};
 
   /**
@@ -83,9 +115,14 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
       getElements: () => inner.getElements(),
       getBalls: () => inner.getBalls(),
       applyImpulse: (ballId, ix, iy) => {
-        this.kickCount++;
+        this.countKick();
         inner.applyImpulse(ballId, ix, iy);
       },
+    };
+    // Listens only: tells which kind of element the next impulse comes from.
+    const feedback: ReactiveFeedback = {
+      onKick: (kind) => void this.queued.add(kind),
+      onSensor: () => undefined,
     };
     // Always-armed save (D-10): every consulted post overlap spends a save and
     // kicks. Built once; the hooks allocate nothing per call.
@@ -95,11 +132,12 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
         : {
             onSwitch: () => undefined,
             trySave: () => {
-              this.postKickCount++;
+              this.kicked.postKicks++;
+              this.queued.add("post");
               return true;
             },
           };
-    this.rules = new ReactiveElements(slice, this.router, ALWAYS_LIVE, undefined, hooks);
+    this.rules = new ReactiveElements(slice, this.router, ALWAYS_LIVE, feedback, hooks);
     // Registered after the rules, so they see every event first, as in the game.
     this.router.register((e) => countContact(this.contacts, e));
   }
@@ -108,14 +146,21 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
     return this.inner.ballRadius;
   }
 
-  /** Kicks the rules have applied through this world since construction (post kicks included). */
-  get kicks(): number {
-    return this.kickCount;
+  /** Kicks the rules have applied through this world since construction, by kind. */
+  get kickCounts(): KickCounts {
+    return this.kicked;
   }
 
-  /** Center-post kickbacks the always-armed save has granted since construction. */
-  get postKicks(): number {
-    return this.postKickCount;
+  /**
+   * Count one applied impulse. When two kinds are queued in the same step the
+   * impulse cannot be told apart, so it counts in `kicks` only: neither kind is
+   * ever credited with a kick that may not be its own.
+   */
+  private countKick(): void {
+    this.kicked.kicks++;
+    if (this.queued.size !== 1) return;
+    if (this.queued.has("bumper")) this.kicked.bumperKicks++;
+    if (this.queued.has("slingshot")) this.kicked.slingKicks++;
   }
 
   /** Ball contacts per element kind and per bat since construction. */
@@ -127,6 +172,7 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
     this.inner.step(dtSeconds);
     this.router.dispatch();
     this.rules.service();
+    this.queued.clear();
   }
 
   addBall(spec: BallSpec): BallId {

@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 
 import { OPEN_FIELD_REGION } from "../table/spec";
 import { reportActivity } from "./activity";
-import { ReactiveSoakWorld } from "./reactive-world";
+import { ReactiveSoakWorld, sumKicks } from "./reactive-world";
+import type { KickCounts } from "./reactive-world";
 import { runSoak, soakCounts } from "./soak";
 import type { SoakConfig, SoakFailure } from "./soak";
 
@@ -30,8 +31,7 @@ vi.setConfig({ testTimeout: 30_000 });
 /** A `makeWorld` that keeps every world it builds so a run's kicks can be summed. */
 function tallyingFactory(): {
   readonly makeWorld: (options: { readonly bullet: boolean }) => ReactiveSoakWorld;
-  kicks(): number;
-  postKicks(): number;
+  kicks(): KickCounts;
 } {
   const worlds: ReactiveSoakWorld[] = [];
   return {
@@ -40,8 +40,7 @@ function tallyingFactory(): {
       worlds.push(world);
       return world;
     },
-    kicks: () => worlds.reduce((sum, w) => sum + w.kicks, 0),
-    postKicks: () => worlds.reduce((sum, w) => sum + w.postKicks, 0),
+    kicks: () => sumKicks(worlds),
   };
 }
 
@@ -80,14 +79,21 @@ describe("reactive soak — swept containment on TABLE_SPEC with every kick live
     expect(result.failures).toEqual([]);
     expect(result.passed).toBe(true);
     expect(result.casesRun).toBe(8);
-    expect(tally.kicks()).toBeGreaterThan(0);
+    const kicks = tally.kicks();
+    expect(kicks.kicks).toBeGreaterThan(0);
     // The always-armed ball save kicked off the center post too (D-10).
-    expect(tally.postKicks()).toBeGreaterThan(0);
-    reportActivity(
-      "reactive-soak/green",
-      { ...soakCounts(result), kicks: tally.kicks(), postKicks: tally.postKicks() },
-      ["flips", "wall", "flipper", "kicks", "postKicks"],
-    );
+    expect(kicks.postKicks).toBeGreaterThan(0);
+    reportActivity("reactive-soak/green", { ...soakCounts(result), ...kicks }, [
+      "flips",
+      "wall",
+      "flipper",
+      "bumper",
+      "slingshot",
+      "kicks",
+      "bumperKicks",
+      "slingKicks",
+      "postKicks",
+    ]);
   });
 
   it("(2) CCD-off RED control: the rules-wrapped world tunnels a real-table wall", () => {
