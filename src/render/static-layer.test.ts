@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 
+import { mulberry32 } from "../harness/prng";
+import { BALL_RADIUS_M } from "../physics/constants";
 import { resolve, type ResolvedElement } from "../table/resolve";
-import { TABLE_SPEC } from "../table/spec";
+import { HEIGHT_M, TABLE_SPEC, WIDTH_M } from "../table/spec";
 import { buildLampShapes, type LampShape } from "./lamps";
 import {
   BALL_CORE,
@@ -25,12 +27,19 @@ import {
   SLING_RIM,
   SLING_RIM_LINE_M,
   SLING_RUBBER,
+  STAR,
   VIGNETTE_CLEAR,
   VIGNETTE_EDGE,
   WALL,
 } from "./palette";
 import * as palette from "./palette";
-import { bakeStatic, drawUnlitLenses, traceElement } from "./static-layer";
+import {
+  bakeStatic,
+  drawUnlitLenses,
+  STAR_COUNT,
+  STARFIELD_SEED,
+  traceElement,
+} from "./static-layer";
 import {
   createRecordingContext,
   GradientStub,
@@ -583,6 +592,69 @@ describe("bakeStatic unlit lenses (D-21)", () => {
     }
     expect(rec.ctx.globalAlpha).toBe(1);
     expect(rec.ctx.globalCompositeOperation).toBe("source-over");
+  });
+});
+
+/**
+ * The stars (phase 9, D-26, UI-05). In a small window a bright star was as large as the
+ * ball's own glint, so the ones on the playfield are quieter. The sky is the same sky.
+ */
+describe("bakeStatic stars, quiet inside the cabinet (phase 9, D-26, UI-05)", () => {
+  interface Star {
+    readonly x: number;
+    readonly y: number;
+    readonly r: number;
+    readonly alpha: number;
+  }
+
+  /** The stars as they were before phase 9: four draws each, in this order. */
+  function oldStars(w: number, h: number): Star[] {
+    const rng = mulberry32(STARFIELD_SEED);
+    return Array.from({ length: STAR_COUNT }, () => ({
+      x: rng() * w,
+      y: rng() * h,
+      r: 0.5 + rng() * 1.1,
+      alpha: 0.35 + rng() * 0.65,
+    }));
+  }
+
+  it.each([
+    [1440, 900, 1],
+    [345, 700, 1],
+    [812, 375, 1],
+    [345, 700, 3],
+  ])("in a window of %i x %i at dpr %i", (width, height, dpr) => {
+    const v = computeView(tableBounds(elements), width, height, dpr);
+    const rec = createRecordingContext();
+    bakeStatic(rec.ctx, elements, v);
+    const stars = draws(rec).filter(
+      (d) => d.call.name === "fill" && d.state.props.get("fillStyle") === STAR,
+    );
+    const old = oldStars(v.backingW, v.backingH);
+    expect(stars).toHaveLength(220);
+    expect(old).toHaveLength(220);
+    const ballPx = BALL_RADIUS_M * v.scale;
+    let inside = 0;
+    stars.forEach((star, i) => {
+      const [x, y, r] = (star.state.path[0]?.args ?? []) as number[];
+      const alpha = star.state.props.get("globalAlpha") as number;
+      const was = old[i];
+      if (!was || x === undefined || y === undefined || r === undefined) throw new Error("no star");
+      expect([x, y]).toEqual([was.x, was.y]);
+      const xM = (x - v.offX) / v.scale;
+      const yM = (y - v.offY) / v.scale;
+      if (xM >= 0 && xM <= WIDTH_M && yM >= 0 && yM <= HEIGHT_M) {
+        inside++;
+        expect(alpha).toBeCloseTo(0.45 * was.alpha, 12);
+        expect(alpha).toBeLessThanOrEqual(0.45);
+        expect(r).toBeCloseTo(Math.max(0.5, Math.min(was.r, 0.12 * ballPx)), 12);
+      } else {
+        expect([r, alpha]).toEqual([was.r, was.alpha]);
+      }
+    });
+    // Both kinds must be there, or half of this test compares nothing.
+    expect(inside).toBeGreaterThan(100);
+    expect(220 - inside).toBeGreaterThan(10);
   });
 });
 

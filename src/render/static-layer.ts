@@ -4,9 +4,9 @@
  * size, and the live frame blits it with one `drawImage` at identity.
  *
  * Draw order: at identity, the space background gradient, two nebula clouds and
- * a seeded starfield (identical on every load); then, in world meters, a
- * "lighter" light pool over the lower-center play area and every non-mount
- * table element by kind, each bumper, slingshot and wall preceded by its own
+ * a seeded starfield (identical on every load, quieter inside the cabinet); then, in
+ * world meters, a "lighter" light pool over the lower-center play area and every
+ * non-mount table element by kind, each bumper, slingshot and wall preceded by its own
  * down-right drop shadow (PLSH-03, D-20), and each slingshot gets a slate rim
  * on its passive faces under the amber kick-face rubber (06.4); then every
  * unlit lamp lens from `buildLampShapes` with its faint specular rim (D-21; none on
@@ -18,6 +18,7 @@
 
 import { mulberry32 } from "../harness/prng";
 import { deriveKickFace } from "../game/reactive-elements";
+import { BALL_RADIUS_M } from "../physics/constants";
 import type { ResolvedElement } from "../table/resolve";
 import { buildLampShapes, type LampShape } from "./lamps";
 import {
@@ -52,7 +53,12 @@ import {
   WALL_GLOW_LINE_M,
   WALL_LINE_M,
 } from "./palette";
-import { tableBounds, type ViewTransform } from "./view-transform";
+import {
+  METER_MARGIN_X_M,
+  PULLBACK_MARGIN_Y_M,
+  tableBounds,
+  type ViewTransform,
+} from "./view-transform";
 
 /** One offscreen drawing surface. */
 export interface Layer {
@@ -78,6 +84,13 @@ const STAR_SPAN_PX = 1.1;
 /** Star alpha range. */
 const STAR_MIN_ALPHA = 0.35;
 const STAR_SPAN_ALPHA = 0.65;
+
+/**
+ * Stars inside the cabinet are quieter, so that none looks like a ball (phase 9, UI-05):
+ * this share of their alpha, and a radius of at most this share of the drawn ball's.
+ */
+const STAR_INSIDE_ALPHA = 0.45;
+const STAR_INSIDE_BALL_SHARE = 0.12;
 
 /** Alpha of the chute and drain glow pass (the wall glow carries its own alpha). */
 const GLOW_PASS_ALPHA = 0.22;
@@ -155,7 +168,11 @@ function neon(
   ctx.stroke();
 }
 
-function drawBackground(ctx: CanvasRenderingContext2D, view: ViewTransform): void {
+function drawBackground(
+  ctx: CanvasRenderingContext2D,
+  elements: readonly ResolvedElement[],
+  view: ViewTransform,
+): void {
   const w = view.backingW;
   const h = view.backingH;
   const bg = ctx.createLinearGradient(0, 0, 0, h);
@@ -177,15 +194,25 @@ function drawBackground(ctx: CanvasRenderingContext2D, view: ViewTransform): voi
   ctx.fillStyle = teal;
   ctx.fillRect(0, 0, w, h);
 
+  // The cabinet in device px: the table's box without its margins for meter and plunger.
+  const b = tableBounds(elements);
+  const left = view.offX + b.minX * view.scale;
+  const top = view.offY + b.minY * view.scale;
+  const right = view.offX + (b.maxX - METER_MARGIN_X_M) * view.scale;
+  const bottom = view.offY + (b.maxY - PULLBACK_MARGIN_Y_M) * view.scale;
+  const maxInside = Math.max(STAR_MIN_PX, STAR_INSIDE_BALL_SHARE * BALL_RADIUS_M * view.scale);
+
   const rng = mulberry32(STARFIELD_SEED);
   ctx.fillStyle = STAR;
   for (let i = 0; i < STAR_COUNT; i++) {
     const x = rng() * w;
     const y = rng() * h;
     const r = STAR_MIN_PX + rng() * STAR_SPAN_PX;
-    ctx.globalAlpha = STAR_MIN_ALPHA + rng() * STAR_SPAN_ALPHA;
+    const alpha = STAR_MIN_ALPHA + rng() * STAR_SPAN_ALPHA;
+    const inside = x >= left && x <= right && y >= top && y <= bottom;
+    ctx.globalAlpha = inside ? alpha * STAR_INSIDE_ALPHA : alpha;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
+    ctx.arc(x, y, inside ? Math.min(r, maxInside) : r, 0, TAU);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -429,7 +456,7 @@ export function bakeStatic(
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
   ctx.shadowBlur = 0;
-  drawBackground(ctx, view);
+  drawBackground(ctx, elements, view);
 
   setWorld(ctx, view, 0, 0);
   drawLightPool(ctx, elements);
