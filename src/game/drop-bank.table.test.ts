@@ -21,7 +21,7 @@ import { ReactiveElements, type RuleHooks, type RulesGate } from "./reactive-ele
 import { TableTargets } from "./table-targets";
 import { BANK_CLEARANCE_M, BANK_RESET_STEPS, NUDGE_COOLDOWN_STEPS } from "./tuning";
 
-// 144 aimed flips, most of them followed for a few seconds.
+// 144 aimed flips, each followed for 2.5 s at most.
 vi.setConfig({ testTimeout: 60_000 });
 
 /**
@@ -115,8 +115,8 @@ const DOWN = [false, false, false];
 
 /** The bat is held this long (steps, 0.2 s), as a player does. */
 const HOLD_BAT_STEPS = 24;
-/** Longest flight (steps, 10 s). It ends before that at the next bat touch or the drain. */
-const FLIGHT_STEPS = 1200;
+/** Longest flight (steps, 2.5 s), as in pads.test.ts: a direct shot is at the bank by then. */
+const FLIGHT_STEPS = 300;
 const LIVE: RulesGate = { isLive: () => true, award: () => undefined };
 
 describe("real shots at the bank (TARG-01)", () => {
