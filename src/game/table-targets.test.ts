@@ -969,6 +969,122 @@ describe("TableTargets: clearing the bank (09-09, TARG-02, D-04, D-05)", () => {
   });
 });
 
+describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
+  const points = (rig: ReturnType<typeof makeRig>) =>
+    rig.log.filter(([what]) => what === "award").map(([, value]) => value);
+  /** Hit target `id` in the step that ends `steps` steps after the one before. */
+  const hitAfter = (rig: ReturnType<typeof makeRig>, steps: number, id: number): void => {
+    rig.run(steps - 1);
+    rig.send(hitOn(id));
+    rig.run(1);
+  };
+
+  it("two drops 60 steps apart pay 5,000 more, 61 steps apart nothing more", () => {
+    for (const [gap, paid] of [
+      [60, [1500, 1500, 5000]],
+      [61, [1500, 1500]],
+    ] as const) {
+      const rig = makeRig(WITH_BANK);
+      hitAfter(rig, 1, 720);
+      hitAfter(rig, gap, 722);
+      expect(points(rig), `${gap} steps`).toEqual(paid);
+    }
+  });
+
+  it("a bat touch between the two drops ends it", () => {
+    const rig = makeRig(WITH_BANK);
+    hitAfter(rig, 1, 720);
+    rig.touch("flipper");
+    hitAfter(rig, 10, 721);
+    expect(points(rig)).toEqual([1500, 1500]);
+    expect(rig.targets.getSweepCount()).toBe(0);
+  });
+
+  it("a wall or a bumper between the two drops does not", () => {
+    const rig = makeRig(WITH_BANK);
+    hitAfter(rig, 1, 720);
+    rig.touch("wall", "bumper");
+    hitAfter(rig, 10, 721);
+    expect(points(rig)).toEqual([1500, 1500, 5000]);
+  });
+
+  it("two drops in one step are a sweep of two, in ascending id whatever the contacts' order", () => {
+    const rig = makeRig(WITH_BANK);
+    rig.send(hitOn(721), hitOn(720));
+    rig.run(1);
+    expect(rig.log).toEqual([
+      ["enabled", 720, false],
+      ["award", 1500],
+      ["switch", "target", 720, false],
+      ["enabled", 721, false],
+      ["award", 1500],
+      ["award", 5000],
+      ["switch", "target", 721, false],
+    ]);
+    expect(rig.targets.getSweepCount()).toBe(1);
+    expect(rig.targets.getLastSweepValue()).toBe(5000);
+  });
+
+  it("goes by the element ids, not by the order of the table", () => {
+    const rig = makeRig([...WITH_BANK].reverse());
+    rig.send(hitOn(720), hitOn(721));
+    rig.run(1);
+    expect(rig.log.filter(([what]) => what === "switch").map(([, , id]) => id)).toEqual([720, 721]);
+  });
+
+  it("three in one step pay 26,500 in all: target, clear and sweep, in this order", () => {
+    const rig = makeRig(WITH_BANK);
+    rig.send(hitOn(722), hitOn(720), hitOn(721));
+    rig.run(1);
+    expect(points(rig)).toEqual([1500, 1500, 5000, 1500, 12000, 5000]);
+    expect(rig.log.slice(-5)).toEqual([
+      ["enabled", 722, false],
+      ["award", 1500],
+      ["award", 12000],
+      ["award", 5000],
+      ["switch", "target", 722, false],
+    ]);
+    expect(rig.targets.getSweepCount()).toBe(1);
+    expect(rig.targets.getLastSweepValue()).toBe(10000);
+  });
+
+  it("drops at steps 0, 40 and 95 are one sweep, 10,000 with the clear on top", () => {
+    const rig = makeRig(WITH_BANK);
+    hitAfter(rig, 1, 721);
+    hitAfter(rig, 40, 720);
+    expect(points(rig)).toEqual([1500, 1500, 5000]);
+    expect([rig.targets.getSweepCount(), rig.targets.getLastSweepValue()]).toEqual([1, 5000]);
+    hitAfter(rig, 55, 722);
+    expect(points(rig)).toEqual([1500, 1500, 5000, 1500, 12000, 5000]);
+    expect([rig.targets.getSweepCount(), rig.targets.getLastSweepValue()]).toEqual([1, 10000]);
+    expect([rig.targets.getSweepAge(), rig.targets.getClearAge()]).toEqual([0, 0]);
+    rig.run(7);
+    expect(rig.targets.getSweepAge()).toBe(7);
+    rig.session.onBallLost();
+    expect(rig.targets.getSweepAge()).toBe(-1);
+  });
+
+  it("a drop after a serve never joins the chain of the ball before", () => {
+    const rig = makeRig(WITH_BANK);
+    hitAfter(rig, 1, 720);
+    rig.session.onBallLost();
+    rig.session.onServe();
+    hitAfter(rig, 5, 721);
+    expect(points(rig)).toEqual([1500, 1500]);
+    expect(rig.targets.getSweepCount()).toBe(0);
+  });
+
+  it("a hit, a bat touch and a hit in one step belong to two shots", () => {
+    const rig = makeRig(WITH_BANK);
+    rig.send(hitOn(721), contact("flipper"), hitOn(720));
+    rig.run(1);
+    expect(points(rig)).toEqual([1500, 1500]);
+    // The one after the bat touch can still become a sweep.
+    hitAfter(rig, 60, 722);
+    expect(points(rig)).toEqual([1500, 1500, 1500, 12000, 5000]);
+  });
+});
+
 describe("the drop bank in a real game (09-09, TARG-01)", () => {
   /**
    * Serve a ball at `at`, give it `velocity` (m/s) and play `steps` steps, or until the ball
@@ -1085,9 +1201,10 @@ describe("the drop bank in a real game (09-09, TARG-01)", () => {
     // points up by more than 0.3, which is no hit on its front (D-02).
     let pairs = 0;
     for (let mm = 2360; mm <= 2430; mm += 2) {
-      const { drops, dropSteps } = play({ x: 0.5, y: mm / 1000 }, { x: -8, y: 0 }, 12);
+      const { game, drops, dropSteps } = play({ x: 0.5, y: mm / 1000 }, { x: -8, y: 0 }, 12);
       if (drops.length < 2 || dropSteps[0] !== dropSteps[1]) continue;
       expect(drops, `y ${mm} mm`).toEqual([720, 721]);
+      expect(game.session.getScore()).toBe(2 * 1500 + 5000); // a sweep of two
       pairs++;
     }
     expect(pairs).toBeGreaterThan(0);
@@ -1178,6 +1295,9 @@ describe("TableTargets: a table without the new parts", () => {
     expect(rig.targets.getClearCount()).toBe(0);
     expect(rig.targets.getClearAge()).toBe(-1);
     expect(rig.targets.getRaiseCount()).toBe(0);
+    expect(rig.targets.getSweepCount()).toBe(0);
+    expect(rig.targets.getLastSweepValue()).toBe(0);
+    expect(rig.targets.getSweepAge()).toBe(-1);
     expect(rig.targets.getSpinnerLampPhase()).toBe("off");
     expect(rig.targets.getSpinnerAngle()).toBe(0.5);
     expect(rig.targets.getPreviousSpinnerAngle()).toBe(0.5);

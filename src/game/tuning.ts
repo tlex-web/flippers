@@ -435,6 +435,19 @@ export const BANK_RESET_STEPS = 90;
  */
 export const BANK_CLEARANCE_M = 0.02;
 
+/**
+ * Most fixed steps from one drop to the next within a sweep (60 = 0.5 s at 120 Hz, D-06). Of
+ * 38 later drops of a shot 25 came within 55 steps, the next one after 67, so the limit lies
+ * in a gap (09-RESEARCH, "5. Sweep").
+ */
+export const SWEEP_CHAIN_STEPS = 60;
+
+/** Points for two targets with one shot, on top of the targets' own (D-06). */
+export const SWEEP_TWO_POINTS = 5000;
+
+/** Points for three targets with one shot, those of the first two included (D-06). */
+export const SWEEP_THREE_POINTS = 10000;
+
 // ---------------------------------------------------------------------------
 // Bar hint (06.4.1.1)
 // ---------------------------------------------------------------------------

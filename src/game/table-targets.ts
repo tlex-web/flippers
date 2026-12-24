@@ -41,6 +41,11 @@
  * ball nearer than its radius plus `BANK_CLEARANCE_M` holds it back, whatever the reason to
  * rise. The timer runs in every state, tilted or not. It is mechanics and pays nothing.
  *
+ * Sweep (COMBO-02, D-06): two or three targets with one shot pay more. Each hit keeps the
+ * number of its shot, because a bat touch and hits of one step come in contact order, but
+ * the hits are handled in ascending id. One drop pays its target, the clear and the sweep,
+ * in this order.
+ *
  * What the session knows reaches this class as `SessionTargets`: `composeGame` attaches
  * it, and the session calls it in the step it happens.
  *
@@ -124,6 +129,8 @@ interface TargetRule {
   solid: boolean;
   /** Whether a real hit of this step waits for `service()`, and what it was. */
   hit: boolean;
+  /** Number of the shot that hit it. */
+  shot: number;
   /** Normal impulse of that hit (kg·m/s), and where it was (m). */
   impulse: number;
   x: number;
@@ -191,7 +198,7 @@ export class TableTargets implements SessionTargets {
       } else if (el.kind === "orbit") {
         this.orbitLanes.push({ id: el.id, line: lineOf(el) });
       } else if (el.kind === "target") {
-        this.targets.push({ id: el.id, solid: true, hit: false, impulse: 0, x: 0, y: 0 });
+        this.targets.push({ id: el.id, solid: true, hit: false, shot: 0, impulse: 0, x: 0, y: 0 });
         for (const v of el.vertices) {
           this.bankBox.minX = Math.min(this.bankBox.minX, v.x);
           this.bankBox.maxX = Math.max(this.bankBox.maxX, v.x);
@@ -209,10 +216,12 @@ export class TableTargets implements SessionTargets {
     router?.register(this.onEvent);
   }
 
-  /** Bus listener, bound once: only records a bat contact (D-11) or a hit on a target. */
+  /** Bus listener, bound once: only records a bat contact (D-06, D-11) or a hit on a target. */
   private readonly onEvent = (e: CollisionEvent): void => {
-    if (e.elementKind === "flipper") this.orbits.onBat();
-    else if (e.elementKind === "target") this.recordHit(e);
+    if (e.elementKind === "flipper") {
+      this.orbits.onBat();
+      this.bank.newShot();
+    } else if (e.elementKind === "target") this.recordHit(e);
   };
 
   /** Keep a real hit on a standing target for `service()`: the first one of the step. */
@@ -222,6 +231,7 @@ export class TableTargets implements SessionTargets {
     const target = this.targets[index];
     if (!target || target.hit || !this.bank.isUp(index) || !isRealHit(e)) return;
     target.hit = true;
+    target.shot = this.bank.getShot();
     target.impulse = e.normalImpulse;
     target.x = e.point.x;
     target.y = e.point.y;
@@ -235,10 +245,11 @@ export class TableTargets implements SessionTargets {
 
   /**
    * A new ball, which no bat has touched. The lit time ended with the ball before it. It
-   * finds all targets standing (D-05).
+   * finds all targets standing (D-05), and its drops are no part of an earlier sweep.
    */
   onServe(): void {
     this.orbits.reset();
+    this.bank.newShot();
     this.raiseBank();
   }
 
@@ -320,7 +331,7 @@ export class TableTargets implements SessionTargets {
 
   /**
    * Raise the bank when it is due and no ball is in the way, then drop the targets that were
-   * hit in this step, in ascending element id: target points, then those for the clear.
+   * hit in this step, in ascending element id: target, then clear, then sweep points.
    */
   private serviceBank(balls: readonly BallState[]): void {
     if (this.bank.tick(this.isBankClear(balls))) this.switchTargets();
@@ -328,10 +339,11 @@ export class TableTargets implements SessionTargets {
       const target = this.targets[i];
       if (!target?.hit) continue;
       target.hit = false;
-      const points = this.bank.drop(i);
+      const points = this.bank.drop(i, target.shot);
       this.switchTargets();
       this.gate.award(points.target);
       if (points.clear > 0) this.gate.award(points.clear);
+      if (points.sweep > 0) this.gate.award(points.sweep);
       this.hooks.onSwitch("target", target.id, false);
     }
   }
@@ -479,6 +491,21 @@ export class TableTargets implements SessionTargets {
   /** Times fallen targets rose since construction, whatever the reason. */
   getRaiseCount(): number {
     return this.bank.getRaiseCount();
+  }
+
+  /** Sweeps since construction. One that grows from two to three targets stays one. */
+  getSweepCount(): number {
+    return this.bank.getSweepCount();
+  }
+
+  /** What the latest sweep is worth in all: 5000 or 10000, 0 before any. */
+  getLastSweepValue(): number {
+    return this.bank.getLastSweepValue();
+  }
+
+  /** Step ends since the latest sweep award of the ball in play, counted as the clear's. */
+  getSweepAge(): number {
+    return this.bank.getSweepAge();
   }
 
   /** Whether a ball that goes up through an orbit lane now would pay (D-11). */

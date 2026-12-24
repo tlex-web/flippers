@@ -7,6 +7,9 @@ import { DropBank, isRealHit, type DropPoints } from "./drop-bank";
 import {
   BANK_CLEAR_POINTS,
   BANK_RESET_STEPS,
+  SWEEP_CHAIN_STEPS,
+  SWEEP_THREE_POINTS,
+  SWEEP_TWO_POINTS,
   TARGET_MAX_UP,
   TARGET_MIN_IMPULSE,
   TARGET_MIN_SPEED,
@@ -15,7 +18,7 @@ import {
 
 /**
  * The drop bank without a table (plan 09-09): what counts as a hit, which target is up,
- * what a drop pays, and when the bank rises.
+ * what a drop pays, when the bank rises, and what makes a sweep.
  * How it is wired to contacts, points and the engine is in table-targets.test.ts.
  */
 
@@ -95,7 +98,7 @@ describe("isRealHit (D-02)", () => {
 
 const states = (bank: DropBank) => [0, 1, 2].map((i) => bank.isUp(i));
 
-/** The points of one drop, added up. */
+/** The points of one drop without those of a sweep. */
 const worth = ({ target, clear }: DropPoints): number => target + clear;
 
 /** One fixed step with these drops in it, as `TableTargets` runs it. Returns whether it rose. */
@@ -110,11 +113,11 @@ describe("DropBank: up and down", () => {
     expect(TARGET_POINTS).toBe(1500);
     const bank = new DropBank(3);
     expect(states(bank)).toEqual([true, true, true]);
-    expect(bank.drop(1)).toEqual({ target: 1500, clear: 0 });
+    expect(bank.drop(1)).toEqual({ target: 1500, clear: 0, sweep: 0 });
     expect(states(bank)).toEqual([true, false, true]);
     expect(bank.getDropCount()).toBe(1);
     // It stays down, and a target that is down cannot be dropped.
-    expect(bank.drop(1)).toEqual({ target: 0, clear: 0 });
+    expect(bank.drop(1)).toEqual({ target: 0, clear: 0, sweep: 0 });
     expect(bank.getDropCount()).toBe(1);
   });
 
@@ -147,7 +150,7 @@ describe("DropBank: clearing it (TARG-02, D-04)", () => {
     expect(worth(bank.drop(a))).toBe(1500);
     expect(worth(bank.drop(b))).toBe(1500);
     expect(bank.getClearCount()).toBe(0);
-    expect(bank.drop(c)).toEqual({ target: 1500, clear: 12000 });
+    expect(bank.drop(c)).toMatchObject({ target: 1500, clear: 12000 });
     expect(bank.getClearCount()).toBe(1);
   });
 
@@ -169,7 +172,7 @@ describe("DropBank: clearing it (TARG-02, D-04)", () => {
     const bank = new DropBank(3);
     for (let round = 1; round <= 3; round++) {
       step(bank, true, 0, 1);
-      expect(bank.drop(2)).toEqual({ target: 1500, clear: 12000 });
+      expect(bank.drop(2)).toMatchObject({ target: 1500, clear: 12000 });
       for (let n = 1; n <= 89; n++) expect(step(bank)).toBe(false);
       expect(step(bank)).toBe(true);
       expect([bank.getClearCount(), bank.getRaiseCount()]).toEqual([round, round]);
@@ -246,5 +249,90 @@ describe("DropBank: the age of the clear", () => {
     step(bank);
     expect(bank.getClearAge()).toBe(-1);
     expect(bank.getClearCount()).toBe(1);
+  });
+});
+
+describe("DropBank: a sweep, two or three targets with one shot (COMBO-02, D-06)", () => {
+  /** Let `steps` steps go by, then drop target `index`. Returns what the sweep pays. */
+  const after = (bank: DropBank, steps: number, index: number): number => {
+    for (let n = 0; n < steps; n++) bank.tick(false);
+    return bank.drop(index).sweep;
+  };
+  const record = (bank: DropBank) => [bank.getSweepCount(), bank.getLastSweepValue()];
+
+  it("two drops 60 steps apart pay 5,000, 61 apart nothing", () => {
+    expect([SWEEP_CHAIN_STEPS, SWEEP_TWO_POINTS]).toEqual([60, 5000]);
+    const near = new DropBank(3);
+    expect(after(near, 0, 0)).toBe(0);
+    expect(after(near, 60, 1)).toBe(5000);
+    expect(record(near)).toEqual([1, 5000]);
+    const far = new DropBank(3);
+    expect(after(far, 0, 0)).toBe(0);
+    expect(after(far, 61, 1)).toBe(0);
+    expect(record(far)).toEqual([0, 0]);
+  });
+
+  it("a drop that comes too late starts a new chain", () => {
+    const bank = new DropBank(3);
+    after(bank, 0, 0);
+    expect(after(bank, 61, 1)).toBe(0);
+    expect(after(bank, 60, 2)).toBe(5000);
+    expect(record(bank)).toEqual([1, 5000]);
+  });
+
+  it("drops at steps 0, 40 and 95: 5,000 and 5,000 more, one sweep of 10,000", () => {
+    expect(SWEEP_THREE_POINTS).toBe(10000);
+    const bank = new DropBank(3);
+    expect(after(bank, 0, 2)).toBe(0);
+    expect(after(bank, 40, 0)).toBe(5000);
+    expect(record(bank)).toEqual([1, 5000]);
+    for (let n = 0; n < 55; n++) bank.tick(false);
+    expect(bank.drop(1)).toEqual({ target: 1500, clear: 12000, sweep: 5000 });
+    expect(record(bank)).toEqual([1, 10000]);
+  });
+
+  it("a new shot ends the chain", () => {
+    const bank = new DropBank(3);
+    after(bank, 0, 0);
+    bank.newShot();
+    expect(after(bank, 10, 1)).toBe(0);
+    expect(after(bank, 10, 2)).toBe(5000);
+  });
+
+  it("a hit from before a bat touch counts for the shot it belonged to", () => {
+    // Target 1 is hit, then a bat is touched, then target 0 is hit, all in one step. The
+    // step's drops run in ascending order, so 0 comes first.
+    const bank = new DropBank(3);
+    const early = bank.getShot();
+    bank.newShot();
+    const late = bank.getShot();
+    expect(bank.drop(0, late).sweep).toBe(0);
+    expect(bank.drop(1, early).sweep).toBe(0);
+    // The chain of the later shot is still open.
+    for (let n = 0; n < 60; n++) bank.tick(false);
+    expect(bank.drop(2, late).sweep).toBe(5000);
+  });
+
+  it("a hit that dropped nothing neither pays nor makes the chain longer", () => {
+    const bank = new DropBank(3);
+    after(bank, 0, 0);
+    expect(after(bank, 50, 0)).toBe(0);
+    expect(after(bank, 50, 1)).toBe(0); // 100 steps after the drop
+  });
+
+  it("tells the age of the last award, and forgets it with the ball", () => {
+    const bank = new DropBank(3);
+    after(bank, 0, 0);
+    expect(bank.getSweepAge()).toBe(-1);
+    after(bank, 5, 1);
+    expect(bank.getSweepAge()).toBe(0);
+    bank.tick(true);
+    expect(bank.getSweepAge()).toBe(1);
+    after(bank, 5, 2); // the sweep grows: a new award
+    expect(bank.getSweepAge()).toBe(0);
+    bank.endAges();
+    bank.tick(true);
+    expect(bank.getSweepAge()).toBe(-1);
+    expect(record(bank)).toEqual([1, 10000]);
   });
 });
