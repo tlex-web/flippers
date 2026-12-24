@@ -17,11 +17,10 @@
  * the lens in its lit color at globalAlpha L (a round-capped stroke or a filled
  * polygon over the precomputed vertices), its baked halo under "lighter" at L,
  * and a LAMP_HOTSPOT mark at 0.8 * L (a short stroke over the middle half of an
- * open stroke lens, an arc over the upper-left quarter of a closed stroke lens
- * such as the ball-save ring, a small disc up-left of a fill lens's center). One halo
- * sprite is baked per distinct lit color in the table, after the ball shadow,
- * so a new lamp color needs no renderer edit. Unlit lenses live in the static
- * layer.
+ * open stroke lens, a small disc up-left of a fill lens's center, none on a closed
+ * stroke lens such as the ball-save ring). One halo sprite is baked per distinct lit
+ * color in the table, after the ball shadow, so a new lamp color needs no renderer
+ * edit. Unlit lenses live in the static layer.
  *
  * Flash pass (RND-03): every flashable element reads its level from the frame's
  * `FlashReader` at `frame.alpha` with its kind's timing. A lit element draws only
@@ -274,8 +273,6 @@ const LAMP_HOTSPOT_TO = 0.75;
 /** Fill-lens hot-spot disc: radius and up-left offset, as fractions of the lens radius. */
 const LAMP_HOTSPOT_DISC = 0.35;
 const LAMP_HOTSPOT_OFFSET = 0.2;
-/** Closed-stroke (ring) hot-spot: the first share of the outline, its upper-left quarter. */
-const RING_HOTSPOT_SHARE = 0.25;
 
 /** Ball-save post rim stroke width (m, UI-SPEC post flourish). */
 const POST_RIM_M = 0.02;
@@ -548,8 +545,9 @@ export class TableRenderer {
   /**
    * The lamp pass (D-21): for every lamp shape above FLASH_EPS, its lens in the
    * lit color at globalAlpha L, its baked halo under "lighter" at L, then the
-   * hot-spot at 0.8 * L, each source-over except the halo. Index loops over the
-   * precomputed vertex arrays; nothing allocated. Ends source-over at alpha 1.
+   * hot-spot at 0.8 * L (none on a closed ring), each source-over except the halo.
+   * Index loops over the precomputed vertex arrays; nothing allocated. Ends source-over
+   * at alpha 1.
    */
   private drawLamps(lamps: LampReader, alpha: number): void {
     const ctx = this.ctx;
@@ -588,18 +586,11 @@ export class TableRenderer {
         ctx.globalCompositeOperation = "source-over";
       }
 
-      // 3. The hot-spot.
+      // 3. The hot-spot. A closed ring has none: along the save's bar it read as a
+      // white streak (phase 9, UI-04).
+      if (s.style === "stroke" && s.closed) continue;
       ctx.globalAlpha = LAMP_HOTSPOT_ALPHA * l;
-      if (s.style === "stroke" && s.closed) {
-        // A ring: the upper-left quarter of its centerline, from the left tip to the top.
-        const last = Math.round(RING_HOTSPOT_SHARE * s.xs.length);
-        ctx.beginPath();
-        ctx.moveTo(s.xs[0] ?? 0, s.ys[0] ?? 0);
-        for (let k = 1; k <= last; k++) ctx.lineTo(s.xs[k] ?? 0, s.ys[k] ?? 0);
-        ctx.strokeStyle = LAMP_HOTSPOT;
-        ctx.lineWidth = LAMP_HOTSPOT_LINE_M;
-        ctx.stroke();
-      } else if (s.style === "stroke") {
+      if (s.style === "stroke") {
         const n = s.xs.length - 1;
         const ax = s.xs[0] ?? 0;
         const ay = s.ys[0] ?? 0;

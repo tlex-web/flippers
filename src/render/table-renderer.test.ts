@@ -1227,7 +1227,7 @@ function saveHaloDraws(rig: Rig): CallEntry[] {
 }
 
 describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10, D-24)", () => {
-  it("the ring at level 1: SAVE_LIT closed lens stroke at 0.035 m, the SAVE_LIT halo under lighter, a LAMP_HOTSPOT line over its upper-left quarter at 0.8", () => {
+  it("the ring at level 1: SAVE_LIT closed lens stroke at 0.035 m, the SAVE_LIT halo under lighter, and no white line (phase 9, D-26, UI-04)", () => {
     const rig = makeRig();
     const s = shapeOf(LAMP_SAVE);
     rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt({ [LAMP_SAVE]: 1 }) }));
@@ -1251,22 +1251,24 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     const haloAt = halos[0] ? rig.rec.log.indexOf(halos[0]) : -1;
     expect(stateAt(rig.rec, haloAt, "globalCompositeOperation", "source-over")).toBe("lighter");
 
-    // 3. The hot-spot: a 0.01 m white line on the ring's centerline, left tip to top middle.
-    expect(styledCalls(rig.rec, "strokeStyle", LAMP_HOTSPOT, "stroke")).toBe(1);
-    const hot = callAfterSet(rig.rec, "strokeStyle", LAMP_HOTSPOT, "stroke");
-    expect(stateAt(rig.rec, hot, "globalAlpha", 1)).toBeCloseTo(0.8, 12);
-    expect(stateAt(rig.rec, hot, "lineWidth", 0)).toBe(0.01);
-    expect(lastCallBefore(rig.rec, hot, "moveTo")?.args).toEqual([s.xs[0], s.ys[0]]);
-    expect(lastCallBefore(rig.rec, hot, "lineTo")?.args).toEqual([s.cx, s.cy - s.lensRadius]);
-    const hotBegin = lastCallIndexBefore(rig.rec, hot, "beginPath");
-    expect(hotBegin).toBeGreaterThan(haloAt);
-    const hotPath = rig.rec.log.slice(hotBegin, hot);
-    expect(hotPath.filter((e) => e.kind === "call" && e.name === "lineTo")).toHaveLength(12);
+    // 3. No hot-spot: a closed ring has none, every other lens keeps its own.
+    expect(rig.rec.sets("strokeStyle").filter((e) => e.value === LAMP_HOTSPOT)).toHaveLength(0);
+    expect(rig.rec.sets("fillStyle").filter((e) => e.value === LAMP_HOTSPOT)).toHaveLength(0);
 
     expect(lens).toBeLessThan(haloAt);
-    expect(haloAt).toBeLessThan(hot);
     expect(rig.rec.ctx.globalAlpha).toBe(1);
     expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
+  });
+
+  it("with every lamp lit, every lens but the closed ring has its hot-spot (phase 9, UI-04)", () => {
+    const rig = makeRig();
+    const all = Object.fromEntries(LAMP_SHAPES.map((s) => [s.lamp, 1]));
+    rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt(all) }));
+    const open = LAMP_SHAPES.filter((s) => s.style === "stroke" && !s.closed);
+    const filled = LAMP_SHAPES.filter((s) => s.style === "fill");
+    expect(open.length + filled.length).toBe(LAMP_SHAPES.length - 1);
+    expect(styledCalls(rig.rec, "strokeStyle", LAMP_HOTSPOT, "stroke")).toBe(open.length);
+    expect(styledCalls(rig.rec, "fillStyle", LAMP_HOTSPOT, "fill")).toBe(filled.length);
   });
 
   it("a post at age 0 (rise start, flash 1): after the flash pass and before the bats, a dim SAVE_LIT bar at 0.7 of its size, a 0.02 m SAVE_LIT rim, and the ring's SAVE_LIT halo under lighter", () => {

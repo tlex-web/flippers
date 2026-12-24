@@ -9,8 +9,9 @@
  * table element by kind, each bumper, slingshot and wall preceded by its own
  * down-right drop shadow (PLSH-03, D-20), and each slingshot gets a slate rim
  * on its passive faces under the amber kick-face rubber (06.4); then every
- * unlit lamp lens from `buildLampShapes` with its faint specular rim (D-21); last, back at
- * identity, the vignette over the whole backing. Flipper mounts are skipped: the bats are drawn live.
+ * unlit lamp lens from `buildLampShapes` with its faint specular rim (D-21; none on
+ * a closed ring); last, back at identity, the vignette over the whole backing.
+ * Flipper mounts are skipped: the bats are drawn live.
  * `shadowBlur` is used only here (bake time, D-24) and is reset to 0 before
  * returning. Pure geometry and gradients, no assets.
  */
@@ -356,19 +357,16 @@ function traceFillRim(ctx: CanvasRenderingContext2D, s: LampShape): void {
   }
 }
 
-/** Trace the upper-left quarter of a stroke lens: edges whose midpoint is above-left of center. */
+/** Trace the upper-left quarter of an open stroke lens: edges whose midpoint is above-left of center. */
 function traceStrokeRim(ctx: CanvasRenderingContext2D, s: LampShape): void {
   const xs = s.xs;
   const ys = s.ys;
-  const n = xs.length;
-  const edges = s.closed ? n : n - 1;
   ctx.beginPath();
-  for (let i = 0; i < edges; i++) {
-    const j = (i + 1) % n;
+  for (let i = 0; i + 1 < xs.length; i++) {
     const ax = xs[i] ?? 0;
     const ay = ys[i] ?? 0;
-    const bx = xs[j] ?? 0;
-    const by = ys[j] ?? 0;
+    const bx = xs[i + 1] ?? 0;
+    const by = ys[i + 1] ?? 0;
     if ((ax + bx) / 2 >= s.cx || (ay + by) / 2 >= s.cy) continue;
     ctx.moveTo(ax, ay);
     ctx.lineTo(bx, by);
@@ -381,8 +379,8 @@ function traceStrokeRim(ctx: CanvasRenderingContext2D, s: LampShape): void {
  * - fill lenses (chevrons, arrows): the polygon in its unlit color, then the
  *   rim over its upper-left outer edges;
  * - stroke lenses the element pass does not draw (the 06-10 save ring class):
- *   the path in its unlit color at its lineWidth, then the rim over its
- *   upper-left quarter;
+ *   the path in its unlit color at its lineWidth, then, on an open one only, the
+ *   rim over its upper-left quarter (phase 9, UI-04);
  * - element-drawn stroke lenses (the rollovers, already stroked ROLLOVER_UNLIT
  *   by the element pass): only a rim line STROKE_RIM_DY_M up-table.
  * A new row in the shape table is baked here with no edit. Leaves globalAlpha
@@ -402,6 +400,7 @@ export function drawUnlitLenses(ctx: CanvasRenderingContext2D, shapes: readonly 
       ctx.strokeStyle = s.unlit;
       ctx.lineWidth = s.lineWidth;
       ctx.stroke();
+      if (s.closed) continue;
       traceStrokeRim(ctx, s);
     } else {
       traceLens(ctx, s, -STROKE_RIM_DY_M);

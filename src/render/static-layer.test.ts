@@ -514,8 +514,8 @@ describe("bakeStatic unlit lenses (D-21)", () => {
     }
   });
 
-  it("strokes a lens the elements do not draw in its UNLIT color at its lineWidth, then rims its upper-left quarter", () => {
-    // A synthetic closed ring lens (the shape class of the 06-10 save ring).
+  /** A synthetic round stroke lens that no element draws, closed or open. */
+  function roundLens(closed: boolean): LampShape {
     const n = 16;
     const xs = new Float64Array(n);
     const ys = new Float64Array(n);
@@ -523,12 +523,12 @@ describe("bakeStatic unlit lenses (D-21)", () => {
       xs[i] = 1 + 0.2 * Math.cos((i / n) * Math.PI * 2);
       ys[i] = 3 + 0.2 * Math.sin((i / n) * Math.PI * 2);
     }
-    const ring: LampShape = {
+    return {
       lamp: 0,
       style: "stroke",
       xs,
       ys,
-      closed: true,
+      closed,
       lineWidth: 0.035,
       elementDrawn: false,
       lit: "#c77dff",
@@ -539,14 +539,36 @@ describe("bakeStatic unlit lenses (D-21)", () => {
       cy: 3,
       lensRadius: 0.2,
     };
-    const rec = createRecordingContext();
-    drawUnlitLenses(rec.ctx, [ring]);
-    const body = draws(rec).find(
+  }
+
+  /** The draws that stroke `lens` itself in its UNLIT color. */
+  function unlitStrokes(rec: Recorder, lens: LampShape): DrawCall[] {
+    const want = polygonPath(lens).filter((c) => lens.closed || c.name !== "closePath");
+    return draws(rec).filter(
       (d) =>
         d.call.name === "stroke" &&
         d.state.props.get("strokeStyle") === "#3c264d" &&
-        samePath(d.state.path, polygonPath(ring)),
+        samePath(d.state.path, want),
     );
+  }
+
+  it("strokes a closed ring that no element draws in its UNLIT color at its lineWidth, and nothing over it (phase 9, D-26, UI-04)", () => {
+    const ring = roundLens(true);
+    const rec = createRecordingContext();
+    drawUnlitLenses(rec.ctx, [ring]);
+    const body = unlitStrokes(rec, ring);
+    expect(body).toHaveLength(1);
+    expect(body[0]?.state.props.get("lineWidth")).toBe(0.035);
+    expect(draws(rec)).toHaveLength(1);
+    expect(rec.ctx.globalAlpha).toBe(1);
+    expect(rec.ctx.globalCompositeOperation).toBe("source-over");
+  });
+
+  it("strokes an open lens that no element draws in its UNLIT color at its lineWidth, then rims its upper-left quarter", () => {
+    const lens = roundLens(false);
+    const rec = createRecordingContext();
+    drawUnlitLenses(rec.ctx, [lens]);
+    const body = unlitStrokes(rec, lens)[0];
     expect(body).toBeDefined();
     if (!body) return;
     expect(body.state.props.get("lineWidth")).toBe(0.035);

@@ -689,8 +689,7 @@ describe("Ball-save ring shape (plan 06-10, D-07, D-10)", () => {
       const d = Math.hypot(dx, (s.ys[i] ?? 0) - bar.center.y);
       expect(d).toBeCloseTo(rc, 12);
     }
-    // The first quarter runs from the left tip to the middle of the top edge: the
-    // renderer puts the hot-spot there.
+    // The first quarter runs from the left tip to the middle of the top edge.
     expect([s.xs[0], s.ys[0]]).toEqual([bar.center.x - bar.halfSpan - rc, bar.center.y]);
     expect([s.xs[12], s.ys[12]]).toEqual([bar.center.x, bar.center.y - rc]);
     // Inner edge of the stroke sits 0.02 m outside the sensor.
