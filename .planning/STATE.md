@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-23-PLAN.md
-last_updated: "2026-12-24T21:20:52.861Z"
+stopped_at: Completed 09-24-PLAN.md
+last_updated: "2026-12-24T22:29:23.669Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 838233ad675238f9ca08225b2f6531dd0271bf7b
+state_head: 1c481f5021d5d16d3ba627a2ee025b5524cab0bf
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 49
+  completed_plans: 50
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 24 of 25
+Plan: 25 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -205,6 +205,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P21 | 40min | 3 tasks | 2 files |
 | Phase 09 P22 | 22min | 3 tasks | 11 files |
 | Phase 09 P23 | 26min | 3 tasks | 1 files |
+| Phase 09 P24 | 60min | 2 tasks | 40 files |
 
 ## Accumulated Context
 
@@ -341,6 +342,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-22: the proof of the full table is the game of seed 287 (FULL_TABLE_SEED), the shortest of 8 among the seeds 1 to 1080 in which all twelve parts happen; a change to table, ball or rules may need another seed, and the test names what is missing
 - [Phase 09]: 09-22: the recording set v1.1 is closed in code; REPLAY_SET=v1.1-targets is open and is recorded once in 09-25, after the user has approved the full table (D-28)
 - [Phase 09]: 09-23: code review round 1 has 17 findings (0 critical, 1 warning, 16 notes) in 09-REVIEW-ROUND1.md; R1-WR-01, R1-IN-06 and R1-IN-07 change points or look and are the user's to decide, R1-IN-13 is to be settled before the recording in 09-25
+- [Phase 09]: 09-24: a serve ends the pay of a spinner that still turns from the ball before (R1-WR-01); the one change since play session 1 that the user could notice
+- [Phase 09]: 09-24: the recorder replays every scenario and fails on a kept file that is cut off, unreadable or different, and it judges a trial folder by its real path (R1-IN-13)
+- [Phase 09]: 09-24: R1-IN-06 (a target hit that does not count stays dark) and R1-IN-07 (the spinner's light runs on through a ball save) stay in the code as they are until the user answers at session 2
 
 ### Pending Todos
 
@@ -393,8 +397,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T21:20:49.272Z
-Stopped at: Completed 09-23-PLAN.md
+Last session: 2026-12-24T22:29:22.725Z
+Stopped at: Completed 09-24-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
