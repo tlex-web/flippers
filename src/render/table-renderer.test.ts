@@ -50,7 +50,6 @@ import {
   FLASH_WALL,
   INLANE_LIT,
   LAMP_HOTSPOT,
-  POST_BODY,
   ROLLOVER_LIT,
   RUBBER_LINE_M,
   SAVE_LIT,
@@ -1270,7 +1269,7 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
   });
 
-  it("a post at age 0 (rise start, flash 1): after the flash pass and before the bats, a POST_BODY bar at 0.7 of its size, a 0.02 m SAVE_LIT rim, and the ring's SAVE_LIT halo under lighter", () => {
+  it("a post at age 0 (rise start, flash 1): after the flash pass and before the bats, a dim SAVE_LIT bar at 0.7 of its size, a 0.02 m SAVE_LIT rim, and the ring's SAVE_LIT halo under lighter", () => {
     const rig = makeRig();
     // The drawn bar reads the sensor's own field (T-6-21).
     const post = postBar(rig);
@@ -1278,17 +1277,24 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     flash.record(202, 1);
     rig.renderer.draw(frameOf(rig.world, { lamps: postAt(0), flash, alpha: 0 }));
 
-    // The body.
-    expect(styledCalls(rig.rec, "fillStyle", POST_BODY, "fill")).toBe(1);
-    const body = callAfterSet(rig.rec, "fillStyle", POST_BODY, "fill");
+    // The body: dim, so that it does not look like a third bat (phase 9, UI-01).
+    expect(styledCalls(rig.rec, "fillStyle", SAVE_LIT, "fill")).toBe(1);
+    const body = callAfterSet(rig.rec, "fillStyle", SAVE_LIT, "fill");
     expectBarPath(rig.rec, body, post, 0.7);
-    expect(stateAt(rig.rec, body, "globalAlpha", 1)).toBe(1);
+    expect(stateAt(rig.rec, body, "globalAlpha", 1)).toBe(0.35);
+    // Right under it, on the same path, a dark one: the lamp stays lit through the grace
+    // of a kick, and its glow would shine through the dim body (measured, UI-01).
+    const base = lastCallIndexBefore(rig.rec, body, "fill");
+    expect(base).toBeGreaterThan(lastCallIndexBefore(rig.rec, body, "beginPath"));
+    expect(stateAt(rig.rec, base, "fillStyle", "")).toBe(BG_BOTTOM);
+    expect(stateAt(rig.rec, base, "globalAlpha", 0)).toBe(1);
     expect(stateAt(rig.rec, body, "globalCompositeOperation", "source-over")).toBe("source-over");
 
     // The rim.
     expect(styledCalls(rig.rec, "strokeStyle", SAVE_LIT, "stroke")).toBe(1);
     const rim = callAfterSet(rig.rec, "strokeStyle", SAVE_LIT, "stroke");
     expect(stateAt(rig.rec, rim, "lineWidth", 0)).toBe(0.02);
+    expect(stateAt(rig.rec, rim, "globalAlpha", 0)).toBe(1);
     expectBarPath(rig.rec, rim, post, 0.7);
     expect(stateAt(rig.rec, rim, "globalCompositeOperation", "source-over")).toBe("source-over");
 
@@ -1315,13 +1321,18 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
   });
 
-  it("a post at age 63 (mid-sink): the bar at 0.85 of its size and globalAlpha 0.5, and no halo once the flash has decayed", () => {
+  it("a post at age 63 (mid-sink): the bar at 0.85 of its size and half of its alphas, and no halo once the flash has decayed", () => {
     const rig = makeRig();
     rig.renderer.draw(frameOf(rig.world, { lamps: postAt(63) }));
-    const body = callAfterSet(rig.rec, "fillStyle", POST_BODY, "fill");
+    const body = callAfterSet(rig.rec, "fillStyle", SAVE_LIT, "fill");
     expect(body).toBeGreaterThan(0);
     expectBarPath(rig.rec, body, postBar(rig), 0.85);
-    expect(stateAt(rig.rec, body, "globalAlpha", 1)).toBeCloseTo(0.5, 12);
+    expect(stateAt(rig.rec, body, "globalAlpha", 1)).toBeCloseTo(0.35 * 0.5, 12);
+    const base = lastCallIndexBefore(rig.rec, body, "fill");
+    expect(stateAt(rig.rec, base, "fillStyle", "")).toBe(BG_BOTTOM);
+    expect(stateAt(rig.rec, base, "globalAlpha", 1)).toBeCloseTo(0.5, 12);
+    const rim = callAfterSet(rig.rec, "strokeStyle", SAVE_LIT, "stroke");
+    expect(stateAt(rig.rec, rim, "globalAlpha", 1)).toBeCloseTo(0.5, 12);
     expect(saveHaloDraws(rig)).toHaveLength(0);
     expect(setsLighter(rig.rec)).toBe(false);
     expect(rig.rec.ctx.globalAlpha).toBe(1);
@@ -1333,7 +1344,7 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     for (const lamps of [postAt(-1), postAt(75), postAt(200), null]) {
       rig.rec.clear();
       rig.renderer.draw(frameOf(rig.world, { lamps, plungerCharge: 0 }));
-      expect(rig.rec.sets("fillStyle").filter((e) => e.value === POST_BODY)).toHaveLength(0);
+      expect(rig.rec.sets("fillStyle").filter((e) => e.value === SAVE_LIT)).toHaveLength(0);
       expect(rig.rec.sets("strokeStyle").filter((e) => e.value === SAVE_LIT)).toHaveLength(0);
       expect(saveHaloDraws(rig)).toHaveLength(0);
       expect(setsLighter(rig.rec)).toBe(false);

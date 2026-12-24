@@ -124,7 +124,6 @@ import {
   METER_FRAME,
   METER_FULL,
   PLUNGER,
-  POST_BODY,
   RUBBER_LINE_M,
   SAVE_LIT,
   SENSOR_LINE_M,
@@ -280,6 +279,8 @@ const RING_HOTSPOT_SHARE = 0.25;
 
 /** Ball-save post rim stroke width (m, UI-SPEC post flourish). */
 const POST_RIM_M = 0.02;
+/** Alpha of the post's body, as a share of the pose's: a light one looks like a third bat (UI-01). */
+const POST_BODY_ALPHA = 0.35;
 
 export class TableRenderer {
   private readonly canvas: CanvasTarget;
@@ -631,12 +632,12 @@ export class TableRenderer {
   }
 
   /**
-   * The ball-save post flourish (D-10): at the lamp clock's post age, a POST_BODY bar
-   * with round ends at the pose's scale and a SAVE_LIT rim POST_RIM_M wide, both at
-   * the pose alpha, then, while the flash is above FLASH_EPS, the ring's SAVE_LIT halo
-   * under "lighter". At scale 1 the bar covers exactly what the sensor covers. Drawn
-   * between the flash pass and the bats; nothing without a flourish. Ends source-over
-   * at alpha 1.
+   * The ball-save post flourish (D-10): at the lamp clock's post age, a bar with
+   * round ends at the pose's scale, BG_BOTTOM at the pose alpha under SAVE_LIT at
+   * POST_BODY_ALPHA of it, and a SAVE_LIT rim POST_RIM_M wide at the full pose alpha,
+   * then, while the flash is above FLASH_EPS, the ring's SAVE_LIT halo under "lighter".
+   * At scale 1 the bar covers exactly what the sensor covers. Drawn between the flash
+   * pass and the bats; nothing without a flourish. Ends source-over at alpha 1.
    */
   private drawPost(lamps: LampReader, alpha: number): void {
     const bar = this.postBar;
@@ -648,7 +649,7 @@ export class TableRenderer {
     if (!pose.visible || !(pose.alpha > 0)) return;
     const ctx = this.ctx;
     ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = pose.alpha < 1 ? pose.alpha : 1;
+    const rimAlpha = pose.alpha < 1 ? pose.alpha : 1;
     const { x, y } = bar.center;
     const half = bar.halfSpan * pose.scale;
     const r = bar.radius * pose.scale;
@@ -656,8 +657,15 @@ export class TableRenderer {
     ctx.arc(x - half, y, r, 0.5 * Math.PI, 1.5 * Math.PI);
     ctx.arc(x + half, y, r, -0.5 * Math.PI, 0.5 * Math.PI);
     ctx.closePath();
-    ctx.fillStyle = POST_BODY;
+    // The lamp stays lit through a kick's grace (`getSaveLampPhase`). Without a dark
+    // base its glow made the body as bright as the bats: luminance 0.39 to their 0.44.
+    ctx.globalAlpha = rimAlpha;
+    ctx.fillStyle = BG_BOTTOM;
     ctx.fill();
+    ctx.globalAlpha = POST_BODY_ALPHA * rimAlpha;
+    ctx.fillStyle = SAVE_LIT;
+    ctx.fill();
+    ctx.globalAlpha = rimAlpha;
     ctx.strokeStyle = SAVE_LIT;
     ctx.lineWidth = POST_RIM_M;
     ctx.stroke();

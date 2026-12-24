@@ -94,14 +94,12 @@ export const INLANE_UNLIT = "#0e3b37";
 export const INLANE_LIT = "#2ec4b6";
 /** Ball-save ring lens, unlit. */
 export const SAVE_UNLIT = "#3c264d";
-/** Ball save: lamp, post rim, post flash and save sparks (a violet no other lit element uses). */
+/** Ball save: lamp, post body and rim, post flash and save sparks (a violet no other lit element uses). */
 export const SAVE_LIT = "#c77dff";
 /** Lit-lamp white hot-spot. */
 export const LAMP_HOTSPOT = "#ffffff";
 /** Faint specular rim on every unlit lens (baked). */
 export const LAMP_RIM = "rgba(232, 238, 252, 0.18)";
-/** Ball-save post cap. Same value as FLIPPER_BODY (moving playfield hardware). */
-export const POST_BODY = "#d0d6f9";
 /** Ball-shadow sprite, center stop. */
 export const SHADOW_CORE = "rgba(0, 0, 0, 0.4)";
 /** Ball-shadow sprite, 50 percent stop. */

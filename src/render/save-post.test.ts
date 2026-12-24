@@ -12,7 +12,7 @@ import { PlanckWorld } from "../physics/planck-world";
 import type { Segment, Vec2 } from "../physics/types";
 import { DRAIN_Y } from "../table/spec";
 import { LAMP_SAVE, buildLampShapes } from "./lamps";
-import { POST_BODY, SENSOR_LINE_M, WALL_GLOW_LINE_M } from "./palette";
+import { SAVE_LIT, SENSOR_LINE_M, WALL_GLOW_LINE_M } from "./palette";
 import { TableRenderer } from "./table-renderer";
 import { RecordingLayerFactory, createRecordingContext } from "./test/recording-context";
 import { computeView, tableBounds } from "./view-transform";
@@ -49,7 +49,10 @@ function drawnOutline(): OutlinePoint[] {
     lamps: { level: () => 0, postAge: () => 10 },
   } as unknown as Parameters<TableRenderer["draw"]>[0]);
 
-  const fill = rec.log.findIndex((e) => e.kind === "set" && e.value === POST_BODY);
+  // With every lamp off, the pose's fill is the only one in the save's color.
+  const fill = rec.log.findIndex(
+    (e) => e.kind === "set" && e.name === "fillStyle" && e.value === SAVE_LIT,
+  );
   const begin = rec.log.map((e) => e.name).lastIndexOf("beginPath", fill);
   const arcs = rec.log.slice(begin, fill).flatMap((e) => {
     if (e.kind !== "call" || e.name !== "arc") return [];
