@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { TABLE_SPEC } from "../table/spec";
+import type { RulesGate } from "../game/reactive-elements";
+import { TableTargets } from "../game/table-targets";
+import { TABLE_SPEC, V11_TABLE_SPEC } from "../table/spec";
 import { reportActivity } from "./activity";
-import { playBall, runDrainBot } from "./drain-bot";
+import { playBall, runDrainBot, type BotBallSetup } from "./drain-bot";
+import { approvedPlus } from "./table-variants";
 
 /**
  * The drain bot can be replayed: a ball is given by its seed alone. How the bot
@@ -36,6 +39,39 @@ describe("the drain bot", () => {
     expect(row.flips).toBe(total((b) => b.flips));
     expect(row.batHits).toBe(total((b) => b.batHits));
   });
+
+  it("plays the same 20 balls with the spinner and the orbit lines, their rules on or off (SPIN-01, D-07)", () => {
+    const live: RulesGate = { isLive: () => true, award: () => undefined };
+    const table = approvedPlus(["spinner", "orbit"]);
+    let spins = 0;
+    let orbits = 0;
+    let switches = 0;
+    const rules: BotBallSetup["rules"] = (world, router) => {
+      const hooks = { onSwitch: () => undefined, trySave: () => false };
+      const targets = new TableTargets(world, router, live, hooks, {
+        onSpin: () => void spins++,
+        onOrbit: () => void orbits++,
+      });
+      return {
+        service: () => targets.service(),
+        onSwitch: (kind) => {
+          switches++;
+          targets.onSwitch(kind);
+        },
+      };
+    };
+    for (let seed = 1000; seed < 1020; seed++) {
+      const ball = { seed, noise: 4, miss: 0.1 };
+      const approved = playBall({ table: V11_TABLE_SPEC, ...ball });
+      expect(playBall({ table, ...ball }), `seed ${seed}, lines`).toStrictEqual(approved);
+      expect(playBall({ table, ...ball, rules }), `seed ${seed}, rules`).toStrictEqual(approved);
+    }
+    // Not empty: the rules really ran, and balls really crossed the lines.
+    console.info(`[drain-bot] 20 balls: ${spins} spins, ${orbits} orbits, ${switches} switches`);
+    expect(spins).toBeGreaterThan(0);
+    expect(orbits).toBeGreaterThan(0);
+    expect(switches).toBeGreaterThan(0);
+  }, 60_000);
 
   it("fails when no ball was played", () => {
     const { balls } = runDrainBot({ table: TABLE_SPEC, firstSeed: 1000, balls: 0 });

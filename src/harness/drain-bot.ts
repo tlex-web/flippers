@@ -17,7 +17,12 @@
 
 import { CollisionRouter } from "../app/collision-router";
 import { BallSave } from "../game/ball-save";
-import { ReactiveElements, type RuleHooks, type RulesGate } from "../game/reactive-elements";
+import {
+  ReactiveElements,
+  type RuleHooks,
+  type RulesGate,
+  type SwitchKind,
+} from "../game/reactive-elements";
 import {
   BALL_RADIUS_M,
   FIXED_DT,
@@ -51,6 +56,14 @@ const MISS_STEPS = 40;
 /** A new contact with an element counts after this long without one (steps). */
 const CONTACT_GAP_STEPS = 6;
 
+/** Rules that play along with the ball, beside the kicks. */
+export interface ExtraRules {
+  /** Once per step, right after the kicks. */
+  service(): void;
+  /** Each registered switch of the approved parts, as the game session would pass it on. */
+  onSwitch?(kind: SwitchKind, elementId: number): void;
+}
+
 /** What to play, and how well. */
 export interface BotBallSetup {
   readonly table: TableSpec;
@@ -64,6 +77,12 @@ export interface BotBallSetup {
    * when left out: the bot then notes the meeting and the ball plays on as before.
    */
   readonly ballSave?: boolean;
+  /**
+   * Builds further rules on the ball's world, after the kicks' own (09-07). None when left
+   * out. They get nothing of the bot's random stream, so the ball stays the same unless
+   * they push it.
+   */
+  readonly rules?: (world: PlanckWorld, router: CollisionRouter) => ExtraRules;
   /** Stop after this much play (seconds); 240 when left out. */
   readonly maxSeconds?: number;
 }
@@ -135,6 +154,7 @@ export function playBall({
   noise,
   miss,
   ballSave = false,
+  rules,
   maxSeconds = MAX_PLAY_S,
 }: BotBallSetup): BotBall {
   const rng = mulberry32(seed);
@@ -149,7 +169,7 @@ export function playBall({
   let metAt = -1;
   let highest = Infinity;
   const hooks: RuleHooks = {
-    onSwitch: () => undefined,
+    onSwitch: (kind, elementId) => extra?.onSwitch?.(kind, elementId),
     trySave: () => {
       if (!save.canSave() || metAt >= 0) return false;
       metAt = step;
@@ -157,6 +177,7 @@ export function playBall({
     },
   };
   const reactive = new ReactiveElements(world, router, LIVE, undefined, hooks);
+  const extra = rules?.(world, router);
 
   let step = 0;
   let drained = false;
@@ -223,6 +244,7 @@ export function playBall({
     world.step(FIXED_DT);
     router.dispatch();
     reactive.service();
+    extra?.service();
     // After the rules, as the game session does.
     save.update(ball.x);
 

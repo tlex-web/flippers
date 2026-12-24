@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { TABLE_SPEC, TARGET_ELEMENTS, V11_TABLE_SPEC, type ElementSpec } from "../table/spec";
-import { withoutElements, withoutNewSolids } from "./table-variants";
+import { approvedPlus, withoutElements, withoutNewSolids } from "./table-variants";
 
 /** The table variants of the replays, and how the shipped table is put together (09 D-27). */
 
@@ -44,6 +44,23 @@ describe("withoutElements", () => {
 
   it("throws on an id that is not on the table", () => {
     expect(() => withoutElements(V11_TABLE_SPEC, [200, 90_001])).toThrow(/no element 90001/);
+  });
+});
+
+describe("approvedPlus", () => {
+  it("is the approved table when no kind is named", () => {
+    expect(approvedPlus([])).toEqual(V11_TABLE_SPEC);
+  });
+
+  it("adds every new element of the named kinds, in the shipped order", () => {
+    const table = approvedPlus(["orbit", "spinner"]);
+    const added = ids(table).filter((id) => !ids(V11_TABLE_SPEC).includes(id));
+    expect(added).toEqual([730, 740, 741]);
+    expect(ids(table)).toEqual(ids(TABLE_SPEC).filter((id) => ids(table).includes(id)));
+  });
+
+  it("throws on a kind of which the table has nothing new", () => {
+    expect(() => approvedPlus(["spinner", "drain"])).toThrow(/no new drain/);
   });
 });
 

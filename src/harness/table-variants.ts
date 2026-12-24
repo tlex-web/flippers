@@ -19,6 +19,21 @@ export function withoutElements(table: TableSpec, ids: readonly number[]): Table
   return table.filter((el) => !ids.includes(el.id));
 }
 
+/**
+ * The shipped table reduced to the approved elements plus every element of the named
+ * `kinds`, in the shipped order (09-07). A probe of one new part plays on it, so that the
+ * parts of later plans do not change its balls. Throws on a kind that adds nothing.
+ */
+export function approvedPlus(kinds: readonly ElementSpec["kind"][]): TableSpec {
+  const approved = new Set(V11_TABLE_SPEC.map((el) => el.id));
+  for (const kind of kinds) {
+    if (!TABLE_SPEC.some((el) => el.kind === kind && !approved.has(el.id))) {
+      throw new Error(`table-variants: the table has no new ${kind}`);
+    }
+  }
+  return TABLE_SPEC.filter((el) => approved.has(el.id) || kinds.includes(el.kind));
+}
+
 /** Whether a ball bounces off it. A mount is no wall: its bat is built apart from it. */
 const isSolid = (el: ElementSpec): boolean =>
   el.kind !== "flipper" && !("sensor" in el && el.sensor === true);

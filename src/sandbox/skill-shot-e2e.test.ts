@@ -2,14 +2,16 @@ import { describe, it, expect, vi } from "vitest";
 
 import { isRestingInZone, type PlungerController } from "../control/plunger-controller";
 import type { GameSession } from "../game/game-session";
-import type { ReactiveElements } from "../game/reactive-elements";
+import type { ReactiveElements, RuleHooks } from "../game/reactive-elements";
 import {
   PLUNGER_HINT_SETTLE_STEPS,
   ROLLOVER_POINTS,
   SKILL_SHOT_BASE_POINTS,
   SKILL_SHOT_ROTATE_STEPS,
+  SPINNER_POINTS,
 } from "../game/tuning";
 import { composeGame } from "../harness/compose-game";
+import { approvedPlus } from "../harness/table-variants";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
@@ -22,7 +24,7 @@ import {
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState, CollisionEvent } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { PLUNGER_ZONE } from "../table/spec";
+import { PLUNGER_ZONE, TABLE_SPEC, V11_TABLE_SPEC, type TableSpec } from "../table/spec";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
 // this file alone gets 30 s (05-REVIEW IN-07; the fast suites keep the default).
@@ -105,15 +107,22 @@ interface Game {
   ball(): BallState;
 }
 
+/** What a case may set: the table, and rule hooks that watch the session's. */
+interface GameSetup {
+  readonly table?: TableSpec;
+  readonly hooksFor?: (session: GameSession) => RuleHooks;
+}
+
 /** The game of `main.ts` (`composeGame`), with a hook before each step and a switch watch. */
-function makeGame(): Game {
-  const world = new PlanckWorld();
+function makeGame({ table = TABLE_SPEC, hooksFor }: GameSetup = {}): Game {
+  const world = new PlanckWorld({ table });
 
   const input = new FlipperInput();
   const plungerInput = new PlungerInput();
   const gameInput = new GameInput();
   const { plunger, router, session, reactive, beforeStep, afterStep } = composeGame(world, {
     isHeld: (side) => input.isHeld(side),
+    ...(hooksFor && { hooksFor }),
   });
 
   const loop = new FixedStepLoop(world);
@@ -304,6 +313,68 @@ describe("which top lane a launch reaches (PLSH-05)", () => {
     expect(lanes[ANCHOR_HOLD_STEPS], `the anchor: ${lanes}`).toBe("M");
     // Two holds in a row at least, so a player can hit each lane on purpose.
     expect(lanes).toMatch(/^-*R{2,}-*M{2,}-*L{2,}-*$/);
+  });
+});
+
+/** What a launch did to the skill shot. */
+interface Decision {
+  /** The switch that ended it with what it awarded, or null when none did. */
+  readonly by: { readonly kind: string; readonly id: number; readonly award: number } | null;
+  /** The score right after each turn of the spinner before that. */
+  readonly spins: readonly number[];
+}
+
+/** Launch after `holdSteps` on `table`, until the skill shot is off or 10 s are over. */
+function decide(table: TableSpec, holdSteps: number): Decision {
+  let by: Decision["by"] = null;
+  const spins: number[] = [];
+  const g = makeGame({
+    table,
+    hooksFor: (session) => ({
+      onSwitch: (kind, id, bank) => {
+        const armed = session.getSkillPhase() !== "off";
+        if (armed && kind === "spinner") spins.push(session.getScore());
+        session.onSwitch(kind, id, bank);
+        if (armed && session.getSkillPhase() === "off") {
+          by = { kind, id, award: session.getLastSkillValue() };
+        }
+      },
+      trySave: (via) => session.trySave(via),
+    }),
+  });
+  pressEnter(g);
+  runSteps(g, ANCHOR_SETTLE_STEPS);
+  launch(g, holdSteps);
+  runSteps(g, 2); // past the release step, which still sees the ball at rest
+  for (let i = 0; i < SWITCH_CAP_STEPS && g.session.getSkillPhase() === "frozen"; i++) {
+    runSteps(g, 1);
+  }
+  return { by, spins };
+}
+
+describe("the skill shot does not see the spinner and the orbit lines (SPIN-02, 09 D-12)", () => {
+  it("every hold is decided by the same switch as on the approved table, and spins on the way still pay", () => {
+    const table = approvedPlus(["spinner", "orbit"]);
+    const spun: number[] = [];
+    let decided = 0;
+    for (let hold = 0; hold <= LONGEST_HOLD_STEPS; hold++) {
+      const approved = decide(V11_TABLE_SPEC, hold);
+      const now = decide(table, hold);
+      expect(now.by, `hold ${hold}`).toEqual(approved.by);
+      expect(approved.spins, `hold ${hold}, no spinner`).toEqual([]);
+      if (now.by) decided++;
+      if (now.spins.length > 0) spun.push(hold);
+      expect(now.spins, `hold ${hold}, score after each turn`).toEqual(
+        now.spins.map((_, i) => (i + 1) * SPINNER_POINTS),
+      );
+    }
+    console.log(
+      `[lanes] ball=${BALL_RADIUS_M}: ${decided} of ${LONGEST_HOLD_STEPS + 1} holds decided, ` +
+        `spinner turned by ${spun.join(", ")}`,
+    );
+    expect(LONGEST_HOLD_STEPS).toBe(81);
+    expect(decided).toBeGreaterThan(0);
+    expect(spun.length).toBeGreaterThan(0);
   });
 });
 
