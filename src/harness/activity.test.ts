@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BALL_RADIUS_M } from "../physics/constants";
+import { OPEN_FIELD_REGION, TABLE_SPEC } from "../table/spec";
 import { addContacts, countContact, reportActivity } from "./activity";
 import type { ContactTally } from "./activity";
 import { runSoak, soakCounts } from "./soak";
@@ -46,7 +47,18 @@ describe("reportActivity", () => {
   it("prints a soak's launch speed, seed and number of cases", () => {
     const { setup } = runSoak({ seed: 7, durationSeconds: 0.1, maxLaunchSpeed: 60, cases: 2 });
     reportActivity("demo", { wall: 1 }, ["wall"], setup);
-    expect(log.mock.calls).toEqual([["[activity] demo ball=0.2 speed=60 seed=7 cases=2: wall=1"]]);
+    // The aim is the middle of the proof box's thin wall.
+    expect(log.mock.calls).toEqual([
+      ["[activity] demo ball=0.2 speed=60 seed=7 cases=2 aim=0.500,2.000: wall=1"],
+    ]);
+  });
+
+  it("prints where a soak on the table aims: the slope of the guide since 09-11 (R1-IN-09)", () => {
+    const soak = { seed: 7, durationSeconds: 0.1, maxLaunchSpeed: 60, cases: 1 };
+    const { setup } = runSoak({ ...soak, table: TABLE_SPEC, originRegion: OPEN_FIELD_REGION });
+    expect(setup.aim).toEqual({ x: expect.closeTo(0.035, 3), y: expect.closeTo(2.15, 2) });
+    reportActivity("demo", { wall: 1 }, ["wall"], setup);
+    expect(log.mock.calls[0]?.[0]).toMatch(/ cases=1 aim=0\.035,2\.1\d\d: /);
   });
 
   it("passes on a single contact", () => {

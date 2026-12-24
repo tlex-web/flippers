@@ -5,7 +5,7 @@
  */
 
 import { BALL_RADIUS_M } from "../physics/constants";
-import type { CollisionEvent, CollisionPartnerKind } from "../physics/types";
+import type { CollisionEvent, CollisionPartnerKind, Vec2 } from "../physics/types";
 
 /** An element kind, or one bat by its id: `flipper0` is the left one, `flipper1` the right. */
 export type ContactKey = CollisionPartnerKind | `flipper${number}`;
@@ -46,6 +46,11 @@ export interface RunSetup {
   readonly seed?: number;
   /** Soaks: how many cases really ran, so that `sweptCases` can be read against it. */
   readonly cases?: number;
+  /**
+   * Soaks: the point (m) that a third of the launches aim at. It is the middle of the
+   * shortest wall, so a new part of the table can move it (R1-IN-09).
+   */
+  readonly aim?: Vec2;
 }
 
 /** The setup of a run on the table, with the table's own ball. */
@@ -54,7 +59,7 @@ const TABLE_RUN: RunSetup = { ballRadius: BALL_RADIUS_M };
 /**
  * Print `[activity] <label> ball=<radius>: <key>=<count> ...` on one line, then
  * throw unless every key in `required` was counted above zero. A soak also names
- * its `speed=`, `seed=` and `cases=` before the colon, so a weakened run shows.
+ * its `speed=`, `seed=`, `cases=` and `aim=` before the colon, so a weakened run shows.
  *
  * `label` is the gate or probe name with an optional `/case`, and no spaces:
  * `scripts/check.mjs` reads the name up to the first `/` or space and fails when
@@ -68,11 +73,12 @@ export function reportActivity(
   setup: RunSetup = TABLE_RUN,
 ): void {
   const list = Object.entries(counts).map(([key, count]) => `${key}=${count}`);
-  const { ballRadius, launchSpeed, seed, cases } = setup;
+  const { ballRadius, launchSpeed, seed, cases, aim } = setup;
   let run = `ball=${ballRadius}`;
   if (launchSpeed !== undefined) run += ` speed=${launchSpeed}`;
   if (seed !== undefined) run += ` seed=${seed}`;
   if (cases !== undefined) run += ` cases=${cases}`;
+  if (aim !== undefined) run += ` aim=${aim.x.toFixed(3)},${aim.y.toFixed(3)}`;
   console.log(`[activity] ${label} ${run}: ${list.join(" ")}`);
 
   if (required.length === 0) throw new Error(`${label}: no required activity was named`);

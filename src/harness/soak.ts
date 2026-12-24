@@ -461,7 +461,9 @@ function originClearanceFilter(world: PhysicsWorld, boundary: readonly Segment[]
 /**
  * Midpoint of the thinnest interior wall, derived from the interface alone: the
  * outer perimeter edges span the full box, so the deliberately thin interior
- * wall (plan 01-02) is simply the SHORTEST boundary segment. A primary aim.
+ * wall (plan 01-02) is simply the SHORTEST boundary segment. A primary aim. On the real
+ * table it is the slope of the guide above the drop bank since 09-11, and was a chord of the
+ * arc at the top left before; the activity line prints it (R1-IN-09).
  */
 function thinWallTarget(boundary: readonly Segment[]): Vec2 {
   let shortest: Segment | undefined;
@@ -658,6 +660,8 @@ function runCase(
   turningHit: boolean;
   contacts: ContactCounts;
   ballRadius: number;
+  /** Where "thin-wall" launches aim (m). */
+  aim: Vec2;
 } {
   const driveBothBats = config.driveBothBats === true;
   // Read from the seed itself, so it takes no draw from the case's random stream.
@@ -950,6 +954,7 @@ function runCase(
         turningHit,
         contacts,
         ballRadius: ball.radius,
+        aim: thin,
       };
     }
 
@@ -957,7 +962,16 @@ function runCase(
     prevY = nextY;
   }
 
-  return { failure: null, steps: totalSteps, bat, flips, turningHit, contacts, ballRadius };
+  return {
+    failure: null,
+    steps: totalSteps,
+    bat,
+    flips,
+    turningHit,
+    contacts,
+    ballRadius,
+    aim: thin,
+  };
 }
 
 // --- Public entry ---------------------------------------------------------- //
@@ -1001,6 +1015,9 @@ export function runSoak(config: SoakConfig): SoakResult {
   let turningHits = 0;
   const sweptByBat: [number, number] = [0, 0];
   let ballRadius = NaN;
+  // The two drives that drop the ball onto a bat aim at no wall.
+  const aims = !config.dropOntoSweepingBat && !config.flipperNegativeControl;
+  let aim: Vec2 | undefined;
   const contacts: ContactTally = {};
 
   for (const caseSeed of caseSeeds) {
@@ -1010,6 +1027,7 @@ export function runSoak(config: SoakConfig): SoakResult {
     simulatedSteps += ran.steps;
     flips += ran.flips;
     ballRadius = ran.ballRadius;
+    if (aims) aim = ran.aim;
     if (ran.flips > 0) sweptByBat[ran.bat]++;
     if (ran.turningHit) turningHits++;
     addContacts(contacts, ran.contacts);
@@ -1031,6 +1049,7 @@ export function runSoak(config: SoakConfig): SoakResult {
       // A replay runs the seeds it was given, not cases drawn from this one.
       ...(config.seeds ? {} : { seed: config.seed }),
       cases: casesRun,
+      ...(aim ? { aim } : {}),
     },
     activity: {
       flips,
