@@ -4,7 +4,7 @@ import { CollisionRouter } from "../app/collision-router";
 import type { PlungerPhase } from "../control/plunger-controller";
 import { BALL_RADIUS_M, ballMass } from "../physics/constants";
 import type { BallId, BallSpec, BallState, CollisionEvent } from "../physics/types";
-import { CHUTE_X, PLAYFIELD_CENTER_X, PLUNGER_REST } from "../table/spec";
+import { CHUTE_X, PLAYFIELD_CENTER_X, PLUNGER_REST, RESERVED_SPACE } from "../table/spec";
 import {
   BALLS_PER_GAME,
   GameSession,
@@ -2033,8 +2033,8 @@ describe("GameSession with a held ball (09-16, D-20)", () => {
   /** A started game whose balls lie still in the open field, the first one held. */
   function holding(options: GameSessionOptions = SEARCH, balls: 1 | 2 = 1): Rig {
     const r = makeRig(options);
-    r.setBallX(1.45);
-    r.setBallY(4.65);
+    r.setBallX(RESERVED_SPACE.saucer.center.x);
+    r.setBallY(RESERVED_SPACE.saucer.center.y);
     r.session.onStart();
     if (balls === 2) (r.session as unknown as { feedBall(): void }).feedBall();
     r.tick(1);

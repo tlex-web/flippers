@@ -467,8 +467,8 @@ export const SAUCER_WARN_STEPS = 60;
 /**
  * Speed (m/s) at which the ball leaves the cup, level and to the left, the same every time
  * (D-17). It falls onto the left bat, slowly enough to be trapped: of 121 variations by 20%
- * and 10 degrees around 0.8 and around 0.9 all met that bat, and 119 and 121 could be
- * trapped (09-RESEARCH, "2. Saucer").
+ * and 10 degrees around it all met that bat first, and all could be trapped (09-16). Test it
+ * again whenever the saucer moves.
  */
 export const SAUCER_EJECT_SPEED = 0.85;
 

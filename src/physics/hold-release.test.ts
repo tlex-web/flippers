@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TABLE_SPEC } from "../table/spec";
+import { RESERVED_SPACE, TABLE_SPEC } from "../table/spec";
 import { FIXED_DT } from "./constants";
 import { PlanckWorld } from "./planck-world";
 import type { BallId, BallState } from "./types";
@@ -11,7 +11,7 @@ import type { BallId, BallState } from "./types";
  */
 
 /** The cup of the shipped table (m). Nothing solid is within 0.5 m of it. */
-const CUP = { x: 1.45, y: 4.65 };
+const CUP = RESERVED_SPACE.saucer.center;
 /** Longer than any hold of the game (steps, 2 s). */
 const WATCHED = 240;
 

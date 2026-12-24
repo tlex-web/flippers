@@ -14,17 +14,21 @@ import type { BallState, CollisionEvent, Vec2 } from "../physics/types";
 import { resolve } from "../table/resolve";
 import {
   DROP_BANK_ELEMENTS,
+  RESERVED_SPACE,
+  SAUCER_RADIUS_M,
   TABLE_SPEC,
   V11_TABLE_SPEC,
   type ElementSpec,
   type TableSpec,
 } from "../table/spec";
+import { BallPaths } from "./ball-paths";
 import type { GameSessionOptions, SessionTargets } from "./game-session";
 import { TableTargets } from "./table-targets";
 import {
   BANK_CLEARANCE_M,
   NUDGE_COOLDOWN_STEPS,
   ORBIT_POINTS,
+  SAUCER_EJECT_SPEED,
   SAUCER_POINTS,
   SPINNER_LIT_POINTS,
   SPINNER_LIT_STEPS,
@@ -1285,7 +1289,7 @@ describe("the drop bank in a real game (09-09, TARG-01)", () => {
 });
 
 /** The cup of the shipped table (m): its center and its capture radius. */
-const CUP = { x: 1.45, y: 4.65, radius: 0.1 };
+const CUP = { ...RESERVED_SPACE.saucer.center, radius: SAUCER_RADIUS_M };
 
 describe("TableTargets: the saucer catches (09-16, SCOOP-01, D-14)", () => {
   /** Take ball `id` from one place to the other within one step. Returns whether it is caught. */
@@ -1315,20 +1319,25 @@ describe("TableTargets: the saucer catches (09-16, SCOOP-01, D-14)", () => {
   /** Every 15 degrees: up from the bats, down from above, and across. */
   const ANGLES = Array.from({ length: 24 }, (_, i) => i * 15);
 
-  it.each([1, 5, 14])("at %d m/s, from every side: 0.10 m is caught, 0.101 m is not", (speed) => {
-    for (const angle of ANGLES) {
-      for (const side of [1, -1]) {
-        const length = speed * FIXED_DT;
-        const name = `${angle} degrees, side ${side}`;
-        expect(goes(makeRig(), ...beside(side * 0.1, angle, length)), name).toBe(true);
-        expect(goes(makeRig(), ...beside(side * 0.101, angle, length)), name).toBe(false);
-        expect(goes(makeRig(), ...beside(0, angle, length)), name).toBe(true);
+  it.each([1, 5, 14])(
+    "at %d m/s, from every side: at its radius a ball is caught, 1 mm outside it is not",
+    (speed) => {
+      for (const angle of ANGLES) {
+        for (const side of [1, -1]) {
+          const length = speed * FIXED_DT;
+          const name = `${angle} degrees, side ${side}`;
+          expect(goes(makeRig(), ...beside(side * CUP.radius, angle, length)), name).toBe(true);
+          expect(goes(makeRig(), ...beside(side * (CUP.radius + 0.001), angle, length)), name).toBe(
+            false,
+          );
+          expect(goes(makeRig(), ...beside(0, angle, length)), name).toBe(true);
+        }
       }
-    }
-  });
+    },
+  );
 
   it("catches a ball at 14 m/s that jumps over the cup within one step", () => {
-    const [from, to] = beside(0.09, -90, 14 * FIXED_DT);
+    const [from, to] = beside(CUP.radius - 0.01, -90, 14 * FIXED_DT);
     for (const [x, y] of [from, to]) {
       expect(Math.hypot(x - CUP.x, y - CUP.y)).toBeGreaterThan(CUP.radius);
     }
@@ -1336,23 +1345,23 @@ describe("TableTargets: the saucer catches (09-16, SCOOP-01, D-14)", () => {
   });
 
   it("a ball with a broken position is not caught", () => {
-    expect(goes(makeRig(), [1.45, 4.5], [NaN, 4.7])).toBe(false);
+    expect(goes(makeRig(), [CUP.x, CUP.y - 0.15], [NaN, CUP.y + 0.05])).toBe(false);
   });
 
   it("puts the ball in the middle of the cup, and only service() does", () => {
     const rig = makeRig();
-    goes(rig, [1.5, 4.7], [1.5, 4.6]);
+    goes(rig, [CUP.x + 0.05, CUP.y + 0.1], [CUP.x + 0.05, CUP.y]);
     expect(rig.log.filter(([what]) => what === "hold")).toEqual([["hold", 0, CUP.x, CUP.y]]);
     expect(rig.callsWhileDispatching).toEqual([]);
   });
 
   it("catches one ball of two in a step, and the other one passes", () => {
     const rig = makeRig();
-    rig.place(1.45, 4.8, 0, -12, 3);
-    rig.place(1.5, 4.8, 0, -12, 2);
+    rig.place(CUP.x, CUP.y + 0.15, 0, -12, 3);
+    rig.place(CUP.x + 0.05, CUP.y + 0.15, 0, -12, 2);
     rig.run(1);
-    rig.place(1.45, 4.7, 0, -12, 3);
-    rig.place(1.5, 4.7, 0, -12, 2);
+    rig.place(CUP.x, CUP.y + 0.05, 0, -12, 3);
+    rig.place(CUP.x + 0.05, CUP.y + 0.05, 0, -12, 2);
     rig.run(1);
     expect(rig.log.filter(([what]) => what === "hold")).toEqual([["hold", 3, CUP.x, CUP.y]]);
   });
@@ -1361,7 +1370,7 @@ describe("TableTargets: the saucer catches (09-16, SCOOP-01, D-14)", () => {
     const saucer = TABLE_SPEC.find((el) => el.kind === "saucer");
     if (!saucer) throw new Error("the table has no saucer");
     const without = TABLE_SPEC.filter((el) => el !== saucer);
-    expect(goes(makeRig(without), [1.45, 4.7], [1.45, 4.6])).toBe(false);
+    expect(goes(makeRig(without), [CUP.x, CUP.y + 0.05], [CUP.x, CUP.y - 0.05])).toBe(false);
     expect(() => makeRig([...TABLE_SPEC, { ...saucer, id: 751 }])).toThrow("751");
   });
 });
@@ -1373,9 +1382,9 @@ describe("TableTargets: the saucer holds and sends off (09-16, D-16, D-17)", () 
   function caught(live = true): Rig {
     const rig = makeRig();
     rig.gate.live = live;
-    rig.place(1.45, 4.5, 0, 1);
+    rig.place(CUP.x, CUP.y - 0.15, 0, 1);
     rig.run(1);
-    rig.place(1.45, 4.6, 0, 1);
+    rig.place(CUP.x, CUP.y - 0.05, 0, 1);
     rig.run(1);
     expect(rig.log.filter(([what]) => what === "hold")).toHaveLength(1);
     return rig;
@@ -1402,20 +1411,22 @@ describe("TableTargets: the saucer holds and sends off (09-16, D-16, D-17)", () 
     expect(releases(rig)).toHaveLength(1);
   });
 
-  it("ignores the ball until its center is 0.2 m away, then catches it again (T-09-29)", () => {
+  it("ignores the ball until all of it is outside the cup, then catches it again (T-09-29)", () => {
     const rig = caught();
     rig.run(120);
     const holds = () => rig.log.filter(([what]) => what === "hold").length;
+    /** From here on (m from the center) the ball of the rig, 0.1 m in radius, is outside. */
+    const out = CUP.radius + 0.1;
     // On its way out, at the edge, and back over the middle: still the same visit.
-    for (const x of [1.44, 1.3, 1.25 + 1e-6, 1.45, 1.3]) {
-      rig.place(x, CUP.y, -0.85, 0);
+    for (const away of [0.01, 0.15, out - 1e-6, 0, 0.15]) {
+      rig.place(CUP.x - away, CUP.y, -0.85, 0);
       rig.run(1);
-      expect(holds(), `at x ${x}`).toBe(1);
+      expect(holds(), `${away} m from the center`).toBe(1);
     }
-    rig.place(1.25 - 1e-6, CUP.y, -0.85, 0);
+    rig.place(CUP.x - out - 1e-6, CUP.y, -0.85, 0);
     rig.run(1);
     expect(holds()).toBe(1);
-    rig.place(1.36, CUP.y, 0.85, 0);
+    rig.place(CUP.x - CUP.radius + 0.01, CUP.y, 0.85, 0);
     rig.run(1);
     expect(holds()).toBe(2);
   });
@@ -1423,10 +1434,10 @@ describe("TableTargets: the saucer holds and sends off (09-16, D-16, D-17)", () 
   it("the step in which the ball leaves is no new catch, however fast it is", () => {
     const rig = caught();
     rig.run(120);
-    // Pushed from inside the capture radius to beyond 0.2 m in one step.
-    rig.place(1.37, CUP.y, 0, 0);
+    // Pushed from inside the capture radius to well outside the cup in one step.
+    rig.place(CUP.x - CUP.radius + 0.01, CUP.y, 0, 0);
     rig.run(1);
-    rig.place(1.24, CUP.y, -15, 0);
+    rig.place(CUP.x - CUP.radius - 0.11, CUP.y, -15, 0);
     rig.run(1);
     expect(rig.log.filter(([what]) => what === "hold")).toHaveLength(1);
   });
@@ -1435,7 +1446,7 @@ describe("TableTargets: the saucer holds and sends off (09-16, D-16, D-17)", () 
     const rig = caught();
     rig.balls.length = 0;
     rig.run(121);
-    rig.place(1.45, 4.6, 0, 1, 5);
+    rig.place(CUP.x, CUP.y - 0.05, 0, 1, 5);
     rig.run(1);
     expect(rig.log.filter(([what]) => what === "hold").at(-1)).toEqual(["hold", 5, CUP.x, CUP.y]);
   });
@@ -1464,9 +1475,9 @@ describe("TableTargets: the saucer holds and sends off (09-16, D-16, D-17)", () 
     const rig = makeRig();
     rig.touch("flipper");
     expect(rig.targets.isOrbitLit()).toBe(true);
-    rig.place(1.45, 4.8, 0, -12);
+    rig.place(CUP.x, CUP.y + 0.15, 0, -12);
     rig.run(1);
-    rig.place(1.45, 4.7, 0, -12);
+    rig.place(CUP.x, CUP.y + 0.05, 0, -12);
     rig.run(1);
     for (let i = 0; i < 125; i++) {
       expect(rig.targets.isOrbitLit(), `step ${i}`).toBe(false);
@@ -1543,7 +1554,7 @@ describe("the saucer in a real game (09-16, SCOOP-01)", () => {
   it.each([
     ["falls in from above", { x: 1.45, y: 4.2 }, { x: 0, y: 0 }],
     ["is shot up from the left bat at 14 m/s", { x: 1.2, y: 5.2 }, { x: 5.8, y: -12.7 }],
-    ["rolls in from the side", { x: 1.8, y: 4.64 }, { x: -3, y: -0.2 }],
+    ["rolls in from the side", { x: 1.8, y: CUP.y - 0.01 }, { x: -3, y: -0.2 }],
   ])("a ball that %s lies still for 120 steps and goes to the left bat", (_name, from, v) => {
     const g = makeGame(from, v);
     g.toCatch();
@@ -1565,6 +1576,63 @@ describe("the saucer in a real game (09-16, SCOOP-01)", () => {
 
   const ABOVE_CUP: Vec2 = { x: 1.45, y: 4.2 };
   const STILL: Vec2 = { x: 0, y: 0 };
+
+  /**
+   * Where 11 ejects from `from` at `v` m/s go, at angles up to 10 degrees around level
+   * (D-17): the first bat they touch, the drain, or back over the cup.
+   */
+  function ejects(from: Vec2, v: number) {
+    const met = { leftBat: 0, rightBat: 0, drain: 0, back: 0 };
+    for (let a = -5; a <= 5; a++) {
+      const angle = (2 * a * Math.PI) / 180;
+      const world = new PlanckWorld({ table: TABLE_SPEC });
+      for (const { id } of world.getFlippers()) world.setFlipperMotor(id, -1);
+      const id = world.addBall(from);
+      world.holdBall(id, from.x, from.y);
+      for (let i = 0; i < 30; i++) world.step(FIXED_DT); // the bats come to rest
+      world.drainEvents();
+      world.releaseBall(id, -v * Math.cos(angle), v * Math.sin(angle));
+      const ball = world.getBalls()[0];
+      if (!ball) throw new Error("the ball vanished");
+      const paths = new BallPaths();
+      let outside = false;
+      let end: keyof typeof met | null = null;
+      for (let i = 0; end === null; i++) {
+        if (i >= 1200) throw new Error("the ball met nothing within 10 s");
+        paths.update(world.getBalls());
+        world.step(FIXED_DT);
+        for (const e of world.drainEvents()) {
+          if (e.elementKind === "drain") end ??= "drain";
+          if (e.elementKind === "flipper") end ??= e.elementId === 0 ? "leftBat" : "rightBat";
+        }
+        if (outside && paths.distanceTo(ball, from) <= CUP.radius) end ??= "back";
+        outside ||= Math.hypot(ball.x - from.x, ball.y - from.y) > CUP.radius + ball.radius;
+      }
+      met[end]++;
+    }
+    return met;
+  }
+
+  /** The 11 speeds of an eject, in percent of the planned one. With 11 angles each: 121. */
+  const SPEEDS = Array.from({ length: 11 }, (_, i) => 80 + 4 * i);
+
+  it.each(SPEEDS)(
+    "at %d%% of the shipped eject all 11 angles meet the left bat first",
+    (percent) => {
+      expect(ejects(RESERVED_SPACE.saucer.center, (SAUCER_EJECT_SPEED * percent) / 100)).toEqual({
+        leftBat: 11,
+        rightBat: 0,
+        drain: 0,
+        back: 0,
+      });
+    },
+  );
+
+  it("control: from y 4.35 at 1 m/s some of them drain without a bat", () => {
+    const drains = [0.96, 1, 1.04].map((v) => ejects({ x: 1.45, y: 4.35 }, v).drain);
+    console.info(`[saucer] control, drained without a bat, by speed: ${drains.join(" ")}`);
+    expect(Math.max(...drains)).toBeGreaterThan(0);
+  });
 
   it("one catch raises the score by exactly 2,500, and the ball is held until the eject", () => {
     const g = makeGame(ABOVE_CUP);

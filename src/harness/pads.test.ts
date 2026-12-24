@@ -38,8 +38,8 @@ const CABINET_ID = 100;
 const MAX_CABINET_DEPTH_M = 0.03;
 /**
  * Least distance from the saucer's center to anything solid (meters). It was 0.8 for the
- * place at y 4.35. The measurements moved the saucer down to 4.65 (09 D-13), where the tips
- * of the raised bats come to 0.59 m, so the limit is 0.5.
+ * place at y 4.35. The saucer now stands lower, at 4.60 (09 D-13), where the tips of the
+ * raised bats come to 0.64 m, so the limit is 0.5.
  */
 const SAUCER_CLEARANCE_M = 0.5;
 const ROUNDING_M = 1e-9;
@@ -163,7 +163,7 @@ describe("the reserved space holds what it was kept for", () => {
 
   it.each([
     ["dropBank", { x: 0.05, y: 2.0 }, { x: 0.05, y: 3.0 }],
-    ["saucer", { x: 1.2, y: 4.6 }, { x: 1.7, y: 4.7 }],
+    ["saucer", { x: 1.2, y: 4.55 }, { x: 1.7, y: 4.65 }],
     ["leftOrbit", { x: 0.0, y: 1.7 }, { x: 0.7, y: 1.5 }],
     ["rightOrbit", { x: 2.2, y: 1.7 }, { x: 2.9, y: 1.5 }],
   ])("RED control: a wall across %s is found", (pad, a, b) => {

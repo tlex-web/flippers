@@ -551,25 +551,27 @@ const LEFT_INLANE: readonly Vec2[] = [
 const LEFT_DRAIN_END: Vec2 = { x: LOWER.drainX, y: DRAIN_Y };
 
 /**
- * Height (y) of the saucer's center on the table's axis (D-13). At 4.35, the place kept
- * free in Phase 8, only half of the drain bot's catches came straight off a bat and its
- * balls lasted 30% longer. Here it is 62% and 3.5% (09-RESEARCH, "2. Saucer").
+ * Height (y) of the saucer's center on the table's axis. The user chose it with the capture
+ * radius on 2026-12-24 (09 D-13). At 4.65 with a radius of 0.10 the cup caught 9 of the left
+ * bat's 21 orbit shots of 144 starts and 6 of the right bat's 15. Here the bats keep 19 and
+ * 12. The drain bot's balls get longer the higher the cup stands: 13% here, 29% at 4.35, the
+ * place kept free in Phase 8, each with an eject that varies a little (09-16).
  */
-export const SAUCER_Y = 4.65;
+export const SAUCER_Y = 4.6;
 
 /**
  * Capture radius (m): a ball is caught when its center passes this near to the saucer's
  * center, at any speed and from any side (D-13, D-14).
  */
-export const SAUCER_RADIUS_M = 0.1;
+export const SAUCER_RADIUS_M = 0.08;
 
 /**
  * Space kept free for the targets of Phase 9 (08-09). Plain data and no part of
  * TABLE_SPEC; the parts themselves are in TARGET_ELEMENTS. pads.test.ts checks that no
  * other solid of the table lies in it, and that flips from the bats reach every part of it.
  *
- * The place of the saucer is our default: the measurements chose it, not the user, who
- * settles it at the first play session of Phase 9 (09 D-13).
+ * The user chose the place of the saucer from measurements. The first play session of Phase 9
+ * can still change it (09 D-13).
  */
 export const RESERVED_SPACE = {
   /**
@@ -579,7 +581,7 @@ export const RESERVED_SPACE = {
   dropBank: { minX: 0, maxX: 0.07, minY: 2.18, maxY: 2.84 },
   /**
    * Capture saucer in the open center. Nothing solid within 0.5 m of its center: the tips
-   * of the raised bats come to 0.59 m. This radius is room for its ring, not its capture radius.
+   * of the raised bats come to 0.64 m. This radius is room for its ring, not its capture radius.
    */
   saucer: { center: { x: PLAYFIELD_CENTER_X, y: SAUCER_Y }, radius: 0.15 },
   /**

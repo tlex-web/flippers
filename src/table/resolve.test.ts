@@ -307,8 +307,8 @@ const TARGET = {
 const SAUCER = {
   id: 780,
   kind: "saucer",
-  center: { x: 1.45, y: 4.65 },
-  radius: 0.1,
+  center: { x: 1.45, y: 4.6 },
+  radius: 0.08,
   sensor: true,
 } as const satisfies ElementSpec;
 
