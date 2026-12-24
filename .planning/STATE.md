@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-22-PLAN.md
-last_updated: "2026-12-24T20:51:40.651Z"
+stopped_at: Completed 09-23-PLAN.md
+last_updated: "2026-12-24T21:20:52.861Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 14755f2ebb7491773eeaf3de690906eea1d0f748
+state_head: 838233ad675238f9ca08225b2f6531dd0271bf7b
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 48
+  completed_plans: 49
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 23 of 25
+Plan: 24 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -204,6 +204,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P20 | 95min | 2 tasks | 26 files |
 | Phase 09 P21 | 40min | 3 tasks | 2 files |
 | Phase 09 P22 | 22min | 3 tasks | 11 files |
+| Phase 09 P23 | 26min | 3 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -339,6 +340,7 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-21: not commented in session 1, so not approved, and to be asked in session 2 (09-25): the catch, balls that roll over the hole, the hold, the eject, the three sounds of the cup with the warning tone, the loudness of the fanfare, the shake that cannot be seen
 - [Phase 09]: 09-22: the proof of the full table is the game of seed 287 (FULL_TABLE_SEED), the shortest of 8 among the seeds 1 to 1080 in which all twelve parts happen; a change to table, ball or rules may need another seed, and the test names what is missing
 - [Phase 09]: 09-22: the recording set v1.1 is closed in code; REPLAY_SET=v1.1-targets is open and is recorded once in 09-25, after the user has approved the full table (D-28)
+- [Phase 09]: 09-23: code review round 1 has 17 findings (0 critical, 1 warning, 16 notes) in 09-REVIEW-ROUND1.md; R1-WR-01, R1-IN-06 and R1-IN-07 change points or look and are the user's to decide, R1-IN-13 is to be settled before the recording in 09-25
 
 ### Pending Todos
 
@@ -391,8 +393,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T20:51:39.271Z
-Stopped at: Completed 09-22-PLAN.md
+Last session: 2026-12-24T21:20:49.272Z
+Stopped at: Completed 09-23-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

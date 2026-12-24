@@ -212,7 +212,7 @@ Plans:
     - UI-04: the highlight on the lit bar looks like a white streak along half its top edge. New in Phase 8 (older code, new shape).
     - UI-05: the white stars compete with the smaller ball, most of all in small windows. Older than Phase 8 (the stars); the smaller ball made it worse.
 
-**Plans**: 22/25 plans executed in 25 waves
+**Plans**: 23/25 plans executed in 25 waves
 
 They run one after the other: each is checked on the whole tree, so a half-finished file of a second plan would turn the check of the first one red.
 
@@ -284,7 +284,7 @@ Plans:
 - [x] 09-22-PLAN.md — What session 1 decided; a whole game with every new part; the recorder gets named sets [wave 22]
 
 **Wave 23** *(blocked on Wave 22 completion)*
-- [ ] 09-23-PLAN.md — Code review of the whole phase, and all ten failing controls once more [wave 23]
+- [x] 09-23-PLAN.md — Code review of the whole phase, and all ten failing controls once more [wave 23]
 
 **Wave 24** *(blocked on Wave 23 completion)*
 - [ ] 09-24-PLAN.md — Fixes for the review, every finding and handed-over row with an owner [wave 24]
@@ -366,7 +366,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 |-------|----------------|--------|-----------|
 | 7. Updates & Groundwork | 8/8 | Complete    | 2026-12-23 |
 | 8. Smaller Ball & Table Refit | 18/18 | Complete    | 2026-12-24 |
-| 9. New Targets | 22/25 | In Progress | - |
+| 9. New Targets | 23/25 | In Progress | - |
 | 10. Missions & Ranks | 0/TBD | Not started | - |
 | 11. Lock, Multiball & Jackpot | 0/TBD | Not started | - |
 | 12. First Light Finale | 0/TBD | Not started | - |
