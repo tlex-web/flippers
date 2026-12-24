@@ -22,16 +22,27 @@ vi.setConfig({ testTimeout: 30_000 });
  * look ok"), bit for bit (09 D-28, plan 09-25). A later difference has to be explained,
  * never recorded over.
  *
- * Seven replays play it, each at every one of its render rates. Six are scenarios of v1.1, here on the table
- * with the new parts, and `full-table` is a whole game in which every part of Phase 9
- * happens (`full-table-game.ts`). Every element of the table and every value of
- * `src/game/tuning.ts` is stored beside them, because a replay says nothing about a place
- * that no recorded ball reaches. New elements of the shipped table and new values are
- * allowed; one that is changed or missing fails and is named.
+ * Seven replays belong to it, each at every one of its render rates. Six are scenarios of
+ * v1.1, here on the table with the new parts, and `full-table` is a whole game in which each
+ * of the twelve counted parts of Phase 9 happens (`full-table-game.ts`). Every element of the
+ * table and every value of `src/game/tuning.ts` is stored beside them, because a replay says
+ * nothing about a place that no recorded ball reaches. New elements of the shipped table and
+ * new values are allowed; one that is changed or missing fails and is named.
  *
  * The set names the table that ships, so a part that is added to it changes these replays. A
  * phase that adds one first gives the set a list of its own, as `V11_TABLE_SPEC` is for v1.1
  * (09 D-27). The test "the replays play just the approved elements" fails until then.
+ *
+ * Not covered, read from the stored files and from a run of the seven (09-REVIEW IN-02):
+ * - A sweep of two targets. The only sweep that is played takes all three.
+ * - A save that puts the ball back on the plunger, with the spinner lit or not. All four saves
+ *   that are played, two in `game` and two in `full-table`, are kicks by the post.
+ * - The numbers in `src/physics/constants.ts` that no replay reaches, such as `MAX_FRAME_MS`.
+ * - What `main.ts` passes to `composeGame()`. No replay runs that file.
+ *
+ * Three replays say little about this table. `sling-threshold` steps no world: it feeds a
+ * made-up hit at three strengths to the rules. In `soak-cases` 36 of the 40 rows are the
+ * proof box. `flipper-loop` has no ball.
  *
  * `replay-v11.test.ts` compares the table without the new parts, which was approved before.
  */
