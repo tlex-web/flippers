@@ -96,6 +96,10 @@
  * list is empty. The rules feed one ball at a time. A ball that somebody else puts on the
  * table (the `nudge` replay does) is not listed: only a nudge moves it.
  *
+ * Held ball (09-16, D-19, D-20): the saucer reports through `onHold()` and `onRelease()`, and
+ * the ball has the role `"held"` in between. It counts as a ball of the turn, but no nudge
+ * pushes it and the ball search neither kicks it nor gives it up: the saucer sends it off.
+ *
  * The score is always an exact, non-negative integer: anything that is not a
  * non-negative safe integer is ignored, and the sum saturates at
  * `Number.MAX_SAFE_INTEGER` so it never loses integer precision.
@@ -536,8 +540,13 @@ export class GameSession implements RulesGate, RuleHooks {
    */
   private removeGivenUp(): void {
     this.searchGaveUp = false;
-    while (this.ledger.size > 0) {
-      const id = this.ledger.at(0);
+    for (let i = 0; i < this.ledger.size;) {
+      const id = this.ledger.at(i);
+      if (this.isHeld(id)) {
+        i++;
+        continue;
+      }
+      // The next ball moves up to this place.
       const b = this.findBall(id);
       if (b) {
         this.lastGiveUpX = b.x;
@@ -655,7 +664,8 @@ export class GameSession implements RulesGate, RuleHooks {
    * meter (a warning opens the WARNING window, a tilt enters `"tilted"`, drops
    * the flippers and disarms the skill shot).
    * Every ball on the table is pushed, in the order of `getBalls()`, also one that
-   * is not in the ledger: the cabinet moves under all of them.
+   * is not in the ledger: the cabinet moves under all of them. Only a ball in the saucer
+   * is not: the cup moves with the cabinet (D-19).
    * Velocity only, never a position write. Call it at the top of a fixed step
    * (between steps, as the `applyImpulse` contract requires). Ignored in any
    * other state, so a tilted or game-over table neither moves nor fills the meter.
@@ -670,7 +680,7 @@ export class GameSession implements RulesGate, RuleHooks {
     const balls = this.world.getBalls();
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
-      if (!b) continue;
+      if (!b || this.isHeld(b.id)) continue;
       const j = NUDGE_SPEED * ballMass(b.radius);
       this.world.applyImpulse(b.id, d.x * j, d.y * j);
     }
@@ -720,16 +730,22 @@ export class GameSession implements RulesGate, RuleHooks {
   /**
    * Bring the role of each tracked ball up to date with where the ball is: in play once it
    * has cleared the launch chute (the test that starts the ball save), on the plunger again
-   * once it rests there.
+   * once it rests there. A held ball stays held until the saucer lets it go.
    */
   private updateRoles(): void {
     for (let i = 0; i < this.ledger.size; i++) {
       const id = this.ledger.at(i);
+      if (this.isHeld(id)) continue;
       const b = this.findBall(id);
       if (!b) continue;
       if (b.x + BALL_RADIUS_M < CHUTE_X) this.ledger.setRole(id, "inPlay");
       else if (isRestingInZone(b, PLUNGER_ZONE)) this.ledger.setRole(id, "plunger");
     }
+  }
+
+  /** Whether ball `id` lies in the saucer. */
+  private isHeld(id: BallId): boolean {
+    return this.ledger.roleOf(id) === "held";
   }
 
   /** The state of ball `id`, or null when it is not on the table. No ball has the id -1. */
@@ -746,7 +762,8 @@ export class GameSession implements RulesGate, RuleHooks {
   /**
    * The tilted ball search (06.2, 6590dce IN-04). Only while `"tilted"`, with
    * a tracked ball and the search on: count consecutive steps where every tracked
-   * ball `isStuck()` (untracked balls are never read). Any other step resets
+   * ball `isStuck()` (untracked balls are never read, and a held ball is left alone: the
+   * saucer sends it off). Any other step resets
    * the count. On the `searchSteps`-th still step the count restarts and each
    * ball gets one `BALL_SEARCH_KICK_SPEED` kick, horizontally toward
    * `PLAYFIELD_CENTER_X` (+x left of it, -x at or right of it), while fewer
@@ -760,9 +777,19 @@ export class GameSession implements RulesGate, RuleHooks {
       this.stillSteps = 0;
       return;
     }
+    let stuck = 0;
     for (let i = 0; i < balls; i++) {
-      const b = this.findBall(this.ledger.at(i));
-      if (b && this.isStuck(b)) continue;
+      const id = this.ledger.at(i);
+      if (this.isHeld(id)) continue;
+      const b = this.findBall(id);
+      if (b && this.isStuck(b)) {
+        stuck++;
+        continue;
+      }
+      stuck = 0;
+      break;
+    }
+    if (stuck === 0) {
       this.stillSteps = 0;
       return;
     }
@@ -775,7 +802,8 @@ export class GameSession implements RulesGate, RuleHooks {
     }
     this.searchKicks++;
     for (let i = 0; i < balls; i++) {
-      const b = this.findBall(this.ledger.at(i));
+      const id = this.ledger.at(i);
+      const b = this.isHeld(id) ? null : this.findBall(id);
       if (b) this.searchKick(b);
     }
   }
@@ -840,6 +868,16 @@ export class GameSession implements RulesGate, RuleHooks {
       this.lastSkillValue = v;
     }
     this.targets?.onSwitch(kind, elementId);
+  }
+
+  /** Rule hook (`RuleHooks`): the saucer took a ball in. Ignored for one that is not tracked. */
+  onHold(ballId: BallId): void {
+    this.ledger.setRole(ballId, "held");
+  }
+
+  /** Rule hook (`RuleHooks`): the saucer sent the ball off. Ignored for one that is not tracked. */
+  onRelease(ballId: BallId): void {
+    this.ledger.setRole(ballId, "inPlay");
   }
 
   /**
@@ -1070,12 +1108,14 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
-   * The ball the plunger launches: the one on the plunger, else the one that came first,
-   * else -1. With one ball it is that ball, wherever it is.
+   * The ball the plunger launches: the one on the plunger, else the first one in play, else
+   * the one in the saucer, else -1. With one ball it is that ball, wherever it is.
    */
   get activeBallId(): BallId {
     const onPlunger = this.ledger.firstWithRole("plunger");
-    return onPlunger !== NO_BALL ? onPlunger : this.ledger.at(0);
+    if (onPlunger !== NO_BALL) return onPlunger;
+    const inPlay = this.ledger.firstWithRole("inPlay");
+    return inPlay !== NO_BALL ? inPlay : this.ledger.at(0);
   }
 
   /** Number of balls the session tracks: 0 in game over and during the bonus tally. */

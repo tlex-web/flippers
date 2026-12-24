@@ -53,6 +53,15 @@ describe("BallLedger: ids and roles (D-20)", () => {
     expect(idsOf(ledger)).toEqual([5, 6]);
   });
 
+  it("a held ball is still on the list, with a role of its own (09-16)", () => {
+    const ledger = ledgerOf(5, 6);
+    ledger.setRole(5, "held");
+    expect(ledger.roleOf(5)).toBe("held");
+    expect(ledger.size).toBe(2);
+    expect(ledger.firstWithRole("held")).toBe(5);
+    expect(ledger.firstWithRole("inPlay")).toBe(6);
+  });
+
   it("closes the gap when a ball goes, with the roles of the others kept", () => {
     const ledger = ledgerOf(1, 2, 3);
     ledger.setRole(3, "plunger");

@@ -455,6 +455,9 @@ export const SWEEP_THREE_POINTS = 10000;
 // The cup in the open center catches a ball, holds it and sends it to the left bat. Its
 // place and capture radius are SAUCER_Y and SAUCER_RADIUS_M in src/table/spec.ts.
 
+/** Points for each catch while the game is live (D-18). */
+export const SAUCER_POINTS = 2500;
+
 /** Fixed steps from the catch to the eject (120 = 1 s at 120 Hz, D-16). */
 export const SAUCER_HOLD_STEPS = 120;
 

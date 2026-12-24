@@ -116,7 +116,7 @@ describe.skipIf(otherRadius)(
       const table = withoutNewSolids();
 
       it("holds the new parts without a body", () => {
-        expect(table.map((el) => el.id)).toEqual(expect.arrayContaining([730, 740, 741]));
+        expect(table.map((el) => el.id)).toEqual(expect.arrayContaining([730, 740, 741, 750]));
       });
 
       for (const scenario of REPLAY_SCENARIOS) {

@@ -9,6 +9,7 @@
  * Roles:
  * - `"plunger"`: from the feed until the ball has cleared the launch chute, and again while
  *   it rests on the plunger after a weak plunge;
+ * - `"held"`: from its catch in the saucer until it is sent off (09-16). Nothing moves it;
  * - `"inPlay"`: everywhere else.
  * The session decides when a role changes. The ledger only remembers it.
  *
@@ -24,7 +25,7 @@
 import type { BallId } from "../physics/types";
 
 /** What a tracked ball is doing. */
-export type BallRole = "plunger" | "inPlay";
+export type BallRole = "plunger" | "inPlay" | "held";
 
 /**
  * Balls the ledger can hold. The game has one ball so far; the other places are for the

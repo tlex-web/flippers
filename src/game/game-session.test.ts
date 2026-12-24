@@ -2020,6 +2020,105 @@ describe("GameSession ball list (09-12, D-20)", () => {
 });
 
 /**
+ * A ball in the saucer (09-16, D-19, D-20). The saucer itself is tested in
+ * table-targets.test.ts; here only its two calls to the session.
+ */
+describe("GameSession with a held ball (09-16, D-20)", () => {
+  const HELD_ID = FIRST_ID;
+  const SECOND_ID = FIRST_ID + 1;
+  const SEARCH = { ballSaveSteps: 0, ballSearchSteps: 5 };
+  /** More steps than the search needs for its kicks and the give-up. */
+  const WHOLE_SEARCH = 5 * (BALL_SEARCH_KICKS + 2);
+
+  /** A started game whose balls lie still in the open field, the first one held. */
+  function holding(options: GameSessionOptions = SEARCH, balls: 1 | 2 = 1): Rig {
+    const r = makeRig(options);
+    r.setBallX(1.45);
+    r.setBallY(4.65);
+    r.session.onStart();
+    if (balls === 2) (r.session as unknown as { feedBall(): void }).feedBall();
+    r.tick(1);
+    r.session.onHold(HELD_ID);
+    return r;
+  }
+
+  const tiltIt = (r: Rig): void => {
+    for (let i = 0; r.session.getState() === "playing"; i++) {
+      if (i > 10) throw new Error("no tilt after 10 nudges");
+      if (i > 0) r.tick(NUDGE_COOLDOWN_STEPS);
+      r.session.onNudge("left");
+    }
+  };
+
+  it("has the role held until the release, counts as a ball, and is in play again after it", () => {
+    const r = holding();
+    r.tick(200);
+    expect(r.session.getBallRole(HELD_ID)).toBe("held");
+    expect(r.session.getBallCount()).toBe(1);
+    expect(r.session.activeBallId).toBe(HELD_ID);
+    r.session.onRelease(HELD_ID);
+    expect(r.session.getBallRole(HELD_ID)).toBe("inPlay");
+    expect(r.session.getBallCount()).toBe(1);
+  });
+
+  it("a ball that is not tracked gets no role, in any state", () => {
+    const r = makeRig(NO_SAVE, [77]);
+    r.session.onHold(77); // attract
+    r.session.onStart();
+    r.session.onHold(77);
+    expect(r.session.getBallRole(77)).toBeNull();
+    expect(r.session.getBallCount()).toBe(1);
+  });
+
+  it("a nudge counts but does not push it; every other ball is pushed", () => {
+    const r = holding(SEARCH, 2);
+    r.session.onNudge("left");
+    expect(r.session.getNudgeCount()).toBe(1);
+    expect(r.session.getTiltLevel()).toBeGreaterThan(0);
+    expect(r.impulses.map((i) => i.id)).toEqual([SECOND_ID]);
+  });
+
+  it("the ball search of a tilted table neither kicks it nor gives it up", () => {
+    const r = holding();
+    tiltIt(r);
+    r.impulses.length = 0;
+    for (let i = 0; i < WHOLE_SEARCH; i++) {
+      r.tick(1);
+      r.step();
+    }
+    expect(r.impulses).toEqual([]);
+    expect(r.session.getBallSearchCount()).toBe(0);
+    expect(r.session.getGiveUpCount()).toBe(0);
+    expect(r.session.getState()).toBe("tilted");
+    // Sent off and still again, it is searched like any other ball.
+    r.session.onRelease(HELD_ID);
+    r.tick(5);
+    expect(r.session.getBallSearchCount()).toBe(1);
+  });
+
+  it("the search gives up a stuck ball beside it, and the turn goes on with the held one", () => {
+    const r = holding(SEARCH, 2);
+    tiltIt(r);
+    r.impulses.length = 0;
+    for (let i = 0; i < WHOLE_SEARCH; i++) {
+      r.tick(1);
+      r.step();
+    }
+    expect(r.impulses.map((i) => i.id)).toEqual(
+      Array.from({ length: BALL_SEARCH_KICKS }, () => SECOND_ID),
+    );
+    expect(r.session.getGiveUpCount()).toBe(1);
+    expect(r.session.getBallCount()).toBe(1);
+    expect(r.session.getBallRole(HELD_ID)).toBe("held");
+    expect(r.session.getState()).toBe("tilted");
+  });
+
+  it("activeBallId is the ball in play beside it, not the held one that came first", () => {
+    expect(holding(SEARCH, 2).session.activeBallId).toBe(SECOND_ID);
+  });
+});
+
+/**
  * What the list is for: more than one ball (09 D-20). The game never feeds a second ball, so
  * these cases call the session's private `feedBall()` to get one.
  */

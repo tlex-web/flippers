@@ -51,7 +51,9 @@
  * of its way in this step, because a shot can jump over the cup within one step. The ball
  * lies in the cup for `SAUCER_HOLD_STEPS` and then goes off to the left bat, the same every
  * time (D-17). It is not caught again until it has left. All of this is mechanics, so it
- * runs in every state of the game: a ball held at a tilt comes out as usual (D-19).
+ * runs in every state of the game: a ball held at a tilt comes out as usual (D-19). A catch
+ * pays `SAUCER_POINTS` and is a switch only while the game is live (D-18). It always takes
+ * back the bat touch of the orbits, so their lamps are dark while the ball lies in the cup.
  *
  * What the session knows reaches this class as `SessionTargets`: `composeGame` attaches
  * it, and the session calls it in the step it happens.
@@ -66,7 +68,7 @@
  */
 
 import type { CollisionRouter } from "../app/collision-router";
-import type { BallState, CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
+import type { BallId, BallState, CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
 import type { ResolvedElement } from "../table/resolve";
 import { CHUTE_TOP_Y, CHUTE_X } from "../table/spec";
 import { BallPaths, type LevelLine } from "./ball-paths";
@@ -82,6 +84,7 @@ import {
   ORBIT_POINTS,
   SAUCER_EJECT_SPEED,
   SAUCER_HOLD_STEPS,
+  SAUCER_POINTS,
   SAUCER_WARN_STEPS,
   SPINNER_LIT_POINTS,
   SPINNER_POINTS,
@@ -416,18 +419,26 @@ export class TableTargets implements SessionTargets {
 
   /**
    * One step of the saucer: count down and send the held ball off, or catch one that passed
-   * over the cup. Comes after everything else that looks at the balls' ways, because it puts
+   * over the cup: the world, then the list of balls, then points and the rule hook. Comes after everything else that looks at the balls' ways, because it puts
    * a ball somewhere else.
    */
   private serviceSaucer(cup: Cup, balls: readonly BallState[]): void {
     const held = this.saucer.getHeldBallId();
-    if (this.saucer.tick() === "eject") this.world.releaseBall(held, -SAUCER_EJECT_SPEED, 0);
+    if (this.saucer.tick() === "eject") {
+      this.world.releaseBall(held, -SAUCER_EJECT_SPEED, 0);
+      this.hooks.onRelease?.(held);
+    }
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
       if (!b || !this.saucer.canCatch(b.id)) continue;
       if (!(this.paths.distanceTo(b, cup.center) <= cup.radius + ROUNDING_M)) continue;
       this.saucer.catch(b.id);
       this.world.holdBall(b.id, cup.center.x, cup.center.y);
+      this.orbits.reset();
+      this.hooks.onHold?.(b.id);
+      if (!this.gate.isLive()) continue;
+      this.gate.award(SAUCER_POINTS);
+      this.hooks.onSwitch("saucer", cup.id, false);
     }
     // After the catches: the step in which a ball leaves is still part of its eject.
     if (this.hasLeft(cup, balls)) this.saucer.left();
@@ -576,6 +587,36 @@ export class TableTargets implements SessionTargets {
   /** Step ends since the latest sweep award of the ball in play, counted as the clear's. */
   getSweepAge(): number {
     return this.bank.getSweepAge();
+  }
+
+  /** Whether a ball lies in the saucer. From the end of the catch's step to the eject's. */
+  isHolding(): boolean {
+    return this.saucer.isHolding();
+  }
+
+  /** The ball in the saucer, or -1. */
+  getHeldBallId(): BallId {
+    return this.saucer.getHeldBallId();
+  }
+
+  /** Fixed steps until the saucer sends its ball off: 120 at the end of the catch's step, 0 when empty. */
+  getHoldLeft(): number {
+    return this.saucer.getHoldLeft();
+  }
+
+  /** Balls the saucer caught since construction, those that did not pay included. */
+  getCatchCount(): number {
+    return this.saucer.getCatchCount();
+  }
+
+  /** Warnings before an eject since construction. */
+  getWarnCount(): number {
+    return this.saucer.getWarnCount();
+  }
+
+  /** Balls the saucer sent off since construction. */
+  getEjectCount(): number {
+    return this.saucer.getEjectCount();
   }
 
   /** Whether a ball that goes up through an orbit lane now would pay (D-11). */

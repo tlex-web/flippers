@@ -19,11 +19,13 @@ import {
   type ElementSpec,
   type TableSpec,
 } from "../table/spec";
-import type { SessionTargets } from "./game-session";
+import type { GameSessionOptions, SessionTargets } from "./game-session";
 import { TableTargets } from "./table-targets";
 import {
   BANK_CLEARANCE_M,
+  NUDGE_COOLDOWN_STEPS,
   ORBIT_POINTS,
+  SAUCER_POINTS,
   SPINNER_LIT_POINTS,
   SPINNER_LIT_STEPS,
   SPINNER_POINTS,
@@ -121,6 +123,8 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
     {
       onSwitch: (kind, id, bank) => void log.push(["switch", kind, id, bank]),
       trySave: () => false,
+      onHold: (id) => void log.push(["onHold", id]),
+      onRelease: (id) => void log.push(["onRelease", id]),
     },
     {
       onSpin: (id, rate, lit) => void log.push(["spin", id, rate, lit]),
@@ -1433,15 +1437,81 @@ describe("TableTargets: the saucer holds and sends off (09-16, D-16, D-17)", () 
     rig.run(121);
     rig.place(1.45, 4.6, 0, 1, 5);
     rig.run(1);
-    expect(rig.log.at(-1)).toEqual(["hold", 5, CUP.x, CUP.y]);
+    expect(rig.log.filter(([what]) => what === "hold").at(-1)).toEqual(["hold", 5, CUP.x, CUP.y]);
+  });
+
+  it("a catch pays 2,500 once: the world, the ball list, the points, then the switch (D-18)", () => {
+    expect(SAUCER_POINTS).toBe(2500);
+    const rig = caught();
+    rig.run(120);
+    expect(rig.log).toEqual([
+      ["hold", 0, CUP.x, CUP.y],
+      ["onHold", 0],
+      ["award", 2500],
+      ["switch", "saucer", 750, false],
+      ["release", 0, -0.85, 0],
+      ["onRelease", 0],
+    ]);
+  });
+
+  it("while not live it catches, holds and ejects without points and without a switch", () => {
+    const rig = caught(false);
+    rig.run(120);
+    expect(rig.log.map(([what]) => what)).toEqual(["hold", "onHold", "release", "onRelease"]);
+  });
+
+  it("takes back the bat touch: no orbit is lit until a bat touches the ball again", () => {
+    const rig = makeRig();
+    rig.touch("flipper");
+    expect(rig.targets.isOrbitLit()).toBe(true);
+    rig.place(1.45, 4.8, 0, -12);
+    rig.run(1);
+    rig.place(1.45, 4.7, 0, -12);
+    rig.run(1);
+    for (let i = 0; i < 125; i++) {
+      expect(rig.targets.isOrbitLit(), `step ${i}`).toBe(false);
+      rig.run(1);
+    }
+    rig.touch("flipper");
+    expect(rig.targets.isOrbitLit()).toBe(true);
+  });
+
+  it("tells presentation what it holds, for how long, and counts", () => {
+    const { targets } = makeRig();
+    const seen = (t: TableTargets) => [t.isHolding(), t.getHeldBallId(), t.getHoldLeft()];
+    const counts = (t: TableTargets) => [t.getCatchCount(), t.getWarnCount(), t.getEjectCount()];
+    expect(seen(targets)).toEqual([false, -1, 0]);
+    expect(counts(targets)).toEqual([0, 0, 0]);
+    const rig = caught();
+    expect(seen(rig.targets)).toEqual([true, 0, 120]);
+    expect(counts(rig.targets)).toEqual([1, 0, 0]);
+    rig.run(59);
+    expect(counts(rig.targets)).toEqual([1, 0, 0]);
+    rig.run(1);
+    expect(seen(rig.targets)).toEqual([true, 0, 60]);
+    expect(counts(rig.targets)).toEqual([1, 1, 0]);
+    rig.run(59);
+    expect(seen(rig.targets)).toEqual([true, 0, 1]);
+    rig.run(1);
+    expect(seen(rig.targets)).toEqual([false, -1, 0]);
+    expect(counts(rig.targets)).toEqual([1, 1, 1]);
   });
 });
 
 describe("the saucer in a real game (09-16, SCOOP-01)", () => {
   /** A game with its ball at `spawn`, given `velocity` (m/s), and its step function. */
-  function makeGame(spawn: Vec2, velocity: Vec2 = { x: 0, y: 0 }, targetRules = true) {
+  function makeGame(
+    spawn: Vec2,
+    velocity: Vec2 = { x: 0, y: 0 },
+    targetRules = true,
+    session: GameSessionOptions = {},
+  ) {
     const world = new PlanckWorld({ table: TABLE_SPEC });
-    const game = composeGame(world, { spawn, targetRules, session: { ballSaveSteps: 0 } });
+    const game = composeGame(world, {
+      spawn,
+      targetRules,
+      session: { ballSaveSteps: 0, ...session },
+    });
     const touched: string[] = [];
     game.router.register((e) => void touched.push(`${e.elementKind} ${e.elementId}`));
     const id = (): number => game.session.activeBallId;
@@ -1450,8 +1520,8 @@ describe("the saucer in a real game (09-16, SCOOP-01)", () => {
       if (!b) throw new Error("no ball on the table");
       return b;
     };
-    const step = (): void => {
-      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+    const step = (nudgeLeft = false): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, nudgeLeft });
       world.step(FIXED_DT);
       game.afterStep();
     };
@@ -1491,6 +1561,103 @@ describe("the saucer in a real game (09-16, SCOOP-01)", () => {
       g.step();
     }
     expect(g.touched[0]).toBe("flipper 0");
+  });
+
+  const ABOVE_CUP: Vec2 = { x: 1.45, y: 4.2 };
+  const STILL: Vec2 = { x: 0, y: 0 };
+
+  it("one catch raises the score by exactly 2,500, and the ball is held until the eject", () => {
+    const g = makeGame(ABOVE_CUP);
+    const { session, targets } = g.game;
+    const id = session.activeBallId;
+    expect(session.getBallRole(id)).toBe("inPlay");
+    while (!targets.isHolding()) {
+      expect(session.getScore()).toBe(0);
+      g.step();
+    }
+    for (let i = 0; i < 120; i++) {
+      expect(session.getScore(), `step ${i}`).toBe(2500);
+      expect(session.getBallRole(id)).toBe("held");
+      expect(session.getBallCount()).toBe(1);
+      g.step();
+    }
+    expect(targets.getEjectCount()).toBe(1);
+    expect(session.getBallRole(id)).toBe("inPlay");
+    expect(session.getBallCount()).toBe(1);
+    expect(session.getScore()).toBe(2500);
+  });
+
+  it("ends an armed skill shot without an award (D-12)", () => {
+    const g = makeGame(ABOVE_CUP);
+    const { session } = g.game;
+    expect(session.getSkillPhase()).not.toBe("off");
+    g.toCatch();
+    expect(session.getSkillPhase()).toBe("off");
+    expect(session.getSkillShotCount()).toBe(0);
+    expect(session.getScore()).toBe(2500);
+  });
+
+  it("a tilted ball is caught and sent off without points, and the game goes on (D-19)", () => {
+    // The search would act after 10 still steps, far inside the hold.
+    const g = makeGame(ABOVE_CUP, STILL, true, { ballSearchSteps: 10 });
+    const { session, targets } = g.game;
+    // The test keeps the ball above the cup until the table is tilted.
+    const { id } = g.ball();
+    g.world.holdBall(id, ABOVE_CUP.x, ABOVE_CUP.y);
+    for (let i = 0; session.getState() === "playing"; i++) {
+      if (i >= 4 * NUDGE_COOLDOWN_STEPS) throw new Error("no tilt");
+      g.step(true);
+    }
+    g.world.releaseBall(id, 0, 0);
+    const score = session.getScore();
+    g.toCatch();
+    expect(session.getBallRole(id)).toBe("held");
+    for (let i = 0; i < 120; i++) g.step();
+    expect(targets.getEjectCount()).toBe(1);
+    expect(session.getBallSearchCount()).toBe(0);
+    for (let i = 0; session.getState() === "tilted"; i++) {
+      if (i >= 1200) throw new Error("the tilted ball did not drain within 10 s");
+      g.step();
+    }
+    expect(session.getGiveUpCount()).toBe(0);
+    expect(session.getScore()).toBe(score);
+    expect(session.getState()).toBe("bonus");
+  });
+
+  it("in the bonus and at game over it catches a ball without points", () => {
+    const g = makeGame({ x: 1.45, y: 5.75 }); // right above the drain
+    const { session, targets } = g.game;
+    const drain = (): void => {
+      for (let i = 0; session.getState() === "playing"; i++) {
+        if (i >= 240) throw new Error("the ball did not drain");
+        g.step();
+      }
+    };
+    /** Drop a ball that is none of the game over the cup, until it is caught. */
+    const visit = (): void => {
+      const catches = targets.getCatchCount();
+      const score = session.getScore();
+      const id = g.world.addBall({ ...ABOVE_CUP, vy: 6 });
+      for (let i = 0; targets.getCatchCount() === catches; i++) {
+        if (i >= 60) throw new Error("the ball was not caught");
+        g.step();
+      }
+      expect(targets.getHeldBallId()).toBe(id);
+      expect(session.getScore()).toBe(score);
+      expect(session.getBallRole(id)).toBeNull();
+      g.world.removeBall(id);
+    };
+    drain();
+    expect(session.getState()).toBe("bonus");
+    visit();
+    expect(session.getState()).toBe("bonus");
+    for (let i = 0; session.getState() !== "game-over"; i++) {
+      if (i >= 3000) throw new Error("the game did not end");
+      g.step();
+    }
+    for (let i = 0; targets.isHolding(); i++) g.step();
+    visit();
+    expect(session.getState()).toBe("game-over");
   });
 
   it("with targetRules: false the ball rolls on", () => {
