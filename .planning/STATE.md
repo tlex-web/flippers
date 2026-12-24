@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-11-PLAN.md
-last_updated: "2026-12-24T08:03:35.046Z"
+stopped_at: Completed 09-12-PLAN.md
+last_updated: "2026-12-24T08:50:28.329Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 56b7fd9c907926d8dfdd1e5828890709e6e20584
+state_head: a3ce706fb2b7f8376a3765c5225397250ac8fc02
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 37
+  completed_plans: 38
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 12 of 25
+Plan: 13 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -193,6 +193,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P09 | 21min | 3 tasks | 14 files |
 | Phase 09 P10 | 21min | 2 tasks | 28 files |
 | Phase 09 P11 | 39min | 3 tasks | 16 files |
+| Phase 09 P12 | 41min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -299,6 +300,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: The drop bank and its guide (slope 0.21) are on the shipped table; plunge-guide.test.ts guards every full plunge. A flip at 19 of 8,465 single moments still leads elsewhere, 0 of 7,880 before; reported, shape not changed (09-11)
 - [Phase 09]: Forbidden gaps at the guide or a target count only at 0.10 m, the size that ships; at 0.12 m there are two of 0.260 m (09-11)
 - [Phase 09]: The skill-shot test counts what reaches onSwitch, not every contact: a full plunge now brushes the sling without scoring (09-11)
+- [Phase 09]: The session keeps its balls in BallLedger (roles plunger and inPlay); the turn ends when the list is empty, and drains run in ascending id (09-12, D-20)
+- [Phase 09]: A ball the ball search gives up is no drain: its own counter with the last place, for the cue of 09-15 (09-12, 06.2 WR-01)
+- [Phase 09]: The ball search waits until every tracked ball is stuck, then kicks or gives up all of them; a held ball must be skipped from 09-16 on (09-12)
 
 ### Pending Todos
 
@@ -351,8 +355,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T08:03:34.337Z
-Stopped at: Completed 09-11-PLAN.md
+Last session: 2026-12-24T08:50:15.843Z
+Stopped at: Completed 09-12-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

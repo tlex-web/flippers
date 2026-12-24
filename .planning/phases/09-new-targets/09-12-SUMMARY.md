@@ -93,7 +93,7 @@ coverage:
         status: pass
     human_judgment: false
 
-duration: 44min
+duration: 41min
 completed: 2026-12-24
 status: complete
 ---
@@ -104,9 +104,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** 44 min
+- **Duration:** 41 min
 - **Started:** 2026-12-24T08:09Z
-- **Completed:** 2026-12-24T08:53Z
+- **Completed:** 2026-12-24T08:50Z
 - **Tasks:** 3
 - **Files:** 7 (2 new)
 
