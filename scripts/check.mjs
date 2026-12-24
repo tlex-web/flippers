@@ -86,6 +86,7 @@ const CHECKS = {
       "reactive-table-soak-down",
       "drain-bot",
       "save-post",
+      "bank-down",
     ],
   },
   build: {
