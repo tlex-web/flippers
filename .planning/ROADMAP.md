@@ -32,7 +32,7 @@
 The order follows what depends on what. Every shot, target and mission sits on the table geometry, so the ball shrinks and the table is refitted first. Refactoring comes before that in its own phase, where replays at today's ball size can prove it changed nothing. Targets follow, then the missions that use them, then multiball, which needs the saucer, the missions and the drop bank. The finale is last and nothing depends on it, so v1.1 can ship without it.
 
 - [x] **Phase 7: Updates & Groundwork** - Vite and Planck updated, and the code made ready for a new ball size, with play unchanged (completed 2026-12-23)
-- [ ] **Phase 8: Smaller Ball & Table Refit** - A smaller ball on a table refitted around it, with the feel approved by hand
+- [x] **Phase 8: Smaller Ball & Table Refit** - A smaller ball on a table refitted around it, with the feel approved by hand (completed 2026-12-24)
 - [ ] **Phase 9: New Targets** - Drop-target bank, spinner, orbit shots, capture saucer and combo shots
 - [ ] **Phase 10: Missions & Ranks** - Four missions started at the saucer, five ranks and a rank-driven bonus
 - [ ] **Phase 11: Lock, Multiball & Jackpot** - One lock starts 2-ball multiball with a ball save and a relighting jackpot
@@ -126,7 +126,7 @@ Plans:
     - Changes to launches or bat driving in `soak.ts` must be opt-in: the `soak-cases` recording runs through it.
   - Caps set when planning (2026-12-23): 2 refit rounds and 2 review rounds. Only the user can raise one. Both review rounds come before session 2 and use their own ledger, `08-REVIEW-LEDGER.md`. The automatic review after the last plan covers what is left; the session that runs `/gsd-execute-phase 8` owns its findings.
 
-**Plans**: 18/18 plans executed in 14 waves
+**Plans**: 18/18 plans complete in 14 waves
 
 Plans:
 **Wave 1**
@@ -286,7 +286,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 7. Updates & Groundwork | 8/8 | Complete    | 2026-12-23 |
-| 8. Smaller Ball & Table Refit | 18/18 | In Progress | - |
+| 8. Smaller Ball & Table Refit | 18/18 | Complete    | 2026-12-24 |
 | 9. New Targets | 0/TBD | Not started | - |
 | 10. Missions & Ranks | 0/TBD | Not started | - |
 | 11. Lock, Multiball & Jackpot | 0/TBD | Not started | - |
