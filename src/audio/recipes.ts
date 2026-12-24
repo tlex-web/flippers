@@ -23,11 +23,13 @@
  *   layers ignore `f0`/`f1` (they are 0); their colour is the filter;
  * - a filter with `f1` ramps exponentially from `f0` to `f1` + `f1PerStrength`
  *   * strength over the layer's whole envelope;
- * - `cap` is the most voices of this kind that may sound at once (voice pool).
+ * - `cap` is the most voices of this kind that may sound at once (voice pool);
+ * - `priority` decides which voice stops first when all 16 are in use (D-25).
  */
 
 import type { CueKind } from "../app/cue-queue";
 import type { EnvelopeSpec } from "./envelope";
+import type { VoicePriority } from "./voice-pool";
 
 /** A biquad stage between a layer's source and its envelope gain. */
 export interface FilterSpec {
@@ -72,6 +74,11 @@ export interface CueRecipe {
   readonly jitterCents: number;
   /** Most voices of this kind sounding at once. */
   readonly cap: number;
+  /**
+   * Rank in a full voice pool (phase 9, D-25). High: the ball or game state
+   * changed, or a rare award. Low: the frequent hits. Middle: everything else.
+   */
+  readonly priority: VoicePriority;
   /** Whether strength scales the level (strengthToGain). */
   readonly levelFromStrength: boolean;
   /** Base pitch offset per element id (semitones). */
@@ -158,6 +165,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 3,
     jitterCents: 25,
     cap: 4,
+    priority: "low",
     levelFromStrength: true,
     idSemitones: Object.freeze({ 200: 0, 201: 2, 202: -3 }),
   },
@@ -191,6 +199,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 30,
     cap: 2,
+    priority: "low",
     levelFromStrength: true,
   },
 
@@ -201,6 +210,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 15,
     cap: 2,
+    priority: "middle",
     levelFromStrength: true,
   },
 
@@ -211,6 +221,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 15,
     cap: 2,
+    priority: "middle",
     levelFromStrength: true,
   },
 
@@ -225,6 +236,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 0,
     cap: 1,
+    priority: "middle",
     levelFromStrength: false,
   },
 
@@ -256,6 +268,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 40,
     cap: 4,
+    priority: "middle",
     levelFromStrength: true,
     idSemitones: FLIPPER_ID_SEMITONES,
   },
@@ -278,6 +291,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 40,
     cap: 4,
+    priority: "middle",
     levelFromStrength: true,
     idSemitones: FLIPPER_ID_SEMITONES,
   },
@@ -314,6 +328,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 0,
     cap: 1,
+    priority: "middle",
     levelFromStrength: true,
   },
 
@@ -346,6 +361,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 20,
     cap: 1,
+    priority: "high",
     levelFromStrength: false,
   },
 
@@ -379,6 +395,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 0,
     cap: 1,
+    priority: "high",
     levelFromStrength: false,
   },
 
@@ -389,6 +406,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 0,
     cap: 1,
+    priority: "middle",
     levelFromStrength: false,
   },
 
@@ -403,6 +421,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 0,
     cap: 1,
+    priority: "middle",
     levelFromStrength: false,
   },
 
@@ -417,6 +436,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 0,
     cap: 1,
+    priority: "high",
     levelFromStrength: false,
   },
 
@@ -452,6 +472,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 20,
     cap: 2,
+    priority: "middle",
     levelFromStrength: false,
   },
 
@@ -479,6 +500,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 0,
     cap: 1,
+    priority: "high",
     levelFromStrength: false,
   },
 
@@ -505,6 +527,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 0,
     cap: 1,
+    priority: "middle",
     levelFromStrength: false,
   },
 
@@ -519,6 +542,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 0,
     cap: 1,
+    priority: "high",
     levelFromStrength: false,
   },
 
@@ -529,6 +553,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     maxSemitones: 0,
     jitterCents: 0,
     cap: 2,
+    priority: "middle",
     levelFromStrength: false,
   },
 });

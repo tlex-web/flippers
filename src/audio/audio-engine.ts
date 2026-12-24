@@ -71,8 +71,10 @@
  * own layer end and the latest-ending one tears the whole voice down.
  *
  * Every voice is admitted through a `VoicePool` first (16 voices, per-kind
- * recipe caps, oldest stolen with a 5 ms fade anchored at the voice's live
- * level), so bumper spam cannot flood the mix. `setMuted` / `toggleMute` ramp
+ * recipe caps; the least important voice is stolen first, then the oldest, with
+ * a 5 ms fade anchored at the voice's live level), so bumper spam cannot flood
+ * the mix. A cue that ranks below every sounding voice of a full pool is not
+ * started and creates no node (phase 9, D-25). `setMuted` / `toggleMute` ramp
  * the master gain from its live level (D-02); while muted
  * `flush()` drops cues, so nothing bursts out on unmute.
  */
@@ -473,7 +475,8 @@ export class AudioEngine {
   }
 
   /**
-   * Build one cue's voice from its recipe. Returns true when it started.
+   * Build one cue's voice from its recipe. Returns true when it started, and
+   * false, before any node exists, when the pool refuses it (D-25).
    * `rendering` is false on a starting context whose audio clock has not
    * moved yet, where a stolen voice must be torn down by the pool because its
    * `onended` cannot fire.
@@ -492,7 +495,7 @@ export class AudioEngine {
       idSt + playbackSemitones(s, this.rng, recipe.maxSemitones, recipe.jitterCents),
     );
     const level = recipe.peak * (recipe.levelFromStrength ? strengthToGain(s) : 1);
-    this.pool.admit(cue.kind, recipe.cap, t0, rendering);
+    if (!this.pool.admit(cue.kind, recipe.cap, t0, rendering, recipe.priority)) return false;
     const nodes: AudioNodeLike[] = [];
     const envs: { gain: GainNodeLike["gain"]; points: readonly EnvPoint[] }[] = [];
     const sources: ScheduledSourceLike[] = [];
@@ -517,6 +520,7 @@ export class AudioEngine {
       };
       const handle: VoiceHandle = {
         kind: cue.kind,
+        priority: recipe.priority,
         startedAt: t0,
         endsAt: lastStop,
         envs,

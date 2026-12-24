@@ -4,11 +4,16 @@
  * The bumper cluster can fire about 60 cues a second (6-step rearm, three
  * bumpers); voicing all of them would pile up into distortion and audio-thread
  * load. The pool keeps at most `maxVoices` voices sounding and each cue kind
- * at or under its recipe cap. Admitting a voice over a cap steals the oldest
- * voice of that kind first, then the oldest overall, with a `STEAL_FADE_S`
- * linear fade so the cut does not click. "Oldest" is the earliest
- * `startedAt`, ties broken by admission order, so the same cue sequence always
- * steals the same voices (deterministic automation logs).
+ * at or under its recipe cap. Admitting a voice over its kind's cap steals the
+ * oldest voice of that kind. While the pool is full, admitting one steals the
+ * least important voice, and among equals the oldest, so a bumper storm cannot
+ * cut off a drain or a skill shot (phase 9, D-25). A new sound that ranks below
+ * every sounding one is refused instead: nothing is stolen and nothing starts.
+ *
+ * A stolen voice gets a `STEAL_FADE_S` linear fade so the cut does not click.
+ * "Oldest" is the earliest `startedAt`, ties broken by admission order, so the
+ * same cue sequence always steals the same voices (deterministic automation
+ * logs).
  *
  * Bookkeeping only: the engine builds and wires voices; the pool sees handles
  * (their envelope gains, sources and a `teardown` the engine supplies). The
@@ -35,9 +40,21 @@ export const STEAL_FADE_S = 0.005;
 /** A stolen voice's sources stop this long after the fade ends (s). */
 export const STEAL_STOP_PAD_S = 0.0005;
 
+/** How important a sound is when the pool is full (phase 9, D-25). */
+export type VoicePriority = "low" | "middle" | "high";
+
+/** The order of the three ranks: a lower number is stolen first. */
+const RANK: Readonly<Record<VoicePriority, number>> = Object.freeze({
+  low: 0,
+  middle: 1,
+  high: 2,
+});
+
 /** What the pool needs to know about one sounding voice. */
 export interface VoiceHandle {
   readonly kind: CueKind;
+  /** The rank its recipe gives the kind. */
+  readonly priority: VoicePriority;
   /** When the voice starts (audio clock, s). */
   readonly startedAt: number;
   /** When its last source stops (audio clock, s). */
@@ -93,32 +110,47 @@ export class VoicePool {
   /**
    * Make room for one new voice of `kind` starting at `now`: drop voices that
    * have ended, steal the oldest of this kind while the kind is at or above
-   * `cap`, then the oldest overall while the pool is full. `rendering` is
-   * false when the context is not rendering: a voice stolen then is torn down
-   * at once, because its `onended` will not fire. Required, not defaulted, so
-   * a caller that forgets it gets a type error rather than a quiet leak on a
-   * context that never renders (05-REVIEW IN-07).
+   * `cap`, then the least important voice while the pool is full. Returns false
+   * when the pool is full and every sounding voice outranks `priority`: then
+   * nothing was stolen and the caller must not build the voice. A new sound of
+   * the same rank as the least important voice still replaces it.
+   *
+   * `rendering` is false when the context is not rendering: a voice stolen then
+   * is torn down at once, because its `onended` will not fire. Required, not
+   * defaulted, so a caller that forgets it gets a type error rather than a quiet
+   * leak on a context that never renders (05-REVIEW IN-07).
    */
-  admit(kind: CueKind, cap: number, now: number, rendering: boolean): void {
+  admit(
+    kind: CueKind,
+    cap: number,
+    now: number,
+    rendering: boolean,
+    priority: VoicePriority,
+  ): boolean {
     this.prune(now);
     const limit = Math.max(1, Math.floor(cap));
     while (this.activeCount(kind) >= limit && this.steal(this.oldest(kind), now, rendering));
-    while (
-      this.active.length >= this.maxVoices &&
-      this.steal(this.oldest(undefined), now, rendering)
-    );
+    while (this.active.length >= this.maxVoices) {
+      const index = this.leastImportant();
+      const v = this.active[index];
+      if (!v) break;
+      if (RANK[priority] < RANK[v.priority]) return false;
+      this.steal(index, now, rendering);
+    }
+    return true;
   }
 
   /**
    * Track a voice built after `admit`. Never grows past the cap: the engine
    * always admits first, so its steal loop only runs for a caller that skips
-   * `admit` (a public-API invariant, kept on purpose). `rendering` as in
+   * `admit` (a public-API invariant, kept on purpose). The voice exists already,
+   * so it is never refused: the least important voice goes. `rendering` as in
    * `admit`, required for the same reason.
    */
   add(v: VoiceHandle, rendering: boolean): void {
     while (
       this.active.length >= this.maxVoices &&
-      this.steal(this.oldest(undefined), v.startedAt, rendering)
+      this.steal(this.leastImportant(), v.startedAt, rendering)
     );
     this.active.push(v);
   }
@@ -154,15 +186,36 @@ export class VoicePool {
     }
   }
 
-  /** Index of the earliest-starting voice (of `kind` if given); first admitted wins ties. */
-  private oldest(kind: CueKind | undefined): number {
+  /** Index of the earliest-starting voice of `kind`; the first admitted wins ties. */
+  private oldest(kind: CueKind): number {
     let best = -1;
     let bestStart = Infinity;
     for (let i = 0; i < this.active.length; i++) {
       const v = this.active[i];
-      if (!v || (kind !== undefined && v.kind !== kind)) continue;
+      if (!v || v.kind !== kind) continue;
       if (v.startedAt < bestStart) {
         best = i;
+        bestStart = v.startedAt;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Index of the voice to steal from a full pool: the lowest rank, among those
+   * the earliest start, among those the first admitted. -1 when it is empty.
+   */
+  private leastImportant(): number {
+    let best = -1;
+    let bestRank = Infinity;
+    let bestStart = Infinity;
+    for (let i = 0; i < this.active.length; i++) {
+      const v = this.active[i];
+      if (!v) continue;
+      const rank = RANK[v.priority];
+      if (rank < bestRank || (rank === bestRank && v.startedAt < bestStart)) {
+        best = i;
+        bestRank = rank;
         bestStart = v.startedAt;
       }
     }

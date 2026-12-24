@@ -100,6 +100,33 @@ describe("bumper velocity and pitch (AUD-01 tracer, plan 05-03)", () => {
   });
 });
 
+describe("a refused sound creates no node (phase 9, D-25)", () => {
+  it("a bumper into a pool of 16 middle and high voices returns 0 and leaves the graph alone", () => {
+    const { fake, engine } = rig(() => 0.5);
+    const q = new CueQueue();
+    // Each kind up to its cap: 1 + 1 + 2 + 2 + 1 + 4 + 4 + 1 = 16 voices, none of low rank.
+    const kinds: CueKind[] = ["drain", "tilt", "rollover", "lane", "bank", "flipperUp"];
+    kinds.push("flipperDown", "launch");
+    for (const k of kinds) for (let i = 0; i < RECIPES[k].cap; i++) q.push(k, 0, 0.8);
+    expect(engine.flush(q)).toBe(MAX_VOICES);
+    expect(engine.activeVoices()).toBe(MAX_VOICES);
+
+    const before = fake.nodes.length;
+    const log = fake.log();
+    q.push("bumper", 200, 1);
+    q.push("slingshot", 300, 1);
+    expect(engine.flush(q)).toBe(0);
+    expect(q.size).toBe(0);
+    // No oscillator, buffer source, gain or filter, and no fade on a sounding voice.
+    expect(fake.nodes.length).toBe(before);
+    expect(fake.log()).toEqual(log);
+    expect(engine.activeVoices()).toBe(MAX_VOICES);
+    // The next middle sound still starts.
+    q.push("nudge", 0, 1);
+    expect(engine.flush(q)).toBe(1);
+  });
+});
+
 describe("master mute (D-02 engine side)", () => {
   /** The master gain is the first gain the engine creates. */
   function masterOf(fake: FakeAudioContext): FakeGain {
@@ -307,7 +334,11 @@ describe("the starting window is bounded (05-REVIEW WR-01)", () => {
       if (inWindow) {
         // (b) the pool's bound holds for the graph: every stolen voice was
         // disconnected by the pool, since onended never fires here.
-        expect(started).toBe(CUE_KINDS.length + 2);
+        // Refused by rank (D-25): the clock is frozen, so no voice ever ends.
+        // The first frame starts one of each kind and refuses the two extra
+        // bumpers; from then on 16 middle and high voices sound, and the
+        // frame's three bumpers and its slingshot are refused.
+        expect(started).toBe(f === 0 ? CUE_KINDS.length : CUE_KINDS.length - 2);
         expect(engine.activeVoices()).toBeLessThanOrEqual(MAX_VOICES);
         expect(connected(fake, chain)).toBeLessThanOrEqual(graphBound);
         builtFrames++;
