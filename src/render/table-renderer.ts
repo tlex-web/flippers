@@ -17,7 +17,7 @@
  * the lens in its lit color at globalAlpha L (a round-capped stroke or a filled
  * polygon over the precomputed vertices), its baked halo under "lighter" at L,
  * and a LAMP_HOTSPOT mark at 0.8 * L (a short stroke over the middle half of an
- * open stroke lens, a small disc up-left of a fill lens's center, none on a closed
+ * open stroke lens, a small disc up-left of a fill lens's spot, none on a closed
  * stroke lens such as the ball-save ring). One halo sprite is baked per distinct lit
  * color in the table, after the ball shadow, so a new lamp color needs no renderer
  * edit. Unlit lenses live in the static layer.
@@ -610,14 +610,14 @@ export class TableRenderer {
         ctx.fill();
       }
 
-      // 2. The halo, centered on the lens.
+      // 2. The halo.
       const slot = this.lampHaloSlot[i] ?? -1;
       const halo = this.lampHalos[slot];
       if (halo) {
         const hr = s.haloRadius;
         ctx.globalCompositeOperation = "lighter";
-        if (s.haloHalfSpan > 0) this.drawBarHalo(slot, s.cx, s.cy, s.haloHalfSpan, hr);
-        else ctx.drawImage(halo.canvas, s.cx - hr, s.cy - hr, 2 * hr, 2 * hr);
+        if (s.haloHalfSpan > 0) this.drawBarHalo(slot, s.cx, s.haloCy, s.haloHalfSpan, hr);
+        else ctx.drawImage(halo.canvas, s.cx - hr, s.haloCy - hr, 2 * hr, 2 * hr);
         ctx.globalCompositeOperation = "source-over";
       }
 
@@ -641,8 +641,8 @@ export class TableRenderer {
         const r = s.lensRadius;
         ctx.beginPath();
         ctx.arc(
-          s.cx - LAMP_HOTSPOT_OFFSET * r,
-          s.cy - LAMP_HOTSPOT_OFFSET * r,
+          s.spotCx - LAMP_HOTSPOT_OFFSET * r,
+          s.spotCy - LAMP_HOTSPOT_OFFSET * r,
           LAMP_HOTSPOT_DISC * r,
           0,
           TAU,

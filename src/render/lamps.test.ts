@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import type { SaveLampPhase } from "../game/ball-save";
 import type { GameState, SaveKind } from "../game/game-session";
@@ -12,10 +12,12 @@ import {
   NO_PLUNGER_EDGES,
   type ComposeOptions,
 } from "../harness/compose-game";
+import { mulberry32 } from "../harness/prng";
 import { FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import { pathMidpoint } from "../table/resolve";
-import { TABLE_SPEC } from "../table/spec";
+import type { CollisionEvent } from "../physics/types";
+import { pathMidpoint, resolve } from "../table/resolve";
+import { PLUNGER_ZONE, TABLE_SPEC } from "../table/spec";
 import { flashLevel } from "./flash";
 import {
   buildLampShapes,
@@ -33,6 +35,8 @@ import {
   LAMP_FADE_OUT_STEPS,
   LAMP_INLANE_500,
   LAMP_INLANE_501,
+  LAMP_ORBIT_740,
+  LAMP_ORBIT_741,
   LAMP_ROLLOVER_400,
   LAMP_ROLLOVER_401,
   LAMP_ROLLOVER_402,
@@ -41,13 +45,17 @@ import {
   LAMP_SKILL_402,
   LAMP_SPINNER,
   LampTracker,
+  orbitGlowCenter,
   SKILL_LAMPS,
   type LampLights,
   type LampRules,
+  type LampTargets,
 } from "./lamps";
 import {
   INLANE_LIT,
   INLANE_UNLIT,
+  ORBIT_LIT,
+  ORBIT_UNLIT,
   ROLLOVER_LIT,
   ROLLOVER_UNLIT,
   RUBBER_LINE_M,
@@ -102,6 +110,36 @@ class FakeRules implements LampRules {
   getLastSaveKind(): SaveKind | "none" {
     return this.lastSaveKind;
   }
+  onPlunger = false;
+  isBallOnPlunger(): boolean {
+    return this.onPlunger;
+  }
+}
+
+/** Mutable fake rules of the targets. */
+class FakeTargets implements LampTargets {
+  spinner: SaveLampPhase = "off";
+  orbitLit = false;
+  orbits = 0;
+  lastOrbit = -1;
+  getSpinnerLampPhase(): SaveLampPhase {
+    return this.spinner;
+  }
+  isOrbitLit(): boolean {
+    return this.orbitLit;
+  }
+  getOrbitCount(): number {
+    return this.orbits;
+  }
+  getLastOrbitId(): number {
+    return this.lastOrbit;
+  }
+  /** What the rule does for a paid shot: it counts it and takes the bat touch back. */
+  pay(id: number): void {
+    this.orbits++;
+    this.lastOrbit = id;
+    this.orbitLit = false;
+  }
 }
 
 /** Mutable fake lights: the lit set is edited by the test. */
@@ -115,13 +153,15 @@ class FakeLights implements LampLights {
 interface Rig {
   readonly rules: FakeRules;
   readonly lights: FakeLights;
+  readonly targets: FakeTargets;
   readonly lamps: LampTracker;
 }
 
 function makeRig(): Rig {
   const rules = new FakeRules();
   const lights = new FakeLights();
-  return { rules, lights, lamps: new LampTracker(lights, rules) };
+  const targets = new FakeTargets();
+  return { rules, lights, targets, lamps: new LampTracker(lights, rules, targets) };
 }
 
 function run(lamps: LampTracker, n: number): void {
@@ -382,33 +422,30 @@ describe("LampTracker inlane arrows (plan 06-03 Task 2, D-21)", () => {
   });
 });
 
-/** The attract ping-pong order, as lamp indices (500 400 401 402 501 402 401 400). */
+/** The attract lap (09-UI-SPEC, "Attract mode"). 09-19 adds the saucer at its end. */
 const CHASE = [
   LAMP_INLANE_500,
+  LAMP_ORBIT_740,
   LAMP_ROLLOVER_400,
   LAMP_ROLLOVER_401,
   LAMP_ROLLOVER_402,
-  LAMP_INLANE_501,
-  LAMP_ROLLOVER_402,
-  LAMP_ROLLOVER_401,
-  LAMP_ROLLOVER_400,
-] as const;
-const CHASE_LAMPS = [
-  LAMP_INLANE_500,
-  LAMP_ROLLOVER_400,
-  LAMP_ROLLOVER_401,
-  LAMP_ROLLOVER_402,
+  LAMP_SPINNER,
+  LAMP_ORBIT_741,
   LAMP_INLANE_501,
 ] as const;
 const CHEVRONS = [LAMP_SKILL_400, LAMP_SKILL_401, LAMP_SKILL_402] as const;
 
 describe("LampTracker attract chase (plan 06-03 Task 3, D-22)", () => {
-  it("game over runs the 500 400 401 402 501 402 401 400 ping-pong, one lamp per 18-update dwell", () => {
-    const { rules, lights, lamps } = makeRig();
+  it("game over runs one lap 500, left orbit, 400, 401, 402, spinner, right orbit, 501, each lamp once for 18 updates", () => {
+    const { rules, lights, targets, lamps } = makeRig();
     rules.state = "game-over";
-    // Rule light state and stale inlane flags are ignored in attract.
+    // Rule light state and stale flags are ignored in attract.
     lights.lit.add(401);
     rules.inlanes.add(501);
+    rules.saveLamp = "steady";
+    targets.spinner = "steady";
+    targets.orbitLit = true;
+    expect(new Set(CHASE).size).toBe(CHASE.length);
     expect(LAMP_CHASE_DWELL_STEPS).toBe(18);
     const dwell = LAMP_CHASE_DWELL_STEPS;
     for (let d = 0; d < CHASE.length * 2; d++) {
@@ -420,11 +457,11 @@ describe("LampTracker attract chase (plan 06-03 Task 3, D-22)", () => {
         expect(lamps.level(lamp, 1), `dwell ${d} update ${i}`).toBeGreaterThan(0);
       }
       // End of the dwell: only that lamp is lit, the previous one has faded out.
-      for (const l of CHASE_LAMPS) {
+      // The chevrons and the save bar are among them, and stay dark.
+      for (let l = 0; l < LAMP_COUNT; l++) {
         expect(lamps.level(l, 1), `dwell ${d} lamp ${l}`).toBe(l === lamp ? 1 : 0);
       }
       expect(lamps.level(next, 1)).toBe(0);
-      for (const c of CHEVRONS) expect(lamps.level(c, 1)).toBe(0);
     }
   });
 
@@ -435,7 +472,7 @@ describe("LampTracker attract chase (plan 06-03 Task 3, D-22)", () => {
     rules.state = "playing";
     lights.lit.add(402);
     run(lamps, LAMP_FADE_OUT_STEPS);
-    for (const l of CHASE_LAMPS) {
+    for (const l of CHASE) {
       expect(lamps.level(l, 1)).toBe(l === LAMP_ROLLOVER_402 ? 1 : 0);
     }
   });
@@ -662,9 +699,9 @@ describe("Ball-save ring shape (plan 06-10, D-07, D-10)", () => {
   const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
   const post = elements.find((e) => e.kind === "post");
 
-  it("LAMP_SAVE is lamp 8 of 10", () => {
+  it("LAMP_SAVE is lamp 8 of 12", () => {
     expect(LAMP_SAVE).toBe(8);
-    expect(LAMP_COUNT).toBe(10);
+    expect(LAMP_COUNT).toBe(12);
   });
 
   it("buildLampShapes adds one closed 48-point SAVE_LIT / SAVE_UNLIT stroke around the post's bar: centerline R + 0.02 + 0.035 / 2, width 0.035, halo R + 0.08", () => {
@@ -1118,83 +1155,647 @@ describe("the spinner's bolt: its light (09-08, COMBO-01, 09-UI-SPEC acceptance 
     }
   });
 
-  it("without the targets it stays dark, and in attract whatever the rules say", () => {
+  it("without the targets it stays dark, and in attract it waits for its turn whatever the rules say", () => {
     const without = new LampTracker(new FakeLights(), new FakeRules());
     run(without, 30);
     expect(without.level(LAMP_SPINNER, 1)).toBe(0);
-    const rules = new FakeRules();
-    const lit = new LampTracker(new FakeLights(), rules, { getSpinnerLampPhase: () => "steady" });
-    run(lit, 30);
-    expect(lit.level(LAMP_SPINNER, 1)).toBe(1);
+    const { rules, targets, lamps } = makeRig();
+    targets.spinner = "steady";
+    run(lamps, 30);
+    expect(lamps.level(LAMP_SPINNER, 1)).toBe(1);
     rules.state = "game-over";
-    run(lit, LAMP_FADE_OUT_STEPS);
-    expect(lit.level(LAMP_SPINNER, 1)).toBe(0);
+    run(lamps, LAMP_FADE_OUT_STEPS);
+    for (let n = LAMP_FADE_OUT_STEPS; n < CHASE.indexOf(LAMP_SPINNER) * 18; n++) {
+      expect(lamps.level(LAMP_SPINNER, 1), `step ${n}`).toBe(0);
+      lamps.update();
+    }
   });
 });
 
-describe("the spinner's bolt in a whole game (09-UI-SPEC acceptance 9)", () => {
-  /** In the left inlane, above its sensor at y 4.6. */
-  const ABOVE_INLANE = { x: 0.3, y: 4.3 };
+describe("the orbit arrows: their lenses (09-10, 09 D-21)", () => {
+  const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
+  const arrowOf = (lamp: number, of: typeof elements = elements) =>
+    buildLampShapes(of).filter((s) => s.lamp === lamp);
 
-  function makeGame(options: ComposeOptions = {}) {
-    const world = new PlanckWorld();
-    const game = composeGame(world, options);
-    const lamps = new LampTracker(game.reactive, game.session, game.targets);
-    const step = (edges: { start?: boolean; nudgeLeft?: boolean } = {}): void => {
-      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, ...edges });
-      world.step(FIXED_DT);
-      game.afterStep();
+  it("are two filled hooks in the orbits' green, below lines 740 and 741", () => {
+    for (const [lamp, cx] of [
+      [LAMP_ORBIT_740, 0.35],
+      [LAMP_ORBIT_741, 2.55],
+    ] as const) {
+      const [arrow, ...more] = arrowOf(lamp);
+      expect(more).toEqual([]);
+      if (!arrow) throw new Error(`no arrow ${lamp}`);
+      expect([arrow.style, arrow.closed, arrow.elementDrawn]).toEqual(["fill", true, false]);
+      expect([arrow.lit, arrow.unlit]).toEqual([ORBIT_LIT, ORBIT_UNLIT]);
+      expect(arrow.cx).toBeCloseTo(cx, 12);
+      expect(arrow.cy).toBeCloseTo(2.17, 12);
+      expect([arrow.haloRadius, arrow.haloHalfSpan]).toEqual([0.18, 0]);
+      expect(arrow.haloCy).toBeCloseTo(2.13, 12);
+      // Its place (09-UI-SPEC, "Where everything stands").
+      expect(Math.min(...arrow.ys)).toBeCloseTo(2.0, 12);
+      expect(Math.max(...arrow.ys)).toBeCloseTo(2.29, 12);
+    }
+  });
+
+  it("go up and bend toward the middle: stem, quarter bend, head (09-UI-SPEC, 4. Orbit lanes)", () => {
+    const [left] = arrowOf(LAMP_ORBIT_740);
+    if (!left) throw new Error("no left arrow");
+    const at = Array.from(left.xs, (x, i) => [x - left.cx, (left.ys[i] ?? NaN) - left.cy] as const);
+    const near = (x: number, y: number): boolean =>
+      at.some(([px, py]) => Math.hypot(px - x, py - y) < 1e-9);
+    // The stem, 0.044 wide around x -0.075, from y 0.12 up to -0.02.
+    for (const x of [-0.097, -0.053]) for (const y of [0.12, -0.02]) expect(near(x, y)).toBe(true);
+    // The bend: radius 0.09 around (0.015, -0.02), 0.044 wide. Its edges stray by less than 1 mm.
+    const bend = at.filter(([x, y]) => x < 0.0149 && y < -0.0201);
+    expect(bend.length).toBeGreaterThanOrEqual(10);
+    for (const [x, y] of bend) {
+      expect(Math.abs(Math.hypot(x - 0.015, y + 0.02) - 0.09)).toBeCloseTo(0.022, 9);
+    }
+    // The head, 0.12 tall, from x 0.03 to its tip.
+    expect(near(0.03, -0.17) && near(0.03, -0.05) && near(0.115, -0.11)).toBe(true);
+    expect(Math.max(...at.map(([x]) => x))).toBeCloseTo(0.115, 12);
+
+    // The right one is its mirror.
+    const [right] = arrowOf(LAMP_ORBIT_741);
+    if (!right) throw new Error("no right arrow");
+    expect(right.xs).toHaveLength(left.xs.length);
+    left.xs.forEach((x, i) => {
+      expect((right.xs[i] ?? NaN) - right.cx).toBeCloseTo(left.cx - x, 12);
+      expect((right.ys[i] ?? NaN) - right.cy).toBeCloseTo((left.ys[i] ?? NaN) - left.cy, 12);
+    });
+  });
+
+  it("the right one keeps clear of the bolt above it, and the bolt of the plate", () => {
+    const bolt = arrowOf(LAMP_SPINNER)[0];
+    const arrow = arrowOf(LAMP_ORBIT_741)[0];
+    if (!bolt || !arrow) throw new Error("a lens is missing");
+    expect(Math.min(...arrow.ys) - Math.max(...bolt.ys)).toBeCloseTo(0.05, 9);
+    // The plate lies flat 0.07 to either side of y 1.6.
+    expect(Math.min(...bolt.ys) - 1.67).toBeCloseTo(0.04, 9);
+  });
+
+  it("move with their lines, and a table without an orbit line has none", () => {
+    const moved = elements.map((e) =>
+      e.kind === "orbit"
+        ? { ...e, vertices: e.vertices.map((v) => ({ x: v.x + 0.1, y: v.y + 1 })) }
+        : e,
+    );
+    for (const [lamp, cx] of [
+      [LAMP_ORBIT_740, 0.45],
+      [LAMP_ORBIT_741, 2.65],
+    ] as const) {
+      expect(arrowOf(lamp, moved)[0]?.cx).toBeCloseTo(cx, 12);
+      expect(arrowOf(lamp, moved)[0]?.cy).toBeCloseTo(3.17, 12);
+      expect(
+        arrowOf(
+          lamp,
+          elements.filter((e) => e.kind !== "orbit"),
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it("an award shows in the middle of the glow, and only orbit lines have such a place", () => {
+    for (const e of elements) {
+      const glow = orbitGlowCenter(e);
+      const arrow = arrowOf(e.id === 740 ? LAMP_ORBIT_740 : LAMP_ORBIT_741)[0];
+      if (e.kind !== "orbit") expect(glow).toBeNull();
+      else expect(glow).toEqual({ x: arrow?.cx, y: arrow?.haloCy });
+    }
+  });
+});
+
+describe("the orbit arrows: their light (09-10, ORB-01, 09-UI-SPEC, Lamp Contract)", () => {
+  const ARROWS = [LAMP_ORBIT_740, LAMP_ORBIT_741] as const;
+  const arrows = (lamps: LampTracker): number[] => ARROWS.map((lamp) => lamps.level(lamp, 1));
+
+  it("both follow the rule, steady, with the usual fades", () => {
+    const { targets, lamps } = makeRig();
+    run(lamps, 50);
+    expect(arrows(lamps)).toEqual([0, 0]);
+    targets.orbitLit = true;
+    for (let n = 1; n <= 300; n++) {
       lamps.update();
-    };
-    const until = (done: () => boolean): void => {
-      for (let i = 0; !done(); i++) {
-        if (i > 2400) throw new Error("not done after 2400 steps");
-        step();
+      const level = Math.min(1, n / LAMP_FADE_IN_STEPS);
+      expect(arrows(lamps)).toEqual([level, level]);
+    }
+    targets.orbitLit = false;
+    run(lamps, LAMP_FADE_OUT_STEPS - 1);
+    for (const level of arrows(lamps)) expect(level).toBeGreaterThan(0);
+    lamps.update();
+    expect(arrows(lamps)).toEqual([0, 0]);
+  });
+
+  it.each([
+    [740, 0],
+    [741, 1],
+  ] as const)(
+    "after orbit %i pays, that arrow stays on for 60 steps and the other goes out at once",
+    (id, paid) => {
+      const { targets, lamps } = makeRig();
+      targets.orbitLit = true;
+      run(lamps, 10);
+      targets.pay(id);
+      for (let n = 1; n <= LAMP_AWARD_HOLD_STEPS; n++) {
+        lamps.update();
+        expect(arrows(lamps)[paid], `step ${n}`).toBe(1);
+        const other = arrows(lamps)[1 - paid];
+        if (n >= LAMP_FADE_OUT_STEPS) expect(other, `step ${n}`).toBe(0);
+        else expect(other, `step ${n}`).toBeLessThan(1);
       }
-    };
-    const steps = (n: number): void => {
-      for (let i = 0; i < n; i++) step();
-    };
-    const level = (): number => lamps.level(LAMP_SPINNER, 1);
-    return { game, step, steps, until, level };
+      lamps.update();
+      expect(arrows(lamps)[paid]).toBeLessThan(1);
+      run(lamps, LAMP_FADE_OUT_STEPS);
+      expect(arrows(lamps)).toEqual([0, 0]);
+    },
+  );
+
+  it("after the hold the arrow follows the rule: with a new bat touch it stays on", () => {
+    const { targets, lamps } = makeRig();
+    targets.orbitLit = true;
+    run(lamps, 10);
+    targets.pay(741);
+    run(lamps, 30);
+    targets.orbitLit = true;
+    for (let n = 0; n < 200; n++) {
+      lamps.update();
+      expect(arrows(lamps)[1]).toBe(1);
+    }
+    expect(arrows(lamps)).toEqual([1, 1]);
+  });
+
+  it("a second award within the hold starts it anew on its own lane", () => {
+    const { targets, lamps } = makeRig();
+    targets.pay(740);
+    run(lamps, 40);
+    targets.pay(741);
+    run(lamps, LAMP_AWARD_HOLD_STEPS);
+    expect(arrows(lamps)).toEqual([0, 1]);
+    lamps.update();
+    expect(arrows(lamps)[1]).toBeLessThan(1);
+  });
+
+  it.each([
+    { name: "a lost ball", state: "bonus", onPlunger: false },
+    { name: "a tilt", state: "tilted", onPlunger: false },
+    { name: "the ball on the plunger", state: "playing", onPlunger: true },
+  ] as const)("$name ends the hold at once, for good", ({ state, onPlunger }) => {
+    const { rules, targets, lamps } = makeRig();
+    targets.pay(740);
+    run(lamps, 10);
+    expect(arrows(lamps)).toEqual([1, 0]);
+    rules.state = state;
+    rules.onPlunger = onPlunger;
+    lamps.update();
+    expect(arrows(lamps)[0]).toBeLessThan(1);
+    rules.state = "playing";
+    rules.onPlunger = false;
+    run(lamps, LAMP_FADE_OUT_STEPS - 1);
+    expect(arrows(lamps)).toEqual([0, 0]);
+  });
+
+  it("an orbit paid before the lamps were built holds nothing, and without the targets they stay dark", () => {
+    const targets = new FakeTargets();
+    targets.pay(740);
+    const late = new LampTracker(new FakeLights(), new FakeRules(), targets);
+    run(late, 10);
+    expect(arrows(late)).toEqual([0, 0]);
+    const without = new LampTracker(new FakeLights(), new FakeRules());
+    run(without, 10);
+    expect(arrows(without)).toEqual([0, 0]);
+  });
+});
+
+describe("no lamp comes on more than twice a second in a blink or in the chase (09-UI-SPEC acceptance 12)", () => {
+  /** Steps at which each lamp began to rise, over `n` updates. */
+  function risesOf(lamps: LampTracker, n: number): number[][] {
+    const rises: number[][] = Array.from({ length: LAMP_COUNT }, () => []);
+    const before = levels(lamps);
+    const rising = before.map(() => false);
+    for (let i = 0; i < n; i++) {
+      lamps.update();
+      levels(lamps).forEach((level, lamp) => {
+        const up = level > (before[lamp] ?? 0);
+        if (up && !rising[lamp]) rises[lamp]?.push(i);
+        rising[lamp] = up;
+        before[lamp] = level;
+      });
+    }
+    return rises;
   }
 
-  it("is off in attract and with a new ball on the plunger", () => {
+  function closest(rises: readonly number[]): number {
+    let least = Infinity;
+    for (let i = 1; i < rises.length; i++) {
+      least = Math.min(least, (rises[i] ?? NaN) - (rises[i - 1] ?? NaN));
+    }
+    return least;
+  }
+
+  it("every lamp of the chase comes on once per lap of 144 steps", () => {
+    const { rules, lamps } = makeRig();
+    rules.state = "game-over";
+    const rises = risesOf(lamps, 1200);
+    for (let lamp = 0; lamp < LAMP_COUNT; lamp++) {
+      const inChase = (CHASE as readonly number[]).includes(lamp);
+      expect(rises[lamp]?.length, `lamp ${lamp}`)[inChase ? "toBeGreaterThan" : "toBe"](
+        inChase ? 5 : 0,
+      );
+      if (inChase) expect(closest(rises[lamp] ?? []), `lamp ${lamp}`).toBe(CHASE.length * 18);
+    }
+  });
+
+  it("every lamp that blinks comes on once per 60 steps", () => {
+    const { rules, targets, lamps } = makeRig();
+    rules.phase = "frozen";
+    rules.litLane = 401;
+    rules.saveLamp = "blink";
+    targets.spinner = "blink";
+    const rises = risesOf(lamps, 1200);
+    for (const lamp of [LAMP_SKILL_401, LAMP_SAVE, LAMP_SPINNER]) {
+      expect(rises[lamp]?.length, `lamp ${lamp}`).toBeGreaterThan(10);
+      expect(closest(rises[lamp] ?? []), `lamp ${lamp}`).toBe(LAMP_BLINK_PERIOD_STEPS);
+    }
+  });
+});
+
+/** A whole game with its lamps. `step` is one fixed step in the order of main.ts. */
+function makeGame(options: ComposeOptions = {}) {
+  const world = new PlanckWorld();
+  const game = composeGame(world, options);
+  const lamps = new LampTracker(game.reactive, game.session, game.targets);
+  const step = (
+    keys: { start?: boolean; nudgeLeft?: boolean } = {},
+    bats: Partial<typeof NO_FLIPPER_EDGES> = {},
+    plunger: Partial<typeof NO_PLUNGER_EDGES> = {},
+    held = false,
+  ): void => {
+    game.beforeStep({ ...NO_FLIPPER_EDGES, ...bats }, { ...NO_PLUNGER_EDGES, ...plunger }, held, {
+      ...NO_GAME_EDGES,
+      ...keys,
+    });
+    world.step(FIXED_DT);
+    game.afterStep();
+    lamps.update();
+  };
+  const steps = (n: number): void => {
+    for (let i = 0; i < n; i++) step();
+  };
+  const until = (done: () => boolean): void => {
+    for (let i = 0; !done(); i++) {
+      if (i > 2400) throw new Error("not done after 2400 steps");
+      step();
+    }
+  };
+  /** Nudge until the table tilts. */
+  const tilt = (): void => {
+    while (game.session.getState() === "playing") {
+      step({ nudgeLeft: true });
+      steps(NUDGE_COOLDOWN_STEPS - 1);
+    }
+    expect(game.session.getState()).toBe("tilted");
+  };
+  /** Let the world report one contact of the ball with the right bat in the next step. */
+  const touchBat = (): void => {
+    const bat: CollisionEvent = {
+      type: "ball-flipper",
+      ballId: game.session.activeBallId,
+      elementKind: "flipper",
+      elementId: game.rightFlipperId,
+      point: { x: 0, y: 0 },
+      center: { x: 0, y: 0 },
+      normalImpulse: 1,
+    };
+    vi.spyOn(world, "drainEvents").mockReturnValueOnce([bat]);
+    step();
+  };
+  const ball = () => {
+    const b = world.getBalls().find(({ id }) => id === game.session.activeBallId);
+    if (!b) throw new Error("no ball in play");
+    return b;
+  };
+  return { world, game, session: game.session, lamps, step, steps, until, tilt, touchBat, ball };
+}
+
+describe("bolt and arrows in every state of a real game (09-UI-SPEC acceptance 9)", () => {
+  /** In the left inlane, above its sensor at y 4.6. */
+  const ABOVE_INLANE = { x: 0.3, y: 4.3 };
+  /** Just above the left bat at rest. */
+  const ABOVE_BAT = { x: 1.0, y: 5.2 };
+  /** Above the upper left bumper, a little beside its middle. */
+  const bumper = resolve(TABLE_SPEC).find((e) => e.id === 200)?.circle;
+  const ABOVE_BUMPER = {
+    x: (bumper?.center.x ?? NaN) + 0.02,
+    y: (bumper?.center.y ?? NaN) - 0.6,
+  };
+  const NO_SAVE = { session: { ballSaveSteps: 0 } };
+
+  type Game = ReturnType<typeof makeGame>;
+  interface Row {
+    readonly state: string;
+    readonly options?: ComposeOptions;
+    /** Play until the lamps show the state. */
+    readonly play: (g: Game) => void;
+    readonly bolt: 0 | 1;
+    readonly arrows: 0 | 1;
+  }
+
+  const ROWS: readonly Row[] = [
+    {
+      state: "plunger, new ball",
+      play: (g) => g.steps(300),
+      bolt: 0,
+      arrows: 0,
+    },
+    {
+      state: "launch, up to the first switch",
+      play: (g) => {
+        g.steps(120);
+        g.step({}, {}, { press: true }, true);
+        for (let i = 0; i < 60; i++) g.step({}, {}, {}, true);
+        g.step({}, {}, { release: true });
+        g.until(() => g.ball().y < 1.2);
+      },
+      bolt: 0,
+      arrows: 0,
+    },
+    {
+      state: "play, before a bat touches the ball",
+      options: { spawn: { x: 1.45, y: 3.9 } },
+      play: (g) => g.steps(20),
+      bolt: 0,
+      arrows: 0,
+    },
+    {
+      state: "after a bat",
+      options: { spawn: ABOVE_BAT },
+      play: (g) => {
+        g.until(() => g.game.targets.isOrbitLit());
+        g.steps(3);
+      },
+      bolt: 0,
+      arrows: 1,
+    },
+    {
+      state: "after an inlane, before a bat",
+      options: { spawn: ABOVE_INLANE },
+      play: (g) => {
+        g.until(() => g.session.isInlaneScored(500));
+        g.steps(3);
+      },
+      bolt: 1,
+      arrows: 0,
+    },
+    {
+      state: "after an inlane and a bat",
+      options: { spawn: ABOVE_INLANE },
+      play: (g) => {
+        g.until(() => g.session.isInlaneScored(500) && g.game.targets.isOrbitLit());
+        g.steps(3);
+      },
+      bolt: 1,
+      arrows: 1,
+    },
+    {
+      state: "after a bat and then a bumper",
+      options: { spawn: ABOVE_BUMPER },
+      play: (g) => {
+        g.touchBat();
+        g.steps(3);
+        expect(g.lamps.level(LAMP_ORBIT_740, 1)).toBe(1);
+        g.until(() => g.session.getScore() > 0);
+        g.steps(LAMP_FADE_OUT_STEPS - 1);
+      },
+      bolt: 0,
+      arrows: 0,
+    },
+    {
+      state: "tilted, after an inlane and a bat",
+      options: { spawn: ABOVE_INLANE },
+      play: (g) => {
+        g.until(() => g.session.isInlaneScored(500) && g.game.targets.isOrbitLit());
+        g.tilt();
+      },
+      bolt: 0,
+      arrows: 0,
+    },
+    {
+      state: "bonus",
+      options: { spawn: ABOVE_INLANE, ...NO_SAVE },
+      play: (g) => {
+        g.until(() => g.session.isInlaneScored(500) && g.game.targets.isOrbitLit());
+        g.until(() => g.session.getState() === "bonus");
+        g.steps(LAMP_FADE_OUT_STEPS);
+        expect(g.session.getState()).toBe("bonus");
+      },
+      bolt: 0,
+      arrows: 0,
+    },
+    {
+      state: "the next ball",
+      options: { spawn: ABOVE_INLANE, ...NO_SAVE },
+      play: (g) => {
+        g.until(() => g.session.isInlaneScored(500) && g.game.targets.isOrbitLit());
+        g.until(() => g.session.getState() === "bonus");
+        g.until(() => g.session.getState() === "playing");
+      },
+      bolt: 0,
+      arrows: 0,
+    },
+    {
+      // The one exception to "off on the plunger" (09-08): the ball save brings the same ball
+      // back, a turn still pays 1,000 (D-10), and the bolt says so. The bat touch is gone.
+      state: "the same ball, back after a save",
+      options: { spawn: ABOVE_INLANE },
+      play: (g) => {
+        g.until(() => g.session.getReserveCount() > 0);
+        expect(g.game.targets.getSpinnerLampPhase()).toBe("steady");
+        // The arrows fade within 15 steps. The ball passes the inlane again only later.
+        g.steps(LAMP_FADE_OUT_STEPS);
+      },
+      bolt: 1,
+      arrows: 0,
+    },
+  ];
+
+  it.each(ROWS)("$state: bolt $bolt, arrows $arrows", ({ options, play, bolt, arrows }) => {
+    const g = makeGame(options);
+    g.step({ start: true });
+    play(g);
+    expect(
+      [LAMP_SPINNER, LAMP_ORBIT_740, LAMP_ORBIT_741].map((lamp) => g.lamps.level(lamp, 1)),
+    ).toEqual([bolt, arrows, arrows]);
+  });
+
+  it("attract: each only in its turn of the chase, before the first game", () => {
     const g = makeGame();
-    g.steps(300);
-    expect(g.game.session.getState()).toBe("game-over");
-    expect(g.level()).toBe(0);
-    g.step({ start: true });
-    for (let i = 0; i < 300; i++) {
+    const lit = new Map<number, number>();
+    for (let n = 0; n < 2 * CHASE.length * 18; n++) {
       g.step();
-      expect(g.level()).toBe(0);
+      expect(g.session.getState()).toBe("game-over");
+      for (const lamp of [LAMP_SPINNER, LAMP_ORBIT_740, LAMP_ORBIT_741]) {
+        if (g.lamps.level(lamp, 1) === 1) lit.set(lamp, (lit.get(lamp) ?? 0) + 1);
+      }
     }
-    expect(g.game.session.getState()).toBe("playing");
+    // Full for 15 of the 18 steps of each turn: a lamp needs 4 steps to come on.
+    expect([...lit].sort((a, b) => a[0] - b[0])).toEqual([
+      [LAMP_SPINNER, 30],
+      [LAMP_ORBIT_740, 30],
+      [LAMP_ORBIT_741, 30],
+    ]);
   });
 
-  it("is on after an inlane, and off in the tally and with the next ball", () => {
-    const g = makeGame({ spawn: ABOVE_INLANE, session: { ballSaveSteps: 0 } });
+  it("the launch and play rows are what they say: no bat touch, and the ball in the field", () => {
+    const launch = ROWS[1];
+    if (!launch) throw new Error("no launch row");
+    const g = makeGame(launch.options);
     g.step({ start: true });
-    g.until(() => g.game.session.isInlaneScored(500));
-    g.steps(3);
-    expect(g.level()).toBe(1);
-    g.until(() => g.game.session.getState() === "bonus");
-    g.steps(LAMP_FADE_OUT_STEPS);
-    expect(g.game.session.getState()).toBe("bonus");
-    expect(g.level()).toBe(0);
-    g.until(() => g.game.session.getState() === "playing");
-    expect(g.level()).toBe(0);
+    launch.play(g);
+    expect(g.session.getScore()).toBe(0);
+    expect(g.ball().y).toBeLessThan(1.2);
+    expect(g.session.getState()).toBe("playing");
+  });
+});
+
+describe("the arrows are lit exactly when an upward pass pays (09-UI-SPEC acceptance 10)", () => {
+  const ARROWS = [
+    { id: 740, lamp: LAMP_ORBIT_740 },
+    { id: 741, lamp: LAMP_ORBIT_741 },
+  ] as const;
+
+  /** The orbit lines as they stand on the table: y, and the x range (m). */
+  const LINES = ARROWS.map(({ id }) => {
+    const path = resolve(TABLE_SPEC).find((e) => e.id === id)?.vertices ?? [];
+    const xs = path.map((p) => p.x);
+    return { y: path[0]?.y ?? NaN, minX: Math.min(...xs), maxX: Math.max(...xs) };
   });
 
-  it("goes off with a tilt, and stays off", () => {
-    const g = makeGame({ spawn: ABOVE_INLANE });
-    g.step({ start: true });
-    g.until(() => g.game.session.isInlaneScored(500));
-    while (g.game.session.getState() === "playing") {
-      g.step({ nudgeLeft: true });
-      g.steps(NUDGE_COOLDOWN_STEPS - 1);
+  interface Seen {
+    steps: number;
+    litSteps: number;
+    held: number;
+    /** Upward passes of a live ball in play, by whether they paid. */
+    paid: number;
+    unpaid: number;
+    tilts: number;
+    games: number;
+  }
+
+  /** Play a seeded game for `steps` steps, and check both arrows after each one. */
+  function play(seed: number, steps: number): Seen {
+    const g = makeGame();
+    const rng = mulberry32(seed);
+    const seen: Seen = { steps, litSteps: 0, held: 0, paid: 0, unpaid: 0, tilts: 0, games: 0 };
+    const { targets, session } = { targets: g.game.targets, session: g.session };
+    /** Steps left until each bat goes down again, and until the plunger is let go. */
+    const batUp = [0, 0];
+    let charge = 0;
+    let nudges = 0;
+    let last = { id: -1, x: 0, y: 0 };
+    let orbits = 0;
+    let holdLeft = 0;
+    let holdLamp = -1;
+    let before = ARROWS.map(() => 0);
+    let couldPay = false;
+    for (let n = 0; n < steps; n++) {
+      const state = session.getState();
+      const b = g.world.getBalls().find(({ id }) => id === session.activeBallId);
+      const keys = { start: false, nudgeLeft: false };
+      if (state === "game-over" && n % 200 === 0) {
+        keys.start = true;
+        seen.games++;
+      }
+      // Now and then the player loses patience and tilts the table.
+      if (nudges === 0 && state === "playing" && rng() < 0.0003) nudges = 6;
+      if (nudges > 0 && n % (NUDGE_COOLDOWN_STEPS + 1) === 0) {
+        keys.nudgeLeft = true;
+        nudges--;
+      }
+      const bats = { leftPress: false, leftRelease: false, rightPress: false, rightRelease: false };
+      for (const side of [0, 1] as const) {
+        const near = b && b.y > 5.0 && b.vy >= 0 && (side === 0 ? b.x < 1.45 : b.x >= 1.45);
+        if (batUp[side] === 0 && near && b.x > 0.6 && b.x < 2.3 && rng() < 0.12) {
+          batUp[side] = 24;
+          if (side === 0) bats.leftPress = true;
+          else bats.rightPress = true;
+        } else if ((batUp[side] ?? 0) > 0) {
+          batUp[side] = (batUp[side] ?? 0) - 1;
+          if (batUp[side] === 0) {
+            if (side === 0) bats.leftRelease = true;
+            else bats.rightRelease = true;
+          }
+        }
+      }
+      const plunger = { press: false, release: false, cancel: false };
+      if (charge > 0) {
+        charge--;
+        if (charge === 0) plunger.release = true;
+      } else if (b && b.y > PLUNGER_ZONE.minY && b.x > PLUNGER_ZONE.minX && Math.abs(b.vy) < 0.05) {
+        charge = 60 + Math.floor(rng() * 60);
+        plunger.press = true;
+      }
+      const wasLive = state === "playing";
+      g.step(keys, bats, plunger, charge > 0);
+
+      // What the UI contract says about this step. `couldPay` is the rule before the step.
+      const paidNow = targets.getOrbitCount() > orbits;
+      if (paidNow) {
+        holdLeft = LAMP_AWARD_HOLD_STEPS;
+        holdLamp = targets.getLastOrbitId() === 740 ? LAMP_ORBIT_740 : LAMP_ORBIT_741;
+      }
+      orbits = targets.getOrbitCount();
+      if (session.getState() !== "playing" || session.isBallOnPlunger()) holdLeft = 0;
+      const lit = targets.isOrbitLit();
+      if (lit) seen.litSteps++;
+      const after = ARROWS.map(({ lamp }, i) => {
+        const level = g.lamps.level(lamp, 1);
+        const on = lit || (holdLeft > 0 && holdLamp === lamp);
+        if (!lit && on) seen.held++;
+        const was = before[i] ?? 0;
+        const label = `seed ${seed}, step ${n}, lamp ${lamp}`;
+        // On: rising or full. Off: falling or dark. In attract the chase has them.
+        if (session.getState() !== "game-over") {
+          if (on) expect(level > was || level === 1, `${label} is on`).toBe(true);
+          else expect(level < was || level === 0, `${label} is off`).toBe(true);
+        }
+        return level;
+      });
+      // The ball itself, seen without the rules: what an upward pass really paid.
+      const now = g.world.getBalls().find(({ id }) => id === session.activeBallId);
+      if (now && now.id === last.id && wasLive) {
+        LINES.forEach((line, i) => {
+          if (!(last.y > line.y && now.y <= line.y)) return;
+          const x = last.x + ((last.y - line.y) / (last.y - now.y)) * (now.x - last.x);
+          if (x < line.minX || x > line.maxX) return;
+          expect(paidNow, `seed ${seed}, step ${n}, line ${i}`).toBe(couldPay);
+          if (paidNow) seen.paid++;
+          else seen.unpaid++;
+        });
+      }
+      last = now ? { id: now.id, x: now.x, y: now.y } : { id: -1, x: 0, y: 0 };
+      couldPay = lit;
+      if (wasLive && session.getState() === "tilted") {
+        seen.tilts++;
+        expect(lit).toBe(false);
+      }
+      before = after;
+      if (holdLeft > 0) holdLeft--;
     }
-    expect(g.game.session.getState()).toBe("tilted");
-    expect(g.level()).toBe(0);
-  });
+    return seen;
+  }
+
+  it("on every step of seeded games, apart from the 60 steps after an award", () => {
+    const total: Seen = { steps: 0, litSteps: 0, held: 0, paid: 0, unpaid: 0, tilts: 0, games: 0 };
+    for (const seed of [1, 2]) {
+      const seen = play(seed, 24_000);
+      for (const k of Object.keys(total) as (keyof Seen)[]) total[k] += seen[k];
+    }
+    console.info(`[lamps] orbit arrows: ${JSON.stringify(total)}`);
+    // Without these the check above would say nothing.
+    expect(total.litSteps).toBeGreaterThan(1000);
+    expect(total.held).toBeGreaterThan(100);
+    expect(total.paid).toBeGreaterThan(5);
+    expect(total.unpaid).toBeGreaterThan(5);
+    expect(total.tilts).toBeGreaterThan(0);
+  }, 60_000);
 });

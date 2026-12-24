@@ -122,6 +122,10 @@ export const LIGHT_POOL_FADE = "rgba(123, 140, 222, 0)";
 export const SPINNER_PLATE = "#b98563";
 /** Winding lines on the front of the spinner plate. */
 export const SPINNER_COIL = "#4a2f22";
+/** Orbit arrow, lit, and the glint and motes of its award: an orbit pays now. */
+export const ORBIT_LIT = "#35d05a";
+/** Orbit arrow, unlit lens. */
+export const ORBIT_UNLIT = "#1c5a2a";
 
 /** Line widths (meters; drawn after the world transform). */
 /** Bright wall and chute line. */

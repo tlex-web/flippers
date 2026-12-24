@@ -17,6 +17,7 @@ import {
   FLIPPER_BODY,
   FLIPPER_EDGE,
   LAMP_RIM,
+  ORBIT_LIT,
   LIGHT_POOL,
   LIGHT_POOL_FADE,
   ROLLOVER_UNLIT,
@@ -496,9 +497,9 @@ const fillShapes = lampShapes.filter((s) => s.style === "fill");
 const rolloverShapes = lampShapes.filter((s) => s.style === "stroke" && s.elementDrawn);
 
 describe("bakeStatic unlit lenses (D-21)", () => {
-  it("fills every fill lens (3 chevrons, 2 arrows, the bolt) with its UNLIT color after the element loop, before the vignette", () => {
+  it("fills every fill lens (3 chevrons, 2 arrows, the bolt, 2 orbit arrows) with its UNLIT color after the element loop, before the vignette", () => {
     const { rec } = bake();
-    expect(fillShapes.length).toBe(6);
+    expect(fillShapes.length).toBe(8);
     const end = elementLoopEnd(rec);
     const vig = vignetteIndex(rec);
     expect(end).toBeGreaterThan(0);
@@ -522,6 +523,7 @@ describe("bakeStatic unlit lenses (D-21)", () => {
     const { rec } = bake();
     const vig = vignetteIndex(rec);
     for (const s of fillShapes) {
+      if (s.lit === ORBIT_LIT) continue; // a bent outline, in the next case
       const want = polygonPath(s);
       const fill = draws(rec).find((d) => d.call.name === "fill" && samePath(d.state.path, want));
       expect(fill).toBeDefined();
@@ -550,6 +552,27 @@ describe("bakeStatic unlit lenses (D-21)", () => {
       expect(pts[0]?.[1]).toBeCloseTo(leftY, 12);
       expect(pts[1]?.[0]).toBeCloseTo(apexX, 12);
       expect(pts[1]?.[1]).toBeCloseTo(apexY, 12);
+    }
+  });
+
+  it("rims an orbit arrow along the edges that face up-left: the stem or the bend, and the head", () => {
+    const { rec } = bake();
+    const hooks = fillShapes.filter((s) => s.lit === ORBIT_LIT);
+    expect(hooks.length).toBe(2);
+    for (const s of hooks) {
+      const want = polygonPath(s);
+      const fill = draws(rec).find((d) => d.call.name === "fill" && samePath(d.state.path, want));
+      const rim = fill && rimsAfter(rec, fill.index)[0];
+      if (!rim) throw new Error(`lamp ${s.lamp} has no rim`);
+      const segs = segmentsOf(rim.state.path);
+      expect(segs.length, `lamp ${s.lamp}`).toBeGreaterThan(5);
+      // It reaches the arrow's highest point, and all of it is on the outline.
+      const ys = segs.flatMap((seg) => [seg[1], seg[3]]);
+      expect(Math.min(...ys)).toBe(Math.min(...s.ys));
+      const corners = new Set(Array.from(s.xs, (x, i) => `${x},${s.ys[i] ?? NaN}`));
+      for (const [ax, ay, bx, by] of segs) {
+        expect(corners.has(`${ax},${ay}`) && corners.has(`${bx},${by}`)).toBe(true);
+      }
     }
   });
 
@@ -601,7 +624,10 @@ describe("bakeStatic unlit lenses (D-21)", () => {
       haloHalfSpan: 0,
       cx: 1,
       cy: 3,
+      haloCy: 3,
       lensRadius: 0.2,
+      spotCx: 1,
+      spotCy: 3,
     };
   }
 

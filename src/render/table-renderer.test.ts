@@ -16,6 +16,8 @@ import {
 import {
   buildLampShapes,
   LAMP_COUNT,
+  LAMP_ORBIT_740,
+  LAMP_ORBIT_741,
   LAMP_ROLLOVER_401,
   LAMP_SAVE,
   LAMP_SKILL_402,
@@ -52,6 +54,7 @@ import {
   FLASH_WALL,
   INLANE_LIT,
   LAMP_HOTSPOT,
+  ORBIT_LIT,
   ROLLOVER_LIT,
   RUBBER_LINE_M,
   SAVE_LIT,
@@ -780,6 +783,16 @@ function shapeOf(lamp: number): LampShape {
   return s;
 }
 
+/** Whether (x, y) lies inside a closed lens (even-odd rule). */
+function isInside(s: LampShape, x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = s.xs.length - 1; i < s.xs.length; j = i++) {
+    const [ax = 0, ay = 0, bx = 0, by = 0] = [s.xs[j], s.ys[j], s.xs[i], s.ys[i]];
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+
 /** The lamp halo sprite canvases from the rig's first resize (baked after the shadow). */
 function lampHaloCanvases(rig: Rig): unknown[] {
   return rig.layers.layers.slice(SHADOW_LAYER_INDEX + 1, LAYERS_PER_RESIZE).map((l) => l.canvas);
@@ -932,6 +945,34 @@ describe("TableRenderer lamp pass (PLSH-04, D-21, D-24)", () => {
     expect(rig.rec.ctx.globalAlpha).toBe(1);
     expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
   });
+
+  it.each([LAMP_ORBIT_740, LAMP_ORBIT_741])(
+    "orbit arrow %i at level 1: its glow is 0.04 m above its center, and its hot-spot lies on the arrow (09-10)",
+    (lamp) => {
+      const rig = makeRig();
+      const s = shapeOf(lamp);
+      rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt({ [lamp]: 1 }) }));
+      const [halo, ...more] = lampHaloDraws(rig);
+      expect(more).toEqual([]);
+      expect(halo?.args[0]).toBe(lampHaloCanvas(rig, ORBIT_LIT));
+      const [x = NaN, y = NaN, w = NaN, h = NaN] = (halo?.args.slice(1) ?? []) as number[];
+      expect([w, h]).toEqual([0.36, 0.36]);
+      expect(x + w / 2).toBeCloseTo(s.cx, 12);
+      expect(y + h / 2).toBeCloseTo(s.cy - 0.04, 12);
+
+      const hot = callAfterSet(rig.rec, "fillStyle", LAMP_HOTSPOT, "fill");
+      const [sx = NaN, sy = NaN, r = NaN] = (lastCallBefore(rig.rec, hot, "arc")?.args ??
+        []) as number[];
+      expect(r).toBeGreaterThan(0.015);
+      // The middle of the hook is empty, so a disc there would float beside the lens.
+      expect(isInside(s, s.cx, s.cy)).toBe(false);
+      for (let i = 0; i < 16; i++) {
+        const t = (i / 16) * 2 * Math.PI;
+        const at = [sx + 0.99 * r * Math.cos(t), sy + 0.99 * r * Math.sin(t)] as const;
+        expect(isInside(s, ...at), `rim point ${i}`).toBe(true);
+      }
+    },
+  );
 
   it("a lamp at level 0.5 draws its lens and halo at alpha 0.5 and its hot-spot at 0.4", () => {
     const rig = makeRig();

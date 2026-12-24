@@ -5,18 +5,18 @@ import { contrast } from "./test/contrast";
 
 /**
  * The colors Phase 9 adds (09 D-21, 09-UI-SPEC acceptance 7 and 8): no new color has a
- * second meaning, the lit ones can be seen, and red stays with the drain. 09-10, 09-14 and
- * 09-19 add their colors to the two lists.
+ * second meaning, the lit ones can be seen, and red stays with the drain. 09-14 and 09-19
+ * add their colors to the two lists.
  */
 
 /** The lightest background on the playfield, measured in the baked layer beside a new part. */
 const LIGHTEST = "#151f43";
 
 /** Every constant this phase adds. */
-const NEW = ["SPINNER_PLATE", "SPINNER_COIL"] as const;
+const NEW = ["SPINNER_PLATE", "SPINNER_COIL", "ORBIT_LIT", "ORBIT_UNLIT"] as const;
 
 /** What a player has to find at a glance. The lit spinner shares the inlanes' teal on purpose. */
-const LIT = ["SPINNER_PLATE", "INLANE_LIT"] as const;
+const LIT = ["SPINNER_PLATE", "INLANE_LIT", "ORBIT_LIT"] as const;
 
 /** Every source file of the game, without the tests. */
 const SOURCES = import.meta.glob<string>(["/src/**/*.ts", "!/src/**/*.test.ts"], {

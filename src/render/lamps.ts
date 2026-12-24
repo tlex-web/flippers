@@ -23,10 +23,10 @@
  *   unlit.
  * - Inlane arrows 500/501 (playing and tilted): `isInlaneScored(id)`, steady
  *   once that inlane scored on this ball; the session clears it on every serve.
- * - Attract (game over): rule light state is ignored and a ping-pong chase runs
- *   over 500 -> 400 -> 401 -> 402 -> 501 -> 402 -> 401 -> 400, one lamp lit per
- *   LAMP_CHASE_DWELL_STEPS, counted from the step game over began. The
- *   chevrons stay unlit.
+ * - Attract (game over): rule light state is ignored and a chase runs one lap around
+ *   the table (09-10): 500, left orbit, 400, 401, 402, spinner, right orbit, 501, and
+ *   again, one lamp lit per LAMP_CHASE_DWELL_STEPS, counted from the step game over
+ *   began. The chevrons and the save ring stay unlit.
  * - Tilted: the session disarms the skill shot, so the chevrons go out; the
  *   rollover and arrow lamps keep their rule state.
  * - Ball-save ring (06-10, D-10): `getSaveLampPhase()` "steady" lit, "blink"
@@ -36,6 +36,10 @@
  * - Spinner bolt (09-08, COMBO-01): `getSpinnerLampPhase()` in the same words, read once
  *   per step. The rule itself puts it out with a lost ball and a tilt, so the lamp says
  *   what a turn pays. Without the targets, and in attract, it is unlit.
+ * - Orbit arrows 740/741 (09-10, ORB-01): both steady while `isOrbitLit()`, the test the
+ *   rule itself makes. After a `getOrbitCount()` increment the `getLastOrbitId()` arrow
+ *   stays on for LAMP_AWARD_HOLD_STEPS, then follows the rule again. A lost ball, a tilt or
+ *   a ball back on the plunger ends that hold at once.
  *
  * Post flourish (06-10, D-07): a `getSaveCount()` increment whose
  * `getLastSaveKind()` is "kickback" starts the flourish clock on the update
@@ -56,11 +60,14 @@ import type { SaveLampPhase } from "../game/ball-save";
 import type { GameSession } from "../game/game-session";
 import type { TableTargets } from "../game/table-targets";
 import { SKILL_SHOT_LANES } from "../game/tuning";
+import type { Vec2 } from "../physics/types";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import { FLASH_TIMING, flashLevel } from "./flash";
 import {
   INLANE_LIT,
   INLANE_UNLIT,
+  ORBIT_LIT,
+  ORBIT_UNLIT,
   ROLLOVER_LIT,
   ROLLOVER_UNLIT,
   RUBBER_LINE_M,
@@ -88,10 +95,14 @@ export type LampRules = Pick<
   | "getSaveLampPhase"
   | "getSaveCount"
   | "getLastSaveKind"
+  | "isBallOnPlunger"
 >;
 
-/** What the lamps read from the rules of the new targets (09-08). */
-export type LampTargets = Pick<TableTargets, "getSpinnerLampPhase">;
+/** What the lamps read from the rules of the new targets (09-08, 09-10). */
+export type LampTargets = Pick<
+  TableTargets,
+  "getSpinnerLampPhase" | "isOrbitLit" | "getOrbitCount" | "getLastOrbitId"
+>;
 
 /** Lamp indices into the level arrays. */
 export const LAMP_ROLLOVER_400 = 0;
@@ -104,8 +115,10 @@ export const LAMP_INLANE_500 = 6;
 export const LAMP_INLANE_501 = 7;
 export const LAMP_SAVE = 8;
 export const LAMP_SPINNER = 9;
+export const LAMP_ORBIT_740 = 10;
+export const LAMP_ORBIT_741 = 11;
 /** Number of lamps. */
-export const LAMP_COUNT = 10;
+export const LAMP_COUNT = 12;
 
 /** Fixed steps from unlit to fully lit. */
 export const LAMP_FADE_IN_STEPS = 4;
@@ -113,7 +126,7 @@ export const LAMP_FADE_IN_STEPS = 4;
 export const LAMP_FADE_OUT_STEPS = 15;
 /** One blink cycle: on for the first half, off for the second (2 Hz at 120 Hz). */
 export const LAMP_BLINK_PERIOD_STEPS = 60;
-/** Steps a skill-shot award holds its chevron steady. */
+/** Steps an award holds its lamp steady: a skill shot its chevron, an orbit its arrow. */
 export const LAMP_AWARD_HOLD_STEPS = 60;
 /** Steps each attract-chase lamp stays the lit one (0.15 s at 120 Hz). */
 export const LAMP_CHASE_DWELL_STEPS = 18;
@@ -157,11 +170,16 @@ const SAVE_RING_HALO_M = 0.08;
 const SAVE_RING_POINTS = 48;
 
 /**
- * Spinner bolt (09-UI-SPEC, "3. Spinner"): its center is this far left of and below the
- * middle of the spinner's line (m), which puts it between the plate and the right orbit
- * arrow. Its points are around that center (m).
+ * The lines of the right orbit lane run on over the open top of the chute, so the middle of
+ * the lane is this far left of theirs (m). The bolt and the right orbit arrow stand there.
  */
-const BOLT_LEFT_M = 0.025;
+const RIGHT_LANE_LEFT_M = 0.025;
+
+/**
+ * Spinner bolt (09-UI-SPEC, "3. Spinner"): its center is this far below the spinner's line
+ * (m), which puts it between the plate and the right orbit arrow. Its points are around
+ * that center (m).
+ */
 const BOLT_DROP_M = 0.23;
 const BOLT_XS: readonly number[] = [0.03, -0.07, -0.01, -0.03, 0.07, 0.01];
 const BOLT_YS: readonly number[] = [-0.12, 0.02, 0.02, 0.12, -0.02, -0.02];
@@ -169,6 +187,33 @@ const BOLT_YS: readonly number[] = [-0.12, 0.02, 0.02, 0.12, -0.02, -0.02];
 const BOLT_HALF_W_M = 0.07;
 /** Bolt halo radius (m). */
 const BOLT_HALO_M = 0.16;
+
+/**
+ * Orbit arrow (09-UI-SPEC, "4. Orbit lanes"): a hook that goes up and bends toward the
+ * middle, the way the ball travels around the top. Its center is this far below its
+ * orbit line (m). All other values are around that center, for the left arrow (m); the
+ * right one is its mirror.
+ */
+const ORBIT_DROP_M = 0.42;
+/** The stem: how wide, where its middle is, and its foot. */
+const HOOK_WIDTH_M = 0.044;
+const HOOK_STEM_X_M = -0.075;
+const HOOK_FOOT_Y_M = 0.12;
+/** The quarter bend: its center and radius, and the straight pieces that draw it. */
+const HOOK_BEND_X_M = 0.015;
+const HOOK_BEND_Y_M = -0.02;
+const HOOK_BEND_R_M = 0.09;
+const HOOK_BEND_PIECES = 8;
+/** The head: from here to its tip, and how tall. The tip is on the bend's upper end. */
+const HOOK_HEAD_X_M = 0.03;
+const HOOK_TIP_X_M = 0.115;
+const HOOK_HEAD_H_M = 0.12;
+/** The hot-spot is on the head, because the middle of the hook is empty. */
+const HOOK_SPOT_X_M = 0.055;
+const HOOK_SPOT_Y_M = -0.1;
+/** Its halo: radius, and how far above the center (m). */
+const HOOK_HALO_M = 0.18;
+const HOOK_HALO_RISE_M = 0.04;
 
 /** Post flourish (UI-SPEC): rise, hold and sink lengths in fixed steps. */
 export const POST_RISE_STEPS = 3;
@@ -199,8 +244,9 @@ export interface LampShape {
   readonly elementDrawn: boolean;
   readonly lit: string;
   readonly unlit: string;
-  /** Halo radius (m), centered on (cx, cy). */
+  /** Halo radius (m), centered on (cx, haloCy). */
   readonly haloRadius: number;
+  readonly haloCy: number;
   /**
    * A halo as long as a bar: it is stretched this far to either side (m), and its
    * radius is then that of its round ends. 0 for a round halo.
@@ -211,6 +257,9 @@ export interface LampShape {
   readonly cy: number;
   /** Lens radius (m): the hot-spot's scale. */
   readonly lensRadius: number;
+  /** Where a filled lens has its hot-spot (m): its center, unless that is empty. */
+  readonly spotCx: number;
+  readonly spotCy: number;
 }
 
 /** The rollover lamp for each rollover id, in lane order. */
@@ -232,22 +281,37 @@ const INLANE_LAMPS: readonly (readonly [number, number])[] = [
   [501, LAMP_INLANE_501],
 ];
 
-/** The attract ping-pong, as lamp indices: 500 400 401 402 501 402 401 400. */
+/** The arrow for each orbit line id, and which way it bends: 1 to the right, -1 to the left. */
+const ORBIT_LAMPS: readonly (readonly [number, number, 1 | -1])[] = [
+  [740, LAMP_ORBIT_740, 1],
+  [741, LAMP_ORBIT_741, -1],
+];
+
+/** The attract chase: one lap around the table, clockwise, each lamp once (09-UI-SPEC). */
 const CHASE_ORDER: readonly number[] = [
   LAMP_INLANE_500,
+  LAMP_ORBIT_740,
   LAMP_ROLLOVER_400,
   LAMP_ROLLOVER_401,
   LAMP_ROLLOVER_402,
+  LAMP_SPINNER,
+  LAMP_ORBIT_741,
   LAMP_INLANE_501,
-  LAMP_ROLLOVER_402,
-  LAMP_ROLLOVER_401,
-  LAMP_ROLLOVER_400,
 ];
 
 /** The chevron lamp under a skill lane (by its `SKILL_SHOT_LANES` slot), or -1. */
 function skillLampOf(laneId: number): number {
   const i = SKILL_SHOT_LANES.indexOf(laneId);
   return i < 0 ? -1 : (SKILL_LAMPS[i] ?? -1);
+}
+
+/** The arrow lamp of orbit line `id`, or -1. */
+function orbitLampOf(id: number): number {
+  for (let i = 0; i < ORBIT_LAMPS.length; i++) {
+    const e = ORBIT_LAMPS[i];
+    if (e && e[0] === id) return e[1];
+  }
+  return -1;
 }
 
 /** A rollover lens: the sensor path as a round-capped stroke. */
@@ -262,6 +326,8 @@ function rolloverShape(el: ResolvedElement, lamp: number): LampShape | null {
     xs[i] = v[i]?.x ?? 0;
     ys[i] = v[i]?.y ?? 0;
   }
+  const cx = (first.x + last.x) / 2;
+  const cy = (first.y + last.y) / 2;
   return {
     lamp,
     style: "stroke",
@@ -274,9 +340,12 @@ function rolloverShape(el: ResolvedElement, lamp: number): LampShape | null {
     unlit: ROLLOVER_UNLIT,
     haloRadius: SENSOR_HALO_M,
     haloHalfSpan: 0,
-    cx: (first.x + last.x) / 2,
-    cy: (first.y + last.y) / 2,
+    cx,
+    cy,
+    haloCy: cy,
     lensRadius: Math.hypot(last.x - first.x, last.y - first.y) / 2,
+    spotCx: cx,
+    spotCy: cy,
   };
 }
 
@@ -309,7 +378,10 @@ function chevronShape(cx: number, cy: number, lamp: number): LampShape {
     haloHalfSpan: 0,
     cx,
     cy,
+    haloCy: cy,
     lensRadius: hw,
+    spotCx: cx,
+    spotCy: cy,
   };
 }
 
@@ -340,7 +412,10 @@ function arrowShape(cx: number, cy: number, lamp: number): LampShape {
     haloHalfSpan: 0,
     cx,
     cy,
+    haloCy: cy,
     lensRadius: hw,
+    spotCx: cx,
+    spotCy: cy,
   };
 }
 
@@ -360,7 +435,71 @@ function boltShape(cx: number, cy: number): LampShape {
     haloHalfSpan: 0,
     cx,
     cy,
+    haloCy: cy,
     lensRadius: BOLT_HALF_W_M,
+    spotCx: cx,
+    spotCy: cy,
+  };
+}
+
+/**
+ * Where an orbit line's arrow lights up (m): the middle of its glow, where an award shows
+ * too. Null for an element without an arrow.
+ */
+export function orbitGlowCenter(el: ResolvedElement): Vec2 | null {
+  const lamp = orbitLampOf(el.id);
+  if (el.kind !== "orbit" || lamp < 0) return null;
+  const m = pathMidpoint(el);
+  const left = lamp === LAMP_ORBIT_741 ? RIGHT_LANE_LEFT_M : 0;
+  return { x: m.x - left, y: m.y + ORBIT_DROP_M - HOOK_HALO_RISE_M };
+}
+
+/**
+ * An orbit lane's hooked arrow around (cx, cy), bending to the right for `side` 1 and to the
+ * left for -1. Outline: the outer side from the foot around the bend to the head, the head,
+ * and the inner side back.
+ */
+function hookShape(cx: number, cy: number, lamp: number, side: 1 | -1): LampShape {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const point = (x: number, y: number): void => {
+    xs.push(cx + side * x);
+    ys.push(cy + y);
+  };
+  const half = HOOK_WIDTH_M / 2;
+  const top = HOOK_BEND_Y_M - HOOK_BEND_R_M;
+  /** One side of the bend, `r` from its center. */
+  const bend = (r: number, i: number): void => {
+    const t = ((i / HOOK_BEND_PIECES) * Math.PI) / 2;
+    point(HOOK_BEND_X_M - r * Math.cos(t), HOOK_BEND_Y_M - r * Math.sin(t));
+  };
+  point(HOOK_STEM_X_M - half, HOOK_FOOT_Y_M);
+  for (let i = 0; i <= HOOK_BEND_PIECES; i++) bend(HOOK_BEND_R_M + half, i);
+  point(HOOK_HEAD_X_M, top - half);
+  point(HOOK_HEAD_X_M, top - HOOK_HEAD_H_M / 2);
+  point(HOOK_TIP_X_M, top);
+  point(HOOK_HEAD_X_M, top + HOOK_HEAD_H_M / 2);
+  point(HOOK_HEAD_X_M, top + half);
+  for (let i = HOOK_BEND_PIECES; i >= 0; i--) bend(HOOK_BEND_R_M - half, i);
+  point(HOOK_STEM_X_M + half, HOOK_FOOT_Y_M);
+  return {
+    lamp,
+    style: "fill",
+    xs: Float64Array.from(xs),
+    ys: Float64Array.from(ys),
+    closed: true,
+    lineWidth: 0,
+    elementDrawn: false,
+    lit: ORBIT_LIT,
+    unlit: ORBIT_UNLIT,
+    haloRadius: HOOK_HALO_M,
+    haloHalfSpan: 0,
+    cx,
+    cy,
+    haloCy: cy - HOOK_HALO_RISE_M,
+    lensRadius: HOOK_HEAD_H_M / 2,
+    spotCx: cx + side * HOOK_SPOT_X_M,
+    spotCy: cy + HOOK_SPOT_Y_M,
   };
 }
 
@@ -411,7 +550,10 @@ function ringShape(el: ResolvedElement): LampShape | null {
     haloHalfSpan: bar.halfSpan,
     cx,
     cy,
+    haloCy: cy,
     lensRadius: rc,
+    spotCx: cx,
+    spotCy: cy,
   };
 }
 
@@ -421,9 +563,9 @@ function ringShape(el: ResolvedElement): LampShape | null {
  * CHEVRON_DROP_M below its `SKILL_SHOT_LANES` rollover's midpoint), then the
  * two inlane arrows (each ARROW_RISE_M above its lane sensor's midpoint), then
  * the ball-save ring around the "post" element (none without one), then the bolt under
- * the "spinner" element. Every lens
- * is placed from its resolved element, never a copied coordinate (06-REVIEW
- * WR-03), so a missing element has no lens.
+ * the "spinner" element, then the hooked arrow under each "orbit" line. Every lens is
+ * placed from its resolved element, never a copied coordinate (06-REVIEW WR-03), so a
+ * missing element has no lens.
  */
 export function buildLampShapes(elements: readonly ResolvedElement[]): readonly LampShape[] {
   const out: LampShape[] = [];
@@ -453,7 +595,12 @@ export function buildLampShapes(elements: readonly ResolvedElement[]): readonly 
   const spinner = elements.find((e) => e.kind === "spinner");
   if (spinner) {
     const m = pathMidpoint(spinner);
-    out.push(boltShape(m.x - BOLT_LEFT_M, m.y + BOLT_DROP_M));
+    out.push(boltShape(m.x - RIGHT_LANE_LEFT_M, m.y + BOLT_DROP_M));
+  }
+  for (const [id, lamp, side] of ORBIT_LAMPS) {
+    const el = elements.find((e) => e.id === id);
+    const glow = el ? orbitGlowCenter(el) : null;
+    if (glow) out.push(hookShape(glow.x, glow.y + HOOK_HALO_RISE_M, lamp, side));
   }
   return out;
 }
@@ -532,6 +679,11 @@ export class LampTracker {
   private spinnerBlinkStart = 0;
   /** Whether the previous update saw the bolt blinking. */
   private wasSpinnerBlink = false;
+  /** `getOrbitCount()` as last seen (snapshot at construction). */
+  private orbits: number;
+  /** Arrow held lit by an orbit's award, and the updates left on that hold. */
+  private orbitHoldLamp = -1;
+  private orbitHoldLeft = 0;
   /** `lampStep` of the update that saw the last kickback, or -1. */
   private postStart = -1;
 
@@ -542,6 +694,7 @@ export class LampTracker {
     this.targets = targets;
     this.shots = rules.getSkillShotCount();
     this.saves = rules.getSaveCount();
+    this.orbits = targets?.getOrbitCount() ?? 0;
   }
 
   /** One fixed step: compute every target, then fade every level toward it. */
@@ -574,7 +727,10 @@ export class LampTracker {
     // Always run: they track the shot and save counts and the blink edges in every state.
     this.updateSkill(target);
     this.updateSave(target, attract);
-    if (this.targets) this.updateSpinner(target, this.targets.getSpinnerLampPhase(), attract);
+    if (this.targets) {
+      this.updateSpinner(target, this.targets.getSpinnerLampPhase(), attract);
+      this.updateOrbits(target, this.targets);
+    }
 
     for (let i = 0; i < LAMP_COUNT; i++) {
       const c = cur[i] ?? 0;
@@ -673,6 +829,37 @@ export class LampTracker {
       const t = (this.lampStep - this.spinnerBlinkStart) % LAMP_BLINK_PERIOD_STEPS;
       if (t < LAMP_BLINK_PERIOD_STEPS / 2) target[LAMP_SPINNER] = 1;
     }
+  }
+
+  /**
+   * The arrow targets (09-UI-SPEC, "Lamp Contract"): both follow the rule, which says no
+   * outside live play. The lane that just paid keeps its arrow for the award hold, which
+   * only a ball in play has: a lost ball, a tilt or the plunger ends it.
+   */
+  private updateOrbits(target: Uint8Array, targets: LampTargets): void {
+    const count = targets.getOrbitCount();
+    if (count > this.orbits) {
+      this.orbitHoldLamp = orbitLampOf(targets.getLastOrbitId());
+      this.orbitHoldLeft = this.orbitHoldLamp >= 0 ? LAMP_AWARD_HOLD_STEPS : 0;
+    }
+    this.orbits = count;
+
+    const rules = this.rules;
+    if (rules.getState() !== "playing") {
+      this.orbitHoldLeft = 0;
+      return;
+    }
+    if (targets.isOrbitLit()) {
+      target[LAMP_ORBIT_740] = 1;
+      target[LAMP_ORBIT_741] = 1;
+    }
+    if (this.orbitHoldLeft === 0) return;
+    if (rules.isBallOnPlunger()) {
+      this.orbitHoldLeft = 0;
+      return;
+    }
+    this.orbitHoldLeft--;
+    target[this.orbitHoldLamp] = 1;
   }
 
   /**
