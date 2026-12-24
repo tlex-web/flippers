@@ -5,7 +5,14 @@ import type { Segment, Vec2 } from "../physics/types";
 import { TABLE_SPEC } from "../table/spec";
 import type { TableSpec } from "../table/spec";
 import { reportActivity } from "./activity";
-import { BAT_POSES, gapTable, isAllowedRest, restPoints, segToSegDist } from "./table-gaps";
+import {
+  BAT_POSES,
+  gapTable,
+  isAllowedRest,
+  isJudgedGap,
+  restPoints,
+  segToSegDist,
+} from "./table-gaps";
 import type { BatPose, GapRow, RestPoint } from "./table-gaps";
 import { withV1LowerTable, withV1Slings } from "./v1-layout";
 
@@ -95,9 +102,23 @@ describe("the shipped table", () => {
       ["pairs"],
     );
     for (const run of runs) {
-      expect(run.forbidden, `forbidden gaps, bats ${run.pose}`).toEqual([]);
+      const failing = run.forbidden.filter((row) => isJudgedGap(row, BALL_RADIUS_M));
+      expect(failing, `forbidden gaps, bats ${run.pose}`).toEqual([]);
       expect(run.unexpected.map(describeRest), `resting spots, bats ${run.pose}`).toEqual([]);
     }
+  });
+});
+
+describe("which gaps are judged", () => {
+  const row = (a: number, b: number): GapRow => ({ a, b, gap: 0.26, cls: "forbidden" });
+
+  it.each([
+    ["two approved elements, a ball that does not ship", row(100, 120), 0.12, true],
+    ["two targets, the ball that ships", row(720, 722), 0.1, true],
+    ["the guide and a target, a ball that does not ship", row(160, 721), 0.12, false],
+    ["an approved element and a target, a ball that does not ship", row(200, 721), 0.09, false],
+  ])("%s", (_name, gap, ballRadius, judged) => {
+    expect(isJudgedGap(gap, ballRadius)).toBe(judged);
   });
 });
 

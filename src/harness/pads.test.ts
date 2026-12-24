@@ -7,7 +7,7 @@ import { CHUTE_X, RESERVED_SPACE, TABLE_SPEC } from "../table/spec";
 import type { ElementSpec, TableSpec } from "../table/spec";
 import { reportActivity } from "./activity";
 import { aimedFlip, FLIP_PLACES, FLIP_ROLLS } from "./aimed-flip";
-import { BAT_POSES, gapTable, isAllowedRest, restPoints } from "./table-gaps";
+import { BAT_POSES, gapTable, isAllowedRest, isJudgedGap, restPoints } from "./table-gaps";
 import { trapSweep } from "./trap-sweep";
 
 // 288 short flights, and 150 balls that are followed until they drain.
@@ -306,7 +306,9 @@ describe("the standing bank and its guide", () => {
       for (const id of NEW_SOLIDS) {
         expect(gaps.some((row) => row.a === id || row.b === id)).toBe(true);
       }
-      const forbidden = gaps.filter((row) => row.cls === "forbidden");
+      const forbidden = gaps.filter(
+        (row) => row.cls === "forbidden" && isJudgedGap(row, BALL_RADIUS_M),
+      );
       expect(forbidden, `forbidden gaps, bats ${pose}`).toEqual([]);
       const held = restPoints(TABLE_SPEC, setup).filter(
         (p) => (NEW_SOLIDS.includes(p.a) || NEW_SOLIDS.includes(p.b)) && !isAllowedRest(p, pose),

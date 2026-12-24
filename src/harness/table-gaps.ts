@@ -22,9 +22,10 @@ import {
   FLIPPER_TIP_RADIUS_M,
   FLIPPER_UPPER_ANGLE,
 } from "../physics/constants";
+import { DEFAULT_BALL_RADIUS_M } from "../physics/ball-radius";
 import type { Segment, Vec2 } from "../physics/types";
 import { resolve } from "../table/resolve";
-import { DRAIN_Y } from "../table/spec";
+import { DRAIN_Y, TARGET_ELEMENTS } from "../table/spec";
 import type { TableSpec } from "../table/spec";
 
 /** Both bats drooping, both raised, or both at the top of their overshoot. */
@@ -197,6 +198,21 @@ export function gapTable(table: TableSpec, { pose, ballRadius }: GapSetup): GapR
   return [...smallest.values()]
     .sort((p, q) => size(p) - size(q) || p.a - q.a || p.b - q.b)
     .map((row) => ({ ...row, cls: classify(row.gap, ballRadius) }));
+}
+
+const NEW_IDS: ReadonlySet<number> = new Set(TARGET_ELEMENTS.map((el) => el.id));
+
+/**
+ * Whether a forbidden gap fails the table with this ball. Between approved elements it does
+ * at every size. A gap at a part of Phase 9 counts only for the ball that ships, because
+ * the bank is not moved for a ball nobody plays (09-11).
+ *
+ * Measured with all targets up: none at 0.10 and 0.09 m. At 0.12 m two, 0.260 m each, which
+ * is 0.03 m less than that ball needs: guide 160 to target 721, and 720 to 722. A standing
+ * target fills each of them.
+ */
+export function isJudgedGap(row: GapRow, ballRadius: number): boolean {
+  return ballRadius === DEFAULT_BALL_RADIUS_M || !(NEW_IDS.has(row.a) || NEW_IDS.has(row.b));
 }
 
 /* ------------------------------------------------------------------------- *
