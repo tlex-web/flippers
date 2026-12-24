@@ -212,7 +212,7 @@ Plans:
     - UI-04: the highlight on the lit bar looks like a white streak along half its top edge. New in Phase 8 (older code, new shape).
     - UI-05: the white stars compete with the smaller ball, most of all in small windows. Older than Phase 8 (the stars); the smaller ball made it worse.
 
-**Plans**: 5/25 plans executed in 25 waves
+**Plans**: 6/25 plans executed in 25 waves
 
 They run one after the other: each is checked on the whole tree, so a half-finished file of a second plan would turn the check of the first one red.
 
@@ -233,7 +233,7 @@ Plans:
 - [x] 09-05-PLAN.md — Spinner from the table to the score, unseen by the skill shot [wave 5]
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 09-06-PLAN.md — Inlanes light the spinner; orbit shots pay on both sides [wave 6]
+- [x] 09-06-PLAN.md — Inlanes light the spinner; orbit shots pay on both sides [wave 6]
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 09-07-PLAN.md — Spinner and orbits proven with aimed shots, 82 launches and the drain bot [wave 7]
@@ -366,7 +366,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 |-------|----------------|--------|-----------|
 | 7. Updates & Groundwork | 8/8 | Complete    | 2026-12-23 |
 | 8. Smaller Ball & Table Refit | 18/18 | Complete    | 2026-12-24 |
-| 9. New Targets | 5/25 | In Progress | - |
+| 9. New Targets | 6/25 | In Progress | - |
 | 10. Missions & Ranks | 0/TBD | Not started | - |
 | 11. Lock, Multiball & Jackpot | 0/TBD | Not started | - |
 | 12. First Light Finale | 0/TBD | Not started | - |
