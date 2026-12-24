@@ -49,9 +49,12 @@ export type CueKind =
   | "bonusTick"
   | "spin"
   | "orbit"
-  | "target";
+  | "target"
+  | "sweep"
+  | "bankClear"
+  | "bankReset";
 
-/** All 21 cue kinds, for exhaustive tests. */
+/** All 24 cue kinds, for exhaustive tests. */
 export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "bumper",
   "slingshot",
@@ -74,6 +77,9 @@ export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "spin",
   "orbit",
   "target",
+  "sweep",
+  "bankClear",
+  "bankReset",
 ]);
 
 /** One recorded cue, as the render frame reads it. */
@@ -159,6 +165,8 @@ export interface ObserverFx {
   onSkillShot(laneId: number): void;
   /** A ball save of `kind` (06-13). */
   onSave(kind: SaveKind | "none"): void;
+  /** The whole drop bank was cleared (09-15). */
+  onBankClear(): void;
 }
 
 /** A pooled, mutable cue record. */

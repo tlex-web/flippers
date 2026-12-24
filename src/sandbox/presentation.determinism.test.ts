@@ -280,6 +280,7 @@ function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?
           controller,
           [leftFlipperId, rightFlipperId],
           effects,
+          targets,
         )
       : null;
   const lamps = presented ? new LampTracker(reactive, session, targets) : null;
@@ -743,6 +744,135 @@ describe("a target that drops, with its flash, sparks, clack and shake attached"
     expect(flashes.mock.calls).toEqual([[721, strength]]);
     expect(trauma.mock.calls).toEqual([[0.06 * strength]]);
     expect(effects.particles.aliveCount()).toBe(Math.round(5 + 3 * strength));
+  });
+});
+
+/**
+ * No ball of the script clears the bank. Here balls are thrown at the three targets, with
+ * the served one at rest on the plunger (09-15, TARG-02, COMBO-02).
+ */
+describe("a bank that is swept, cleared and raised, with its sounds, glints and texts attached", () => {
+  /** Middle of the front of each target (m). */
+  const FRONTS = new Map([
+    [720, 2.28],
+    [721, 2.51],
+    [722, 2.74],
+  ]);
+
+  /**
+   * Throw a ball at each target of `shots`, given with the steps until the next throw, then
+   * wait for the bank to rise. `heard` is every cue with the step it came on.
+   */
+  function shoot(presented: boolean, shots: readonly (readonly [number, number])[]) {
+    const world = new PlanckWorld();
+    const cues = new CueQueue();
+    const flash = new FlashTracker(maxElementId(world.getElements()));
+    const effects = new EffectsTracker(world.getElements());
+    const feedback = new CueFeedback(cues, flash, effects);
+    const game = composeGame(world, presented ? { feedback, targetFeedback: feedback } : {});
+    const observer = new PresentationObserver(
+      cues,
+      flash,
+      game.session,
+      game.plunger,
+      -1,
+      game.controller,
+      [game.leftFlipperId, game.rightFlipperId],
+      effects,
+      game.targets,
+    );
+    const status = new CountingSink();
+    const sink = new CountingSink();
+    const hud = new HudView(sink, sink, status, null, null, null, game.targets);
+    const heard: [number, CueKind][] = [];
+    const texts: string[] = [];
+    let n = 0;
+    const step = (start = false): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, start });
+      world.step(FIXED_DT);
+      game.afterStep();
+      n++;
+      if (!presented) return;
+      observer.observe();
+      effects.tick();
+      flash.tick();
+      for (let i = 0; i < cues.size; i++) heard.push([n, cues.at(i)?.kind ?? "bumper"]);
+      cues.clear();
+      hud.update(game.session);
+      const text = status.textContent ?? "";
+      if (text !== texts.at(-1)) texts.push(text);
+    };
+    step(true);
+    for (const [id, gap] of shots) {
+      const ball = world.addBall({ x: 0.4, y: FRONTS.get(id) ?? NaN, vx: -8 });
+      for (let i = 0; i < 10; i++) step();
+      expect(game.targets.isTargetUp(id), `target ${id}`).toBe(false);
+      world.removeBall(ball);
+      for (let i = 10; i < gap; i++) step();
+    }
+    for (let i = 0; i < 300; i++) step();
+    const { session, targets } = game;
+    return {
+      end: {
+        score: session.getScore(),
+        balls: world.getBalls().map((b) => ({ ...b })),
+        clears: targets.getClearCount(),
+        sweeps: targets.getSweepCount(),
+        raises: targets.getRaiseCount(),
+        up: [...FRONTS.keys()].map((id) => targets.isTargetUp(id)),
+      },
+      heard: heard.filter(([, kind]) => kind !== "start"),
+      texts,
+    };
+  }
+
+  const ONE_SHOT = [
+    [720, 40],
+    [721, 40],
+    [722, 40],
+  ] as const;
+
+  it("three with one shot: a sweep on the second drop, the bank on the third, each once", () => {
+    const { end, heard, texts } = shoot(true, ONE_SHOT);
+    expect(heard.map(([, kind]) => kind)).toEqual([
+      "target",
+      "target",
+      "sweep",
+      "target",
+      "bankClear",
+      "bankReset",
+    ]);
+    const at = heard.map(([step]) => step);
+    expect(at[2], "sweep with its clack").toBe(at[1]);
+    expect(at[4], "clear with its clack").toBe(at[3]);
+    expect((at[5] ?? NaN) - (at[4] ?? NaN), "reset").toBe(90);
+    expect(texts).toEqual(["", "SWEEP 5,000", "BANK CLEARED 12,000", ""]);
+    // The third target of the sweep paid its other 5,000, although nothing says so.
+    expect(end.score).toBe(3 * 1500 + 10_000 + 12_000);
+    expect(end).toMatchObject({ clears: 1, sweeps: 1, raises: 1, up: [true, true, true] });
+  });
+
+  it("a drop that ends a sweep of two and clears the bank plays the bank only, and both pay", () => {
+    // The first target falls long before the other two.
+    const { end, heard, texts } = shoot(true, [
+      [720, 100],
+      [721, 40],
+      [722, 40],
+    ]);
+    expect(heard.map(([, kind]) => kind)).toEqual([
+      "target",
+      "target",
+      "target",
+      "bankClear",
+      "bankReset",
+    ]);
+    expect(texts).toEqual(["", "BANK CLEARED 12,000", ""]);
+    expect(end.score).toBe(3 * 1500 + 5000 + 12_000);
+    expect(end).toMatchObject({ clears: 1, sweeps: 1, raises: 1 });
+  });
+
+  it("changes nothing in the game", () => {
+    expect(shoot(true, ONE_SHOT).end).toEqual(shoot(false, ONE_SHOT).end);
   });
 });
 

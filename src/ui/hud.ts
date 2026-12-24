@@ -24,8 +24,8 @@
  *   (TILT, then TILT · NO BONUS for a forfeit hold, then BONUS <total> for the
  *   whole tally, then NEW HIGH SCORE for `NEW_BEST_STATUS_STEPS` after a game
  *   over that set a new best, then SKILL SHOT <value> or BALL SAVED for `STATUS_TRANSIENT_STEPS`
- *   fixed steps after an award or a save (the newer of the two wins), then ORBIT 5,000
- *   for as long after a paid orbit (09-10), then the attract and game-over prompts, then WARNING, else empty;
+ *   fixed steps after an award or a save (the newer of the two wins), then, each for as long,
+ *   BANK CLEARED 12,000 and SWEEP 5,000 (09-15) and ORBIT 5,000 (09-10), then the attract and game-over prompts, then WARNING, else empty;
  *   `StatusCode`, `statusText`). It is the only HUD line announced to assistive tech;
  *   the score changes too often to announce. The mute announcer (`MuteView`'s
  *   second sink, a visually hidden live region) is the page's other one.
@@ -51,7 +51,7 @@
 import { rowRevealed, rowShownValue, type BonusRowKind } from "../game/bonus";
 import { BALLS_PER_GAME, type GameSession, type GameState } from "../game/game-session";
 import type { TableTargets } from "../game/table-targets";
-import { ORBIT_POINTS } from "../game/tuning";
+import { BANK_CLEAR_POINTS, ORBIT_POINTS } from "../game/tuning";
 
 /** Where the HUD writes text. An `HTMLElement` satisfies it. */
 export interface TextSink {
@@ -99,7 +99,10 @@ export interface HudSource {
  * What the HUD reads from the rules of the new targets (09-10): ages in step ends, never
  * step numbers, because session and targets count their own steps.
  */
-export type HudTargets = Pick<TableTargets, "getOrbitAge">;
+export type HudTargets = Pick<
+  TableTargets,
+  "getOrbitAge" | "getClearAge" | "getSweepAge" | "getLastSweepValue"
+>;
 
 /**
  * The attribute HudView sets to "true" on the bar hint while it is ready (the
@@ -146,7 +149,8 @@ export function ballText(state: GameState, ball: number): string {
  * (highest wins): 1 `tilt`, 2 `tiltNoBonus` (a forfeit hold), 3 `bonus` (the
  * whole tally), 4 `newHighScore` (`NEW_BEST_STATUS_STEPS` after a game over
  * that set a new best), 5 `skillShot` / `ballSaved` (the newer of the two),
- * 6 `orbit` (09-10), 7 `attract` / `gameOver` (the prompts), 8 `warning`, 9 `none`.
+ * 6 `bankCleared` and 7 `sweep` (09-15), 8 `orbit` (09-10), 9 `attract` / `gameOver` (the
+ * prompts), 10 `warning`, 11 `none`.
  */
 export type StatusCode =
   | "none"
@@ -156,13 +160,15 @@ export type StatusCode =
   | "newHighScore"
   | "skillShot"
   | "ballSaved"
+  | "bankCleared"
+  | "sweep"
   | "orbit"
   | "attract"
   | "gameOver"
   | "warning";
 
 /**
- * How long a transient status (SKILL SHOT, BALL SAVED, ORBIT) holds, in fixed physics steps:
+ * How long a transient status (SKILL SHOT, BALL SAVED, BANK CLEARED, SWEEP, ORBIT) holds, in fixed physics steps:
  * 180 steps = 1.5 s at 120 Hz. Counted on the step clocks of the rules, never the
  * wall clock, so it freezes on tab blur.
  */
@@ -176,10 +182,11 @@ export const NEW_BEST_STATUS_STEPS = 360;
 
 /**
  * The status line text for a resolved code. `value` is used only by codes that
- * carry a number (`skillShot`: the points just paid, 5,000 to 25,000; `orbit`: the 5,000
- * of an orbit; `bonus`: the tally total, known at the drain); built from
+ * carry a number (`skillShot`: the points just paid, 5,000 to 25,000; `bankCleared`,
+ * `sweep` and `orbit`: what that award paid, without the others; `bonus`: the tally total, known at the drain); built from
  * fixed strings and `formatScore` only (T-6-06). The longest text is the
- * 23-character game-over prompt; SKILL SHOT 25,000 is 17.
+ * 23-character game-over prompt; SKILL SHOT 25,000 is 17 and
+ * BANK CLEARED 12,000 is 19.
  */
 export function statusText(code: StatusCode, value: number): string {
   switch (code) {
@@ -195,6 +202,10 @@ export function statusText(code: StatusCode, value: number): string {
       return `SKILL SHOT ${formatScore(value)}`;
     case "ballSaved":
       return "BALL SAVED";
+    case "bankCleared":
+      return `BANK CLEARED ${formatScore(value)}`;
+    case "sweep":
+      return `SWEEP ${formatScore(value)}`;
     case "orbit":
       return `ORBIT ${formatScore(value)}`;
     case "attract":
@@ -216,6 +227,14 @@ export function statusText(code: StatusCode, value: number): string {
  */
 export function bestText(state: GameState, best: number): string {
   return state === "game-over" && best > 0 ? `HIGH SCORE ${formatScore(best)}` : "";
+}
+
+/**
+ * Whether an award of the new targets is still shown, by its age in step ends: 0 at the end of
+ * its own step, -1 before any award of this ball and once the ball is lost.
+ */
+function isFresh(age: number): boolean {
+  return age >= 0 && age < STATUS_TRANSIENT_STEPS;
 }
 
 export class HudView {
@@ -322,7 +341,8 @@ export class HudView {
     // Status priority (06-UI-SPEC): 1 TILT, 2 TILT · NO BONUS, 3 BONUS,
     // 4 NEW HIGH SCORE (for NEW_BEST_STATUS_STEPS after the game over that set
     // it), 5 SKILL SHOT / BALL SAVED (the newer of the two inside its window
-    // wins), 6 ORBIT, 7 prompts, 8 WARNING, 9 empty. The bonus total is fixed for the
+    // wins), 6 BANK CLEARED, 7 SWEEP, 8 ORBIT, 9 prompts, 10 WARNING, 11 empty. A sweep
+    // that clears the bank shows the bank (09 D-24). The bonus total is fixed for the
     // whole tally, so BONUS is written (and announced) once.
     const now = src.getStep();
     const skillStep = src.getLastSkillStep();
@@ -340,9 +360,10 @@ export class HudView {
       src.getSaveCount() > 0 &&
       saveStep >= 0 &&
       now < saveStep + STATUS_TRANSIENT_STEPS;
-    // The age is -1 before any orbit of this ball and once the ball is lost.
-    const orbitAge = this.targets === null ? -1 : this.targets.getOrbitAge();
-    const orbitOn = state === "playing" && orbitAge >= 0 && orbitAge < STATUS_TRANSIENT_STEPS;
+    const targets = state === "playing" ? this.targets : null;
+    const bankOn = targets !== null && isFresh(targets.getClearAge());
+    const sweepOn = targets !== null && isFresh(targets.getSweepAge());
+    const orbitOn = targets !== null && isFresh(targets.getOrbitAge());
     let code: StatusCode;
     let value = 0;
     if (state === "tilted") {
@@ -363,6 +384,12 @@ export class HudView {
     } else if (skillOn) {
       code = "skillShot";
       value = src.getLastSkillValue();
+    } else if (bankOn) {
+      code = "bankCleared";
+      value = BANK_CLEAR_POINTS;
+    } else if (sweepOn) {
+      code = "sweep";
+      value = targets.getLastSweepValue();
     } else if (orbitOn) {
       code = "orbit";
       value = ORBIT_POINTS;

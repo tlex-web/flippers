@@ -24,6 +24,11 @@
  * - `"skillShot"` (on the lane the shot went through): once per skill-shot
  *   count increment, at strength value / `SKILL_SHOT_MAX_POINTS` (06-04, D-25;
  *   a new game resets the count, which pushes nothing);
+ * - the drop bank (09-15), after the `"target"` clack that the rules pushed during the step.
+ *   `"bankClear"`: the clear count went up. `"sweep"`: a sweep was paid by a drop that did
+ *   not clear the bank, so one drop never has two award sounds. A sweep that grows from two to
+ *   three targets raises its value and not its count. `"bankReset"`: fallen targets rose, for
+ *   whatever reason; a serve with a standing bank raises nothing;
  * - `"drain"` (on the drain element, plus a drain-apron flash): once per
  *   `getDrainCount()` increment, i.e. on the drain step itself, not when the
  *   next ball is served after the bonus tally (06-06, research Pitfall 2);
@@ -54,10 +59,11 @@
  * Every skill-shot count increment calls `fx.onSkillShot(getLastSkillLane())`
  * and every save-count increment `fx.onSave(getLastSaveKind())`, each after its
  * cue (06-13, D-19: the reward glint and the kickback sparks). A grace
- * re-serve's sting calls no effect: no save was spent, so no sparks.
+ * re-serve's sting calls no effect: no save was spent, so no sparks. A cleared bank calls
+ * `fx.onBankClear()` after its cue (09-15).
  *
  * Read-only by construction (T-05-16): it holds only `Pick<>` getter slices of
- * the session, the plunger and the flipper controller, never a world handle, and writes only scalars
+ * the session, the plunger, the flipper controller and the targets, never a world handle, and writes only scalars
  * into the cue ring, the flash sink and the effects sink. No allocation, no closures, no DOM, no
  * engine import (type-only imports, plus the plain `SKILL_SHOT_MAX_POINTS`
  * tuning constant and the pure `revealedRowCount` schedule).
@@ -68,6 +74,7 @@ import type { FlipperController } from "../control/flipper-controller";
 import type { PlungerController } from "../control/plunger-controller";
 import { revealedRowCount } from "../game/bonus";
 import type { GameSession, GameState } from "../game/game-session";
+import type { TableTargets } from "../game/table-targets";
 import { SKILL_SHOT_MAX_POINTS, type NudgeDir } from "../game/tuning";
 
 /** The session getters the observer diffs. */
@@ -95,6 +102,12 @@ export type ObserverPlunger = Pick<PlungerController, "getReleaseCount" | "getLa
 /** The flipper controller's read-only coil counters. */
 export type ObserverFlippers = Pick<FlipperController, "getCoilOnCount" | "getCoilOffCount">;
 
+/** The read-only counters of the drop bank (09-15). */
+export type ObserverTargets = Pick<
+  TableTargets,
+  "getClearCount" | "getSweepCount" | "getLastSweepValue" | "getRaiseCount"
+>;
+
 /** Where the observer's game events reach the effects (defined in app/cue-queue). */
 export type { ObserverFx };
 
@@ -115,6 +128,8 @@ export class PresentationObserver {
   private readonly flippers: ObserverFlippers;
   private readonly flipperIds: readonly number[];
   private readonly fx: ObserverFx | null;
+  /** The rules of the new targets (optional: without them nothing of the bank is heard). */
+  private readonly targets: ObserverTargets | null;
 
   private prevState: GameState;
   private prevWarning: boolean;
@@ -125,6 +140,10 @@ export class PresentationObserver {
   private prevSaves: number;
   private prevReserves: number;
   private prevNewBests: number;
+  private prevClears = 0;
+  private prevSweeps = 0;
+  private prevSweepValue = 0;
+  private prevRaises = 0;
   /** Bonus tally rows revealed at the previous observe (0 outside a tickable tally). */
   private prevRevealed: number;
   /** Per watched flipper (same index as flipperIds), preallocated once. */
@@ -140,9 +159,11 @@ export class PresentationObserver {
     flippers: ObserverFlippers,
     flipperIds: readonly number[],
     fx: ObserverFx | null = null,
+    targets: ObserverTargets | null = null,
   ) {
     this.cues = cues;
     this.fx = fx;
+    this.targets = targets;
     this.flash = flash;
     this.session = session;
     this.plunger = plunger;
@@ -157,6 +178,7 @@ export class PresentationObserver {
     this.prevReserves = session.getReserveCount();
     this.prevNewBests = session.getNewBestCount();
     this.prevRevealed = this.revealedRows(this.prevState);
+    if (targets) this.rememberBank(targets);
     this.flippers = flippers;
     this.flipperIds = flipperIds;
     this.prevCoilOn = new Array<number>(flipperIds.length);
@@ -229,6 +251,8 @@ export class PresentationObserver {
       }
     }
 
+    if (this.targets) this.observeBank(this.targets);
+
     for (let n = this.prevDrains; n < drains; n++) {
       this.cues.push("drain", this.drainElementId, 1);
       this.flash.record(this.drainElementId, 1);
@@ -263,6 +287,28 @@ export class PresentationObserver {
     this.prevReserves = reserves;
     this.prevNewBests = newBests;
     this.prevRevealed = revealed;
+  }
+
+  /** The sounds of the drop bank: at most one award, then the reset. */
+  private observeBank(targets: ObserverTargets): void {
+    if (targets.getClearCount() > this.prevClears) {
+      this.cues.push("bankClear", NO_ELEMENT, 1);
+      if (this.fx) this.fx.onBankClear();
+    } else if (
+      targets.getSweepCount() > this.prevSweeps ||
+      targets.getLastSweepValue() > this.prevSweepValue
+    ) {
+      this.cues.push("sweep", NO_ELEMENT, 1);
+    }
+    if (targets.getRaiseCount() > this.prevRaises) this.cues.push("bankReset", NO_ELEMENT, 1);
+    this.rememberBank(targets);
+  }
+
+  private rememberBank(targets: ObserverTargets): void {
+    this.prevClears = targets.getClearCount();
+    this.prevSweeps = targets.getSweepCount();
+    this.prevSweepValue = targets.getLastSweepValue();
+    this.prevRaises = targets.getRaiseCount();
   }
 
   /**

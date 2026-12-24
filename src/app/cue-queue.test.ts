@@ -227,9 +227,9 @@ describe("CueFeedback (AUD-01/RND-03)", () => {
     expect(TABLE_SPEC.map((el) => el.id)).not.toContain(LIT_SPIN_CUE_ID);
   });
 
-  it("CUE_KINDS holds 21 distinct kinds and none is wall or chute (D-03)", () => {
-    expect(CUE_KINDS).toHaveLength(21);
-    expect(new Set(CUE_KINDS).size).toBe(21);
+  it("CUE_KINDS holds 24 distinct kinds and none is wall or chute (D-03)", () => {
+    expect(CUE_KINDS).toHaveLength(24);
+    expect(new Set(CUE_KINDS).size).toBe(24);
     const kinds: readonly string[] = CUE_KINDS;
     expect(kinds).not.toContain("wall");
     expect(kinds).not.toContain("chute");

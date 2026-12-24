@@ -4,7 +4,7 @@ import { CUE_KINDS, CueQueue, LIT_SPIN_CUE_ID, type CueKind } from "../app/cue-q
 import { TABLE_SPEC } from "../table/spec";
 import { AudioEngine } from "./audio-engine";
 import { semitoneRatio } from "./mapping";
-import { RECIPES } from "./recipes";
+import { RECIPES, type LayerSpec } from "./recipes";
 import {
   FakeAudioContext,
   FakeBiquad,
@@ -12,6 +12,7 @@ import {
   reaches,
   type FakeNode,
 } from "./test/fake-audio-context";
+import { MAX_VOICES } from "./voice-pool";
 
 /** The element id each cue kind carries in play. */
 const ELEMENT_ID: Readonly<Record<CueKind, number>> = {
@@ -36,6 +37,9 @@ const ELEMENT_ID: Readonly<Record<CueKind, number>> = {
   spin: 730,
   orbit: 740,
   target: 720,
+  sweep: -1,
+  bankClear: -1,
+  bankReset: -1,
 };
 
 interface Voiced {
@@ -161,7 +165,14 @@ describe("recipes are distinct data over exactly the cue kinds (AUD-01, D-03)", 
 
 describe("every cue kind has a rank for a full voice pool (phase 9, D-25)", () => {
   /** The two lists of D-25 by name, so a changed rank is a visible change. */
-  const HIGH: readonly CueKind[] = ["tilt", "drain", "gameOver", "highScore", "skillShot"];
+  const HIGH: readonly CueKind[] = [
+    "tilt",
+    "drain",
+    "gameOver",
+    "highScore",
+    "skillShot",
+    "bankClear",
+  ];
   const LOW: readonly CueKind[] = ["bumper", "slingshot", "spin"];
 
   it("the high and low ranks are exactly the lists of D-25, and everything else is middle", () => {
@@ -170,6 +181,11 @@ describe("every cue kind has a rank for a full voice pool (phase 9, D-25)", () =
       CUE_KINDS.map((k) => [k, HIGH.includes(k) ? "high" : LOW.includes(k) ? "low" : "middle"]),
     );
     expect(ranks).toEqual(expected);
+  });
+
+  it("all high sounds together never fill the pool, so none of them can push another out (09-15)", () => {
+    const caps = CUE_KINDS.filter((k) => RECIPES[k].priority === "high").map((k) => RECIPES[k].cap);
+    expect(caps.reduce((sum, cap) => sum + cap, 0)).toBeLessThan(MAX_VOICES);
   });
 });
 
@@ -313,6 +329,74 @@ describe('the clack of a dropped target (09-14, 09-UI-SPEC "Sound Contract")', (
     expect(pitch(720)).toBeCloseTo(240, 9);
     expect(pitch(721) / pitch(720)).toBeCloseTo(semitoneRatio(2), 9);
     expect(pitch(722) / pitch(720)).toBeCloseTo(semitoneRatio(4), 9);
+  });
+});
+
+describe('the sounds of the bank (09-15, 09-UI-SPEC "Sound Contract")', () => {
+  /** When a layer ends (s after the cue). */
+  const endOf = ({ offset, envelope: e }: LayerSpec): number =>
+    offset + e.attack + e.hold + e.decay;
+  const lengthOf = (kind: CueKind): number => Math.max(...RECIPES[kind].layers.map(endOf));
+  /** Everything of a recipe but its layers. */
+  const rest = (kind: CueKind) => ({ ...RECIPES[kind], layers: undefined });
+
+  it("a cleared bank is four rising square notes 70 ms apart, the last one ringing up to 0.6 s", () => {
+    const { layers } = RECIPES.bankClear;
+    expect(layers.map((l) => l.f0)).toEqual([440, 587, 784, 1175]);
+    layers.forEach((l, i) => {
+      expect([l.source, l.wave, l.f1, l.sweep, l.gainDb]).toEqual(["osc", "square", l.f0, 0, -3]);
+      expect(l.filter).toEqual({ type: "lowpass", f0: 1600, q: 0.7 });
+      expect(l.offset).toBeCloseTo(0.07 * i, 12);
+    });
+    const last = layers[3];
+    if (!last) throw new Error("the last note is missing");
+    expect(endOf(last)).toBeCloseTo(0.6, 12);
+    for (const l of layers.slice(0, 3)) expect(endOf(l)).toBeLessThan(endOf(last) - 0.2);
+    expect(rest("bankClear")).toEqual({
+      peak: 0.5,
+      layers: undefined,
+      maxSemitones: 0,
+      jitterCents: 0,
+      cap: 1,
+      priority: "high",
+      levelFromStrength: false,
+    });
+  });
+
+  it("a sweep is the opening of that fanfare: its first two notes in the same voice, 0.25 s", () => {
+    const { layers } = RECIPES.sweep;
+    const voiceOf = (l: LayerSpec) => ({ ...l, envelope: undefined });
+    expect(layers.map(voiceOf)).toEqual(RECIPES.bankClear.layers.slice(0, 2).map(voiceOf));
+    expect(lengthOf("sweep")).toBeCloseTo(0.25, 12);
+    expect(rest("sweep")).toEqual({
+      peak: 0.45,
+      layers: undefined,
+      maxSemitones: 0,
+      jitterCents: 0,
+      cap: 1,
+      priority: "middle",
+      levelFromStrength: false,
+    });
+  });
+
+  it("a rising bank is three dull clicks 30 ms apart over a sine from 90 to 160 Hz, quiet and 0.15 s long", () => {
+    const { layers } = RECIPES.bankReset;
+    const clicks = layers.filter((l) => l.source === "noise");
+    expect(clicks.map((l) => l.offset)).toEqual([0, 0.03, 0.06]);
+    for (const l of clicks) expect(l.filter).toEqual({ type: "lowpass", f0: 700, q: 0.7 });
+    const [sine, ...more] = layers.filter((l) => l.source === "osc");
+    expect(more).toEqual([]);
+    expect([sine?.wave, sine?.f0, sine?.f1, sine?.sweep]).toEqual(["sine", 90, 160, 0.15]);
+    expect(lengthOf("bankReset")).toBeCloseTo(0.15, 12);
+    expect(rest("bankReset")).toEqual({
+      peak: 0.35,
+      layers: undefined,
+      maxSemitones: 0,
+      jitterCents: 0,
+      cap: 1,
+      priority: "middle",
+      levelFromStrength: false,
+    });
   });
 });
 

@@ -149,8 +149,8 @@ describe("a high sound survives a bumper storm (phase 9, D-25, UI-SPEC acceptanc
 
   /**
    * The protected sound starts first, so it is the oldest voice of all, then
-   * every kind fills up to its cap at the same instant (32 voices for 16
-   * places today), then bumpers and slings follow until at least STORM_CUES
+   * every kind fills up to its cap at the same instant (far more voices than
+   * the 16 places), then bumpers and slings follow until at least STORM_CUES
    * have been pushed and the protected sound has ended. One cue per flush, so
    * each voice's nodes and each steal can be attributed. `victims` lists the
    * stolen voices in the order they went.
@@ -214,7 +214,14 @@ describe("a high sound survives a bumper storm (phase 9, D-25, UI-SPEC acceptanc
     return { protectedVoice, fill, fillVictims, storm, stormVictims, refused };
   }
 
-  for (const kind of ["skillShot", "tilt", "drain", "gameOver", "highScore"] as const) {
+  for (const kind of [
+    "skillShot",
+    "tilt",
+    "drain",
+    "gameOver",
+    "highScore",
+    "bankClear",
+  ] as const) {
     it(`${kind} plays to its last source while every kind and a bumper storm want its place`, () => {
       const r = bumperStorm(kind);
       expect(stolen(r.protectedVoice)).toBe(false);

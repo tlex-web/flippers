@@ -22,12 +22,14 @@ import {
   GLINT_ORBIT,
   GLINT_ROLLOVER,
   GLINT_SKILL,
+  GLINT_TARGET,
   MOTE_INLANE,
   MOTE_ORBIT,
   MOTE_ROLLOVER,
   MOTE_SKILL,
   MOTE_SPEED_MAX,
   MOTE_SPEED_MIN,
+  MOTE_TARGET,
   PARTICLE_CAPACITY,
   PARTICLE_DRAG_PER_S,
   PARTICLE_GRAVITY,
@@ -476,6 +478,36 @@ describe("EffectsTracker reward and save emitters (06-13, D-19)", () => {
       motes.forEach((i, k) => expect(p.y[i]).toBeLessThan(y0[k] ?? NaN));
     },
   );
+
+  it("a cleared bank emits one GLINT_TARGET and 3 MOTE_TARGET at x 0.12 in front of each slot, and no shake (09-15)", () => {
+    const fx = new EffectsTracker(ELEMENTS);
+    const trauma = vi.spyOn(fx.shake, "addTrauma");
+    const kick = vi.spyOn(fx.shake, "kick");
+    fx.onBankClear();
+    const p = fx.particles;
+    const glints = liveOf(p, GLINT_TARGET);
+    const motes = liveOf(p, MOTE_TARGET);
+    expect([glints.length, motes.length, p.aliveCount()]).toEqual([3, 9, 12]);
+    // The middles of the three slots: 0.2 m tall, 0.23 m apart, the first one from y 2.18.
+    for (const y of [2.28, 2.51, 2.74]) {
+      const here = (i: number): boolean =>
+        Math.abs((p.x[i] ?? NaN) - 0.12) < F32 && Math.abs((p.y[i] ?? NaN) - y) < F32;
+      expect([glints.filter(here).length, motes.filter(here).length], `slot at ${y}`).toEqual([
+        1, 3,
+      ]);
+    }
+    expect(trauma).not.toHaveBeenCalled();
+    expect(kick).not.toHaveBeenCalled();
+    const y0 = motes.map((i) => p.y[i] ?? NaN);
+    fx.tick();
+    motes.forEach((i, k) => expect(p.y[i]).toBeLessThan(y0[k] ?? NaN));
+  });
+
+  it("a table without a bank has nothing to light when it is told of a clear (09-15)", () => {
+    const fx = new EffectsTracker(ELEMENTS.filter((el) => el.kind !== "target"));
+    fx.onBankClear();
+    expect(fx.particles.aliveCount()).toBe(0);
+  });
 
   it("each reward has its own kind: no kind falls back to a rollover's (09-10)", () => {
     const fx = new EffectsTracker(ELEMENTS);

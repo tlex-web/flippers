@@ -20,7 +20,8 @@
  *   plays the reward glint and motes in the skill kinds at the awarded lane, and
  *   a kickback save throws SAVE_SPARK_COUNT save sparks along the top of the post
  *   within SAVE_SPARK_SPREAD_RAD of straight up (06-13); a backstop save throws
- *   none (it already shakes as a drain).
+ *   none (it already shakes as a drain). A cleared drop bank shows one glint and 3 motes in
+ *   front of each slot, and no shake of its own (09-15).
  * `tick()` runs once per fixed step in `onPostStep` (after `lamps.update()`,
  * before `flash.tick()`) and advances every effect clock.
  *
@@ -44,10 +45,12 @@ import {
   GLINT_ORBIT,
   GLINT_ROLLOVER,
   GLINT_SKILL,
+  GLINT_TARGET,
   MOTE_INLANE,
   MOTE_ORBIT,
   MOTE_ROLLOVER,
   MOTE_SKILL,
+  MOTE_TARGET,
   ParticlePool,
   SPARK_BUMPER,
   SPARK_SAVE,
@@ -89,6 +92,13 @@ export const SLING_SPARK_LIFE_MAX = 0.32;
  */
 export const TARGET_SPARK_BASE = 5;
 export const TARGET_SPARK_PER_STRENGTH = 3;
+
+/**
+ * A cleared bank (09-UI-SPEC, "2. Drop targets"): the glint and the motes of each slot stand
+ * at this x (m), in front of the empty slot. Motes per slot.
+ */
+export const BANK_CLEAR_X_M = 0.12;
+export const BANK_CLEAR_MOTES = 3;
 
 /** Motes per reward: REWARD_MOTES_MIN or one more, drawn from the pool's stream (UI-SPEC: 3-4). */
 export const REWARD_MOTES_MIN = 3;
@@ -134,6 +144,8 @@ export class EffectsTracker implements FxSink, ObserverFx {
   private readonly rewardAt: Uint8Array;
   /** Per element id: 1 for a drop target. */
   private readonly isTarget: Uint8Array;
+  /** Middle (y, m) of each drop target's slot. */
+  private readonly slotY: number[] = [];
   /** The ball-save post's bar (null when the table has none). */
   private postBar: Bar | null = null;
   private readonly maxId: number;
@@ -177,6 +189,8 @@ export class EffectsTracker implements FxSink, ObserverFx {
         this.rewardAt[el.id] = AT_ORBIT;
       } else if (el.kind === "target") {
         this.isTarget[el.id] = 1;
+        const ys = el.vertices.map((v) => v.y);
+        this.slotY.push((Math.min(...ys) + Math.max(...ys)) / 2);
       } else if (el.kind === "post") {
         this.postBar = el.bar;
       }
@@ -302,6 +316,16 @@ export class EffectsTracker implements FxSink, ObserverFx {
     this.shake.addTrauma(TRAUMA_TARGET * strength);
     const n = sparkCount(TARGET_SPARK_BASE, TARGET_SPARK_PER_STRENGTH, strength);
     this.burstFrom(SPARK_TARGET, n, px, py, 1, 0);
+  }
+
+  /** The whole drop bank is cleared (09-15): a glint and its motes in front of every slot. */
+  onBankClear(): void {
+    const pool = this.particles;
+    for (let i = 0; i < this.slotY.length; i++) {
+      const y = this.slotY[i] ?? 0;
+      pool.emitGlint(GLINT_TARGET, BANK_CLEAR_X_M, y);
+      for (let k = 0; k < BANK_CLEAR_MOTES; k++) pool.emitMote(MOTE_TARGET, BANK_CLEAR_X_M, y);
+    }
   }
 
   /**

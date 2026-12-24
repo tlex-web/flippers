@@ -19,6 +19,7 @@ import {
   type ObserverFx,
   type ObserverPlunger,
   type ObserverSession,
+  type ObserverTargets,
 } from "./presentation-observer";
 
 /**
@@ -131,6 +132,26 @@ class FakeFlippers implements ObserverFlippers {
   }
 }
 
+/** Settable counters of the drop bank (09-15). */
+class FakeTargets implements ObserverTargets {
+  clears = 0;
+  sweeps = 0;
+  sweepValue = 0;
+  raises = 0;
+  getClearCount(): number {
+    return this.clears;
+  }
+  getSweepCount(): number {
+    return this.sweeps;
+  }
+  getLastSweepValue(): number {
+    return this.sweepValue;
+  }
+  getRaiseCount(): number {
+    return this.raises;
+  }
+}
+
 /** Flipper ids the observer watches (left 0, right 1). */
 const FLIPPER_IDS: readonly number[] = [0, 1];
 
@@ -143,7 +164,7 @@ class SpyFlash implements FlashSink {
 
 /**
  * Records every effects call as "nudge:<dir>", "tilt" or "drain" (06-09), and
- * "skill:<lane>" or "save:<kind>" (06-13).
+ * "skill:<lane>" or "save:<kind>" (06-13), and "clear" (09-15).
  */
 class SpyFx implements ObserverFx {
   readonly calls: string[] = [];
@@ -162,6 +183,9 @@ class SpyFx implements ObserverFx {
   onSave(kind: SaveKind | "none"): void {
     this.calls.push(`save:${kind}`);
   }
+  onBankClear(): void {
+    this.calls.push("clear");
+  }
 }
 
 interface Rig {
@@ -171,6 +195,7 @@ interface Rig {
   cues: CueQueue;
   flash: SpyFlash;
   fx: SpyFx;
+  targets: FakeTargets;
   observer: PresentationObserver;
 }
 
@@ -183,6 +208,7 @@ function rig(state: GameState = "game-over", ball = 0): Rig {
   const cues = new CueQueue();
   const flash = new SpyFlash();
   const fx = new SpyFx();
+  const targets = new FakeTargets();
   const observer = new PresentationObserver(
     cues,
     flash,
@@ -192,8 +218,9 @@ function rig(state: GameState = "game-over", ball = 0): Rig {
     flippers,
     FLIPPER_IDS,
     fx,
+    targets,
   );
-  return { session, plunger, flippers, cues, flash, fx, observer };
+  return { session, plunger, flippers, cues, flash, fx, targets, observer };
 }
 
 /** Run one observe() and return the kinds it pushed (then clear the ring). */
@@ -903,6 +930,86 @@ describe("PresentationObserver: skill-shot and save effects (06-13, D-19)", () =
     );
     observer.observe();
     expect(fx.calls).toEqual([]);
+  });
+});
+
+describe("PresentationObserver: the drop bank (09-15, TARG-02, COMBO-02)", () => {
+  it("a sweep is one sweep cue on no element at full strength, and no effect", () => {
+    const r = rig("playing", 1);
+    r.targets.sweeps = 1;
+    r.targets.sweepValue = 5000;
+    expect(step(r)).toEqual(["sweep"]);
+    expect(r.cues.at(0)).toEqual({ kind: "sweep", elementId: -1, strength: 1 });
+    expect(r.fx.calls).toEqual([]);
+    expect(step(r)).toEqual([]);
+  });
+
+  it("a cleared bank is one bankClear and its effect, and no flash", () => {
+    const r = rig("playing", 1);
+    r.targets.clears = 1;
+    expect(step(r)).toEqual(["bankClear"]);
+    expect(r.cues.at(0)).toEqual({ kind: "bankClear", elementId: -1, strength: 1 });
+    expect(r.fx.calls).toEqual(["clear"]);
+    expect(r.flash.records).toEqual([]);
+    expect(step(r)).toEqual([]);
+    expect(r.fx.calls).toEqual(["clear"]);
+  });
+
+  it("the drop that clears the bank never sounds as a sweep, whether it started one or made one longer", () => {
+    const started = rig("playing", 1);
+    Object.assign(started.targets, { clears: 1, sweeps: 1, sweepValue: 5000 });
+    expect(step(started)).toEqual(["bankClear"]);
+    expect(step(started), "nor a step later").toEqual([]);
+
+    const longer = rig("playing", 1);
+    Object.assign(longer.targets, { sweeps: 1, sweepValue: 5000 });
+    expect(step(longer)).toEqual(["sweep"]);
+    Object.assign(longer.targets, { clears: 1, sweepValue: 10_000 });
+    expect(step(longer)).toEqual(["bankClear"]);
+    expect(step(longer)).toEqual([]);
+  });
+
+  it("a sweep that grows without clearing the bank is heard again, and its count alone does not say so (09-09)", () => {
+    const r = rig("playing", 1);
+    Object.assign(r.targets, { sweeps: 1, sweepValue: 5000 });
+    step(r);
+    r.targets.sweepValue = 10_000;
+    expect(step(r)).toEqual(["sweep"]);
+    // The next sweep is of two again: the value falls and the count rises, one cue.
+    Object.assign(r.targets, { sweeps: 2, sweepValue: 5000 });
+    expect(step(r)).toEqual(["sweep"]);
+    expect(step(r)).toEqual([]);
+  });
+
+  it("targets that rise are one bankReset, tilted or not", () => {
+    for (const state of ["playing", "tilted", "game-over"] as const) {
+      const r = rig(state, 1);
+      r.targets.raises = 1;
+      expect(step(r), state).toEqual(["bankReset"]);
+      expect(r.fx.calls).toEqual([]);
+      expect(step(r)).toEqual([]);
+    }
+  });
+
+  it("construction snapshots the counters, and without targets nothing of the bank is heard", () => {
+    const targets = new FakeTargets();
+    Object.assign(targets, { clears: 2, sweeps: 3, sweepValue: 5000, raises: 4 });
+    for (const given of [targets, null]) {
+      const cues = new CueQueue();
+      const observer = new PresentationObserver(
+        cues,
+        new SpyFlash(),
+        new FakeSession(),
+        new FakePlunger(),
+        DRAIN,
+        new FakeFlippers(),
+        FLIPPER_IDS,
+        null,
+        given,
+      );
+      observer.observe();
+      expect(cues.size).toBe(0);
+    }
   });
 });
 

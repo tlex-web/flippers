@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { BonusCounters, BonusTally } from "../game/bonus";
 import type { GameState } from "../game/game-session";
-import { ORBIT_POINTS } from "../game/tuning";
+import { BANK_CLEAR_POINTS, ORBIT_POINTS, SWEEP_TWO_POINTS } from "../game/tuning";
 import { FIXED_DT } from "../physics/constants";
 import {
   ballText,
@@ -25,6 +25,7 @@ import {
   type BonusSource,
   type DiagData,
   type HudSource,
+  type HudTargets,
   type TextSink,
 } from "./hud";
 
@@ -117,6 +118,26 @@ class FakeSource implements HudSource {
   }
   isBallOnPlunger(): boolean {
     return this.onPlunger;
+  }
+}
+
+/** Settable awards of the new targets: ages in step ends, -1 for none. */
+class FakeTargets implements HudTargets {
+  orbitAge = -1;
+  clearAge = -1;
+  sweepAge = -1;
+  sweepValue = 0;
+  getOrbitAge(): number {
+    return this.orbitAge;
+  }
+  getClearAge(): number {
+    return this.clearAge;
+  }
+  getSweepAge(): number {
+    return this.sweepAge;
+  }
+  getLastSweepValue(): number {
+    return this.sweepValue;
   }
 }
 
@@ -1152,13 +1173,19 @@ describe("HudView ORBIT row (09-10, D-24, 09-UI-SPEC status line rank 8)", () =>
     src.state = "playing";
     src.ball = 1;
     src.step = 5000;
-    let age = -1;
+    const targets = new FakeTargets();
     const status = new CountingSink();
-    const view = new HudView(new CountingSink(), new CountingSink(), status, null, null, null, {
-      getOrbitAge: () => age,
-    });
+    const view = new HudView(
+      new CountingSink(),
+      new CountingSink(),
+      status,
+      null,
+      null,
+      null,
+      targets,
+    );
     const show = (orbitAge: number): string | null => {
-      age = orbitAge;
+      targets.orbitAge = orbitAge;
       view.update(src);
       return status.textContent;
     };
@@ -1232,7 +1259,8 @@ describe("HudView ORBIT row (09-10, D-24, 09-UI-SPEC status line rank 8)", () =>
 
     src.onPlunger = true;
     const flags: string[] = [];
-    let age = 170;
+    const targets = new FakeTargets();
+    targets.orbitAge = 170;
     const view = new HudView(
       new CountingSink(),
       new CountingSink(),
@@ -1240,12 +1268,189 @@ describe("HudView ORBIT row (09-10, D-24, 09-UI-SPEC status line rank 8)", () =>
       null,
       null,
       { setAttribute: () => flags.push("ready"), removeAttribute: () => flags.push("off") },
-      { getOrbitAge: () => age },
+      targets,
     );
     view.update(src);
-    age = 180;
+    targets.orbitAge = 180;
     view.update(src);
     expect(flags).toEqual(["off", "ready"]);
+  });
+});
+
+describe("HudView BANK CLEARED and SWEEP rows (09-15, D-24, 09-UI-SPEC status line ranks 6 and 7)", () => {
+  /** What a frame reads, set by one message or by several on top of each other. */
+  interface Moment {
+    readonly src: FakeSource;
+    readonly targets: FakeTargets;
+  }
+
+  /** A session on ball 1 at step 5000, with no message. */
+  function moment(): Moment {
+    const src = new FakeSource();
+    Object.assign(src, { state: "playing", ball: 1, played: true, step: 5000 });
+    return { src, targets: new FakeTargets() };
+  }
+
+  /** The status line of a new view at that moment. */
+  function shown({ src, targets }: Moment): string | null {
+    const status = new CountingSink();
+    const sink = new CountingSink();
+    new HudView(sink, sink, status, null, null, null, targets).update(src);
+    return status.textContent;
+  }
+
+  /**
+   * Every message of the status line, highest first (09-UI-SPEC, "Status line, highest
+   * first"), and what brings it up. BALL SAVED and SKILL SHOT share a rank: the newer one.
+   */
+  const RANKS: readonly (readonly [string, (m: Moment) => void])[] = [
+    ["TILT", ({ src }) => (src.state = "tilted")],
+    ["TILT · NO BONUS", ({ src }) => Object.assign(src, { state: "bonus", bonusForfeit: true })],
+    ["BONUS 8,000", ({ src }) => Object.assign(src, { state: "bonus", bonusTotal: 8000 })],
+    [
+      "NEW HIGH SCORE",
+      ({ src }) =>
+        Object.assign(src, { state: "game-over", best: 9, newBest: true, gameOverStep: 4990 }),
+    ],
+    [
+      "BALL SAVED",
+      ({ src }) => Object.assign(src, { state: "playing", saveCount: 1, saveStep: 4990 }),
+    ],
+    [
+      "SKILL SHOT 10,000",
+      ({ src }) =>
+        Object.assign(src, {
+          state: "playing",
+          skillCount: 1,
+          skillStep: 4980,
+          skillValue: 10_000,
+        }),
+    ],
+    [
+      "BANK CLEARED 12,000",
+      ({ src, targets }) => {
+        src.state = "playing";
+        targets.clearAge = 170;
+      },
+    ],
+    [
+      "SWEEP 5,000",
+      ({ src, targets }) => {
+        src.state = "playing";
+        Object.assign(targets, { sweepAge: 100, sweepValue: SWEEP_TWO_POINTS });
+      },
+    ],
+    [
+      "ORBIT 5,000",
+      ({ src, targets }) => {
+        src.state = "playing";
+        targets.orbitAge = 0;
+      },
+    ],
+    ["GAME OVER · PRESS ENTER", ({ src }) => (src.state = "game-over")],
+    ["WARNING", ({ src }) => (src.warning = true)],
+  ];
+
+  it("reads BANK CLEARED 12,000 and SWEEP 5,000, 19 and 11 characters", () => {
+    expect(statusText("bankCleared", BANK_CLEAR_POINTS)).toBe("BANK CLEARED 12,000");
+    expect(statusText("bankCleared", BANK_CLEAR_POINTS)).toHaveLength(19);
+    expect(statusText("sweep", SWEEP_TWO_POINTS)).toBe("SWEEP 5,000");
+    expect(statusText("sweep", SWEEP_TWO_POINTS)).toHaveLength(11);
+    for (const [text] of RANKS) expect(text.length, text).toBeLessThanOrEqual(23);
+  });
+
+  it("each message shows alone, letter for letter", () => {
+    for (const [text, set] of RANKS) {
+      const m = moment();
+      set(m);
+      expect(shown(m)).toBe(text);
+    }
+    expect(shown(moment())).toBe("");
+  });
+
+  it("of every two messages the higher one shows, whichever is newer", () => {
+    let pairs = 0;
+    for (const [i, [text, set]] of RANKS.entries()) {
+      for (const [lower, setLower] of RANKS.slice(i + 1)) {
+        const m = moment();
+        setLower(m);
+        set(m);
+        expect(shown(m), `${text} over ${lower}`).toBe(text);
+        pairs++;
+      }
+    }
+    expect(pairs).toBe(55);
+    // And with all of them set at once, from the lowest to the highest.
+    const m = moment();
+    for (const [text, set] of [...RANKS].reverse()) {
+      set(m);
+      expect(shown(m), `${text} over all below`).toBe(text);
+    }
+  });
+
+  it("a newer SKILL SHOT covers BALL SAVED, and both cover a cleared bank", () => {
+    const m = moment();
+    m.targets.clearAge = 0;
+    Object.assign(m.src, { saveCount: 1, saveStep: 4900, skillCount: 1, skillValue: 5000 });
+    m.src.skillStep = 4901;
+    expect(shown(m)).toBe("SKILL SHOT 5,000");
+    m.src.skillStep = 4899;
+    expect(shown(m)).toBe("BALL SAVED");
+  });
+
+  it.each([
+    ["clearAge", "BANK CLEARED 12,000"],
+    ["sweepAge", "SWEEP 5,000"],
+  ] as const)("by its %s, %s shows for exactly 180 steps and is written once", (age, text) => {
+    const { src, targets } = moment();
+    const status = new CountingSink();
+    const sink = new CountingSink();
+    const view = new HudView(sink, sink, status, null, null, null, targets);
+    view.update(src);
+    targets.sweepValue = SWEEP_TWO_POINTS;
+    let steps = 0;
+    for (let n = 0; n < 400; n++) {
+      src.step += 7; // the session's clock has no say in it
+      targets[age] = n;
+      view.update(src);
+      expect(status.textContent, `age ${n}`).toBe(n < STATUS_TRANSIENT_STEPS ? text : "");
+      if (status.textContent !== "") steps++;
+    }
+    expect(steps).toBe(180);
+    expect(status.writes).toBe(3); // empty, the text, empty again
+  });
+
+  it("is gone with the ball, and never shows outside play", () => {
+    for (const state of ["game-over", "bonus", "tilted"] as const) {
+      const m = moment();
+      Object.assign(m.targets, { clearAge: 5, sweepAge: 5, sweepValue: 5000, orbitAge: 5 });
+      m.src.state = state;
+      expect(shown(m), state).not.toMatch(/BANK|SWEEP|ORBIT/);
+    }
+    // The rules set the ages to -1 when the ball is lost. The value stays.
+    const m = moment();
+    m.targets.sweepValue = 5000;
+    expect(shown(m)).toBe("");
+  });
+
+  it("a sweep that clears the bank shows the bank, then what is left of its own 180 steps", () => {
+    const m = moment();
+    Object.assign(m.targets, { clearAge: 179, sweepAge: 120, sweepValue: 5000 });
+    expect(shown(m)).toBe("BANK CLEARED 12,000");
+    Object.assign(m.targets, { clearAge: 180, sweepAge: 121 });
+    expect(shown(m)).toBe("SWEEP 5,000");
+    Object.assign(m.targets, { clearAge: 239, sweepAge: 180 });
+    expect(shown(m)).toBe("");
+  });
+
+  it("would read SWEEP 10,000 for a sweep of three, 12 characters, which three targets never show", () => {
+    const m = moment();
+    Object.assign(m.targets, { sweepAge: 0, sweepValue: 10_000 });
+    expect(shown(m)).toBe("SWEEP 10,000");
+    expect(shown(m)).toHaveLength(12);
+    // In the game the third target of a sweep always clears the bank too.
+    m.targets.clearAge = 0;
+    expect(shown(m)).toBe("BANK CLEARED 12,000");
   });
 });
 

@@ -60,7 +60,8 @@
  * (06-13) are SAVE_LIT streaks on the same model, target sparks (09-14) TARGET_FACE ones.
  * Reward particles (06-13,
  * D-19): a glint stamps its color's baked star (`bakeStar`, one per glint color
- * per resize: FLASH_SENSOR rollover, INLANE_LIT inlane, SKILL_LIT skill shot, ORBIT_LIT orbit)
+ * per resize: FLASH_SENSOR rollover, INLANE_LIT inlane, SKILL_LIT skill shot, ORBIT_LIT orbit,
+ * TARGET_FACE cleared bank)
  * centered on it with side STAR_GLINT_M * (0.6 + 0.4 * age/life), never more
  * than STAR_GLINT_M; a mote is one disc of radius MOTE_RADIUS_M in the same
  * color; both at globalAlpha (1 - age/life)^2. Particles stay on under reduced
@@ -152,11 +153,13 @@ import {
   GLINT_ORBIT,
   GLINT_ROLLOVER,
   GLINT_SKILL,
+  GLINT_TARGET,
   MOTE_INLANE,
   MOTE_ORBIT,
   MOTE_RADIUS_M,
   MOTE_ROLLOVER,
   MOTE_SKILL,
+  MOTE_TARGET,
   RING,
   SPARK_BUMPER,
   SPARK_SAVE,
@@ -371,6 +374,7 @@ export class TableRenderer {
   private starInlane: Layer | null = null;
   private starSkill: Layer | null = null;
   private starOrbit: Layer | null = null;
+  private starTarget: Layer | null = null;
   private lampHalos: (Layer | null)[] = [];
   /** Side of each sprite in `lampHalos` (device px). */
   private lampHaloSides: number[] = [];
@@ -562,6 +566,7 @@ export class TableRenderer {
     this.starInlane = bakeStar(this.layers, INLANE_LIT, starPx);
     this.starSkill = bakeStar(this.layers, SKILL_LIT, starPx);
     this.starOrbit = bakeStar(this.layers, ORBIT_LIT, starPx);
+    this.starTarget = bakeStar(this.layers, TARGET_FACE, starPx);
     this.bakes++;
   }
 
@@ -1121,10 +1126,12 @@ export class TableRenderer {
     this.drawGlints(particles, a, GLINT_INLANE, this.starInlane);
     this.drawGlints(particles, a, GLINT_SKILL, this.starSkill);
     this.drawGlints(particles, a, GLINT_ORBIT, this.starOrbit);
+    this.drawGlints(particles, a, GLINT_TARGET, this.starTarget);
     this.drawMotes(particles, a, MOTE_ROLLOVER, FLASH_SENSOR);
     this.drawMotes(particles, a, MOTE_INLANE, INLANE_LIT);
     this.drawMotes(particles, a, MOTE_SKILL, SKILL_LIT);
     this.drawMotes(particles, a, MOTE_ORBIT, ORBIT_LIT);
+    this.drawMotes(particles, a, MOTE_TARGET, TARGET_FACE);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
   }

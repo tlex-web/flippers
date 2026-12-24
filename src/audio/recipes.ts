@@ -123,6 +123,39 @@ const TICK_ENV: EnvelopeSpec = { attack: 0.001, hold: 0, decay: 0.03 };
 /** Orbit hum: 0.45 s, with a soft start and end. */
 const HUM_ENV: EnvelopeSpec = { attack: 0.03, hold: 0.2, decay: 0.22 };
 
+/** A short note of the bank's fanfare: just over 0.1 s, so it dies away in the next one. */
+const BANK_NOTE_ENV: EnvelopeSpec = { attack: 0.003, hold: 0.04, decay: 0.06 };
+/** The fanfare's last note: it rings until 0.6 s after the cue. */
+const BANK_RING_ENV: EnvelopeSpec = { attack: 0.003, hold: 0.06, decay: 0.327 };
+/** The last note of a sweep: it ends 0.25 s after the cue. */
+const SWEEP_END_ENV: EnvelopeSpec = { attack: 0.003, hold: 0.04, decay: 0.137 };
+
+/**
+ * Note `n` of the bank's fanfare: a square wave through a 1600 Hz low-pass, 70 ms apart. The
+ * low-pass overshoots at each edge of the square, by about 3 dB (computed), so the notes are
+ * 3 dB down. The sounds then peak at the recipe's own level.
+ */
+function bankNote(freq: number, n: number, envelope: EnvelopeSpec): LayerSpec {
+  return {
+    ...note("square", freq, 0.07 * n, envelope, -3),
+    filter: { type: "lowpass", f0: 1600, q: 0.7 },
+  };
+}
+
+/** One of the dull clicks of a rising bank. */
+function resetClick(offset: number): LayerSpec {
+  return {
+    source: "noise",
+    f0: 0,
+    f1: 0,
+    sweep: 0,
+    filter: { type: "lowpass", f0: 700, q: 0.7 },
+    gainDb: 0,
+    offset,
+    envelope: { attack: 0.001, hold: 0, decay: 0.028 },
+  };
+}
+
 /** A sawtooth note through a fixed lowpass (the high-score fanfare). */
 function brassNote(freq: number, offset: number): LayerSpec {
   return {
@@ -663,5 +696,61 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     priority: "middle",
     levelFromStrength: true,
     idSemitones: Object.freeze({ 720: 0, 721: 2, 722: 4 }),
+  },
+
+  /** Two targets with one shot (phase 9, D-06): the first two notes of the bank's fanfare. */
+  sweep: {
+    peak: 0.45,
+    layers: [bankNote(440, 0, BANK_NOTE_ENV), bankNote(587, 1, SWEEP_END_ENV)],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  },
+
+  /**
+   * The bank is cleared (phase 9, D-25): four rising square notes, 440, 587, 784 and
+   * 1175 Hz, the last one ringing. High, because the bumpers are hit all the time and this
+   * is the biggest award of the new targets.
+   */
+  bankClear: {
+    peak: 0.5,
+    layers: [
+      bankNote(440, 0, BANK_NOTE_ENV),
+      bankNote(587, 1, BANK_NOTE_ENV),
+      bankNote(784, 2, BANK_NOTE_ENV),
+      bankNote(1175, 3, BANK_RING_ENV),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "high",
+    levelFromStrength: false,
+  },
+
+  /** Fallen targets rise (phase 9, D-05): three dull clicks over a sine from 90 to 160 Hz. */
+  bankReset: {
+    peak: 0.35,
+    layers: [
+      {
+        source: "osc",
+        wave: "sine",
+        f0: 90,
+        f1: 160,
+        sweep: 0.15,
+        gainDb: 0,
+        offset: 0,
+        envelope: { attack: 0.005, hold: 0.06, decay: 0.085 },
+      },
+      resetClick(0),
+      resetClick(0.03),
+      resetClick(0.06),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
   },
 });

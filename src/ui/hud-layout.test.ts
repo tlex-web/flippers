@@ -2,7 +2,12 @@
 import { describe, it, expect, vi } from "vitest";
 
 import indexHtml from "../../index.html?raw";
-import { ORBIT_POINTS, SKILL_SHOT_MAX_POINTS } from "../game/tuning";
+import {
+  BANK_CLEAR_POINTS,
+  ORBIT_POINTS,
+  SKILL_SHOT_MAX_POINTS,
+  SWEEP_THREE_POINTS,
+} from "../game/tuning";
 import { FlipperInput } from "../input/flipper-input";
 import { PlungerInput } from "../input/plunger-input";
 import { HUD_BAR_GAP_CSS } from "../render/view-transform";
@@ -46,6 +51,8 @@ const WORST: Record<StatusCode, number> = {
   skillShot: SKILL_SHOT_MAX_POINTS,
   bonus: 9_999_999_999_999,
   orbit: ORBIT_POINTS,
+  bankCleared: BANK_CLEAR_POINTS,
+  sweep: SWEEP_THREE_POINTS,
 };
 
 /** The number of code points in `s` (what a reader counts as characters). */
