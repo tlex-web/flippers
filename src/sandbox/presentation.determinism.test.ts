@@ -1,14 +1,12 @@
 import { beforeAll, describe, it, expect, vi } from "vitest";
 
-import { CollisionRouter } from "../app/collision-router";
 import { CueFeedback, CueQueue, CUE_KINDS, type CueKind } from "../app/cue-queue";
 import { AudioEngine } from "../audio/audio-engine";
 import { FakeAudioContext } from "../audio/test/fake-audio-context";
-import { FlipperController } from "../control/flipper-controller";
-import { isRestingInZone, PlungerController } from "../control/plunger-controller";
+import { isRestingInZone } from "../control/plunger-controller";
 import { bonusDurationSteps } from "../game/bonus";
-import { GameSession, type FlipperGate, type GameState, type SaveKind } from "../game/game-session";
-import { ReactiveElements } from "../game/reactive-elements";
+import type { GameState, SaveKind } from "../game/game-session";
+import { composeGame } from "../harness/compose-game";
 import { mulberry32 } from "../harness/prng";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
@@ -25,7 +23,7 @@ import { TableRenderer, type CanvasTarget, type FlashReader } from "../render/ta
 import { createRecordingContext, RecordingLayerFactory } from "../render/test/recording-context";
 import { computeView, tableBounds } from "../render/view-transform";
 import { FixedStepLoop } from "../sim/loop";
-import { PLUNGER_REST, PLUNGER_ZONE } from "../table/spec";
+import { PLUNGER_ZONE } from "../table/spec";
 import { BonusView, HINT_READY_ATTR, HudView, type AttrSink, type TextSink } from "../ui/hud";
 import { PresentationObserver } from "./presentation-observer";
 
@@ -39,21 +37,20 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * 06-14, D-23): attaching the whole presentation stack to the scripted Phase-6
  * game changes nothing in the simulation, with reduced motion on or off.
  *
- * The composition and the script (fixed keys plus reactions to session state
- * observed at the top of a fixed step) are copied from
- * `game.determinism.test.ts`, plus one KeyM press at step 2000 (every run gets
- * it; the bare run drains and ignores the mute edge). `play(frameMs, presented,
- * reducedMotion)` builds the `main.ts` composition; with `presented` it also
- * builds, in `main.ts` order, the CueQueue, the FlashTracker, the
- * EffectsTracker, CueFeedback (with the effects) as the 4th ReactiveElements
- * argument, ContactFlash, the PresentationObserver (with the effects as its
+ * The script (fixed keys plus reactions to session state observed at the top of a
+ * fixed step) is copied from `scripted-game.ts`, plus one KeyM press at step 2000
+ * (every run gets it; the bare run drains and ignores the mute edge). `play(frameMs,
+ * presented, reducedMotion)` builds the game of `main.ts` with the same `composeGame`
+ * (09 D-34); with `presented` it also builds, in `main.ts` order, the CueQueue, the
+ * FlashTracker, the EffectsTracker, CueFeedback (with the effects) as the feedback of the
+ * composition, ContactFlash, the PresentationObserver (with the effects as its
  * fx), the LampTracker over the reactive elements and the session, an
  * AudioEngine over a FakeAudioContext (unlocked before the first frame), a
  * TableRenderer over a recording context, and HudView (score, ball, status,
  * best, best attribute, hint attribute) and BonusView over counting text and
  * attribute sinks.
- * `onPostStep` runs main.ts's order (dispatch, reactive.service,
- * session.service, observer.observe, lamps.update, effects.tick, flash.tick).
+ * `onPostStep` runs main.ts's order (the game's `afterStep`, observer.observe,
+ * lamps.update, effects.tick, flash.tick).
  * Every frame then tallies the queued cue kinds, flushes them to audio,
  * interpolates balls and bats, draws a frame carrying the lamps, effects and
  * reducedMotion, and updates the HUD (dt = steps * FIXED_DT) and the bonus
@@ -219,52 +216,35 @@ function emptyTally(): Record<CueKind, number> {
   return t;
 }
 
-/** Build the `main.ts` composition, play the script at `frameMs`, sample the end. */
+/** Build the game of `main.ts` (`composeGame`), play the script at `frameMs`, sample the end. */
 function play(frameMs: number, presented: boolean, reducedMotion = false): Outcome {
   const world = new PlanckWorld();
 
   const input = new FlipperInput();
-  const controller = new FlipperController(world);
-
   const plungerInput = new PlungerInput();
-  const plunger = new PlungerController(world);
-
   const gameInput = new GameInput();
 
-  const router = new CollisionRouter(world);
-
-  const flippersByX = world
-    .getFlippers()
-    .slice()
-    .sort((a, b) => a.pivotX - b.pivotX);
-  const leftFlipperId = flippersByX[0]?.id ?? 0;
-  const rightFlipperId = flippersByX[1]?.id ?? leftFlipperId;
-
-  const flipperGate: FlipperGate = {
-    setEnabled(on: boolean): void {
-      controller.setEnabled(on);
-      if (!on) return;
-      if (input.isHeld("left")) controller.onPressEdge(leftFlipperId);
-      if (input.isHeld("right")) controller.onPressEdge(rightFlipperId);
-    },
-  };
-
-  const session = new GameSession(
-    world,
-    router,
-    { x: PLUNGER_REST.x, y: PLUNGER_REST.y },
-    flipperGate,
-    { plunger },
-  );
-
-  // Presentation (main.ts order): cues, flash, effects, CueFeedback into the
-  // rules, ContactFlash on the bus, the observer, the lamps, audio, the
-  // renderer, the HUD and the bonus overlay.
+  // Presentation (main.ts order): cues, flash, effects and CueFeedback, which the
+  // rules report to, then the game, then ContactFlash on the bus, the observer, the
+  // lamps, audio, the renderer, the HUD and the bonus overlay.
   const cues = presented ? new CueQueue() : null;
   const flash = presented ? new FlashTracker(maxElementId(world.getElements())) : null;
   const effects = presented ? new EffectsTracker(world.getElements()) : null;
   const cueFeedback = cues && flash && effects ? new CueFeedback(cues, flash, effects) : undefined;
-  const reactive = new ReactiveElements(world, router, session, cueFeedback, session);
+  const {
+    controller,
+    plunger,
+    router,
+    session,
+    reactive,
+    leftFlipperId,
+    rightFlipperId,
+    beforeStep,
+    afterStep,
+  } = composeGame(world, {
+    isHeld: (side) => input.isHeld(side),
+    ...(cueFeedback && { feedback: cueFeedback }),
+  });
   if (flash) new ContactFlash(router, flash);
   const drainId = world.getElements().find((e) => e.kind === "drain")?.id ?? -1;
   const observer =
@@ -318,36 +298,15 @@ function play(frameMs: number, presented: boolean, reducedMotion = false): Outco
 
   function onFixedStep(): void {
     const edges = input.drainEdges();
-    if (edges.leftPress) controller.onPressEdge(leftFlipperId);
-    if (edges.leftRelease) controller.onReleaseEdge(leftFlipperId);
-    if (edges.rightPress) controller.onPressEdge(rightFlipperId);
-    if (edges.rightRelease) controller.onReleaseEdge(rightFlipperId);
-    if (edges.leftPress || edges.rightPress) session.onFlipperPress();
-    controller.update();
-
     const pe = plungerInput.drainEdges();
-    plunger.applyEdges(
-      pe.press,
-      pe.release,
-      pe.cancel,
-      plungerInput.isHeld(),
-      session.activeBallId,
-    );
-    plunger.update();
-
+    const held = plungerInput.isHeld();
     const ge = gameInput.drainEdges();
-    if (ge.start && session.onStart()) reactive.resetLights();
-    if (ge.nudgeLeft) session.onNudge("left");
-    if (ge.nudgeRight) session.onNudge("right");
-    if (ge.nudgeUp) session.onNudge("up");
+    beforeStep(edges, pe, held, ge);
     // The bare run drains the mute edge and ignores it.
     if (ge.mute && audio) audio.toggleMute();
-    session.tick();
   }
   function onPostStep(): void {
-    router.dispatch();
-    reactive.service();
-    session.service();
+    afterStep();
     if (observer) observer.observe();
     if (lamps) lamps.update();
     if (effects) effects.tick();

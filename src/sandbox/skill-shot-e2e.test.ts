@@ -1,16 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { CollisionRouter } from "../app/collision-router";
-import { FlipperController } from "../control/flipper-controller";
-import { isRestingInZone, PlungerController } from "../control/plunger-controller";
-import { GameSession, type FlipperGate } from "../game/game-session";
-import { ReactiveElements } from "../game/reactive-elements";
+import { isRestingInZone, type PlungerController } from "../control/plunger-controller";
+import type { GameSession } from "../game/game-session";
+import type { ReactiveElements } from "../game/reactive-elements";
 import {
   PLUNGER_HINT_SETTLE_STEPS,
   ROLLOVER_POINTS,
   SKILL_SHOT_BASE_POINTS,
   SKILL_SHOT_ROTATE_STEPS,
 } from "../game/tuning";
+import { composeGame } from "../harness/compose-game";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
@@ -23,18 +22,16 @@ import {
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState, CollisionEvent } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { PLUNGER_REST, PLUNGER_ZONE } from "../table/spec";
+import { PLUNGER_ZONE } from "../table/spec";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
 // this file alone gets 30 s (05-REVIEW IN-07; the fast suites keep the default).
 vi.setConfig({ testTimeout: 30_000 });
 
 /**
- * The skill shot on the real table (plan 06-01, PLSH-05, D-01..D-05): the same
- * composition `main.ts` builds (game-e2e's makeGame) plus the two 06-01 seams,
- * the plunger passed to `GameSession` through `GameSessionOptions` and the
- * session passed to `ReactiveElements` as its rule hooks. Driven by synthetic
- * keys, no mocks.
+ * The skill shot on the real table (plan 06-01, PLSH-05, D-01..D-05): the game of
+ * `main.ts`, from the same `composeGame` (09 D-34), driven by synthetic keys, no
+ * mocks. No case presses a flipper.
  *
  * D-05 anchor: a release after exactly 61 charging steps (charge 0.7625) from a
  * settled ball on PLUNGER_REST sends the ball first to rollover 401. With 401 lit
@@ -108,44 +105,16 @@ interface Game {
   ball(): BallState;
 }
 
-/** Mirror of `main.ts`'s composition and step bodies, with the 06-01 seams. */
+/** The game of `main.ts` (`composeGame`), with a hook before each step and a switch watch. */
 function makeGame(): Game {
   const world = new PlanckWorld();
 
   const input = new FlipperInput();
-  const controller = new FlipperController(world);
-
   const plungerInput = new PlungerInput();
-  const plunger = new PlungerController(world);
-
   const gameInput = new GameInput();
-
-  const router = new CollisionRouter(world);
-
-  const flippersByX = world
-    .getFlippers()
-    .slice()
-    .sort((a, b) => a.pivotX - b.pivotX);
-  const leftFlipperId = flippersByX[0]?.id ?? 0;
-  const rightFlipperId = flippersByX[1]?.id ?? leftFlipperId;
-
-  const flipperGate: FlipperGate = {
-    setEnabled(on: boolean): void {
-      controller.setEnabled(on);
-      if (!on) return;
-      if (input.isHeld("left")) controller.onPressEdge(leftFlipperId);
-      if (input.isHeld("right")) controller.onPressEdge(rightFlipperId);
-    },
-  };
-
-  const session = new GameSession(
-    world,
-    router,
-    { x: PLUNGER_REST.x, y: PLUNGER_REST.y },
-    flipperGate,
-    { plunger },
-  );
-  const reactive = new ReactiveElements(world, router, session, undefined, session);
+  const { plunger, router, session, reactive, beforeStep, afterStep } = composeGame(world, {
+    isHeld: (side) => input.isHeld(side),
+  });
 
   const loop = new FixedStepLoop(world);
 
@@ -162,33 +131,8 @@ function makeGame(): Game {
     stepIndex++;
 
     const edges = input.drainEdges();
-    if (edges.leftPress) controller.onPressEdge(leftFlipperId);
-    if (edges.leftRelease) controller.onReleaseEdge(leftFlipperId);
-    if (edges.rightPress) controller.onPressEdge(rightFlipperId);
-    if (edges.rightRelease) controller.onReleaseEdge(rightFlipperId);
-    controller.update();
-
     const pe = plungerInput.drainEdges();
-    plunger.applyEdges(
-      pe.press,
-      pe.release,
-      pe.cancel,
-      plungerInput.isHeld(),
-      session.activeBallId,
-    );
-    plunger.update();
-
-    const ge = gameInput.drainEdges();
-    if (ge.start && session.onStart()) reactive.resetLights();
-    if (ge.nudgeLeft) session.onNudge("left");
-    if (ge.nudgeRight) session.onNudge("right");
-    if (ge.nudgeUp) session.onNudge("up");
-    session.tick();
-  }
-  function onPostStep(): void {
-    router.dispatch();
-    reactive.service();
-    session.service();
+    beforeStep(edges, pe, plungerInput.isHeld(), gameInput.drainEdges());
   }
 
   const game: Game = {
@@ -204,7 +148,7 @@ function makeGame(): Game {
       watching = true;
       first = null;
     },
-    frame: (deltaMs) => loop.advance(deltaMs, onFixedStep, onPostStep),
+    frame: (deltaMs) => loop.advance(deltaMs, onFixedStep, afterStep),
     ball: () => {
       const id = session.activeBallId;
       const b = world.getBalls().find((x) => x.id === id);

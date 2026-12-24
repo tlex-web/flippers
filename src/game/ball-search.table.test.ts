@@ -1,16 +1,19 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { CollisionRouter } from "../app/collision-router";
-import { FlipperController } from "../control/flipper-controller";
 import { reportActivity, type RunSetup } from "../harness/activity";
+import {
+  composeGame,
+  NO_FLIPPER_EDGES,
+  NO_GAME_EDGES,
+  NO_PLUNGER_EDGES,
+} from "../harness/compose-game";
 import { withV1LowerTable } from "../harness/v1-layout";
 import { FIXED_DT, V1_BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, BallState, Vec2 } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
 import { PLAYFIELD_CENTER_X, TABLE_SPEC } from "../table/spec";
-import { GameSession, type GameSessionOptions } from "./game-session";
-import { ReactiveElements } from "./reactive-elements";
+import type { GameSession, GameSessionOptions } from "./game-session";
 import { NUDGE_COOLDOWN_STEPS, TILT_FORFEIT_HOLD_STEPS, type NudgeDir } from "./tuning";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
@@ -35,11 +38,10 @@ vi.setConfig({ testTimeout: 30_000 });
  * stalled (GAME-02) and "a tilt costs only the current ball" was not delivered
  * (GAME-03).
  *
- * Everything drives the REAL `PlanckWorld` through the production
- * `FixedStepLoop`, in main.ts's order: `controller.update()`, then any latched
- * `session.onNudge(dir)`, then `session.tick()` at the top of each fixed step;
- * `router.dispatch()`, `reactive.service()`, `session.service()` after it. No
- * `Math.random`: every case is a fixed spawn and a fixed nudge schedule.
+ * Everything drives the REAL `PlanckWorld` through the production `FixedStepLoop` and
+ * the shared composition (`composeGame`, 09 D-34) with no key pressed but the nudges:
+ * it has a plunger, which nobody pulls. No `Math.random`: every case is a fixed spawn
+ * and a fixed nudge schedule.
  *
  * Teeth: the RED control runs the identical case with the ball search off and
  * must stay soft-locked, so the GREEN case cannot pass because the ball merely
@@ -81,26 +83,20 @@ interface PocketGame {
   readonly session: GameSession;
   /** Ball id of every drain event on the bus, in order. */
   readonly drainedIds: BallId[];
-  /** Run one fixed step, latching `nudge` (if given) before `session.tick()`. */
+  /** Run one fixed step, with the key of `nudge` (if given) going down on it. */
   step(nudge?: NudgeDir): void;
 }
 
-/** The main.ts composition on the v1.0 lower table, serving into the side's hinge pocket. */
+/** The game of main.ts (`composeGame`) on the v1.0 lower table, serving into the side's hinge pocket. */
 function makePocketGame(side: 0 | 1, options: GameSessionOptions): PocketGame {
   const world = new PlanckWorld({
     table: withV1LowerTable(TABLE_SPEC),
     ballRadius: STUCK_BALL.ballRadius,
   });
-  const controller = new FlipperController(world);
-  const router = new CollisionRouter(world);
-  const session = new GameSession(
-    world,
-    router,
-    sidePoint(POCKET_SPAWN, side),
-    { setEnabled: (on) => controller.setEnabled(on) },
-    options,
-  );
-  const reactive = new ReactiveElements(world, router, session, undefined, session);
+  const { router, session, beforeStep, afterStep } = composeGame(world, {
+    spawn: sidePoint(POCKET_SPAWN, side),
+    session: options,
+  });
   const loop = new FixedStepLoop(world);
 
   const drainedIds: BallId[] = [];
@@ -108,26 +104,21 @@ function makePocketGame(side: 0 | 1, options: GameSessionOptions): PocketGame {
     if (e.elementKind === "drain") drainedIds.push(e.ballId);
   });
 
-  let latched: NudgeDir | undefined;
-  const pre = (): void => {
-    controller.update();
-    if (latched !== undefined) session.onNudge(latched);
-    session.tick();
-  };
-  const post = (): void => {
-    router.dispatch();
-    reactive.service();
-    session.service();
-  };
+  let gameEdges = NO_GAME_EDGES;
+  const pre = (): void => beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, gameEdges);
 
   return {
     world,
     session,
     drainedIds,
     step(nudge?: NudgeDir): void {
-      latched = nudge;
-      const steps = loop.advance(FIXED_DT * 1000, pre, post);
-      latched = undefined;
+      gameEdges = {
+        ...NO_GAME_EDGES,
+        nudgeLeft: nudge === "left",
+        nudgeRight: nudge === "right",
+        nudgeUp: nudge === "up",
+      };
+      const steps = loop.advance(FIXED_DT * 1000, pre, afterStep);
       if (steps !== 1) throw new Error(`expected one fixed step, ran ${steps}`);
     },
   };

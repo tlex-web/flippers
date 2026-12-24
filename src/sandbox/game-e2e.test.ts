@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { CollisionRouter } from "../app/collision-router";
-import { FlipperController, type FlipperPhase } from "../control/flipper-controller";
-import { PlungerController } from "../control/plunger-controller";
+import type { FlipperController, FlipperPhase } from "../control/flipper-controller";
+import type { PlungerController } from "../control/plunger-controller";
 import { bonusDurationSteps } from "../game/bonus";
-import { GameSession, type FlipperGate, type GameSessionOptions } from "../game/game-session";
-import { ReactiveElements, type RuleHooks } from "../game/reactive-elements";
+import type { GameSession, GameSessionOptions } from "../game/game-session";
+import type { ReactiveElements, RuleHooks } from "../game/reactive-elements";
+import { composeGame } from "../harness/compose-game";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
@@ -28,17 +28,14 @@ import { formatScore, HudView, NEW_BEST_STATUS_STEPS, type TextSink } from "../u
 vi.setConfig({ testTimeout: 30_000 });
 
 /**
- * Headless no-mock proof of the whole game (plan 04-05, GAME-02): the same
- * composition `main.ts` builds, in the same order, with the same `onFixedStep`
- * and `onPostStep` bodies, driven by synthetic keys on the real table.
+ * Headless no-mock proof of the whole game (plan 04-05, GAME-02): the game of
+ * `main.ts`, from the same `composeGame` (09 D-34), driven by synthetic keys on the
+ * real table.
  *
- * Composition: a no-options `PlanckWorld` (TABLE_SPEC), `FlipperInput` and
- * `FlipperController` (before any ball, so both bats rest at motor 0),
- * `PlungerInput`, `PlungerController`, `GameInput`, `CollisionRouter`, the
- * flipper gate (controller.setEnabled plus the held-key re-press),
- * `GameSession` (serving at PLUNGER_REST), `ReactiveElements` and the real
- * `FixedStepLoop`. The flippers are never pressed, so every launched ball
- * eventually drains (the 04-03 dead-flipper energy bound).
+ * Around it: a no-options `PlanckWorld` (TABLE_SPEC), the three inputs, not attached
+ * to a window, and the real `FixedStepLoop`. The flippers are pressed only in the
+ * relay and stale-Shift cases, so every other launched ball eventually drains (the
+ * 04-03 dead-flipper energy bound).
  *
  * It also carries the real-world cases of the retired sandbox ball feed
  * (03-REVIEW CR-01) into a started game: the parked ball sits BELOW the drain
@@ -46,13 +43,11 @@ vi.setConfig({ testTimeout: 30_000 });
  * a launch at real render cadences keeps the same ball; and the IN-02 plunger
  * fix is proven live through `applyEdges` with `isHeld()`.
  *
- * Plan 06-05 (PLSH-06, D-12): `makeGame` has main.ts parity for the session
- * (the `{ plunger }` option, so the skill-shot lane freezes on a charge) and
- * the rule hooks (the session as `ReactiveElements`' fifth argument, so the
- * bonus counters and the skill shot are fed). Every drain now enters the
- * counted "bonus" state before the next serve or game over; `finishTally` runs
- * it out. No flipper press reaches `onFlipperPress()` here (the latch is 06-06),
- * so every tally runs its full counted length.
+ * Plan 06-05 (PLSH-06, D-12): every drain enters the counted "bonus" state before
+ * the next serve or game over; `finishTally` runs it out. A flipper press during a
+ * tally ends it, as in the browser (since 09-01; before, this file never told the
+ * session about a press). No case here presses a flipper during a tally, so every
+ * tally runs its full counted length.
  */
 
 /** Steps until a held charge reaches the cap (the clamp lands on this step). */
@@ -116,10 +111,9 @@ interface Game {
 }
 
 /**
- * Mirror of `main.ts`'s composition and step bodies. `options` are merged over
- * main.ts's `{ plunger }` (production defaults otherwise). `hooksFor` replaces
- * the rule hooks main.ts passes (the session itself), e.g. to deny the
- * center-post kickback so a drain falls to the backstop.
+ * The game of `main.ts`. `options` are merged over its `{ plunger }` (production
+ * defaults otherwise). `hooksFor` replaces the rule hooks (the session itself), e.g.
+ * to deny the center-post kickback so a drain falls to the backstop.
  */
 function makeGame(
   options: GameSessionOptions = {},
@@ -128,39 +122,23 @@ function makeGame(
   const world = new PlanckWorld();
 
   const input = new FlipperInput();
-  const controller = new FlipperController(world);
-
   const plungerInput = new PlungerInput();
-  const plunger = new PlungerController(world);
-
   const gameInput = new GameInput();
-
-  const router = new CollisionRouter(world);
-
-  const flippersByX = world
-    .getFlippers()
-    .slice()
-    .sort((a, b) => a.pivotX - b.pivotX);
-  const leftFlipperId = flippersByX[0]?.id ?? 0;
-  const rightFlipperId = flippersByX[1]?.id ?? leftFlipperId;
-
-  const flipperGate: FlipperGate = {
-    setEnabled(on: boolean): void {
-      controller.setEnabled(on);
-      if (!on) return;
-      if (input.isHeld("left")) controller.onPressEdge(leftFlipperId);
-      if (input.isHeld("right")) controller.onPressEdge(rightFlipperId);
-    },
-  };
-
-  const session = new GameSession(
-    world,
+  const {
+    controller,
+    plunger,
     router,
-    { x: PLUNGER_REST.x, y: PLUNGER_REST.y },
-    flipperGate,
-    { plunger, ...options },
-  );
-  const reactive = new ReactiveElements(world, router, session, undefined, hooksFor(session));
+    session,
+    reactive,
+    leftFlipperId,
+    rightFlipperId,
+    beforeStep,
+    afterStep,
+  } = composeGame(world, {
+    session: options,
+    isHeld: (side) => input.isHeld(side),
+    hooksFor,
+  });
 
   const loop = new FixedStepLoop(world);
 
@@ -173,33 +151,8 @@ function makeGame(
 
   function onFixedStep(): void {
     const edges = input.drainEdges();
-    if (edges.leftPress) controller.onPressEdge(leftFlipperId);
-    if (edges.leftRelease) controller.onReleaseEdge(leftFlipperId);
-    if (edges.rightPress) controller.onPressEdge(rightFlipperId);
-    if (edges.rightRelease) controller.onReleaseEdge(rightFlipperId);
-    controller.update();
-
     const pe = plungerInput.drainEdges();
-    plunger.applyEdges(
-      pe.press,
-      pe.release,
-      pe.cancel,
-      plungerInput.isHeld(),
-      session.activeBallId,
-    );
-    plunger.update();
-
-    const ge = gameInput.drainEdges();
-    if (ge.start && session.onStart()) reactive.resetLights();
-    if (ge.nudgeLeft) session.onNudge("left");
-    if (ge.nudgeRight) session.onNudge("right");
-    if (ge.nudgeUp) session.onNudge("up");
-    session.tick();
-  }
-  function onPostStep(): void {
-    router.dispatch();
-    reactive.service();
-    session.service();
+    beforeStep(edges, pe, plungerInput.isHeld(), gameInput.drainEdges());
   }
 
   const chute = world.getElements().find((el) => el.kind === "chute");
@@ -222,7 +175,7 @@ function makeGame(
     touchedIds,
     onFrame: null,
     frame: (deltaMs) => {
-      const steps = loop.advance(deltaMs, onFixedStep, onPostStep);
+      const steps = loop.advance(deltaMs, onFixedStep, afterStep);
       game.onFrame?.();
       return steps;
     },
