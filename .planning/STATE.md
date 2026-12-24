@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-06-PLAN.md
-last_updated: "2026-12-24T05:26:41.156Z"
+stopped_at: Completed 09-07-PLAN.md
+last_updated: "2026-12-24T05:58:17.934Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: a0850f035c8d1c2ea402cd8374a8401a60f53cfa
+state_head: 700d96e94cec18f1ffb4c4b7efbd543bb48e81df
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 32
+  completed_plans: 33
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 7 of 25
+Plan: 8 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -188,6 +188,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P04 | 7min | 2 tasks | 9 files |
 | Phase 09 P05 | 22min | 2 tasks | 33 files |
 | Phase 09 P06 | 20min | 2 tasks | 16 files |
+| Phase 09 P07 | 28min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -278,6 +279,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-06: The session calls one attached SessionTargets directly, in the same step and after its own work; composeGame attaches TableTargets
 - [Phase 09]: 09-06: SessionTargets has a sixth call, onReServe: the ball save's re-serve keeps the spinner lit and clears the bat touch of the orbits
 - [Phase 09]: 09-06: With targetRules: false TableTargets gets no router and the session no collaborator; no recorded ball pays an orbit or a lit turn, so the replays do not guard these rules
+- [Phase 09]: 09-07: The spinner line keeps its end at x 2.95: launches that fall back cross it from x 2.917 on, completing shots up to 2.930, so no shorter end separates them
+- [Phase 09]: 09-07: Turns of a launched ball are kept until it is clear of the chute, then paid at once, or lost when it falls back onto the plunger
+- [Phase 09]: 09-07: A ball in the chute (right of its wall and below the wall's top) forgets its bat touch, so no orbit would pay there
 
 ### Pending Todos
 
@@ -330,8 +334,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T05:26:39.826Z
-Stopped at: Completed 09-06-PLAN.md
+Last session: 2026-12-24T05:58:16.826Z
+Stopped at: Completed 09-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
