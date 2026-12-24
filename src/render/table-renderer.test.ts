@@ -10,6 +10,7 @@ import {
   FLASH_BUMPER as BUMPER_TIMING,
   FLASH_CUTOFF_TAUS,
   FLASH_EPS,
+  FLASH_TARGET as TARGET_TIMING,
   FlashTracker,
   maxElementId,
 } from "./flash";
@@ -40,6 +41,7 @@ import {
   SPARK_BUMPER,
   SPARK_SAVE,
   SPARK_SLING,
+  SPARK_TARGET,
 } from "./particles";
 import {
   BALL_GLINT,
@@ -53,6 +55,7 @@ import {
   FLASH_BUMPER,
   FLASH_FLIPPER,
   FLASH_SENSOR,
+  FLASH_TARGET,
   FLASH_WALL,
   INLANE_LIT,
   LAMP_HOTSPOT,
@@ -64,6 +67,7 @@ import {
   SLING_RUBBER,
   SPINNER_COIL,
   SPINNER_PLATE,
+  TARGET_FACE,
 } from "./palette";
 import {
   HALO_SCALE,
@@ -758,6 +762,51 @@ describe("TableRenderer flash pass (RND-03, T-05-15)", () => {
     flash.record(0, CONTACT_FLASH_PEAK);
     rig.renderer.draw(frameOf(rig.world, { flash }));
     expect(styledCalls(rig.rec, "fillStyle", FLASH_FLIPPER, "fill")).toBe(before + 1);
+  });
+});
+
+describe("TableRenderer drop target flash (09-14, D-22, D-24)", () => {
+  it("a hit target flashes on its face alone, source-over, holds 2 steps and fades with tau 8", () => {
+    const rig = makeRig();
+    const flash = trackerFor(rig.world);
+    flash.record(721, 1);
+    flash.tick();
+    for (let age = 0; age <= 35; age++) {
+      rig.rec.clear();
+      rig.renderer.draw(frameOf(rig.world, { flash }));
+      const level = flash.level(721, 0, TARGET_TIMING);
+      expect(level).toBeCloseTo(age <= 2 ? 1 : age < 34 ? Math.exp(-(age - 2) / 8) : 0, 12);
+      const strokes = styledCalls(rig.rec, "strokeStyle", FLASH_TARGET, "stroke");
+      expect(strokes, `age ${age}`).toBe(level > 0 ? 1 : 0);
+      // Orange added to orange would turn yellow (09-UI-SPEC, "2. Drop targets").
+      expect(setsLighter(rig.rec)).toBe(false);
+      flash.tick();
+      if (strokes === 0) continue;
+      const at = callAfterSet(rig.rec, "strokeStyle", FLASH_TARGET, "stroke");
+      expect(stateAt(rig.rec, at, "globalAlpha", 1)).toBe(level);
+      expect(stateAt(rig.rec, at, "globalCompositeOperation", "source-over")).toBe("source-over");
+      expect(stateAt(rig.rec, at, "lineWidth", 0)).toBe(0.03);
+      expect(stateAt(rig.rec, at, "lineCap", "")).toBe("round");
+      const from = lastCallBefore(rig.rec, at, "moveTo")?.args as number[];
+      const to = lastCallBefore(rig.rec, at, "lineTo")?.args as number[];
+      [0.055, 2.41 + 0.035].forEach((v, i) => expect(from[i]).toBeCloseTo(v, 12));
+      [0.055, 2.41 + 0.165].forEach((v, i) => expect(to[i]).toBeCloseTo(v, 12));
+      expect(rig.rec.ctx.globalAlpha).toBe(1);
+    }
+  });
+
+  it("is drawn after the other flashes and before the bats, one mark per target", () => {
+    const rig = makeRig();
+    const flash = trackerFor(rig.world);
+    for (const id of [202, 720, 721, 722]) flash.record(id, 1);
+    rig.renderer.draw(frameOf(rig.world, { flash }));
+    expect(rig.rec.sets("strokeStyle").filter((s) => s.value === FLASH_TARGET)).toHaveLength(3);
+    const at = callAfterSet(rig.rec, "strokeStyle", FLASH_TARGET, "stroke");
+    const halo = haloDraws(rig)[0];
+    expect(halo && rig.rec.log.indexOf(halo)).toBeLessThan(at);
+    expect(stateAt(rig.rec, at, "globalCompositeOperation", "")).toBe("source-over");
+    const firstBat = rig.rec.log.findIndex((e) => e.kind === "call" && e.name === "rotate");
+    expect(at).toBeLessThan(firstBat);
   });
 });
 
@@ -1962,6 +2011,24 @@ describe("TableRenderer reward particles (plan 06-13, D-19, D-24)", () => {
       colors.push(stateAt(rig.rec, i, "strokeStyle", "") as string);
     });
     expect(colors).toEqual([SAVE_LIT, SAVE_LIT]);
+    expectCleanPass(rig);
+  });
+
+  it("a live target spark draws one TARGET_FACE streak under lighter (09-14)", () => {
+    const rig = makeRig();
+    const pool = new ParticlePool();
+    pool.emitSpark(SPARK_TARGET, 0.07, 2.5, 1, 0, 0, 2, 2, 0.3, 0.3);
+    pool.emitSpark(SPARK_TARGET, 0.07, 2.5, 0.8, -0.6, 0, 1.5, 1.5, 0.3, 0.3);
+    pool.tick();
+    rig.renderer.draw(frameOf(rig.world, { effects: particleEffects(pool), alpha: 0.5 }));
+    const { start } = particlePass(rig.rec);
+    const colors: string[] = [];
+    rig.rec.log.forEach((e, i) => {
+      if (i <= start || e.kind !== "call" || e.name !== "stroke") return;
+      expect(stateAt(rig.rec, i, "globalCompositeOperation", "source-over")).toBe("lighter");
+      colors.push(stateAt(rig.rec, i, "strokeStyle", "") as string);
+    });
+    expect(colors).toEqual([TARGET_FACE, TARGET_FACE]);
     expectCleanPass(rig);
   });
 

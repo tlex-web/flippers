@@ -6,7 +6,8 @@
  * layer and rebuilds the cached gradients. `draw(frame)` fills the backing with
  * BG_BOTTOM at identity, blits that layer with one `drawImage` at the shake
  * offset, sets the shaken world transform and draws only what moves, in this
- * order: insert lamps, element flashes, the spinner plate (09-08), the ball-save post
+ * order: insert lamps, element flashes, the hit flash of a drop target (09-14), the spinner
+ * plate (09-08), the ball-save post
  * flourish, both bats at their interpolated angles, the plunger and its charge meter, one
  * baked soft shadow per ball (PLSH-03, D-20), every ball at its interpolated position and,
  * last, the impact particles.
@@ -56,7 +57,8 @@
  * wide, at globalAlpha (1 - age/life)^2; a ring is an arc of radius
  * size * (1 + age/life) (1.0R to 2.0R, under HALO_SCALE) whose width goes
  * RING_WIDTH_START_M to RING_WIDTH_END_M at 0.9 * (1 - age/life)^2. Save sparks
- * (06-13) are SAVE_LIT streaks on the same model. Reward particles (06-13,
+ * (06-13) are SAVE_LIT streaks on the same model, target sparks (09-14) TARGET_FACE ones.
+ * Reward particles (06-13,
  * D-19): a glint stamps its color's baked star (`bakeStar`, one per glint color
  * per resize: FLASH_SENSOR rollover, INLANE_LIT inlane, SKILL_LIT skill shot, ORBIT_LIT orbit)
  * centered on it with side STAR_GLINT_M * (0.6 + 0.4 * age/life), never more
@@ -123,6 +125,7 @@ import {
   FLASH_FLIPPER,
   FLASH_SENSOR,
   FLASH_SLING,
+  FLASH_TARGET,
   FLASH_WALL,
   FLIPPER_BODY,
   INLANE_LIT,
@@ -140,6 +143,7 @@ import {
   SLING_RUBBER,
   SPINNER_COIL,
   SPINNER_PLATE,
+  TARGET_FACE,
 } from "./palette";
 import {
   GLINT_INLANE,
@@ -155,6 +159,7 @@ import {
   SPARK_BUMPER,
   SPARK_SAVE,
   SPARK_SLING,
+  SPARK_TARGET,
   type ParticlePool,
 } from "./particles";
 import {
@@ -257,6 +262,14 @@ interface FlashPath {
   readonly lineWidth: number;
 }
 
+/** A drop target, from its element (m): the line on its front, inset by half its width. */
+interface TargetFace {
+  readonly id: number;
+  readonly x: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
 const TAU = Math.PI * 2;
 const HALF_PI = Math.PI / 2;
 
@@ -312,6 +325,9 @@ const COIL_LINES = 5;
 const COIL_LINE_M = 0.014;
 const COIL_PITCH_M = (2 * PLATE_HALF_WIDTH_M) / (COIL_LINES + 1);
 
+/** Width of the bright line on a drop target's front (m, 09-UI-SPEC "2. Drop targets"). */
+const TARGET_FACE_M = 0.03;
+
 export class TableRenderer {
   private readonly canvas: CanvasTarget;
   private readonly ctx: CanvasRenderingContext2D;
@@ -328,6 +344,7 @@ export class TableRenderer {
   private readonly flashFaces: readonly FlashFace[];
   private readonly flashSensors: readonly FlashSensor[];
   private readonly flashPaths: readonly FlashPath[];
+  private readonly targetFaces: readonly TargetFace[];
   private readonly maxBumperRadius: number;
   /** The "post" element's bar, the sensor's own field (null without one). */
   private readonly postBar: Bar | null;
@@ -411,6 +428,7 @@ export class TableRenderer {
     const faces: FlashFace[] = [];
     const sensors: FlashSensor[] = [];
     const paths: FlashPath[] = [];
+    const targets: TargetFace[] = [];
     let maxR = 0;
     for (const el of this.elements) {
       if (el.mount) continue;
@@ -433,6 +451,19 @@ export class TableRenderer {
           sensors.push({ el, mx: m.x, my: m.y });
           break;
         }
+        case "target": {
+          // From the wall to the front, down it and back (`dropTarget` in spec.ts).
+          const [, top, bottom] = el.vertices;
+          if (!top || !bottom) break;
+          const inset = TARGET_FACE_M / 2;
+          targets.push({
+            id: el.id,
+            x: top.x - inset,
+            top: top.y + inset,
+            bottom: bottom.y - inset,
+          });
+          break;
+        }
         case "drain":
           paths.push({ el, color: FLASH_DRAIN, lineWidth: RUBBER_LINE_M });
           break;
@@ -448,6 +479,7 @@ export class TableRenderer {
     this.flashFaces = faces;
     this.flashSensors = sensors;
     this.flashPaths = paths;
+    this.targetFaces = targets;
     this.maxBumperRadius = maxR;
   }
 
@@ -560,6 +592,7 @@ export class TableRenderer {
 
     if (frame.lamps) this.drawLamps(frame.lamps, frame.alpha);
     if (frame.flash) this.drawFlashes(frame.flash, frame.alpha, frame.flipperAngles);
+    if (frame.flash) this.drawTargetFlashes(frame.flash, frame.alpha);
     if (frame.targets) this.drawSpinner(frame, frame.targets, reduced);
     if (frame.lamps) this.drawPost(frame.lamps, frame.alpha);
     this.drawFlippers(frame.flipperAngles);
@@ -660,6 +693,36 @@ export class TableRenderer {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
     }
+  }
+
+  /**
+   * The hit flash of every drop target whose level is above FLASH_EPS (09-14): the line on
+   * its front in FLASH_TARGET at that level, at the place where it stood. Not a part of
+   * `drawFlashes`, because it is drawn source-over: under "lighter", orange added to orange
+   * turns yellow (09-UI-SPEC). Ends source-over at alpha 1.
+   */
+  private drawTargetFlashes(flash: FlashReader, alpha: number): void {
+    const ctx = this.ctx;
+    for (let i = 0; i < this.targetFaces.length; i++) {
+      const face = this.targetFaces[i];
+      if (!face) continue;
+      const level = flash.level(face.id, alpha, FLASH_TIMING.target);
+      if (!(level > FLASH_EPS)) continue;
+      ctx.globalAlpha = level < 1 ? level : 1;
+      this.strokeFace(face, FLASH_TARGET);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /** The round-capped line on a drop target's front, in `color`. */
+  private strokeFace(face: TargetFace, color: string): void {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    ctx.moveTo(face.x, face.top);
+    ctx.lineTo(face.x, face.bottom);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = TARGET_FACE_M;
+    ctx.stroke();
   }
 
   /**
@@ -1005,8 +1068,8 @@ export class TableRenderer {
   }
 
   /**
-   * The particle pass (D-19): under "lighter", rings then bumper, sling and
-   * save sparks, then the reward glints and motes, each kind's color assigned
+   * The particle pass (D-19): under "lighter", rings then bumper, sling, save and
+   * target sparks, then the reward glints and motes, each kind's color assigned
    * once. Index loops over the pool's typed arrays; no allocation, gradient,
    * blur or text. Ends source-over at alpha 1.
    */
@@ -1021,6 +1084,8 @@ export class TableRenderer {
     this.drawSparks(particles, a, SPARK_SLING);
     ctx.strokeStyle = SAVE_LIT;
     this.drawSparks(particles, a, SPARK_SAVE);
+    ctx.strokeStyle = TARGET_FACE;
+    this.drawSparks(particles, a, SPARK_TARGET);
     this.drawGlints(particles, a, GLINT_ROLLOVER, this.starRollover);
     this.drawGlints(particles, a, GLINT_INLANE, this.starInlane);
     this.drawGlints(particles, a, GLINT_SKILL, this.starSkill);

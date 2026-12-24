@@ -35,6 +35,7 @@ const ELEMENT_ID: Readonly<Record<CueKind, number>> = {
   bonusTick: -1,
   spin: 730,
   orbit: 740,
+  target: 720,
 };
 
 interface Voiced {
@@ -279,9 +280,45 @@ describe('the hum of a paid orbit (09-10, 09-UI-SPEC "Sound Contract")', () => {
   });
 });
 
+describe('the clack of a dropped target (09-14, 09-UI-SPEC "Sound Contract")', () => {
+  const { layers, ...clack } = RECIPES.target;
+
+  it("is noise through a 1300 Hz band-pass for 50 ms over a sine that falls from 240 to 120 Hz", () => {
+    const [click, body] = layers;
+    expect(layers).toHaveLength(2);
+    expect([click?.source, click?.filter]).toEqual([
+      "noise",
+      { type: "bandpass", f0: 1300, q: 2.5 },
+    ]);
+    expect([body?.source, body?.wave, body?.f0, body?.f1]).toEqual(["osc", "sine", 240, 120]);
+    const length = (e = click?.envelope): number => (e ? e.attack + e.hold + e.decay : NaN);
+    expect(length()).toBeCloseTo(0.05, 12);
+    expect(length(body?.envelope)).toBeCloseTo(0.1, 12);
+  });
+
+  it("follows the strength of the hit, at the level of a hit, three at a time", () => {
+    expect(clack).toEqual({
+      peak: 0.6,
+      maxSemitones: 0,
+      jitterCents: 20,
+      cap: 3,
+      priority: "middle",
+      levelFromStrength: true,
+      idSemitones: { 720: 0, 721: 2, 722: 4 },
+    });
+  });
+
+  it("gets 0, 2 and 4 semitones higher from the top target to the bottom one", () => {
+    const pitch = (id: number): number => firstFreq(oscillators(voice("target", 0.7, id))[0]);
+    expect(pitch(720)).toBeCloseTo(240, 9);
+    expect(pitch(721) / pitch(720)).toBeCloseTo(semitoneRatio(2), 9);
+    expect(pitch(722) / pitch(720)).toBeCloseTo(semitoneRatio(4), 9);
+  });
+});
+
 describe("per-element pitch maps cover TABLE_SPEC (05-REVIEW IN-05)", () => {
   /** Every TABLE_SPEC id of one element kind. */
-  const idsOf = (kind: "bumper" | "flipper"): number[] =>
+  const idsOf = (kind: "bumper" | "flipper" | "target"): number[] =>
     TABLE_SPEC.filter((el) => el.kind === kind).map((el) => el.id);
 
   it("every bumper id has its own, distinct pitch offset", () => {
@@ -290,6 +327,14 @@ describe("per-element pitch maps cover TABLE_SPEC (05-REVIEW IN-05)", () => {
     expect(bumpers.length).toBeGreaterThan(1);
     for (const id of bumpers) expect(map[id], `bumper ${id}`).toBeTypeOf("number");
     expect(new Set(bumpers.map((id) => map[id])).size).toBe(bumpers.length);
+  });
+
+  it("every drop target id has its own, distinct pitch offset (09-14)", () => {
+    const map = RECIPES.target.idSemitones ?? {};
+    const targets = idsOf("target");
+    expect(targets).toHaveLength(3);
+    for (const id of targets) expect(map[id], `target ${id}`).toBeTypeOf("number");
+    expect(new Set(targets.map((id) => map[id])).size).toBe(3);
   });
 
   it("every flipper id has a distinct offset for both flipper cues", () => {

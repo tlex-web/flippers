@@ -626,4 +626,42 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     priority: "middle",
     levelFromStrength: false,
   },
+
+  /**
+   * A dropped target (phase 9, D-25): a metal clack, 50 ms of noise through a 1300 Hz
+   * band-pass over a sine that falls from 240 to 120 Hz. The band-pass lets only a small
+   * part of the noise through, so the sine is 6 dB down, or it would cover the clack. Two
+   * semitones higher from each target to the next one down.
+   */
+  target: {
+    peak: 0.6,
+    layers: [
+      {
+        source: "noise",
+        f0: 0,
+        f1: 0,
+        sweep: 0,
+        filter: { type: "bandpass", f0: 1300, q: 2.5 },
+        gainDb: 0,
+        offset: 0,
+        envelope: { attack: 0.001, hold: 0, decay: 0.049 },
+      },
+      {
+        source: "osc",
+        wave: "sine",
+        f0: 240,
+        f1: 120,
+        sweep: 0.1,
+        gainDb: -6,
+        offset: 0,
+        envelope: { attack: 0.001, hold: 0, decay: 0.099 },
+      },
+    ],
+    maxSemitones: 0,
+    jitterCents: 20,
+    cap: 3,
+    priority: "middle",
+    levelFromStrength: true,
+    idSemitones: Object.freeze({ 720: 0, 721: 2, 722: 4 }),
+  },
 });

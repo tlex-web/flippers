@@ -89,6 +89,8 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
   router.register(({ elementKind: kind, elementId }) => {
     if (kind === "bumper" || kind === "slingshot") session.onSwitch(kind, elementId);
   });
+  /** What the feedback heard of a dropped target, and what was written down just before. */
+  const struck: { hit: readonly number[]; after: readonly unknown[] | undefined }[] = [];
   const targets = new TableTargets(
     {
       getElements: () => elements,
@@ -110,6 +112,7 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
     {
       onSpin: (id, rate, lit) => void log.push(["spin", id, rate, lit]),
       onOrbit: (id) => void log.push(["orbit", id]),
+      onTarget: (...hit) => void struck.push({ hit, after: log.at(-1) }),
     },
   );
   /** The same rules, as the session calls them. */
@@ -161,6 +164,7 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
     session,
     balls,
     log,
+    struck,
     gate,
     callsWhileDispatching,
     touch,
@@ -723,6 +727,31 @@ describe("TableTargets: a hit drops a target (09-09, TARG-01, D-01, D-02)", () =
     rig.run(2000);
     expect(rig.log).toHaveLength(3);
     expect(upNow(rig.targets)).toEqual([true, false, true]);
+  });
+
+  it("tells the feedback the hit's impulse and place, after the points and the rule hook (09-14, D-24)", () => {
+    const rig = makeRig(WITH_BANK);
+    const [low, high] = [hitOn(722, 3), hitOn(720, 6)];
+    rig.send(low, high, hitOn(722, 9)); // the first hit on a target is the one that counts
+    expect(rig.struck).toEqual([]);
+    rig.run(1);
+    expect(rig.struck).toEqual([
+      {
+        hit: [720, high.normalImpulse, high.point.x, high.point.y],
+        after: ["switch", "target", 720, false],
+      },
+      {
+        hit: [722, low.normalImpulse, low.point.x, low.point.y],
+        after: ["switch", "target", 722, false],
+      },
+    ]);
+    // A hit on a fallen target, a brush and a hit while tilted say nothing.
+    rig.send(hitOn(720), hitOn(721, 1.49), hitOn(721, 5, 0.31));
+    rig.run(3);
+    rig.gate.live = false;
+    rig.send(hitOn(721));
+    rig.run(3);
+    expect(rig.struck).toHaveLength(2);
   });
 
   it("makes no call to the world while events are dispatched", () => {

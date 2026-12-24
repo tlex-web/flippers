@@ -126,6 +126,10 @@ export const SPINNER_COIL = "#4a2f22";
 export const ORBIT_LIT = "#35d05a";
 /** Orbit arrow, unlit lens. */
 export const ORBIT_UNLIT = "#1c5a2a";
+/** Front of a standing drop target, and the sparks of a hit on it: hit it. */
+export const TARGET_FACE = "#ff7a1f";
+/** Hit flash on the front of a drop target. */
+export const FLASH_TARGET = "#ffd0b0";
 
 /** Line widths (meters; drawn after the world transform). */
 /** Bright wall and chute line. */

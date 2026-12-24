@@ -34,7 +34,7 @@
  * Drop bank (plan 09-09, TARG-01, D-01, D-02): a real hit on the front of a standing target
  * drops it. The bus listener only records the hit. `service()` then handles the hits of the
  * step in ascending element id: it switches the target off in the engine, pays its points
- * and tells the rule hook. The rules themselves are `DropBank`'s.
+ * and tells the rule hook, then the feedback (09-14). The rules themselves are `DropBank`'s.
  *
  * The bank rises (TARG-02, D-05) 90 steps after its last target fell, for each new ball and
  * at the end of the game, so the attract mode shows it standing. Never into a ball: any
@@ -86,6 +86,12 @@ export interface TargetFeedback {
   onSpin(elementId: number, rate: number, lit: boolean): void;
   /** A paid shot up the orbit lane with line `elementId`. */
   onOrbit(elementId: number): void;
+  /**
+   * Drop target `elementId` was hit and fell (09-14): the normal impulse of that hit
+   * (kg·m/s) and the contact point (m). Optional, because the probes in `src/harness` only
+   * count spins and orbits. Clears, sweeps and resets have no call: their counters say it.
+   */
+  onTarget?(elementId: number, normalImpulse: number, px: number, py: number): void;
 }
 
 /** Default feedback: does nothing. Module-level and frozen, shared by all. */
@@ -324,7 +330,8 @@ export class TableTargets implements SessionTargets {
 
   /**
    * Raise the bank when it is due and no ball is in the way, then drop the targets that were
-   * hit in this step, in ascending element id: target, then clear, then sweep points.
+   * hit in this step, in ascending element id: target, then clear, then sweep points, then
+   * the rule hook and the feedback.
    */
   private serviceBank(balls: readonly BallState[]): void {
     if (this.bank.tick(this.isBankClear(balls))) this.switchTargets();
@@ -338,6 +345,7 @@ export class TableTargets implements SessionTargets {
       if (points.clear > 0) this.gate.award(points.clear);
       if (points.sweep > 0) this.gate.award(points.sweep);
       this.hooks.onSwitch("target", target.id, false);
+      this.feedback.onTarget?.(target.id, target.impulse, target.x, target.y);
     }
   }
 

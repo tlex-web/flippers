@@ -189,6 +189,7 @@ describe("CueFeedback (AUD-01/RND-03)", () => {
       onKick: () => told.push("kick"),
       onSensor: () => told.push("sensor"),
       onOrbit: (id) => told.push(`orbit ${id}`),
+      onTarget: () => told.push("target"),
     });
     fb.onOrbit(741);
     expect(q.size).toBe(1);
@@ -198,14 +199,37 @@ describe("CueFeedback (AUD-01/RND-03)", () => {
     expect(() => new CueFeedback(q).onOrbit(740)).not.toThrow();
   });
 
+  it("onTarget pushes one target cue as strong as the hit, one flash and one call to the effects (09-14, D-24)", () => {
+    const q = new CueQueue();
+    const flash = new SpyFlash();
+    const told: (readonly unknown[])[] = [];
+    const fx = {
+      onKick: () => void told.push(["kick"]),
+      onSensor: () => void told.push(["sensor"]),
+      onOrbit: () => void told.push(["orbit"]),
+      onTarget: (...args: readonly unknown[]) => void told.push(args),
+    };
+    const fb = new CueFeedback(q, flash, fx);
+    fb.onTarget(721, FULL / 2, 0.07, 2.5);
+    expect(q.size).toBe(1);
+    expect(q.at(0)).toEqual({ kind: "target", elementId: 721, strength: 0.5 });
+    expect(flash.records).toEqual([[721, 0.5]]);
+    expect(told).toEqual([[721, 0.5, 0.07, 2.5]]);
+    // The softest hit that drops a target is still seen, and heard as soft as it was.
+    fb.onTarget(720, FULL * 0.1, 0.07, 2.2);
+    expect(q.at(1)?.strength).toBeCloseTo(0.1, 12);
+    expect(flash.records[1]).toEqual([720, KICK_FLASH_FLOOR]);
+    expect(() => new CueFeedback(q).onTarget(722, FULL, 0, 0)).not.toThrow();
+  });
+
   it("the id of a lit turn is 731, and no table element has it", () => {
     expect(LIT_SPIN_CUE_ID).toBe(731);
     expect(TABLE_SPEC.map((el) => el.id)).not.toContain(LIT_SPIN_CUE_ID);
   });
 
-  it("CUE_KINDS holds 20 distinct kinds and none is wall or chute (D-03)", () => {
-    expect(CUE_KINDS).toHaveLength(20);
-    expect(new Set(CUE_KINDS).size).toBe(20);
+  it("CUE_KINDS holds 21 distinct kinds and none is wall or chute (D-03)", () => {
+    expect(CUE_KINDS).toHaveLength(21);
+    expect(new Set(CUE_KINDS).size).toBe(21);
     const kinds: readonly string[] = CUE_KINDS;
     expect(kinds).not.toContain("wall");
     expect(kinds).not.toContain("chute");

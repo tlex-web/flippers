@@ -6,7 +6,12 @@ import { FakeAudioContext } from "../audio/test/fake-audio-context";
 import { isRestingInZone } from "../control/plunger-controller";
 import { bonusDurationSteps } from "../game/bonus";
 import type { GameState, SaveKind } from "../game/game-session";
-import { composeGame } from "../harness/compose-game";
+import {
+  composeGame,
+  NO_FLIPPER_EDGES,
+  NO_GAME_EDGES,
+  NO_PLUNGER_EDGES,
+} from "../harness/compose-game";
 import { mulberry32 } from "../harness/prng";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
@@ -682,6 +687,62 @@ describe("an orbit that pays, with its arrows, hum, glint and text attached", ()
     const orbits = playedAlike(ABOVE_RIGHT_BAT, "orbit");
     // Another ball size takes another way off the bat.
     if (BALL_RADIUS_M === 0.1) expect(orbits).toBe(1);
+  });
+});
+
+/** Here a flip drives the ball against the drop bank (09-14, TARG-01). */
+describe("a target that drops, with its flash, sparks, clack and shake attached", () => {
+  const ABOVE_RIGHT_BAT: Vec2 = { x: 1.57, y: 4.9 };
+
+  it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
+    const hits = playedAlike(ABOVE_RIGHT_BAT, "target");
+    // Another ball size takes another way off the bat.
+    if (BALL_RADIUS_M === 0.1) expect(hits).toBeGreaterThan(0);
+  });
+
+  it("one hit is one cue, one flash, one burst of sparks and one push, and a brush is none", () => {
+    const world = new PlanckWorld();
+    const cues = new CueQueue();
+    const flash = new FlashTracker(maxElementId(world.getElements()));
+    const effects = new EffectsTracker(world.getElements());
+    const flashes = vi.spyOn(flash, "record");
+    const trauma = vi.spyOn(effects.shake, "addTrauma");
+    const feedback = new CueFeedback(cues, flash, effects);
+    const game = composeGame(world, {
+      spawn: { x: 0.5, y: 2.51 },
+      feedback,
+      targetFeedback: feedback,
+    });
+    new ContactFlash(game.router, flash);
+    const touched: number[] = [];
+    game.router.register((e) => {
+      if (e.elementKind === "target") touched.push(e.elementId);
+    });
+    const step = (start = false): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, start });
+      world.step(FIXED_DT);
+      game.afterStep();
+    };
+    step(true);
+    // A brush first: the ball leans on the front of 721 and rolls down it.
+    world.removeBall(game.session.activeBallId);
+    const slow = world.addBall({ x: 0.07 + BALL_RADIUS_M + 0.003, y: 2.45, vx: -0.3 });
+    for (let i = 0; i < 12; i++) step();
+    expect(touched).toContain(721);
+    expect([cues.size, flashes.mock.calls.length, trauma.mock.calls.length]).toEqual([0, 0, 0]);
+    expect(effects.particles.aliveCount()).toBe(0);
+    world.removeBall(slow);
+
+    world.addBall({ x: 0.5, y: 2.51, vx: -8 });
+    for (let i = 0; i < 12; i++) step();
+    expect(game.targets.isTargetUp(721)).toBe(false);
+    expect(cues.size).toBe(1);
+    const { kind, elementId, strength = NaN } = cues.at(0) ?? {};
+    expect([kind, elementId]).toEqual(["target", 721]);
+    expect(strength).toBeGreaterThan(0.5);
+    expect(flashes.mock.calls).toEqual([[721, strength]]);
+    expect(trauma.mock.calls).toEqual([[0.06 * strength]]);
+    expect(effects.particles.aliveCount()).toBe(Math.round(5 + 3 * strength));
   });
 });
 

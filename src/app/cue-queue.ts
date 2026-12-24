@@ -48,9 +48,10 @@ export type CueKind =
   | "highScore"
   | "bonusTick"
   | "spin"
-  | "orbit";
+  | "orbit"
+  | "target";
 
-/** All 20 cue kinds, for exhaustive tests. */
+/** All 21 cue kinds, for exhaustive tests. */
 export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "bumper",
   "slingshot",
@@ -72,6 +73,7 @@ export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "bonusTick",
   "spin",
   "orbit",
+  "target",
 ]);
 
 /** One recorded cue, as the render frame reads it. */
@@ -97,7 +99,7 @@ const SPIN_REF_RATE = SPINNER_RATE_PER_SPEED * SPINNER_MAX_SPEED;
  */
 export const LIT_SPIN_CUE_ID = 731;
 
-/** A soft registered kick still flashes at least this strong. */
+/** A soft registered kick, or a soft hit on a drop target, still flashes at least this strong. */
 export const KICK_FLASH_FLOOR = 0.5;
 
 /** Clamp to [0, 1]; NaN and anything <= 0 become 0. */
@@ -126,7 +128,7 @@ export interface FlashSink {
 /**
  * Where registered hits reach the presentation effects (06-09: the screen
  * shake; 06-12: the impact particles at the contact point (px, py); 09-10: a paid orbit
- * at the arrow of its lane). Step-path
+ * at the arrow of its lane; 09-14: a dropped target at the contact point). Step-path
  * writes of scalars only; the render side implements it and never holds a
  * world or rules handle.
  */
@@ -140,6 +142,7 @@ export interface FxSink {
   ): void;
   onSensor(kind: "rollover" | "lane", elementId: number, bank: boolean): void;
   onOrbit(elementId: number): void;
+  onTarget(elementId: number, strength: number, px: number, py: number): void;
 }
 
 /**
@@ -271,5 +274,13 @@ export class CueFeedback implements ReactiveFeedback, TargetFeedback {
   onOrbit(elementId: number): void {
     this.cues.push("orbit", elementId, 1);
     if (this.fx) this.fx.onOrbit(elementId);
+  }
+
+  /** A dropped target (09-14): its clack, its flash, its sparks and a small shake. */
+  onTarget(elementId: number, normalImpulse: number, px: number, py: number): void {
+    const s = impulseStrength(normalImpulse, BALL_MASS);
+    this.cues.push("target", elementId, s);
+    if (this.flash) this.flash.record(elementId, Math.max(KICK_FLASH_FLOOR, s));
+    if (this.fx) this.fx.onTarget(elementId, s, px, py);
   }
 }

@@ -12,7 +12,9 @@
  *   lights only) but sparkles (06-13, D-19): one reward glint and 3 or 4 motes
  *   at the sensor's path midpoint, in the rollover kinds for "rollover" (a
  *   bank pass is a rollover pass) and the inlane kinds for "lane"; a paid orbit does the
- *   same in the orbit kinds, in the glow of its lane's arrow (09-10);
+ *   same in the orbit kinds, in the glow of its lane's arrow (09-10); a dropped target
+ *   adds TRAUMA_TARGET times the hit's strength and throws round(5 + 3 * strength) sparks
+ *   of its own kind from the contact point, away from the wall (09-14);
  * - `ObserverFx` (from `PresentationObserver`): an accepted nudge kicks the view,
  *   a tilt adds TRAUMA_TILT, a drain adds TRAUMA_DRAIN; a skill-shot award
  *   plays the reward glint and motes in the skill kinds at the awarded lane, and
@@ -50,8 +52,16 @@ import {
   SPARK_BUMPER,
   SPARK_SAVE,
   SPARK_SLING,
+  SPARK_TARGET,
 } from "./particles";
-import { ShakeTracker, TRAUMA_BUMPER, TRAUMA_DRAIN, TRAUMA_SLING, TRAUMA_TILT } from "./shake";
+import {
+  ShakeTracker,
+  TRAUMA_BUMPER,
+  TRAUMA_DRAIN,
+  TRAUMA_SLING,
+  TRAUMA_TARGET,
+  TRAUMA_TILT,
+} from "./shake";
 
 const DEG = Math.PI / 180;
 
@@ -73,6 +83,12 @@ export const SLING_SPARK_SPEED_MIN = 1.2;
 export const SLING_SPARK_SPEED_MAX = 2.4;
 export const SLING_SPARK_LIFE_MIN = 0.2;
 export const SLING_SPARK_LIFE_MAX = 0.32;
+/**
+ * Drop target sparks (09-UI-SPEC, "2. Drop targets"): round(5 + 3s), with the spread, speed
+ * and life of the sling's.
+ */
+export const TARGET_SPARK_BASE = 5;
+export const TARGET_SPARK_PER_STRENGTH = 3;
 
 /** Motes per reward: REWARD_MOTES_MIN or one more, drawn from the pool's stream (UI-SPEC: 3-4). */
 export const REWARD_MOTES_MIN = 3;
@@ -116,6 +132,8 @@ export class EffectsTracker implements FxSink, ObserverFx {
   private readonly rewardX: Float64Array;
   private readonly rewardY: Float64Array;
   private readonly rewardAt: Uint8Array;
+  /** Per element id: 1 for a drop target. */
+  private readonly isTarget: Uint8Array;
   /** The ball-save post's bar (null when the table has none). */
   private postBar: Bar | null = null;
   private readonly maxId: number;
@@ -132,6 +150,7 @@ export class EffectsTracker implements FxSink, ObserverFx {
     this.rewardX = new Float64Array(m + 1);
     this.rewardY = new Float64Array(m + 1);
     this.rewardAt = new Uint8Array(m + 1);
+    this.isTarget = new Uint8Array(m + 1);
     for (let i = 0; i < elements.length; i++) {
       const el = elements[i];
       if (!el || !(el.id >= 0)) continue;
@@ -156,6 +175,8 @@ export class EffectsTracker implements FxSink, ObserverFx {
         this.rewardX[el.id] = glow.x;
         this.rewardY[el.id] = glow.y;
         this.rewardAt[el.id] = AT_ORBIT;
+      } else if (el.kind === "target") {
+        this.isTarget[el.id] = 1;
       } else if (el.kind === "post") {
         this.postBar = el.bar;
       }
@@ -221,12 +242,20 @@ export class EffectsTracker implements FxSink, ObserverFx {
     const nx = this.slingNx[id] ?? 0;
     const ny = this.slingNy[id] ?? 0;
     if (nx === 0 && ny === 0) return;
+    const n = sparkCount(SLING_SPARK_BASE, SLING_SPARK_PER_STRENGTH, strength);
+    this.burstFrom(SPARK_SLING, n, px, py, nx, ny);
+  }
+
+  /**
+   * `n` sparks of `kind` from the contact point (px, py) around the direction (nx, ny), with
+   * the spread, speed and life of the sling's. None from a point that is no number.
+   */
+  private burstFrom(kind: number, n: number, px: number, py: number, nx: number, ny: number): void {
     if (!Number.isFinite(px) || !Number.isFinite(py)) return;
     const pool = this.particles;
-    const n = sparkCount(SLING_SPARK_BASE, SLING_SPARK_PER_STRENGTH, strength);
     for (let k = 0; k < n; k++) {
       pool.emitSpark(
-        SPARK_SLING,
+        kind,
         px,
         py,
         nx,
@@ -262,6 +291,17 @@ export class EffectsTracker implements FxSink, ObserverFx {
    */
   onOrbit(elementId: number): void {
     this.reward(AT_ORBIT, GLINT_ORBIT, MOTE_ORBIT, elementId);
+  }
+
+  /**
+   * Drop target `elementId` was hit and fell (09-14): a small shake, and sparks from the
+   * contact point straight away from the left wall. Any other id does nothing.
+   */
+  onTarget(elementId: number, strength: number, px: number, py: number): void {
+    if (this.isTarget[elementId] !== 1) return;
+    this.shake.addTrauma(TRAUMA_TARGET * strength);
+    const n = sparkCount(TARGET_SPARK_BASE, TARGET_SPARK_PER_STRENGTH, strength);
+    this.burstFrom(SPARK_TARGET, n, px, py, 1, 0);
   }
 
   /**

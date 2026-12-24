@@ -36,6 +36,7 @@ import {
   SPARK_BUMPER,
   SPARK_SAVE,
   SPARK_SLING,
+  SPARK_TARGET,
 } from "./particles";
 
 // Heavy suite: the 5 s default timeout is too tight under load (07-01, laptop on battery).
@@ -317,6 +318,51 @@ describe("EffectsTracker emitters (PLSH-02, D-19)", () => {
         expect(p.life[i]).toBeLessThanOrEqual(SLING_SPARK_LIFE_MAX + F32);
       }
     }
+  });
+
+  it("a dropped target throws round(5 + 3s) sparks of its own kind from the contact point, within 35 degrees of straight right (09-14)", () => {
+    for (const [s, n] of [
+      [0, 5],
+      [0.5, 7],
+      [1, 8],
+    ] as const) {
+      const fx = new EffectsTracker(ELEMENTS);
+      const p = fx.particles;
+      fx.onTarget(721, s, 0.07, 2.5);
+      const sparks = liveOf(p, SPARK_TARGET);
+      expect(sparks).toHaveLength(n);
+      expect(p.aliveCount()).toBe(n); // no sling sparks, no ring
+      for (const i of sparks) {
+        expect(p.x[i]).toBeCloseTo(0.07, 5);
+        expect(p.y[i]).toBeCloseTo(2.5, 5);
+        const vx = p.vx[i] ?? 0;
+        const vy = p.vy[i] ?? 0;
+        expect(angleBetween(vx, vy, 1, 0)).toBeLessThanOrEqual(35 * DEG + F32);
+        const speed = Math.hypot(vx, vy);
+        expect(speed).toBeGreaterThanOrEqual(SLING_SPARK_SPEED_MIN - F32);
+        expect(speed).toBeLessThanOrEqual(SLING_SPARK_SPEED_MAX + F32);
+        expect(p.life[i]).toBeGreaterThanOrEqual(SLING_SPARK_LIFE_MIN - F32);
+        expect(p.life[i]).toBeLessThanOrEqual(SLING_SPARK_LIFE_MAX + F32);
+      }
+      // They fly like every other spark: drag and gravity, not a mote's straight line.
+      const i = sparks[0] ?? -1;
+      const vx0 = p.vx[i] ?? NaN;
+      fx.tick();
+      expect(p.vx[i]).toBeCloseTo(vx0 * (1 - PARTICLE_DRAG_PER_S * FIXED_DT), 5);
+      expect(p.x[i]).toBeGreaterThan(0.07);
+    }
+  });
+
+  it("onTarget with any other id or a contact point that is no number emits nothing (09-14)", () => {
+    const fx = new EffectsTracker(ELEMENTS);
+    const trauma = vi.spyOn(fx.shake, "addTrauma");
+    for (const id of [-1, 1.5, 160, 300, 730, 99_999, NaN]) fx.onTarget(id, 1, 0.07, 2.5);
+    expect(trauma).not.toHaveBeenCalled();
+    fx.onTarget(721, 1, NaN, 2.5);
+    expect(fx.particles.aliveCount()).toBe(0);
+    // And a sling's burst never comes from a target.
+    fx.onKick("slingshot", 721, 1, 0.07, 2.5);
+    expect(fx.particles.aliveCount()).toBe(0);
   });
 
   it("an unknown id or a non-bumper id emits nothing (the shake still takes the trauma)", () => {

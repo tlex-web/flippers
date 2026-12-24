@@ -51,6 +51,8 @@ export const TRAUMA_TILT = 0.7;
 export const TRAUMA_DRAIN = 0.25;
 export const TRAUMA_BUMPER = 0.12;
 export const TRAUMA_SLING = 0.08;
+/** A dropped target, at full strength (09-14). */
+export const TRAUMA_TARGET = 0.06;
 
 /** Trauma noise sine frequencies (Hz) and fixed phases (rad), per axis. */
 const NOISE_X1_HZ = 13.1;
