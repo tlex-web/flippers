@@ -93,7 +93,7 @@ status: complete
 
 - **Duration:** 9 min
 - **Started:** 2026-12-24T03:59:34Z
-- **Completed:** 2026-12-24T04:08Z
+- **Completed:** 2026-12-24T04:07:40Z
 - **Tasks:** 2
 - **Files:** 6 (none new)
 
@@ -127,7 +127,7 @@ status: complete
 |---|---|
 | C1: no `priority` in the `bumper` row | `tsc`: error TS2322, "Property 'priority' is missing" |
 | C2: ranks ignored when choosing the voice (the old rule) | 10 tests fail, with the drain case and all five storm cases |
-| C3: `play` ignores the refusal | 2 tests fail, with the no-node case |
+| C3: `play` ignores the refusal | 7 tests fail, with the no-node case and all five storm cases |
 | C4: `bumper` set to high (the plan's control) | 11 tests fail, with all five storm cases |
 | C5: `skillShot` set to middle | 3 tests fail, with its storm case |
 

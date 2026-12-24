@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-01-PLAN.md
-last_updated: "2026-12-24T03:56:49.959Z"
+stopped_at: Completed 09-02-PLAN.md
+last_updated: "2026-12-24T04:07:13.268Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 2cba92a6f24d101e36c878c8d46ffb54f398d5de
+state_head: 69fb0b948a210be2729c97b517f7cd48670fa85e
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 27
+  completed_plans: 28
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 2 of 25
+Plan: 3 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -183,6 +183,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 08 P17 | 33min | 2 tasks | 13 files |
 | Phase 08 P18 | 20min | 3 tasks | 15 files |
 | Phase 09 P01 | 10min | 3 tasks | 10 files |
+| Phase 09 P02 | 9min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -261,6 +262,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: The game is composed in src/harness/compose-game.ts and nowhere else (D-34): the browser, the replays and every whole-game test call composeGame(); new rules are wired there
 - [Phase 09]: The replays do not catch a changed step order (rules/session, nudge/clock); compose-game.test.ts does and must stay
 - [Phase 09]: A flipper press reaches the session in every whole-game test, with no option to switch it off
+- [Phase 09]: A full voice pool steals the lowest rank, then the oldest voice; a sound that ranks below every sounding one is refused before a node exists (D-25)
+- [Phase 09]: Every cue kind gives its rank in its RECIPES row or it does not compile; high and low lists are tested by name in recipes.test.ts
 
 ### Pending Todos
 
@@ -313,8 +316,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T03:56:49.099Z
-Stopped at: Completed 09-01-PLAN.md
+Last session: 2026-12-24T04:07:12.096Z
+Stopped at: Completed 09-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
