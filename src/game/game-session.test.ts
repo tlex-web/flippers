@@ -2119,6 +2119,124 @@ describe("GameSession with a held ball (09-16, D-20)", () => {
 });
 
 /**
+ * The clocks of the ball save while a ball is held (09-17, D-19). A hold is 120 ticks between
+ * the two calls of the saucer, because the eject comes after the 120th tick.
+ */
+describe("GameSession: the clocks stand still while a ball is held (09-17, D-19)", () => {
+  const HELD_ID = FIRST_ID;
+  const SECOND_ID = FIRST_ID + 1;
+  const HOLD = 120;
+
+  /** Hold ball `id` for 120 steps. Returns the save lamp's phases seen, before it included. */
+  function hold(r: Rig, id: BallId = HELD_ID): Set<string> {
+    const seen = new Set<string>([r.session.getSaveLampPhase()]);
+    r.session.onHold(id);
+    for (let i = 0; i < HOLD; i++) {
+      r.tick(1);
+      seen.add(r.session.getSaveLampPhase());
+    }
+    r.session.onRelease(id);
+    return seen;
+  }
+
+  /** A game whose save has `left` steps to go. */
+  function savedFor(left: number): Rig {
+    const r = makeRig({ ballSaveSteps: 400 });
+    startSaved(r);
+    r.tick(400 - left);
+    return r;
+  }
+
+  it.each([
+    [300, "steady"],
+    [241, "steady"],
+    [240, "blink"],
+    [1, "blink"],
+  ])(
+    "a save with %d steps left has as many left at the eject, and its lamp stays %s",
+    (left, lamp) => {
+      const r = savedFor(left);
+      expect([...hold(r)]).toEqual([lamp]);
+      r.tick(left - 1);
+      expect(r.session.getSaveLampPhase()).toBe("blink");
+      r.tick(1);
+      expect(r.session.getSaveLampPhase()).toBe("off");
+    },
+  );
+
+  it("the save still brings the ball back on its last step after the hold, and not on the next", () => {
+    for (const [ticks, saves] of [
+      [299, 1],
+      [300, 0],
+    ] as const) {
+      const r = savedFor(300);
+      hold(r);
+      r.tick(ticks);
+      r.step(drainOf(HELD_ID));
+      expect(r.session.getSaveCount(), `drain on tick ${ticks}`).toBe(saves);
+      expect(r.session.getState()).toBe(saves === 1 ? "playing" : "bonus");
+    }
+  });
+
+  it("a kickback grace with 200 steps left covers a drain on step 200 after the eject, not on 201", () => {
+    for (const [ticks, reserves] of [
+      [200, 1],
+      [201, 0],
+    ] as const) {
+      const r = makeRig({ ballSaveSteps: 100 });
+      startSaved(r);
+      expect(r.session.trySave(HELD_ID)).toBe(true);
+      r.tick(KICKBACK_GRACE_STEPS - 200);
+      expect([...hold(r)]).toEqual(["blink"]);
+      r.tick(ticks);
+      r.step(drainOf(HELD_ID));
+      expect(r.session.getReserveCount(), `drain on tick ${ticks}`).toBe(reserves);
+      expect(r.session.getSaveCount()).toBe(1);
+    }
+  });
+
+  it("a grace that has run out does not come back with a hold", () => {
+    const r = makeRig({ ballSaveSteps: 100 });
+    startSaved(r);
+    r.session.trySave(HELD_ID);
+    r.tick(KICKBACK_GRACE_STEPS + 1);
+    expect([...hold(r)]).toEqual(["off"]);
+    r.step(drainOf(HELD_ID));
+    expect(r.session.getReserveCount()).toBe(0);
+  });
+
+  it("with another ball in play both clocks run on: they protect that one", () => {
+    const twoBalls = (): Rig => {
+      const r = makeRig({ ballSaveSteps: 100 });
+      r.session.onStart();
+      (r.session as unknown as { feedBall(): void }).feedBall();
+      r.tick(1);
+      return r;
+    };
+    const save = twoBalls();
+    hold(save);
+    expect(save.session.getSaveLampPhase()).toBe("off");
+
+    const grace = twoBalls();
+    expect(grace.session.trySave(SECOND_ID)).toBe(true);
+    grace.tick(KICKBACK_GRACE_STEPS - HOLD + 1);
+    hold(grace);
+    expect(grace.session.getSaveLampPhase()).toBe("off");
+  });
+
+  it("a nudge pushes a ball that nobody tracks and not the held one, and fills the tilt meter", () => {
+    const r = makeRig(NO_SAVE, [77]);
+    startSaved(r);
+    r.session.onHold(HELD_ID);
+    const level = r.session.getTiltLevel();
+    r.session.onNudge("up");
+    expect(r.session.getNudgeCount()).toBe(1);
+    expect(r.session.getTiltLevel()).toBeGreaterThan(level);
+    expect(r.impulses.map((i) => i.id)).toEqual([77]);
+  });
+});
+
+/**
  * What the list is for: more than one ball (09 D-20). The game never feeds a second ball, so
  * these cases call the session's private `feedBall()` to get one.
  */

@@ -1509,6 +1509,64 @@ describe("TableTargets: the saucer holds and sends off (09-16, D-16, D-17)", () 
   });
 });
 
+describe("TableTargets: the spinner while a ball is held (09-17, D-10, D-19)", () => {
+  /** Drop ball 0 into the cup, in two steps. */
+  function dropIn(rig: ReturnType<typeof makeRig>): void {
+    rig.place(CUP.x, CUP.y - 0.15, 0, 1);
+    rig.run(1);
+    rig.place(CUP.x, CUP.y - 0.05, 0, 1);
+    rig.run(1);
+    expect(rig.targets.isHolding()).toBe(true);
+  }
+
+  it("lit with 100 steps left at the catch, it blinks on and has 100 left at the eject", () => {
+    const rig = makeRig();
+    const lamp = () => rig.targets.getSpinnerLampPhase();
+    rig.session.onSwitch("lane", 500);
+    rig.run(SPINNER_LIT_STEPS - 100 - 2);
+    dropIn(rig);
+    for (let i = 1; i <= 120; i++) {
+      expect(lamp(), `before step ${i} of the hold`).toBe("blink");
+      rig.run(1);
+    }
+    expect(rig.targets.getEjectCount()).toBe(1);
+    for (let i = 1; i <= 100; i++) {
+      rig.run(1);
+      expect(lamp(), `step ${i} after the eject`).toBe("blink");
+    }
+    rig.run(1);
+    expect(lamp()).toBe("off");
+  });
+
+  it("a plate that turns goes on turning and paying, on the same steps as with an empty cup", () => {
+    /** The step of each paid turn, for a pass of ball 1 at 7 m/s with the spinner lit. */
+    const paidOn = (held: boolean): number[] => {
+      const rig = makeRig();
+      rig.session.onSwitch("lane", 500);
+      rig.pass(7, false, LANE_X, 1);
+      if (held) dropIn(rig);
+      else rig.run(2);
+      const steps: number[] = [];
+      for (let i = 0; i < 120; i++) {
+        const before = rig.log.length;
+        rig.run(1);
+        const turns = rig.log.slice(before).filter(([what]) => what === "spin");
+        for (const spin of turns) {
+          expect(spin).toEqual(["spin", 730, expect.any(Number), true]);
+          steps.push(i);
+        }
+      }
+      const points = rig.log.filter(([what, p]) => what === "award" && p === SPINNER_LIT_POINTS);
+      expect(points).toHaveLength(steps.length);
+      return steps;
+    };
+    // The sixth and last turn of this pass comes after the hold.
+    const steps = paidOn(true);
+    expect(steps).toHaveLength(5);
+    expect(steps).toEqual(paidOn(false));
+  });
+});
+
 describe("the saucer in a real game (09-16, SCOOP-01)", () => {
   /** A game with its ball at `spawn`, given `velocity` (m/s), and its step function. */
   function makeGame(

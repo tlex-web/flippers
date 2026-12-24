@@ -257,6 +257,34 @@ describe("Spinner lit time (09-06, COMBO-01, D-10)", () => {
     expect(lamps(s, 3)).toEqual(["off", "off", "off"]);
   });
 
+  it("stands still on the steps that are told so, and then runs on for the rest (09-17, D-19)", () => {
+    // 620 step ends with 100 left (blinking), then 240 to the start of the blinking.
+    for (const left of [100, 240, 241]) {
+      const s = new Spinner();
+      s.light();
+      const before = lamps(s, 720 - left).at(-1);
+      for (let i = 0; i < 120; i++) {
+        s.step(true);
+        expect(s.lampPhase(), `${left} left, still step ${i}`).toBe(before);
+      }
+      expect(lamps(s, left + 1).slice(-2)).toEqual(["blink", "off"]);
+    }
+  });
+
+  it("the plate turns the same while the lit time stands still (09-17, D-19)", () => {
+    const still = new Spinner();
+    const runs = new Spinner();
+    for (const s of [still, runs]) {
+      s.light();
+      s.cross(9.7);
+    }
+    for (let i = 0; i < CAP_STEPS; i++) {
+      expect(still.step(true)).toBe(runs.step());
+      expect(still.getAngle()).toBe(runs.getAngle());
+    }
+    expect(still.getTurns()).toBeGreaterThan(0);
+  });
+
   it("does not change how the plate turns, and a turning plate does not change it", () => {
     const lit = new Spinner();
     const dark = new Spinner();

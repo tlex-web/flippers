@@ -21,6 +21,8 @@
  * It also holds the lit time (plan 09-06, COMBO-01, D-10): `light()` starts it, `step()`
  * counts it down and `unlight()` ends it. It covers `SPINNER_LIT_STEPS` step ends, and the
  * step of the `light()` is the first. Whether the plate turns makes no difference to it.
+ * `step(true)` turns the plate and leaves the lit time where it is (plan 09-17, D-19): the
+ * caller says so while a ball is held.
  *
  * Allocation-free after construction.
  */
@@ -65,10 +67,13 @@ export class Spinner {
     if (rate > this.rate) this.rate = rate;
   }
 
-  /** One fixed step. Returns the full turns completed in it. */
-  step(): number {
+  /**
+   * One fixed step. Returns the full turns completed in it. With `litStandsStill` the lit
+   * time does not run in this step; the plate turns all the same.
+   */
+  step(litStandsStill = false): number {
     this.previousAngle = this.angle;
-    if (this.litLeft > 0) this.litLeft--;
+    if (this.litLeft > 0 && !litStandsStill) this.litLeft--;
     if (this.rate === 0) {
       this.settle();
       return 0;

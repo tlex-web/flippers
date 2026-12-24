@@ -99,6 +99,10 @@
  * Held ball (09-16, D-19, D-20): the saucer reports through `onHold()` and `onRelease()`, and
  * the ball has the role `"held"` in between. It counts as a ball of the turn, but no nudge
  * pushes it and the ball search neither kicks it nor gives it up: the saucer sends it off.
+ * The ball save stands still while the ball it protects is held, and so does the kickback
+ * grace of a held ball (09-17). Both go by the role and not by the saucer, so a ball held for
+ * another reason is treated the same. Everything else runs on: the tilt meter, the nudge
+ * cooldown and the skill shot.
  *
  * The score is always an exact, non-negative integer: anything that is not a
  * non-negative safe integer is ignored, and the sum saturates at
@@ -391,7 +395,8 @@ export class GameSession implements RulesGate, RuleHooks {
   /**
    * Last step of the kickback grace (inclusive): the later of
    * `savedAtStep + KICKBACK_GRACE_STEPS` and the last step the save would have
-   * backstopped had the kick not spent it (06-REVIEW CR-01). -1 with no grace.
+   * backstopped had the kick not spent it (06-REVIEW CR-01). It moves on by one for each
+   * step on which the kicked ball is held (D-19). -1 with no grace.
    */
   private graceEndsAt = -1;
 
@@ -701,7 +706,8 @@ export class GameSession implements RulesGate, RuleHooks {
    * the skill shot with the plunger phase (read after `plunger.applyEdges`, so
    * a press on this step freezes the lane shown on this step) and step the ball
    * save with the x of `activeBallId` (the chute-exit test), then run the tilted
-   * ball search (`ballSearch()`, last, so its kick lands between steps). Call
+   * ball search (`ballSearch()`, last, so its kick lands between steps). While that ball is
+   * held the save stands still, and the grace while the kicked ball is (D-19). Call
    * once per fixed step, after the game edges.
    * It also counts the ball's consecutive resting steps for `isBallOnPlunger()`.
    */
@@ -723,7 +729,10 @@ export class GameSession implements RulesGate, RuleHooks {
     this.restSteps = ready ? this.restSteps + 1 : 0;
     this.skill.update(phase, resting);
     // The chute-exit test of the save, on the ball of the turn. NaN never starts the timer.
-    this.save.update(this.findBall(this.activeBallId)?.x ?? Number.NaN);
+    const active = this.activeBallId;
+    if (!this.isHeld(active)) this.save.update(this.findBall(active)?.x ?? Number.NaN);
+    // The grace is a step number, so it stands still when its end moves on with the clock.
+    if (this.isHeld(this.kickedBall)) this.graceEndsAt++;
     this.ballSearch();
   }
 

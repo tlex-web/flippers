@@ -23,6 +23,8 @@
  * Lit spinner (plan 09-06, COMBO-01, D-10): either inlane lights it for
  * `SPINNER_LIT_STEPS`, and a turn then pays `SPINNER_LIT_POINTS`. A lost ball or a tilt
  * ends that at once. A ball that the ball save brings back is the same ball and keeps it.
+ * While the saucer holds a ball the lit time stands still, but a plate that turns goes on
+ * turning and paying (plan 09-17, D-19).
  *
  * Orbits (plan 09-06, ORB-01, D-11): a ball that goes up over the line of either orbit
  * lane pays `ORBIT_POINTS`, in the same order as a turn, if `Orbits` says so: after a bat
@@ -485,7 +487,8 @@ export class TableTargets implements SessionTargets {
       }
       // Read before the step: the plate may stop in the same step as its last turn.
       const rate = rule.plate.getRate();
-      const turns = rule.plate.step();
+      // The eject comes later in this service, so the lit time stands still for the whole hold.
+      const turns = rule.plate.step(this.isHolding());
       if (rule.turnsAre === "paid") {
         const lit = rule.plate.isLit();
         for (let t = 0; t < turns; t++) this.paySpin(rule.id, rate, lit);
