@@ -11,7 +11,12 @@ import { mulberry32 } from "../harness/prng";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
-import { FIXED_DT, PLUNGER_CHARGE_RATE, PLUNGER_MAX_CHARGE } from "../physics/constants";
+import {
+  BALL_RADIUS_M,
+  FIXED_DT,
+  PLUNGER_CHARGE_RATE,
+  PLUNGER_MAX_CHARGE,
+} from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState, Vec2 } from "../physics/types";
 import { ContactFlash } from "../render/contact-flash";
@@ -55,6 +60,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * TableRenderer over a recording context, and HudView (score, ball, status,
  * best, best attribute, hint attribute) and BonusView over counting text and
  * attribute sinks.
+ * HudView also reads the targets, for the text of an orbit (09-10).
  * `onPostStep` runs main.ts's order (the game's `afterStep`, observer.observe,
  * lamps.update, movingParts.update, effects.tick, flash.tick).
  * Every frame then tallies the queued cue kinds, flushes them to audio,
@@ -294,7 +300,7 @@ function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?
   const hudBest = new CountingElement();
   const hudHint = new RecordingAttrSink();
   const hudView = presented
-    ? new HudView(hudScore, hudBall, hudStatus, hudBest, hudBest, hudHint)
+    ? new HudView(hudScore, hudBall, hudStatus, hudBest, hudBest, hudHint, targets)
     : null;
   const bonusOverlay = new CountingElement();
   const bonusRows = [new CountingElement(), new CountingElement(), new CountingElement()];
@@ -664,17 +670,36 @@ describe("a spinner that turns, with its picture and its ticks attached", () => 
   const ABOVE_SPINNER: Vec2 = { x: 2.55, y: 0.9 };
 
   it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
-    const bare = play(FRAME_144_HZ, false, false, ABOVE_SPINNER);
-    expect(bare.drainCount).toBeGreaterThan(0);
-    const runs = [
-      play(FRAME_144_HZ, true, false, ABOVE_SPINNER),
-      play(FRAME_60_HZ, true, false, ABOVE_SPINNER),
-      play(FRAME_144_HZ, true, true, ABOVE_SPINNER),
-    ];
-    const ticks = runs.map((run) => run.presentation?.cues.spin ?? 0);
-    console.log(`[presentation] spin ticks heard: ${ticks.join(", ")}`);
-    expect(ticks[0]).toBeGreaterThan(3);
-    expect(ticks).toEqual([ticks[0], ticks[0], ticks[0]]);
-    for (const run of runs) expect({ ...run, presentation: null }).toEqual(bare);
+    expect(playedAlike(ABOVE_SPINNER, "spin")).toBeGreaterThan(3);
   });
 });
+
+/** Here the first flip of the right bat sends the ball up an orbit lane (09-10, ORB-01). */
+describe("an orbit that pays, with its arrows, hum, glint and text attached", () => {
+  const ABOVE_RIGHT_BAT: Vec2 = { x: 1.8, y: 4.8 };
+
+  it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
+    const orbits = playedAlike(ABOVE_RIGHT_BAT, "orbit");
+    // Another ball size takes another way off the bat.
+    if (BALL_RADIUS_M === 0.1) expect(orbits).toBe(1);
+  });
+});
+
+/**
+ * Play the script with every serve at `spawn`, bare and presented in three ways, and expect
+ * the same game each time. Returns how often the presented runs heard `cue`, all alike.
+ */
+function playedAlike(spawn: Vec2, cue: CueKind): number {
+  const bare = play(FRAME_144_HZ, false, false, spawn);
+  expect(bare.drainCount).toBeGreaterThan(0);
+  const runs = [
+    play(FRAME_144_HZ, true, false, spawn),
+    play(FRAME_60_HZ, true, false, spawn),
+    play(FRAME_144_HZ, true, true, spawn),
+  ];
+  const heard = runs.map((run) => run.presentation?.cues[cue] ?? NaN);
+  console.log(`[presentation] ${cue} cues heard: ${heard.join(", ")}`);
+  for (const run of runs) expect({ ...run, presentation: null }).toEqual(bare);
+  expect(heard).toEqual([heard[0], heard[0], heard[0]]);
+  return heard[0] ?? NaN;
+}

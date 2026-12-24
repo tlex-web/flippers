@@ -28,9 +28,11 @@ import {
 import type { EffectsReader } from "./effects";
 import {
   GLINT_INLANE,
+  GLINT_ORBIT,
   GLINT_ROLLOVER,
   GLINT_SKILL,
   MOTE_INLANE,
+  MOTE_ORBIT,
   MOTE_RADIUS_M,
   MOTE_ROLLOVER,
   MOTE_SKILL,
@@ -117,7 +119,7 @@ const LAMP_COLORS: readonly string[] = [...new Set(LAMP_SHAPES.map((s) => s.lit)
 const LAMP_HALO_LAYERS = LAMP_COLORS.length;
 
 /** Reward star sprites baked per resize: one per glint color, after the lamp halos (06-13, D-19). */
-const STAR_LAYERS = 3;
+const STAR_LAYERS = 4;
 
 /**
  * Every layer one resize creates: the static layer, the halos, the shadow, the
@@ -1813,7 +1815,7 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
   });
 });
 
-/** The three reward star sprites one resize bakes (last), in order rollover, inlane, skill. */
+/** The reward star sprites one resize bakes (last), in order rollover, inlane, skill, orbit. */
 function starCanvases(rig: Rig): unknown[] {
   return rig.layers.layers
     .slice(LAYERS_PER_RESIZE - STAR_LAYERS, LAYERS_PER_RESIZE)
@@ -1855,7 +1857,7 @@ function expectCleanPass(rig: Rig): void {
 describe("TableRenderer reward particles (plan 06-13, D-19, D-24)", () => {
   it("resize bakes one star sprite per glint color after the lamp halos, and draws never bake again", () => {
     const rig = makeRig();
-    expect(starCanvases(rig)).toHaveLength(3);
+    expect(starCanvases(rig)).toHaveLength(4);
     const pool = new ParticlePool();
     pool.emitGlint(GLINT_ROLLOVER, 1, 2);
     rig.renderer.draw(frameOf(rig.world, { effects: particleEffects(pool) }));
@@ -1870,16 +1872,18 @@ describe("TableRenderer reward particles (plan 06-13, D-19, D-24)", () => {
     pool.emitGlint(GLINT_INLANE, 0.6, 7.0);
     for (let i = 0; i < 7; i++) pool.tick();
     pool.emitGlint(GLINT_SKILL, 2.2, 1.9);
+    pool.emitGlint(GLINT_ORBIT, 0.35, 2.1);
     pool.tick();
     rig.renderer.draw(frameOf(rig.world, { effects: particleEffects(pool), alpha: 0.5 }));
 
     const draws = starDraws(rig);
-    expect(draws).toHaveLength(3);
-    const [rollover, inlane, skill] = starCanvases(rig);
+    expect(draws).toHaveLength(4);
+    const [rollover, inlane, skill, orbit] = starCanvases(rig);
     for (const [kind, canvas] of [
       [GLINT_ROLLOVER, rollover],
       [GLINT_INLANE, inlane],
       [GLINT_SKILL, skill],
+      [GLINT_ORBIT, orbit],
     ] as const) {
       const i = slotOf(pool, kind);
       const t = (pool.age[i] ?? 0) / (pool.life[i] ?? 1);
@@ -1905,14 +1909,15 @@ describe("TableRenderer reward particles (plan 06-13, D-19, D-24)", () => {
     pool.emitMote(MOTE_ROLLOVER, 1.2, 2);
     pool.emitMote(MOTE_INLANE, 0.6, 7);
     pool.emitMote(MOTE_SKILL, 2.2, 1.9);
+    pool.emitMote(MOTE_ORBIT, 0.35, 2.1);
     pool.tick();
     rig.renderer.draw(frameOf(rig.world, { effects: particleEffects(pool), alpha: 0.5 }));
 
     const { start, calls } = particlePass(rig.rec);
     expect(start).toBeGreaterThan(0);
     const arcs = calls.filter((c) => c.name === "arc");
-    expect(arcs).toHaveLength(4);
-    expect(calls.filter((c) => c.name === "fill")).toHaveLength(4);
+    expect(arcs).toHaveLength(5);
+    expect(calls.filter((c) => c.name === "fill")).toHaveLength(5);
     expect(calls.filter((c) => c.name === "stroke")).toHaveLength(0);
     expect(MOTE_RADIUS_M).toBe(0.018);
     for (const a of arcs) expect(a.args[2]).toBe(MOTE_RADIUS_M);
@@ -1938,6 +1943,7 @@ describe("TableRenderer reward particles (plan 06-13, D-19, D-24)", () => {
     expect(colors.filter((c) => c === FLASH_SENSOR)).toHaveLength(2);
     expect(colors.filter((c) => c === INLANE_LIT)).toHaveLength(1);
     expect(colors.filter((c) => c === SKILL_LIT)).toHaveLength(1);
+    expect(colors.filter((c) => c === ORBIT_LIT)).toHaveLength(1);
     expectCleanPass(rig);
   });
 

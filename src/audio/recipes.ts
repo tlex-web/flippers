@@ -120,6 +120,8 @@ const FANFARE_ENV: EnvelopeSpec = { attack: 0.004, hold: 0.05, decay: 0.24 };
 const THUMP_ENV: EnvelopeSpec = { attack: 0.002, hold: 0, decay: 0.12 };
 /** Bonus tick: 30 ms. */
 const TICK_ENV: EnvelopeSpec = { attack: 0.001, hold: 0, decay: 0.03 };
+/** Orbit hum: 0.45 s, with a soft start and end. */
+const HUM_ENV: EnvelopeSpec = { attack: 0.03, hold: 0.2, decay: 0.22 };
 
 /** A sawtooth note through a fixed lowpass (the high-score fanfare). */
 function brassNote(freq: number, offset: number): LayerSpec {
@@ -133,6 +135,21 @@ function brassNote(freq: number, offset: number): LayerSpec {
     gainDb: -2,
     offset,
     envelope: FANFARE_ENV,
+  };
+}
+
+/** One of the two waves of the orbit's hum, `ratio` times 220 -> 330 Hz. */
+function humWave(ratio: number, offset: number): LayerSpec {
+  return {
+    source: "osc",
+    wave: "sawtooth",
+    f0: 220 * ratio,
+    f1: 330 * ratio,
+    sweep: 0.45,
+    filter: { type: "lowpass", f0: 400, f1: 2600, q: 0.8 },
+    gainDb: -4,
+    offset,
+    envelope: HUM_ENV,
   };
 }
 
@@ -592,5 +609,21 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     priority: "low",
     levelFromStrength: true,
     idSemitones: Object.freeze({ [LIT_SPIN_CUE_ID]: 5 }),
+  },
+
+  /**
+   * A paid orbit (phase 9, D-25): a hum that wakes up, the reverse of the drain. Two
+   * sawtooths 1% apart rise from 220 to 330 Hz while their low-pass opens. The second one
+   * starts half a period later. Started together they would cancel out after 0.2 s, and the
+   * hum would fall instead of swell (computed: the level rises up to 0.24 s).
+   */
+  orbit: {
+    peak: 0.45,
+    layers: [humWave(1, 0), humWave(1.01, 1 / 440)],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
   },
 });

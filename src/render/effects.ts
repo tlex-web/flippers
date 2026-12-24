@@ -11,7 +11,8 @@
  *   normal; a rollover or inlane pass adds no shake (D-17: the bank bonus gets
  *   lights only) but sparkles (06-13, D-19): one reward glint and 3 or 4 motes
  *   at the sensor's path midpoint, in the rollover kinds for "rollover" (a
- *   bank pass is a rollover pass) and the inlane kinds for "lane";
+ *   bank pass is a rollover pass) and the inlane kinds for "lane"; a paid orbit does the
+ *   same in the orbit kinds, in the glow of its lane's arrow (09-10);
  * - `ObserverFx` (from `PresentationObserver`): an accepted nudge kicks the view,
  *   a tilt adds TRAUMA_TILT, a drain adds TRAUMA_DRAIN; a skill-shot award
  *   plays the reward glint and motes in the skill kinds at the awarded lane, and
@@ -35,11 +36,14 @@ import { FIXED_DT } from "../physics/constants";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import type { Bar } from "../table/spec";
 import { maxElementId } from "./flash";
+import { orbitGlowCenter } from "./lamps";
 import {
   GLINT_INLANE,
+  GLINT_ORBIT,
   GLINT_ROLLOVER,
   GLINT_SKILL,
   MOTE_INLANE,
+  MOTE_ORBIT,
   MOTE_ROLLOVER,
   MOTE_SKILL,
   ParticlePool,
@@ -80,6 +84,11 @@ export const REWARD_MOTES_MIN = 3;
 export const SAVE_SPARK_COUNT = 10;
 export const SAVE_SPARK_SPREAD_RAD = 80 * DEG;
 
+/** Which award shows at an element, as the codes in `rewardAt`. 0 is none. */
+const AT_ROLLOVER = 1;
+const AT_LANE = 2;
+const AT_ORBIT = 3;
+
 /** Spark count for a kick strength, with the strength clamped to [0, 1]. */
 function sparkCount(base: number, perStrength: number, strength: number): number {
   const s = strength > 0 ? (strength < 1 ? strength : 1) : 0;
@@ -100,10 +109,13 @@ export class EffectsTracker implements FxSink, ObserverFx {
   /** Per element id: a slingshot's unit kick-face normal (0, 0 when none). */
   private readonly slingNx: Float64Array;
   private readonly slingNy: Float64Array;
-  /** Per element id: a rollover or inlane sensor's path midpoint, and whether it is one. */
-  private readonly sensorX: Float64Array;
-  private readonly sensorY: Float64Array;
-  private readonly sensorOk: Uint8Array;
+  /**
+   * Per element id: where its award shows, and which one. A rollover's or an inlane's path
+   * midpoint, or the glow of an orbit's arrow.
+   */
+  private readonly rewardX: Float64Array;
+  private readonly rewardY: Float64Array;
+  private readonly rewardAt: Uint8Array;
   /** The ball-save post's bar (null when the table has none). */
   private postBar: Bar | null = null;
   private readonly maxId: number;
@@ -117,9 +129,9 @@ export class EffectsTracker implements FxSink, ObserverFx {
     this.bumperR = new Float64Array(m + 1);
     this.slingNx = new Float64Array(m + 1);
     this.slingNy = new Float64Array(m + 1);
-    this.sensorX = new Float64Array(m + 1);
-    this.sensorY = new Float64Array(m + 1);
-    this.sensorOk = new Uint8Array(m + 1);
+    this.rewardX = new Float64Array(m + 1);
+    this.rewardY = new Float64Array(m + 1);
+    this.rewardAt = new Uint8Array(m + 1);
     for (let i = 0; i < elements.length; i++) {
       const el = elements[i];
       if (!el || !(el.id >= 0)) continue;
@@ -135,9 +147,15 @@ export class EffectsTracker implements FxSink, ObserverFx {
         }
       } else if ((el.kind === "rollover" || el.kind === "lane") && el.vertices.length > 0) {
         const mid = pathMidpoint(el);
-        this.sensorX[el.id] = mid.x;
-        this.sensorY[el.id] = mid.y;
-        this.sensorOk[el.id] = 1;
+        this.rewardX[el.id] = mid.x;
+        this.rewardY[el.id] = mid.y;
+        this.rewardAt[el.id] = el.kind === "lane" ? AT_LANE : AT_ROLLOVER;
+      } else if (el.kind === "orbit") {
+        const glow = orbitGlowCenter(el);
+        if (!glow) continue;
+        this.rewardX[el.id] = glow.x;
+        this.rewardY[el.id] = glow.y;
+        this.rewardAt[el.id] = AT_ORBIT;
       } else if (el.kind === "post") {
         this.postBar = el.bar;
       }
@@ -228,16 +246,33 @@ export class EffectsTracker implements FxSink, ObserverFx {
    * sensor's midpoint (06-13, D-19). An unknown or non-sensor id emits nothing.
    */
   onSensor(kind: "rollover" | "lane", elementId: number): void {
-    if (kind === "lane") this.reward(GLINT_INLANE, MOTE_INLANE, elementId);
-    else this.reward(GLINT_ROLLOVER, MOTE_ROLLOVER, elementId);
+    switch (kind) {
+      case "rollover":
+        this.reward(AT_ROLLOVER, GLINT_ROLLOVER, MOTE_ROLLOVER, elementId);
+        break;
+      case "lane":
+        this.reward(AT_LANE, GLINT_INLANE, MOTE_INLANE, elementId);
+        break;
+    }
   }
 
-  /** One glint of `glintKind` and 3 or 4 motes of `moteKind` at sensor `id`'s midpoint. */
-  private reward(glintKind: number, moteKind: number, id: number): void {
+  /**
+   * A paid orbit through lane `elementId`: one glint and its motes at that lane's arrow, and
+   * no shake (09-10). Any other id emits nothing.
+   */
+  onOrbit(elementId: number): void {
+    this.reward(AT_ORBIT, GLINT_ORBIT, MOTE_ORBIT, elementId);
+  }
+
+  /**
+   * One glint of `glintKind` and 3 or 4 motes of `moteKind` where element `id` shows its
+   * award, if that is award `at`.
+   */
+  private reward(at: number, glintKind: number, moteKind: number, id: number): void {
     if (!Number.isInteger(id) || id < 0 || id > this.maxId) return;
-    if (this.sensorOk[id] !== 1) return;
-    const x = this.sensorX[id] ?? 0;
-    const y = this.sensorY[id] ?? 0;
+    if (this.rewardAt[id] !== at) return;
+    const x = this.rewardX[id] ?? 0;
+    const y = this.rewardY[id] ?? 0;
     const pool = this.particles;
     pool.emitGlint(glintKind, x, y);
     const n = REWARD_MOTES_MIN + (pool.draw() < 0.5 ? 0 : 1);
@@ -250,7 +285,7 @@ export class EffectsTracker implements FxSink, ObserverFx {
    * as -1 before any award, emits nothing).
    */
   onSkillShot(laneId: number): void {
-    this.reward(GLINT_SKILL, MOTE_SKILL, laneId);
+    this.reward(AT_ROLLOVER, GLINT_SKILL, MOTE_SKILL, laneId);
   }
 
   /**

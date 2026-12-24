@@ -15,6 +15,7 @@ import { PLUNGER_REST } from "/src/table/spec.ts";
 const WIDE = [1440, 900];
 const NARROW = [345, 700];
 const LOW = [812, 375];
+const SMALL = [345, 375];
 
 /** Named places for a ball (m). */
 const PLACES = {
@@ -43,6 +44,14 @@ function plate(turns, lit = false, outline = null) {
 }
 
 /**
+ * From Phase 9 on (09-10): the plate at rest and the lamps `lit` around it. 9 is
+ * LAMP_SPINNER, 10 and 11 are LAMP_ORBIT_740 and LAMP_ORBIT_741.
+ */
+function lanes(lit) {
+  return { ...plate(0.5), sizes: [WIDE, NARROW, SMALL], lit };
+}
+
+/**
  * One scene: the windows it is drawn for (CSS px), where the balls lie, which lamps are
  * lit, and the age of the save's kick in fixed steps (-1 for none).
  */
@@ -61,6 +70,22 @@ const SCENES = {
   "plate-lit-half": plate(0.6, true),
   "plate-calm": plate(0.75, false, 1),
   "plate-calm-lit": plate(0.75, true, 1),
+  // From Phase 9 on: the orbit arrows beside it (09-10).
+  "lamps-dark": lanes([]),
+  spinner: lanes([9, 11]),
+  "lamps-orbits": lanes([9, 10, 11]),
+  "orbit-award": {
+    ...lanes([10]),
+    // The glint and motes of an orbit up the left lane, 12 steps (0.1 s) after the award.
+    async frame() {
+      const { EffectsTracker } = await import("/src/render/effects.ts");
+      const { PlanckWorld } = await import("/src/physics/planck-world.ts");
+      const effects = new EffectsTracker(new PlanckWorld().getElements());
+      effects.onOrbit(740);
+      for (let i = 0; i < 12; i++) effects.tick();
+      return { ...plate(0.5).frame(), effects };
+    },
+  },
 };
 
 const layers = {

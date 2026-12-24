@@ -47,9 +47,10 @@ export type CueKind =
   | "ballSave"
   | "highScore"
   | "bonusTick"
-  | "spin";
+  | "spin"
+  | "orbit";
 
-/** All 19 cue kinds, for exhaustive tests. */
+/** All 20 cue kinds, for exhaustive tests. */
 export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "bumper",
   "slingshot",
@@ -70,6 +71,7 @@ export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "highScore",
   "bonusTick",
   "spin",
+  "orbit",
 ]);
 
 /** One recorded cue, as the render frame reads it. */
@@ -123,7 +125,8 @@ export interface FlashSink {
 
 /**
  * Where registered hits reach the presentation effects (06-09: the screen
- * shake; 06-12: the impact particles at the contact point (px, py)). Step-path
+ * shake; 06-12: the impact particles at the contact point (px, py); 09-10: a paid orbit
+ * at the arrow of its lane). Step-path
  * writes of scalars only; the render side implements it and never holds a
  * world or rules handle.
  */
@@ -136,6 +139,7 @@ export interface FxSink {
     py: number,
   ): void;
   onSensor(kind: "rollover" | "lane", elementId: number, bank: boolean): void;
+  onOrbit(elementId: number): void;
 }
 
 /**
@@ -263,6 +267,9 @@ export class CueFeedback implements ReactiveFeedback, TargetFeedback {
     this.cues.push("spin", lit ? LIT_SPIN_CUE_ID : elementId, rate / SPIN_REF_RATE);
   }
 
-  /** A paid orbit. It gets its sound and light in 09-10. */
-  onOrbit(): void {}
+  /** A paid orbit: its hum, and its glint. No flash, because the line is not drawn (09-10). */
+  onOrbit(elementId: number): void {
+    this.cues.push("orbit", elementId, 1);
+    if (this.fx) this.fx.onOrbit(elementId);
+  }
 }

@@ -34,6 +34,7 @@ const ELEMENT_ID: Readonly<Record<CueKind, number>> = {
   highScore: -1,
   bonusTick: -1,
   spin: 730,
+  orbit: 740,
 };
 
 interface Voiced {
@@ -227,6 +228,54 @@ describe('the spinner\'s tick (09 D-25, 09-UI-SPEC "Sound Contract")', () => {
   it("is 5 semitones higher when the spinner is lit", () => {
     const pitch = (id: number): number => firstFreq(oscillators(voice("spin", 0.5, id))[0]);
     expect(pitch(LIT_SPIN_CUE_ID) / pitch(730)).toBeCloseTo(semitoneRatio(5), 9);
+  });
+});
+
+describe('the hum of a paid orbit (09-10, 09-UI-SPEC "Sound Contract")', () => {
+  const { layers, ...hum } = RECIPES.orbit;
+
+  it("is two sawtooths 1% apart that rise from 220 to 330 Hz while their low-pass opens from 400 to 2600 Hz", () => {
+    expect(layers.map((l) => [l.source, l.wave])).toEqual([
+      ["osc", "sawtooth"],
+      ["osc", "sawtooth"],
+    ]);
+    const [low, high] = layers;
+    if (!low || !high) throw new Error("a layer is missing");
+    expect([low.f0, low.f1]).toEqual([220, 330]);
+    expect(high.f0 / low.f0).toBeCloseTo(1.01, 12);
+    expect(high.f1 / low.f1).toBeCloseTo(1.01, 12);
+    for (const { filter } of layers) {
+      expect([filter?.type, filter?.f0, filter?.f1]).toEqual(["lowpass", 400, 2600]);
+    }
+  });
+
+  it("lasts 0.45 s, at the level of an award, one at a time", () => {
+    for (const { envelope: e } of layers) expect(e.attack + e.hold + e.decay).toBeCloseTo(0.45, 12);
+    expect(hum).toEqual({
+      peak: 0.45,
+      maxSemitones: 0,
+      jitterCents: 0,
+      cap: 1,
+      priority: "middle",
+      levelFromStrength: false,
+    });
+  });
+
+  it("wakes up: the two waves start half a period apart, and meet only after 0.2 s", () => {
+    const [low, high] = layers;
+    if (!low || !high) throw new Error("a layer is missing");
+    expect(low.offset).toBe(0);
+    // Whole periods the second wave lags behind the first, at time t (s) of an exponential sweep.
+    const periods = (l: typeof low, t: number): number => {
+      const at = Math.max(0, t - l.offset);
+      const k = Math.log(l.f1 / l.f0) / l.sweep;
+      return (l.f0 * (Math.exp(k * at) - 1)) / k;
+    };
+    const lag = (t: number): number => periods(low, t) - periods(high, t);
+    expect(lag(0.01)).toBeCloseTo(0.5, 1);
+    for (let t = 0.02; t < 0.25; t += 0.01) expect(lag(t)).toBeLessThan(lag(t - 0.01));
+    expect(lag(0.2)).toBeGreaterThan(0);
+    expect(Math.abs(lag(0.25))).toBeLessThan(0.05);
   });
 });
 

@@ -58,7 +58,7 @@
  * RING_WIDTH_START_M to RING_WIDTH_END_M at 0.9 * (1 - age/life)^2. Save sparks
  * (06-13) are SAVE_LIT streaks on the same model. Reward particles (06-13,
  * D-19): a glint stamps its color's baked star (`bakeStar`, one per glint color
- * per resize: FLASH_SENSOR rollover, INLANE_LIT inlane, SKILL_LIT skill shot)
+ * per resize: FLASH_SENSOR rollover, INLANE_LIT inlane, SKILL_LIT skill shot, ORBIT_LIT orbit)
  * centered on it with side STAR_GLINT_M * (0.6 + 0.4 * age/life), never more
  * than STAR_GLINT_M; a mote is one disc of radius MOTE_RADIUS_M in the same
  * color; both at globalAlpha (1 - age/life)^2. Particles stay on under reduced
@@ -131,6 +131,7 @@ import {
   METER_FILL,
   METER_FRAME,
   METER_FULL,
+  ORBIT_LIT,
   PLUNGER,
   RUBBER_LINE_M,
   SAVE_LIT,
@@ -142,9 +143,11 @@ import {
 } from "./palette";
 import {
   GLINT_INLANE,
+  GLINT_ORBIT,
   GLINT_ROLLOVER,
   GLINT_SKILL,
   MOTE_INLANE,
+  MOTE_ORBIT,
   MOTE_RADIUS_M,
   MOTE_ROLLOVER,
   MOTE_SKILL,
@@ -342,10 +345,11 @@ export class TableRenderer {
   private bumperHalo: Layer | null = null;
   private sensorHalo: Layer | null = null;
   private ballShadow: Layer | null = null;
-  /** One baked star per glint color: rollover, inlane, skill shot (06-13). */
+  /** One baked star per glint color: rollover, inlane, skill shot (06-13), orbit (09-10). */
   private starRollover: Layer | null = null;
   private starInlane: Layer | null = null;
   private starSkill: Layer | null = null;
+  private starOrbit: Layer | null = null;
   private lampHalos: (Layer | null)[] = [];
   /** Side of each sprite in `lampHalos` (device px). */
   private lampHaloSides: number[] = [];
@@ -520,6 +524,7 @@ export class TableRenderer {
     this.starRollover = bakeStar(this.layers, FLASH_SENSOR, starPx);
     this.starInlane = bakeStar(this.layers, INLANE_LIT, starPx);
     this.starSkill = bakeStar(this.layers, SKILL_LIT, starPx);
+    this.starOrbit = bakeStar(this.layers, ORBIT_LIT, starPx);
     this.bakes++;
   }
 
@@ -1019,9 +1024,11 @@ export class TableRenderer {
     this.drawGlints(particles, a, GLINT_ROLLOVER, this.starRollover);
     this.drawGlints(particles, a, GLINT_INLANE, this.starInlane);
     this.drawGlints(particles, a, GLINT_SKILL, this.starSkill);
+    this.drawGlints(particles, a, GLINT_ORBIT, this.starOrbit);
     this.drawMotes(particles, a, MOTE_ROLLOVER, FLASH_SENSOR);
     this.drawMotes(particles, a, MOTE_INLANE, INLANE_LIT);
     this.drawMotes(particles, a, MOTE_SKILL, SKILL_LIT);
+    this.drawMotes(particles, a, MOTE_ORBIT, ORBIT_LIT);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
   }

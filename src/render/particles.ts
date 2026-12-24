@@ -24,7 +24,7 @@
  * A spark's life is capped at emit so it never travels farther than
  * PARTICLE_MAX_TRAVEL_M from its spawn point (photosensitive footprint, T-6-25).
  *
- * Reward particles (06-13, D-19): a rollover, inlane or skill-shot award is one
+ * Reward particles (06-13, D-19): a rollover, inlane, skill-shot or orbit award is one
  * static glint (GLINT_LIFE_STEPS fixed steps) plus a few motes drifting up-table
  * (-y), each kind code carrying the reward's color for the renderer.
  *
@@ -61,6 +61,9 @@ export const MOTE_INLANE = 8;
 export const MOTE_SKILL = 9;
 /** A spark off the ball-save post on a kickback save (SAVE_LIT). */
 export const SPARK_SAVE = 10;
+/** The glint and the motes of a paid orbit (ORBIT_LIT), at its arrow (09-10). */
+export const GLINT_ORBIT = 11;
+export const MOTE_ORBIT = 12;
 
 /** A glint lives this many fixed steps (UI-SPEC: 42 steps, 0.35 s). */
 export const GLINT_LIFE_STEPS = 42;
@@ -266,7 +269,7 @@ export class ParticlePool {
         vy[i] = nvy;
         x[i] = cx + nvx * FIXED_DT;
         y[i] = cy + nvy * FIXED_DT;
-      } else if (k === MOTE_ROLLOVER || k === MOTE_INLANE || k === MOTE_SKILL) {
+      } else if (k === MOTE_ROLLOVER || k === MOTE_INLANE || k === MOTE_SKILL || k === MOTE_ORBIT) {
         x[i] = cx + (vx[i] ?? 0) * FIXED_DT;
         y[i] = cy + (vy[i] ?? 0) * FIXED_DT;
       }

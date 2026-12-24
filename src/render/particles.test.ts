@@ -15,12 +15,15 @@ import {
   SLING_SPARK_SPEED_MAX,
   SLING_SPARK_SPEED_MIN,
 } from "./effects";
+import { orbitGlowCenter } from "./lamps";
 import {
   GLINT_INLANE,
   GLINT_LIFE_STEPS,
+  GLINT_ORBIT,
   GLINT_ROLLOVER,
   GLINT_SKILL,
   MOTE_INLANE,
+  MOTE_ORBIT,
   MOTE_ROLLOVER,
   MOTE_SKILL,
   MOTE_SPEED_MAX,
@@ -405,6 +408,38 @@ describe("EffectsTracker reward and save emitters (06-13, D-19)", () => {
     fx.onSensor("lane", 500);
     const m = sensorMid(500);
     expectReward(fx.particles, GLINT_INLANE, MOTE_INLANE, m.x, m.y);
+  });
+
+  it.each([740, 741])(
+    "onOrbit(%i) emits one GLINT_ORBIT and 3 or 4 MOTE_ORBIT in the glow of that lane's arrow, and no shake (09-10)",
+    (id) => {
+      const fx = new EffectsTracker(ELEMENTS);
+      const trauma = vi.spyOn(fx.shake, "addTrauma");
+      const kick = vi.spyOn(fx.shake, "kick");
+      fx.onOrbit(id);
+      const el = ELEMENTS.find((e) => e.id === id);
+      const at = el && orbitGlowCenter(el);
+      if (!at) throw new Error(`no arrow for ${id}`);
+      expectReward(fx.particles, GLINT_ORBIT, MOTE_ORBIT, at.x, at.y);
+      expect(trauma).not.toHaveBeenCalled();
+      expect(kick).not.toHaveBeenCalled();
+      const p = fx.particles;
+      const motes = liveOf(p, MOTE_ORBIT);
+      const y0 = motes.map((i) => p.y[i] ?? NaN);
+      fx.tick();
+      motes.forEach((i, k) => expect(p.y[i]).toBeLessThan(y0[k] ?? NaN));
+    },
+  );
+
+  it("each reward has its own kind: no kind falls back to a rollover's (09-10)", () => {
+    const fx = new EffectsTracker(ELEMENTS);
+    fx.onOrbit(401); // a rollover, no orbit line
+    fx.onSensor("rollover", 740); // an orbit line, no rollover
+    fx.onSensor("lane", 401);
+    fx.onSensor("spinner" as "lane", 401);
+    fx.onSkillShot(740);
+    for (const id of [-1, 1.5, 730, 99_999, NaN]) fx.onOrbit(id);
+    expect(fx.particles.aliveCount()).toBe(0);
   });
 
   it("motes move up-table (vy < 0) at 0.15 to 0.30 m/s and keep that speed tick to tick", () => {

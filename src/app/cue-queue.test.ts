@@ -181,14 +181,31 @@ describe("CueFeedback (AUD-01/RND-03)", () => {
     expect(flash.records).toEqual([]);
   });
 
+  it("onOrbit pushes one full orbit cue, tells the effects once, and flashes nothing (09-10, D-24, D-25)", () => {
+    const q = new CueQueue();
+    const flash = new SpyFlash();
+    const told: string[] = [];
+    const fb = new CueFeedback(q, flash, {
+      onKick: () => told.push("kick"),
+      onSensor: () => told.push("sensor"),
+      onOrbit: (id) => told.push(`orbit ${id}`),
+    });
+    fb.onOrbit(741);
+    expect(q.size).toBe(1);
+    expect(q.at(0)).toEqual({ kind: "orbit", elementId: 741, strength: 1 });
+    expect(told).toEqual(["orbit 741"]);
+    expect(flash.records).toEqual([]);
+    expect(() => new CueFeedback(q).onOrbit(740)).not.toThrow();
+  });
+
   it("the id of a lit turn is 731, and no table element has it", () => {
     expect(LIT_SPIN_CUE_ID).toBe(731);
     expect(TABLE_SPEC.map((el) => el.id)).not.toContain(LIT_SPIN_CUE_ID);
   });
 
-  it("CUE_KINDS holds 19 distinct kinds and none is wall or chute (D-03)", () => {
-    expect(CUE_KINDS).toHaveLength(19);
-    expect(new Set(CUE_KINDS).size).toBe(19);
+  it("CUE_KINDS holds 20 distinct kinds and none is wall or chute (D-03)", () => {
+    expect(CUE_KINDS).toHaveLength(20);
+    expect(new Set(CUE_KINDS).size).toBe(20);
     const kinds: readonly string[] = CUE_KINDS;
     expect(kinds).not.toContain("wall");
     expect(kinds).not.toContain("chute");

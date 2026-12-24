@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { BonusCounters, BonusTally } from "../game/bonus";
 import type { GameState } from "../game/game-session";
+import { ORBIT_POINTS } from "../game/tuning";
 import { FIXED_DT } from "../physics/constants";
 import {
   ballText,
@@ -1141,6 +1142,110 @@ describe("HudView best line and NEW HIGH SCORE (plan 06-11 Task 2, 06-UI-SPEC ro
     view.update(src);
     expect(bestLine.writes).toBe(writes + 1);
     expect(bestLine.textContent).toBe("HIGH SCORE 50,000");
+  });
+});
+
+describe("HudView ORBIT row (09-10, D-24, 09-UI-SPEC status line rank 8)", () => {
+  /** A playing session and an orbit of a chosen age, with every status sink write counted. */
+  function rig() {
+    const src = new FakeSource();
+    src.state = "playing";
+    src.ball = 1;
+    src.step = 5000;
+    let age = -1;
+    const status = new CountingSink();
+    const view = new HudView(new CountingSink(), new CountingSink(), status, null, null, null, {
+      getOrbitAge: () => age,
+    });
+    const show = (orbitAge: number): string | null => {
+      age = orbitAge;
+      view.update(src);
+      return status.textContent;
+    };
+    return { src, status, show };
+  }
+
+  it("statusText(orbit) reads ORBIT 5,000, 11 characters", () => {
+    expect(statusText("orbit", ORBIT_POINTS)).toBe("ORBIT 5,000");
+    expect(statusText("orbit", ORBIT_POINTS)).toHaveLength(11);
+  });
+
+  it("shows for exactly 180 steps after the award, by its age and not by the session's step", () => {
+    const { src, status, show } = rig();
+    expect(show(-1)).toBe("");
+    let shown = 0;
+    for (let age = 0; age < 400; age++) {
+      src.step += 7; // the session's clock has no say in it
+      const text = show(age);
+      expect(text, `age ${age}`).toBe(age < STATUS_TRANSIENT_STEPS ? "ORBIT 5,000" : "");
+      if (text !== "") shown++;
+    }
+    expect(shown).toBe(180);
+    expect(status.writes).toBe(3); // empty, the text, empty again
+  });
+
+  it("is gone with the ball, and never shows outside play", () => {
+    const { src, show } = rig();
+    expect(show(20)).toBe("ORBIT 5,000");
+    expect(show(-1)).toBe("");
+    for (const state of ["game-over", "bonus", "tilted"] as const) {
+      src.state = state;
+      expect(show(20), state).not.toContain("ORBIT");
+    }
+  });
+
+  it("yields to every message above it and covers the ones below, for what is left of each", () => {
+    const { src, show } = rig();
+    const above: readonly (readonly [string, (s: FakeSource) => void])[] = [
+      ["TILT", (s) => (s.state = "tilted")],
+      ["TILT · NO BONUS", (s) => Object.assign(s, { state: "bonus", bonusForfeit: true })],
+      ["BONUS 8,000", (s) => Object.assign(s, { state: "bonus", bonusTotal: 8000 })],
+      ["BALL SAVED", (s) => Object.assign(s, { saveCount: 1, saveStep: s.step })],
+      [
+        "SKILL SHOT 10,000",
+        (s) => Object.assign(s, { skillCount: 1, skillStep: s.step, skillValue: 10_000 }),
+      ],
+    ];
+    for (const [text, set] of above) {
+      const other = rig();
+      expect(other.show(20)).toBe("ORBIT 5,000");
+      set(other.src);
+      expect(other.show(21)).toBe(text);
+    }
+    // Covered for 100 steps, it shows for the 80 that are left.
+    Object.assign(src, { skillCount: 1, skillStep: src.step - 80, skillValue: 5000 });
+    expect(show(0)).toBe("SKILL SHOT 5,000");
+    src.step += 100;
+    expect(show(100)).toBe("ORBIT 5,000");
+    expect(show(180)).toBe("");
+
+    src.warning = true;
+    expect(show(10)).toBe("ORBIT 5,000");
+    expect(show(180)).toBe("WARNING");
+  });
+
+  it("hides the bar hint while it shows, and a view without the targets never shows it", () => {
+    const { src } = rig();
+    const without = new CountingSink();
+    new HudView(new CountingSink(), new CountingSink(), without).update(src);
+    expect(without.textContent).toBe("");
+
+    src.onPlunger = true;
+    const flags: string[] = [];
+    let age = 170;
+    const view = new HudView(
+      new CountingSink(),
+      new CountingSink(),
+      new CountingSink(),
+      null,
+      null,
+      { setAttribute: () => flags.push("ready"), removeAttribute: () => flags.push("off") },
+      { getOrbitAge: () => age },
+    );
+    view.update(src);
+    age = 180;
+    view.update(src);
+    expect(flags).toEqual(["off", "ready"]);
   });
 });
 
