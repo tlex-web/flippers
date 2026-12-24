@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-17-PLAN.md
-last_updated: "2026-12-24T13:07:05.673Z"
+stopped_at: Completed 09-18-PLAN.md
+last_updated: "2026-12-24T14:14:30.992Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: c3f67936d7cbead3d2a60196866fe0013285b01b
+state_head: f74a8a95197719930e605ce1f8c91a463e630962
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 43
+  completed_plans: 44
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 18 of 25
+Plan: 19 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -199,6 +199,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P15 | 25min | 2 tasks | 19 files |
 | Phase 09 P16 | 1h 52min | 2 tasks | 34 files |
 | Phase 09 P17 | 14min | 2 tasks | 9 files |
+| Phase 09 P18 | 62min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -322,6 +323,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-16: a held ball has the role held; nudge, ball search and role update skip it. Ball save, kickback grace and the lit time still run on until 09-17
 - [Phase 09]: 09-17: ball save, kickback grace and lit spinner time stand still while a ball is held; the save goes by activeBallId and the grace by the kicked ball, so with another ball in play both run on
 - [Phase 09]: 09-17: a plate that turns during a hold goes on paying, at the lit price while the lit time stands still
+- [Phase 09]: 09-18: the shipped saucer keeps all limits of D-15 over 3,200 bot balls (62.6% direct, +12.5% mean ball with a varied eject, untouched 14.8% against 15.0%); a cup at y 4.35 breaks all three at radius 0.08 and 0.10
+- [Phase 09]: 09-18: the catch probe also flips weakly (motor up for 2 steps), because full flips only give 12 to 15 m/s at the cup
+- [Phase 09]: 09-18: a gate setting from the shell that cannot be read throws, and the gates name the cup they played in their activity line
 
 ### Pending Todos
 
@@ -374,8 +378,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T13:07:04.777Z
-Stopped at: Completed 09-17-PLAN.md
+Last session: 2026-12-24T14:14:29.768Z
+Stopped at: Completed 09-18-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
