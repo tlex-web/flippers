@@ -77,7 +77,10 @@ function bank(fallen, { steps = 60, rise = null, calm = false, balls = ["plunger
     balls,
     lit: [],
     async frame(world) {
-      const { MovingParts } = await import("/src/render/moving-parts.ts");
+      // Vite looks for a path in quotes before it serves this file, and 3d5e29a has no such
+      // module. Behind a name it is looked for only when this scene is drawn.
+      const newModule = "/src/render/moving-parts.ts";
+      const { MovingParts } = await import(/* @vite-ignore */ newModule);
       const { FlashTracker, maxElementId } = await import("/src/render/flash.ts");
       const { EffectsTracker } = await import("/src/render/effects.ts");
       const { CueFeedback, CueQueue } = await import("/src/app/cue-queue.ts");
