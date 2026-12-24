@@ -292,6 +292,33 @@ describe("skill shot on the real table (PLSH-05, D-01..D-05)", () => {
 /** The longest hold tried: one step past the cap. */
 const LONGEST_HOLD_STEPS = STEPS_TO_CAP + 1;
 
+/**
+ * Every hold from 0 to `LONGEST_HOLD_STEPS`, in slices of 21. Each slice is a case of its
+ * own, because all 82 launches in one took up to 27 s of its 30 s limit when the whole
+ * suite ran (09-13).
+ */
+const HOLD_SLICES = [0, 21, 42, 63].map((from) => sliceOf(from, 21, LONGEST_HOLD_STEPS));
+
+/** `size` numbers from `from` on, none above `last`, with a name for the test. */
+function sliceOf(from: number, size: number, last: number) {
+  const to = Math.min(from + size - 1, last);
+  return { from, to, name: `${from} to ${to}` };
+}
+
+/** The whole numbers `from` to `to`, both included. */
+const range = (from: number, to: number): number[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+/** `play`, but each number is played once and then remembered. */
+function remember<T>(play: (n: number) => T): (n: number) => T {
+  const played = new Map<number, T>();
+  return (n) => {
+    let result = played.get(n);
+    if (result === undefined) played.set(n, (result = play(n)));
+    return result;
+  };
+}
+
 /** Steps after a release in which a ball that gets that far has met its first switch: 4 s. */
 const LANE_CAP_STEPS = Math.round(4 / FIXED_DT);
 
@@ -313,14 +340,20 @@ function firstLane(holdSteps: number): string {
 }
 
 describe("which top lane a launch reaches (PLSH-05)", () => {
+  const laneAfter = remember(firstLane);
+
+  it.each(HOLD_SLICES)("launches the holds $name", ({ from, to }) => {
+    for (const hold of range(from, to)) expect(laneAfter(hold)).toMatch(/^[RML-]$/);
+  });
+
   /**
    * The ball flies out of the chute to the left, so a stronger launch has to carry
    * it further left. v1.0 did not quite do that: 60 steps reached the left lane,
    * between the right and the middle one, and 71 the middle one again.
    */
   it("a stronger launch moves the ball from the right to the middle to the left lane, and never back", () => {
-    let lanes = "";
-    for (let hold = 0; hold <= LONGEST_HOLD_STEPS; hold++) lanes += firstLane(hold);
+    const lanes = range(0, LONGEST_HOLD_STEPS).map(laneAfter).join("");
+    expect(lanes).toHaveLength(82);
     const bands = [...lanes.matchAll(/([RML])\1*/g)].map(
       (m) => `${m[1]} ${m.index}-${m.index + m[0].length - 1}`,
     );
@@ -369,21 +402,29 @@ function decide(table: TableSpec, holdSteps: number): Decision {
 }
 
 describe("the skill shot does not see the spinner and the orbit lines (SPIN-02, 09 D-12)", () => {
-  it("every hold is decided by the same switch as on the approved table, and spins on the way still pay", () => {
-    const table = approvedPlus(["spinner", "orbit"]);
-    const spun: number[] = [];
-    let decided = 0;
-    for (let hold = 0; hold <= LONGEST_HOLD_STEPS; hold++) {
-      const approved = decide(V11_TABLE_SPEC, hold);
-      const now = decide(table, hold);
-      expect(now.by, `hold ${hold}`).toEqual(approved.by);
-      expect(approved.spins, `hold ${hold}, no spinner`).toEqual([]);
-      if (now.by) decided++;
-      if (now.spins.length > 0) spun.push(hold);
-      expect(now.spins, `hold ${hold}, score after each turn`).toEqual(
-        now.spins.map((_, i) => (i + 1) * SPINNER_POINTS),
-      );
-    }
+  const table = approvedPlus(["spinner", "orbit"]);
+  const onApproved = remember((hold) => decide(V11_TABLE_SPEC, hold));
+  const withLines = remember((hold) => decide(table, hold));
+
+  it.each(HOLD_SLICES)(
+    "the holds $name are decided by the same switch as on the approved table, and spins on the way still pay",
+    ({ from, to }) => {
+      for (const hold of range(from, to)) {
+        const approved = onApproved(hold);
+        const now = withLines(hold);
+        expect(now.by, `hold ${hold}`).toEqual(approved.by);
+        expect(approved.spins, `hold ${hold}, no spinner`).toEqual([]);
+        expect(now.spins, `hold ${hold}, score after each turn`).toEqual(
+          now.spins.map((_, i) => (i + 1) * SPINNER_POINTS),
+        );
+      }
+    },
+  );
+
+  it("some of the 82 holds are decided, and some turn the spinner first", () => {
+    const holds = range(0, LONGEST_HOLD_STEPS);
+    const decided = holds.filter((hold) => withLines(hold).by).length;
+    const spun = holds.filter((hold) => withLines(hold).spins.length > 0);
     console.log(
       `[lanes] ball=${BALL_RADIUS_M}: ${decided} of ${LONGEST_HOLD_STEPS + 1} holds decided, ` +
         `spinner turned by ${spun.join(", ")}`,
@@ -449,8 +490,17 @@ describe("a launch earns spinner points only in the field (09-07)", () => {
     ...Array.from({ length: 81 }, (_, i) => (50 + i / 40) * CHARGE_STEP),
   ];
 
+  /** The run of strength `i`. Slices of 61, so that no case plays all 484 launches (09-13). */
+  const runOf = remember((i) => launchAt(STRENGTHS[i] ?? NaN));
+  const SLICES = range(0, 7).map((n) => sliceOf(n * 61, 61, STRENGTHS.length - 1));
+
+  it.each(SLICES)("launches the strengths $name", ({ from, to }) => {
+    for (const i of range(from, to)) expect(runOf(i).charge).toBe(STRENGTHS[i]);
+  });
+
   it("one that comes back to the plunger earns nothing, and one into the field every turn", () => {
-    const runs = STRENGTHS.map(launchAt);
+    expect(STRENGTHS).toHaveLength(484);
+    const runs = STRENGTHS.map((_, i) => runOf(i));
     const fellBack = runs.filter((r) => r.back && !r.cleared);
     const turnedAndFellBack = fellBack.filter((r) => r.turns > 0);
     const spunIntoField = runs.filter((r) => r.cleared && r.turns > 0);

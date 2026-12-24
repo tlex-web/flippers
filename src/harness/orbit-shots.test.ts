@@ -80,10 +80,10 @@ interface Shots {
   mostPerFlip: number;
 }
 
-/** Flip `bat` once from each of the 144 starts, with the kicks and the orbit rule live. */
-function shotsOf(bat: 0 | 1): Shots {
+/** Flip `bat` once with each roll from each of `places`, with the kicks and the orbit rule live. */
+function shotsFrom(bat: 0 | 1, places: readonly number[]): Shots {
   const shots: Shots = { flights: 0, left: 0, right: 0, mostPerFlip: 0 };
-  for (const place of FLIP_PLACES) {
+  for (const place of places) {
     for (const roll of FLIP_ROLLS) {
       let over = false;
       const paid: number[] = [];
@@ -126,7 +126,40 @@ function shotsOf(bat: 0 | 1): Shots {
   return shots;
 }
 
+/** The flips in slices of `SLICE_PLACES` places per bat, one test each (09-13). */
+const SLICE_PLACES = 12;
+const SLICES = ([0, 1] as const).flatMap((bat) =>
+  Array.from({ length: Math.ceil(FLIP_PLACES.length / SLICE_PLACES) }, (_, n) => ({
+    bat,
+    name: `${bat === 0 ? "left" : "right"} bat, places ${n * SLICE_PLACES} to ${(n + 1) * SLICE_PLACES - 1}`,
+    places: FLIP_PLACES.slice(n * SLICE_PLACES, (n + 1) * SLICE_PLACES),
+  })),
+);
+const flown = new Map<(typeof SLICES)[number], Shots>();
+/** The shots of one slice, flown once. */
+function shotsOfSlice(slice: (typeof SLICES)[number]): Shots {
+  let shots = flown.get(slice);
+  if (!shots) flown.set(slice, (shots = shotsFrom(slice.bat, slice.places)));
+  return shots;
+}
+
+/** The shots of `bat` from all 144 starts. */
+function shotsOf(bat: 0 | 1): Shots {
+  const parts = SLICES.filter((slice) => slice.bat === bat).map(shotsOfSlice);
+  const sum = (of: (s: Shots) => number): number => parts.reduce((n, s) => n + of(s), 0);
+  return {
+    flights: sum((s) => s.flights),
+    left: sum((s) => s.left),
+    right: sum((s) => s.right),
+    mostPerFlip: Math.max(...parts.map((s) => s.mostPerFlip)),
+  };
+}
+
 describe("orbit shots from the bats", () => {
+  it.each(SLICES)("$name: no flip pays twice", (slice) => {
+    expect(shotsOfSlice(slice).mostPerFlip).toBeLessThanOrEqual(1);
+  });
+
   it(`each bat scores on the far lane, from ${FLIPS} starts, and no flip pays twice`, () => {
     expect(FLIPS).toBe(144);
     const left = shotsOf(0);

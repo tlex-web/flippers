@@ -13,14 +13,25 @@ import { approvedPlus } from "./table-variants";
  */
 
 const play = (seed: number) => playBall({ table: TABLE_SPEC, seed, noise: 4, miss: 0.1 });
+const played = new Map<number, ReturnType<typeof play>>();
+/** Ball `seed`, played once for all tests, so that no test plays more than it has to (09-13). */
+function ballOf(seed: number): ReturnType<typeof play> {
+  let ball = played.get(seed);
+  if (!ball) played.set(seed, (ball = play(seed)));
+  return ball;
+}
 
 describe("the drain bot", () => {
+  it.each([1000, 1001, 1060, 1061, 1062])("plays ball %i to its end", (seed) => {
+    expect(ballOf(seed).end).toBe("drained");
+  });
+
   it("plays the same ball for the same seed, to the last bit", () => {
-    expect(play(1000)).toStrictEqual(play(1000));
+    expect(play(1000)).toStrictEqual(ballOf(1000));
   });
 
   it("plays different balls for different seeds", () => {
-    const [a, b] = [play(1000), play(1001)];
+    const [a, b] = [ballOf(1000), ballOf(1001)];
     expect(a.seconds).not.toBe(b.seconds);
     expect(a.at).not.toEqual(b.at);
   });
@@ -30,7 +41,7 @@ describe("the drain bot", () => {
     // size. Ball 1002 lasts 59 s at 0.12 m, and playing it twice took longer than the
     // 5 s limit when the whole suite ran (08-10).
     const row = runDrainBot({ table: TABLE_SPEC, firstSeed: 1060, balls: 3 });
-    const alone = [play(1060), play(1061), play(1062)];
+    const alone = [ballOf(1060), ballOf(1061), ballOf(1062)];
     const total = (of: (b: (typeof alone)[number]) => number) =>
       alone.reduce((sum, b) => sum + of(b), 0);
     expect(row.balls).toBe(3);
@@ -40,7 +51,7 @@ describe("the drain bot", () => {
     expect(row.batHits).toBe(total((b) => b.batHits));
   });
 
-  it("plays the same 20 balls with the spinner and the orbit lines, their rules on or off (SPIN-01, D-07)", () => {
+  describe("the same 20 balls with the spinner and the orbit lines, their rules on or off (SPIN-01, D-07)", () => {
     const live: RulesGate = { isLive: () => true, award: () => undefined };
     const table = approvedPlus(["spinner", "orbit"]);
     let spins = 0;
@@ -60,18 +71,33 @@ describe("the drain bot", () => {
         },
       };
     };
-    for (let seed = 1000; seed < 1020; seed++) {
+    const compared = new Set<number>();
+    /** Play ball `seed` three times and compare, once for all tests. */
+    const compare = (seed: number): void => {
+      if (compared.has(seed)) return;
       const ball = { seed, noise: 4, miss: 0.1 };
       const approved = playBall({ table: V11_TABLE_SPEC, ...ball });
       expect(playBall({ table, ...ball }), `seed ${seed}, lines`).toStrictEqual(approved);
       expect(playBall({ table, ...ball, rules }), `seed ${seed}, rules`).toStrictEqual(approved);
-    }
-    // Not empty: the rules really ran, and balls really crossed the lines.
-    console.info(`[drain-bot] 20 balls: ${spins} spins, ${orbits} orbits, ${switches} switches`);
-    expect(spins).toBeGreaterThan(0);
-    expect(orbits).toBeGreaterThan(0);
-    expect(switches).toBeGreaterThan(0);
-  }, 60_000);
+      compared.add(seed);
+    };
+    const seeds = Array.from({ length: 20 }, (_, i) => 1000 + i);
+
+    it.each([0, 4, 8, 12, 16].map((n) => seeds.slice(n, n + 4)))(
+      "balls %i, %i, %i and %i are the same",
+      (...four) => four.forEach(compare),
+      60_000,
+    );
+
+    it("the rules really ran, and balls really crossed the lines", () => {
+      seeds.forEach(compare);
+      expect(compared.size).toBe(20);
+      console.info(`[drain-bot] 20 balls: ${spins} spins, ${orbits} orbits, ${switches} switches`);
+      expect(spins).toBeGreaterThan(0);
+      expect(orbits).toBeGreaterThan(0);
+      expect(switches).toBeGreaterThan(0);
+    }, 60_000);
+  });
 
   it("fails when no ball was played", () => {
     const { balls } = runDrainBot({ table: TABLE_SPEC, firstSeed: 1000, balls: 0 });
