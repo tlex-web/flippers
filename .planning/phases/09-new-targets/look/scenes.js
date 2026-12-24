@@ -25,6 +25,24 @@ const PLACES = {
 };
 
 /**
+ * The plate at an angle in turns, with its bolt lit or not. With `outline` it is the picture
+ * for reduced motion, with the outline of a spinning plate at that level.
+ */
+function plate(turns, lit = false, outline = null) {
+  return {
+    later: true,
+    sizes: [WIDE, NARROW],
+    balls: ["plunger"],
+    lit: lit ? [9] : [], // LAMP_SPINNER
+    frame: () => ({
+      targets: { getSpinnerAngle: () => turns, getPreviousSpinnerAngle: () => turns },
+      movingParts: { spinnerOutline: () => outline ?? 0 },
+      reducedMotion: outline !== null,
+    }),
+  };
+}
+
+/**
  * One scene: the windows it is drawn for (CSS px), where the balls lie, which lamps are
  * lit, and the age of the save's kick in fixed steps (-1 for none).
  */
@@ -34,6 +52,15 @@ const SCENES = {
   "ui-03": { sizes: [WIDE, NARROW], balls: ["plunger"], lit: [LAMP_SAVE] },
   "ui-04": { sizes: [WIDE, NARROW], balls: ["plunger"], lit: [LAMP_SAVE] },
   "ui-05": { sizes: [WIDE, NARROW, LOW], balls: ["field"], lit: [] },
+  // From Phase 9 on: the spinner's plate (09-08).
+  "plate-rest": plate(0.5),
+  "plate-half": plate(0.6),
+  "plate-edge": plate(0.75),
+  "plate-back": plate(1),
+  "plate-lit": plate(0.5, true),
+  "plate-lit-half": plate(0.6, true),
+  "plate-calm": plate(0.75, false, 1),
+  "plate-calm-lit": plate(0.75, true, 1),
 };
 
 const layers = {
