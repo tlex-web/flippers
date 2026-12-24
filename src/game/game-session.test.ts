@@ -652,18 +652,66 @@ describe("GameSession ball search (tilted soft-lock, 06.2)", () => {
     const mark = tiltAndMark(r);
     const active = r.session.activeBallId;
     const drains = r.session.getDrainCount();
-    r.tick(SEARCH_OUT_TICKS);
+    // service() after every tick, as in the game (06.2 IN-02).
+    for (let i = 1; i < SEARCH_OUT_TICKS; i++) {
+      r.tick(1);
+      r.step();
+    }
+    r.tick(1);
     expect(r.impulses.slice(mark)).toHaveLength(BALL_SEARCH_KICKS);
-    expect(r.session.getState(), "the fallback only records the drain").toBe("tilted");
+    expect(r.session.getState(), "the fallback only records").toBe("tilted");
+    expect(r.session.getGiveUpCount()).toBe(0);
     r.step();
     expect(r.session.getState()).toBe("bonus");
     expect(r.session.isBonusForfeit()).toBe(true);
     expect(r.calls[r.calls.length - 1]).toEqual({ op: "remove", id: active });
-    expect(r.session.getDrainCount()).toBe(drains + 1);
+    // A ball given up never reached the drain (06.2 WR-01).
+    expect(r.session.getDrainCount()).toBe(drains);
+    expect(r.session.getGiveUpCount()).toBe(1);
     expect(r.session.getBallSearchCount()).toBe(BALL_SEARCH_KICKS);
     finishBonus(r);
     expect(r.session.getState()).toBe("playing");
     expect(r.session.getBall()).toBe(2);
+    expect(r.session.getGiveUpCount(), "counts since construction").toBe(1);
+  });
+
+  it("a ball given up leaves the place where it lay, read before it is removed (06.2 WR-01)", () => {
+    const r = makeRig(NO_SAVE);
+    expect(r.session.getGiveUpCount()).toBe(0);
+    expect(r.session.getLastGiveUpX()).toBeNaN();
+    expect(r.session.getLastGiveUpY()).toBeNaN();
+    r.setBallX(0.75);
+    r.setBallY(5.25);
+    tiltAndMark(r);
+    r.tick(SEARCH_OUT_TICKS);
+    r.step();
+    expect(r.session.getLastGiveUpX()).toBe(0.75);
+    expect(r.session.getLastGiveUpY()).toBe(5.25);
+    r.setBallX(2);
+    r.setBallY(1);
+    finishBonus(r);
+    r.tick(1);
+    r.step(drainOf(r.session.activeBallId)); // a real drain moves nothing
+    expect(r.session.getDrainCount()).toBe(1);
+    expect(r.session.getGiveUpCount()).toBe(1);
+    expect(r.session.getLastGiveUpX()).toBe(0.75);
+    expect(r.session.getLastGiveUpY()).toBe(5.25);
+  });
+
+  it("a ball that reaches the drain in the step the search gives it up has drained, once", () => {
+    const r = makeRig(NO_SAVE);
+    tiltAndMark(r);
+    const id = r.session.activeBallId;
+    r.tick(SEARCH_OUT_TICKS);
+    r.step(drainOf(id));
+    expect(r.session.getState()).toBe("bonus");
+    expect(r.session.getDrainCount()).toBe(1);
+    expect(r.session.getGiveUpCount()).toBe(0);
+    expect(r.calls.filter((c) => c.op === "remove")).toEqual([{ op: "remove", id }]);
+    finishBonus(r);
+    r.step(); // the next ball does not inherit the decision
+    expect(r.session.getBallCount()).toBe(1);
+    expect(r.session.getState()).toBe("playing");
   });
 
   it("B4: a still ball while playing (a cradle) is never searched", () => {
@@ -2046,6 +2094,17 @@ describe("GameSession tells the rules of the targets (09-06)", () => {
     r.session.onNudge("left");
     r.step(drainOf(FIRST_ID));
     expect(heard).toEqual(["tilt: tilted, ball 10, bats off", "lost: bonus, ball -1, bats off"]);
+  });
+
+  it("tells a lost ball when the ball search gives the ball up", () => {
+    const r = makeRig(NO_SAVE);
+    const heard = listenTo(r);
+    tiltAndMark(r);
+    heard.length = 0;
+    r.tick(SEARCH_OUT_TICKS);
+    expect(heard).toEqual([]);
+    r.step();
+    expect(heard).toEqual(["lost: bonus, ball -1, bats off"]);
   });
 
   it("tells a re-serve, and no serve or lost ball, when the ball save brings the ball back", () => {

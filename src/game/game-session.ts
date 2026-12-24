@@ -70,10 +70,11 @@
  * consecutive steps (default `BALL_SEARCH_STEPS`), it gets one
  * `BALL_SEARCH_KICK_SPEED` kick, horizontally toward `PLAYFIELD_CENTER_X`
  * through `applyImpulse` (velocity only). After `BALL_SEARCH_KICKS` kicks that
- * leave it still, the next trigger records it as drained, and the same step's
- * `service()` forfeits it on the existing tilted path (drain counter, forfeit
- * tally, next serve or game over). The kick budget resets on every serve,
- * re-serve and tilt entry. Tilted only: a cradled ball is a still ball in play,
+ * leave it still, the next trigger gives it up, and the same step's `service()`
+ * removes it and forfeits the turn (forfeit tally, next serve or game over). That
+ * is no drain (06.2 WR-01): it raises `getGiveUpCount()` with the place where the
+ * ball lay, and `getDrainCount()` stays, so nothing sounds or flashes at the
+ * drain. The kick budget resets on every serve. Tilted only: a cradled ball is a still ball in play,
  * and no live-play pocket exists (one flip frees the hinge, live bumpers kick
  * the apex). Stillness, never position: the parked plunger ball lies below the
  * drain line and the plunger stays live in tilt, so the zone is excluded and
@@ -224,7 +225,7 @@ export interface SessionTargets {
   onServe(): void;
   /** The ball save brought the same ball back to the plunger. */
   onReServe(): void;
-  /** The ball in play drained for good, tilted or not. The tally runs now. */
+  /** The last ball is gone for good: drained, tilted or not, or given up. The tally runs now. */
   onBallLost(): void;
   /** The table tilted. The ball is still on it. */
   onTilt(): void;
@@ -341,7 +342,7 @@ export class GameSession implements RulesGate, RuleHooks {
   /** A flipper press latched during `"bonus"`: end the tally on the next service. */
   private skipRequested = false;
 
-  /** Drains of the active ball since construction (presentation counter). */
+  /** Drains of tracked balls since construction (presentation counter). */
   private drainCount = 0;
 
   /** Accepted nudges since construction (presentation counter). */
@@ -395,8 +396,18 @@ export class GameSession implements RulesGate, RuleHooks {
   /** Consecutive steps, while tilted, on which every tracked ball `isStuck()`. */
   private stillSteps = 0;
 
-  /** Search kicks spent on the ball in play (reset on serve, re-serve and tilt). */
+  /** Search kicks spent since the serve. */
   private searchKicks = 0;
+
+  /** The ball search gave up in this step's `tick()`: `service()` removes the balls. */
+  private searchGaveUp = false;
+
+  /** Balls given up since construction (presentation counter). */
+  private giveUpCount = 0;
+
+  /** Center (m) of the ball most recently given up, NaN before any. */
+  private lastGiveUpX = Number.NaN;
+  private lastGiveUpY = Number.NaN;
 
   /** Search kicks since construction (presentation counter). */
   private searchCount = 0;
@@ -476,10 +487,11 @@ export class GameSession implements RulesGate, RuleHooks {
    * of `KICKBACK_GRACE_STEPS` after it and the original save window's last
    * step), is a backstop save: the ball is removed and re-served
    * to the plunger (`reServe()`), costing no ball. Any other drain (while playing
-   * or tilted) removes the ball for good.
+   * or tilted) removes the ball for good. Then come the balls that the ball search
+   * gave up in this step's `tick()`.
    *
    * When no tracked ball is left the turn is over (`endTurn()`), on the step of the
-   * last drain, and the state is `"bonus"`.
+   * last ball, and the state is `"bonus"`.
    *
    * While in `"bonus"`, the tally ends at the first service where
    * `step >= bonusEndsAt`, or where a flipper press was latched (not for a
@@ -503,6 +515,7 @@ export class GameSession implements RulesGate, RuleHooks {
         this.backstop(id);
       }
     }
+    if (this.searchGaveUp) this.removeGivenUp();
     if (this.ledger.size === 0) this.endTurn();
   }
 
@@ -510,6 +523,25 @@ export class GameSession implements RulesGate, RuleHooks {
   private dropBall(id: BallId): void {
     this.world.removeBall(id);
     this.ledger.remove(id);
+  }
+
+  /**
+   * Take the balls off the table that the ball search gave up, and keep the place of the
+   * last one. No drain is counted: the ball never reached it (06.2 WR-01). A ball whose drain
+   * came in on this very step is gone already, as a drain.
+   */
+  private removeGivenUp(): void {
+    this.searchGaveUp = false;
+    while (this.ledger.size > 0) {
+      const id = this.ledger.at(0);
+      const b = this.findBall(id);
+      if (b) {
+        this.lastGiveUpX = b.x;
+        this.lastGiveUpY = b.y;
+      }
+      this.giveUpCount++;
+      this.dropBall(id);
+    }
   }
 
   /**
@@ -648,7 +680,6 @@ export class GameSession implements RulesGate, RuleHooks {
       this.skill.disarm();
       this.save.disarm();
       this.endGrace();
-      this.resetSearch();
       this.targets?.onTilt();
     }
   }
@@ -718,8 +749,8 @@ export class GameSession implements RulesGate, RuleHooks {
    * ball gets one `BALL_SEARCH_KICK_SPEED` kick, horizontally toward
    * `PLAYFIELD_CENTER_X` (+x left of it, -x at or right of it), while fewer
    * than `BALL_SEARCH_KICKS` were spent since the serve; after that, the trigger
-   * records the balls as drained and this step's `service()` forfeits the turn on
-   * the tilted path. It never touches the nudge or tilt state. Allocates nothing.
+   * gives the balls up and this step's `service()` removes them (`removeGivenUp()`)
+   * and forfeits the turn. It never touches the nudge or tilt state. Allocates nothing.
    */
   private ballSearch(): void {
     const balls = this.ledger.size;
@@ -736,13 +767,14 @@ export class GameSession implements RulesGate, RuleHooks {
     this.stillSteps++;
     if (this.stillSteps < this.searchSteps) return;
     this.stillSteps = 0;
-    const giveUp = this.searchKicks >= BALL_SEARCH_KICKS;
-    if (!giveUp) this.searchKicks++;
+    if (this.searchKicks >= BALL_SEARCH_KICKS) {
+      this.searchGaveUp = true;
+      return;
+    }
+    this.searchKicks++;
     for (let i = 0; i < balls; i++) {
       const b = this.findBall(this.ledger.at(i));
-      if (!b) continue;
-      if (giveUp) this.ledger.recordDrain(b.id);
-      else this.searchKick(b);
+      if (b) this.searchKick(b);
     }
   }
 
@@ -766,7 +798,11 @@ export class GameSession implements RulesGate, RuleHooks {
     this.world.applyImpulse(b.id, sign * j, 0);
   }
 
-  /** Restart the ball search for a new ball, a re-serve or a tilt entry. */
+  /**
+   * Restart the ball search for a new ball. Only a serve needs it: the search counts while
+   * tilted and at no other time, and a tilted turn always ends in the next serve, so both
+   * counts are still 0 at a tilt entry and at a re-serve (06.2 WR-03).
+   */
   private resetSearch(): void {
     this.stillSteps = 0;
     this.searchKicks = 0;
@@ -937,8 +973,9 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
-   * Drains of the active ball since construction (a stray id never counts). A
+   * Drains of tracked balls since construction (a stray id never counts). A
    * backstop save counts too: the ball did drain (06-06 keys the drain cue on it).
+   * A ball that the ball search gave up does not: see `getGiveUpCount()`.
    */
   getDrainCount(): number {
     return this.drainCount;
@@ -962,7 +999,25 @@ export class GameSession implements RulesGate, RuleHooks {
     return this.searchCount;
   }
 
-  /** Fixed steps since the drain that entered `"bonus"`; 0 in any other state. */
+  /**
+   * Balls that the ball search gave up since construction (06.2 WR-01): taken off the table
+   * where they lay, with the turn forfeited. Never counted as a drain.
+   */
+  getGiveUpCount(): number {
+    return this.giveUpCount;
+  }
+
+  /** Center x (m) of the most recent ball given up, just before it was removed (NaN before any). */
+  getLastGiveUpX(): number {
+    return this.lastGiveUpX;
+  }
+
+  /** Center y (m) of the most recent ball given up, just before it was removed (NaN before any). */
+  getLastGiveUpY(): number {
+    return this.lastGiveUpY;
+  }
+
+  /** Fixed steps since the end of the turn that entered `"bonus"`; 0 in any other state. */
   getBonusElapsed(): number {
     return this.state === "bonus" ? this.step - this.bonusStartStep : 0;
   }
@@ -1112,7 +1167,6 @@ export class GameSession implements RulesGate, RuleHooks {
    * second attempt (06-REVIEW IN-04).
    */
   private reServe(): void {
-    this.resetSearch();
     this.restSteps = 0;
     this.active = this.world.addBall(this.spawn);
     this.ledger.add(this.active, "plunger");

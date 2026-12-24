@@ -6,6 +6,7 @@ import {
   NO_FLIPPER_EDGES,
   NO_GAME_EDGES,
   NO_PLUNGER_EDGES,
+  type RulesWorld,
 } from "../harness/compose-game";
 import { withV1LowerTable } from "../harness/v1-layout";
 import { FIXED_DT, V1_BALL_RADIUS_M } from "../physics/constants";
@@ -14,7 +15,13 @@ import type { BallId, BallState, Vec2 } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
 import { PLAYFIELD_CENTER_X, TABLE_SPEC } from "../table/spec";
 import type { GameSession, GameSessionOptions } from "./game-session";
-import { NUDGE_COOLDOWN_STEPS, TILT_FORFEIT_HOLD_STEPS, type NudgeDir } from "./tuning";
+import {
+  BALL_SEARCH_KICKS,
+  BALL_SEARCH_STEPS,
+  NUDGE_COOLDOWN_STEPS,
+  TILT_FORFEIT_HOLD_STEPS,
+  type NudgeDir,
+} from "./tuning";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
 // this file alone gets 30 s (05-REVIEW IN-07; the fast suites keep the default).
@@ -81,6 +88,8 @@ function sidePoint(p: Vec2, side: 0 | 1): Vec2 {
 interface PocketGame {
   readonly world: PlanckWorld;
   readonly session: GameSession;
+  /** Search kicks that were kept from the ball (`dropSearchKicks`). */
+  readonly droppedKicks: () => number;
   /** Ball id of every drain event on the bus, in order. */
   readonly drainedIds: BallId[];
   /** Run one fixed step, with the key of `nudge` (if given) going down on it. */
@@ -93,9 +102,36 @@ function makePocketGame(side: 0 | 1, options: GameSessionOptions): PocketGame {
     table: withV1LowerTable(TABLE_SPEC),
     ballRadius: STUCK_BALL.ballRadius,
   });
+  return makeGame(world, sidePoint(POCKET_SPAWN, side), options, false);
+}
+
+/**
+ * The game of main.ts around `world`, serving at `spawn`. With `dropSearchKicks` the kicks
+ * of the ball search never reach the ball, so it stays where it is. The nudges do.
+ */
+function makeGame(
+  world: PlanckWorld,
+  spawn: Vec2,
+  options: GameSessionOptions,
+  dropSearchKicks: boolean,
+): PocketGame {
+  let dropped = 0;
+  const rulesWorld: RulesWorld = {
+    addBall: (spec) => world.addBall(spec),
+    removeBall: (id) => world.removeBall(id),
+    getBalls: () => world.getBalls(),
+    getElements: () => world.getElements(),
+    setElementEnabled: (id, enabled) => world.setElementEnabled(id, enabled),
+    applyImpulse: (id, ix, iy) => {
+      // The tilting nudge still comes while playing. In a tilt only the search pushes.
+      if (dropSearchKicks && session.getState() === "tilted") dropped++;
+      else world.applyImpulse(id, ix, iy);
+    },
+  };
   const { router, session, beforeStep, afterStep } = composeGame(world, {
-    spawn: sidePoint(POCKET_SPAWN, side),
+    spawn,
     session: options,
+    rulesWorld,
   });
   const loop = new FixedStepLoop(world);
 
@@ -110,6 +146,7 @@ function makePocketGame(side: 0 | 1, options: GameSessionOptions): PocketGame {
   return {
     world,
     session,
+    droppedKicks: () => dropped,
     drainedIds,
     step(nudge?: NudgeDir): void {
       gameEdges = {
@@ -242,4 +279,86 @@ describe("tilted hinge-pocket ball search on the v1.0 lower table (6590dce IN-04
       );
     });
   }
+});
+
+/**
+ * 06.2 IN-02: the way out when the kicks do not help, on the table that ships and with
+ * `service()` after every tick. The table has no place where a ball stays, so it gets one: a
+ * V-shaped cup in the open center, deep enough that the nudges before the tilt do not
+ * throw the ball out. The search kicks would, so they are kept from the ball.
+ */
+const CUP: readonly Vec2[] = [
+  { x: 1.2, y: 4.0 },
+  { x: 1.45, y: 4.6 },
+  { x: 1.7, y: 4.0 },
+];
+/** Id of the cup, free in the table. */
+const CUP_ID = 990;
+/** Serve point, inside the cup. */
+const CUP_SPAWN: Vec2 = { x: 1.45, y: 4.2 };
+
+describe("a tilted ball that no kick frees, on the shipped table (06.2 IN-02, WR-01)", () => {
+  it("is given up after the last kick without a drain, and the next ball is served", () => {
+    expect(TABLE_SPEC.some((el) => el.id === CUP_ID)).toBe(false);
+    const world = new PlanckWorld({
+      table: [...TABLE_SPEC, { id: CUP_ID, kind: "wall", path: CUP }],
+    });
+    const g = makeGame(world, CUP_SPAWN, {}, true);
+    const { session } = g;
+    const inCup = (b: BallState | undefined): boolean =>
+      b !== undefined && b.x > 1.2 && b.x < 1.7 && b.y > 4.0 && b.y < 4.6;
+
+    expect(session.onStart()).toBe(true);
+    const first = session.activeBallId;
+    for (let n = 0; n < TILT_NUDGES; n++) {
+      for (let i = 1; i < NUDGE_COOLDOWN_STEPS; i++) g.step();
+      g.step(n % 2 === 0 ? "left" : "right");
+    }
+    expect(session.getState()).toBe("tilted");
+
+    let last: BallState | undefined;
+    let n = 0;
+    while (session.getState() === "tilted") {
+      if (n++ >= SEARCH_CAP_STEPS) throw new Error(`not given up within ${SEARCH_CAP_STEPS} steps`);
+      const b = activeBall(g);
+      expect(inCup(b), `step ${n}: in the cup`).toBe(true);
+      if (b) last = { ...b };
+      g.step();
+      expect(session.getBallCount(), `step ${n}`).toBe(world.getBalls().length);
+    }
+
+    // On this very step the ball left the table and the turn was over.
+    expect(world.getBalls()).toHaveLength(0);
+    expect(session.getState()).toBe("bonus");
+    expect(session.isBonusForfeit()).toBe(true);
+    expect(session.getBallSearchCount()).toBe(BALL_SEARCH_KICKS);
+    expect(g.droppedKicks()).toBe(BALL_SEARCH_KICKS);
+    expect(n).toBeGreaterThanOrEqual((BALL_SEARCH_KICKS + 1) * BALL_SEARCH_STEPS);
+    // No drain, on the bus or in the count that sounds and flashes at the drain.
+    expect(g.drainedIds).toEqual([]);
+    expect(session.getDrainCount()).toBe(0);
+    expect(session.getGiveUpCount()).toBe(1);
+    // It lay still, so its place of the step before is its last place.
+    expect(session.getLastGiveUpX()).toBeCloseTo(last?.x ?? NaN, 4);
+    expect(session.getLastGiveUpY()).toBeCloseTo(last?.y ?? NaN, 4);
+
+    let s = 0;
+    while (session.getState() !== "playing") {
+      if (s++ >= SERVE_CAP_STEPS) throw new Error(`no next ball within ${SERVE_CAP_STEPS} steps`);
+      g.step();
+    }
+    expect(session.getBall()).toBe(2);
+    expect(world.getBalls().map((b) => b.id)).toEqual([session.activeBallId]);
+    expect(session.activeBallId).not.toBe(first);
+    expect(g.drainedIds).toEqual([]);
+    reportActivity(
+      "ball-search/given-up",
+      {
+        nudges: session.getNudgeCount(),
+        kicks: g.droppedKicks(),
+        givenUp: session.getGiveUpCount(),
+      },
+      ["nudges", "kicks", "givenUp"],
+    );
+  });
 });
