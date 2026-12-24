@@ -18,7 +18,8 @@ import type { SoakConfig } from "./soak";
  * counted apart from the post's), so the green is never vacuous. The ball save is
  * armed on every post overlap (the `ReactiveSoakWorld` default, plan 06-14,
  * D-10), so center-post kickbacks join the stress, and they must fire too (summed
- * postKicks > 0). Excluded from `npm test`; runs under `npm run soak`. Env vars
+ * postKicks > 0). Drop targets fall and rise during the run (09-13, D-29), and the ball is
+ * judged by the walls that stood in each step. Both counts must be above 0. Excluded from `npm test`; runs under `npm run soak`. Env vars
  * override density for CI tuning; the defaults ARE the full gate.
  *
  * A red run means a kick or the table geometry lets the ball tunnel: fix the
@@ -113,6 +114,8 @@ describe("reactive table soak gate — >=10-minute tunnel-proof soak with kicks 
         "bumperKicks",
         "slingKicks",
         "postKicks",
+        "targetDrops",
+        "bankRaises",
       ],
       result.setup,
     );

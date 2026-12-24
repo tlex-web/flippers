@@ -24,6 +24,13 @@
  * `onSwitch` does nothing (the soak scores nothing). `saveArmed: false` gives
  * the Phase-4 wrapper back (no save hooks).
  *
+ * The drop bank plays along (plan 09-13, D-29): `TableTargets` stands behind the same
+ * gate and is serviced after the rules, so a real hit drops a target. A clear of all
+ * three within a case is rare, so every `RAISE_EVERY_STEPS` steps the world asks for the
+ * bank as a serve does. It rises as soon as no ball is in the way. `kickCounts` tells how
+ * many targets fell and how often the bank rose, and `getBoundarySegments()` is the live
+ * list, without the walls of fallen targets.
+ *
  * The soak counts contacts, but this world's events are already consumed by its
  * router, so a second listener on that router counts them (`contactCounts`).
  *
@@ -40,6 +47,7 @@ import type {
   RuleHooks,
   RulesGate,
 } from "../game/reactive-elements";
+import { TableTargets } from "../game/table-targets";
 import { PlanckWorld } from "../physics/planck-world";
 import type {
   BallId,
@@ -62,6 +70,12 @@ const ALWAYS_LIVE: RulesGate = {
   award: () => undefined,
 };
 
+/** The targets' own hooks: their switches score nothing, and they never ask for a save. */
+const NO_HOOKS: RuleHooks = { onSwitch: () => undefined, trySave: () => false };
+
+/** Steps (0.375 s) from one call for the bank to the next. */
+const RAISE_EVERY_STEPS = 45;
+
 /**
  * What `drainEvents()` hands an outside caller: always empty, because the rules
  * consume the inner world's events internally through the router.
@@ -79,16 +93,31 @@ export type KickCounts = {
    * moves away fast enough, so this can exceed the post's share of `kicks`.
    */
   readonly postKicks: number;
+  /** Drop targets that fell, and how often fallen ones rose again. */
+  readonly targetDrops: number;
+  readonly bankRaises: number;
 };
+
+/** The counts of a world that has done nothing yet. */
+const noKicks = () => ({
+  kicks: 0,
+  bumperKicks: 0,
+  slingKicks: 0,
+  postKicks: 0,
+  targetDrops: 0,
+  bankRaises: 0,
+});
 
 /** The kick counts of several worlds added up. */
 export function sumKicks(worlds: readonly ReactiveSoakWorld[]): KickCounts {
-  const sum = { kicks: 0, bumperKicks: 0, slingKicks: 0, postKicks: 0 };
+  const sum = noKicks();
   for (const { kickCounts } of worlds) {
     sum.kicks += kickCounts.kicks;
     sum.bumperKicks += kickCounts.bumperKicks;
     sum.slingKicks += kickCounts.slingKicks;
     sum.postKicks += kickCounts.postKicks;
+    sum.targetDrops += kickCounts.targetDrops;
+    sum.bankRaises += kickCounts.bankRaises;
   }
   return sum;
 }
@@ -97,7 +126,10 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
   private readonly inner: PlanckWorld;
   private readonly router: CollisionRouter;
   private readonly rules: ReactiveElements;
-  private readonly kicked = { kicks: 0, bumperKicks: 0, slingKicks: 0, postKicks: 0 };
+  private readonly targets: TableTargets;
+  private readonly kicked = noKicks();
+  /** Steps since the last call for the bank. */
+  private sinceRaise = 0;
   /** Kinds queued to kick in this step's `service()`. */
   private readonly queued = new Set<"bumper" | "slingshot" | "post">();
   private readonly contacts: ContactTally = {};
@@ -138,6 +170,7 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
             },
           };
     this.rules = new ReactiveElements(slice, this.router, ALWAYS_LIVE, feedback, hooks);
+    this.targets = new TableTargets(inner, this.router, ALWAYS_LIVE, NO_HOOKS);
     // Registered after the rules, so they see every event first, as in the game.
     this.router.register((e) => countContact(this.contacts, e));
   }
@@ -146,7 +179,7 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
     return this.inner.ballRadius;
   }
 
-  /** Kicks the rules have applied through this world since construction, by kind. */
+  /** What the rules have done to the ball and the bank since construction, by kind. */
   get kickCounts(): KickCounts {
     return this.kicked;
   }
@@ -173,6 +206,13 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
     this.router.dispatch();
     this.rules.service();
     this.queued.clear();
+    this.targets.service();
+    if (++this.sinceRaise === RAISE_EVERY_STEPS) {
+      this.sinceRaise = 0;
+      this.targets.onServe();
+    }
+    this.kicked.targetDrops = this.targets.getDropCount();
+    this.kicked.bankRaises = this.targets.getRaiseCount();
   }
 
   addBall(spec: BallSpec): BallId {

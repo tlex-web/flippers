@@ -749,6 +749,11 @@ function runCase(
     .getFlippers()
     .map((f) => batSide(prevX, prevY, f.pivotX, f.pivotY, f.angle, f.length));
 
+  // The walls that stood during the step (D-29). Drop targets fall and rise between two
+  // steps, so the list is copied before each one. Read after the step instead, a target
+  // that rises behind a ball that has just left its place would count as an escape.
+  const standing: Segment[] = [];
+
   for (let step = 1; step <= totalSteps; step++) {
     // Drive the flipper phase on the AIMED flipper (the bat the launch targets):
     // hold through the phase delay, then sweep back and forth across its full arc
@@ -807,6 +812,10 @@ function runCase(
       preAngles.push(f ? f.angle : NaN);
     }
 
+    const walls = world.getBoundarySegments();
+    standing.length = 0;
+    for (let i = 0; i < walls.length; i++) standing.push(walls[i] as Segment);
+
     const touchesBefore = contacts[drivenBat] ?? 0;
     world.step(FIXED_DT);
     if (ownCounts === undefined) {
@@ -859,7 +868,7 @@ function runCase(
     //      the boundary check under the flipper negative control.
     //   4. With `checkBatSides`, the side of each bat the ball is on: catches a ball
     //      that sinks through over several steps, which (2) cannot see.
-    const escapedBoundary = ignoreBoundary ? false : sweptEscaped(prev, next, effRadius, boundary);
+    const escapedBoundary = ignoreBoundary ? false : sweptEscaped(prev, next, effRadius, standing);
     const escapedCircle =
       !ignoreBoundary && !escapedBoundary
         ? circleSweptEscaped(prev, next, effRadius, circles)

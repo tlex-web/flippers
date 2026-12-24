@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { OPEN_FIELD_REGION } from "../table/spec";
+import { BANK_CLEARANCE_M } from "../game/tuning";
+import { PlanckWorld } from "../physics/planck-world";
+import { OPEN_FIELD_REGION, RESERVED_SPACE, TABLE_SPEC, TARGET_DEPTH_M } from "../table/spec";
 import { reportActivity } from "./activity";
 import { ReactiveSoakWorld, sumKicks } from "./reactive-world";
 import type { KickCounts } from "./reactive-world";
@@ -23,13 +25,18 @@ vi.setConfig({ testTimeout: 30_000 });
  *   2. CCD-off RED control: the same rules-wrapped world, save armed, goes red
  *      on a real-table wall, so a green rules-live gate can fail.
  *   3. Deterministic replay of that failure from its logged seed, save armed.
+ *   4. Launches at the drop bank (09-13, D-29): targets fall and rise, and the ball never
+ *      passes a wall that stands.
+ *   5. Control: the same launches judged by the walls the world began with report an
+ *      escape that is none, where a fallen target stood.
+ *   6. A target that rises right behind a fast ball is no escape.
  *
  * The rules join the soak only through `SoakConfig.makeWorld`; soak.ts knows
  * nothing about them.
  */
 
 /** A `makeWorld` that keeps every world it builds so a run's kicks can be summed. */
-function tallyingFactory(): {
+function tallyingFactory(prepare: (world: ReactiveSoakWorld) => void = () => undefined): {
   readonly makeWorld: (options: { readonly bullet: boolean }) => ReactiveSoakWorld;
   kicks(): KickCounts;
 } {
@@ -37,6 +44,7 @@ function tallyingFactory(): {
   return {
     makeWorld: (options) => {
       const world = new ReactiveSoakWorld(options);
+      prepare(world);
       worlds.push(world);
       return world;
     },
@@ -139,5 +147,107 @@ describe("reactive soak — swept containment on TABLE_SPEC with every kick live
       ["failures"],
       replayed.setup,
     );
+  });
+});
+
+/** Where the bank stands (m), and the middle of its fronts. */
+const BANK = RESERVED_SPACE.dropBank;
+const BANK_AIM = { x: TARGET_DEPTH_M, y: (BANK.minY + BANK.maxY) / 2 };
+
+describe("reactive soak: targets that fall and rise (09-13, TARG-01, TARG-02, D-29)", () => {
+  /**
+   * Launches at the bank after which the ball comes back to the place of a fallen target.
+   * That is rare: these are 8 of the 21 such cases among 2,000, found with seed 105. With
+   * the walls that stand none of the 2,000 is an escape, with 831 drops and 757 rises.
+   */
+  const AT_THE_BANK: Omit<SoakConfig, "makeWorld"> = {
+    originRegion: OPEN_FIELD_REGION,
+    seed: 105,
+    seeds: [
+      3935375458, 435028450, 1163910171, 1087313256, 4206127826, 1685022117, 1462812718, 1018867538,
+    ],
+    durationSeconds: 1,
+    maxLaunchSpeed: 65,
+    cases: 8,
+    bullet: true,
+    driveBothBats: true,
+    forceMode: "thin-wall",
+    aimTarget: { x: 0.05, y: 2.5 },
+  };
+
+  it("(4) targets fall and rise during the run, and the ball never passes a wall that stands", () => {
+    const tally = tallyingFactory();
+    const result = runSoak({ ...AT_THE_BANK, makeWorld: tally.makeWorld });
+    expect(result.failures).toEqual([]);
+    expect(result.casesRun).toBe(8);
+    reportActivity(
+      "reactive-soak/bank",
+      { ...soakCounts(result), ...tally.kicks() },
+      ["target", "targetDrops", "bankRaises"],
+      result.setup,
+    );
+  });
+
+  it("(5) control: with the walls the world began with, the same launches report an escape that is none", () => {
+    const tally = tallyingFactory((world) => {
+      const walls = [...world.getBoundarySegments()];
+      world.getBoundarySegments = () => walls;
+    });
+    const { failures, setup } = runSoak({ ...AT_THE_BANK, makeWorld: tally.makeWorld });
+    const places = failures.map(({ ballState: b }) => `(${b.x.toFixed(3)}, ${b.y.toFixed(3)})`);
+    console.info(`[reactive-soak] escapes that are none, at ${places.join(", ")}`);
+    reportActivity(
+      "reactive-soak/frozen-walls",
+      { failures: failures.length },
+      ["failures"],
+      setup,
+    );
+    for (const { kind, ballState } of failures) {
+      expect(kind).toBe("boundary");
+      expect(ballState.y).toBeGreaterThan(BANK.minY - ballState.radius);
+      expect(ballState.y).toBeLessThan(BANK.maxY + ballState.radius);
+    }
+    expect(Math.min(...failures.map((f) => f.ballState.x))).toBeLessThan(0.1);
+  });
+
+  it("(6) a target that rises right behind a fast ball is no escape", () => {
+    const ids = TABLE_SPEC.filter((el) => el.kind === "target").map((el) => el.id);
+    let rises = 0;
+    /**
+     * All targets are down until a ball leaves their place within one step. They rise at the
+     * end of that step, which the rule allows: the ball is far enough away by then.
+     */
+    class RisingBehind extends PlanckWorld {
+      private down = true;
+
+      constructor(bullet: boolean) {
+        super({ table: TABLE_SPEC, bullet });
+        for (const id of ids) this.setElementEnabled(id, false);
+      }
+
+      override step(dtSeconds: number): void {
+        const ball = this.getBalls()[0];
+        const from = ball?.x ?? Infinity;
+        super.step(dtSeconds);
+        if (!this.down || !ball || from >= 0.14) return;
+        if (ball.y < BANK.minY || ball.y > BANK.maxY) return;
+        if (ball.x <= TARGET_DEPTH_M + ball.radius + BANK_CLEARANCE_M) return;
+        this.down = false;
+        rises++;
+        for (const id of ids) this.setElementEnabled(id, true);
+      }
+    }
+    const result = runSoak({
+      originRegion: OPEN_FIELD_REGION,
+      makeWorld: ({ bullet }) => new RisingBehind(bullet),
+      seed: 0xba9c,
+      durationSeconds: 0.5,
+      maxLaunchSpeed: 60,
+      cases: 60,
+      forceMode: "thin-wall",
+      aimTarget: BANK_AIM,
+    });
+    reportActivity("reactive-soak/rise-behind", { rises }, ["rises"], result.setup);
+    expect(result.failures).toEqual([]);
   });
 });
