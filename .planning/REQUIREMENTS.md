@@ -26,12 +26,12 @@ Points, timers and counts marked "about" are starting values to tune by playing.
 
 ### Targets
 
-- [ ] **TARG-01**: Player can knock down each of three drop targets; a hit scores, animates and sounds, and the target stays down
-- [ ] **TARG-02**: Clearing the bank pays a larger award, then the bank resets; it also resets for each new ball (not on a ball-save re-serve) and never rises into a ball
-- [ ] **SCOOP-01**: Player can shoot the ball into a saucer that holds it, warns with light and sound, then ejects it toward a flipper; seeded ejects never go straight down the drain
-- [ ] **SPIN-01**: Player can spin a spinner in the right orbit; each turn scores and ticks, faster shots spin it longer, and the ball is not slowed
-- [ ] **SPIN-02**: Launching the ball past the spinner or an orbit sensor never ends or awards the skill shot
-- [ ] **ORB-01**: Player scores for completing an orbit shot on either side
+- [x] **TARG-01**: Player can knock down each of three drop targets; a hit scores, animates and sounds, and the target stays down
+- [x] **TARG-02**: Clearing the bank pays a larger award, then the bank resets; it also resets for each new ball (not on a ball-save re-serve) and never rises into a ball
+- [x] **SCOOP-01**: Player can shoot the ball into a saucer that holds it, warns with light and sound, then ejects it toward a flipper; seeded ejects never go straight down the drain
+- [x] **SPIN-01**: Player can spin a spinner in the right orbit; each turn scores and ticks, faster shots spin it longer, and the ball is not slowed
+- [x] **SPIN-02**: Launching the ball past the spinner or an orbit sensor never ends or awards the skill shot
+- [x] **ORB-01**: Player scores for completing an orbit shot on either side
 
 ### Missions
 
@@ -61,8 +61,8 @@ Points, timers and counts marked "about" are starting values to tune by playing.
 
 ### Extras
 
-- [ ] **COMBO-01**: Player can light the spinner for higher points by rolling through an inlane, for a short time
-- [ ] **COMBO-02**: Player earns a sweep bonus for dropping two or more targets with one shot
+- [x] **COMBO-01**: Player can light the spinner for higher points by rolling through an inlane, for a short time
+- [x] **COMBO-02**: Player earns a sweep bonus for dropping two or more targets with one shot
 - [ ] **FINAL-01**: Player who reaches Dawnwarden can start the finale, First Light, at the saucer: about 45 s with two balls and a full ball save, where every main shot scores a jackpot. Afterwards missions reset with higher values. Built last; first to cut
 
 ## Future Requirements
@@ -113,12 +113,12 @@ Each requirement maps to exactly one phase of `ROADMAP.md`.
 | BALL-04 | Phase 8 | Complete |
 | BALL-05 | Phase 8 | Complete |
 | BALL-06 | Phase 8 | Complete |
-| TARG-01 | Phase 9 | Pending |
-| TARG-02 | Phase 9 | Pending |
-| SCOOP-01 | Phase 9 | Pending |
-| SPIN-01 | Phase 9 | Pending |
-| SPIN-02 | Phase 9 | Pending |
-| ORB-01 | Phase 9 | Pending |
+| TARG-01 | Phase 9 | Complete |
+| TARG-02 | Phase 9 | Complete |
+| SCOOP-01 | Phase 9 | Complete |
+| SPIN-01 | Phase 9 | Complete |
+| SPIN-02 | Phase 9 | Complete |
+| ORB-01 | Phase 9 | Complete |
 | MISS-01 | Phase 10 | Pending |
 | MISS-02 | Phase 10 | Pending |
 | MISS-03 | Phase 10 | Pending |
@@ -136,8 +136,8 @@ Each requirement maps to exactly one phase of `ROADMAP.md`.
 | MBALL-04 | Phase 11 | Pending |
 | MBALL-05 | Phase 11 | Pending |
 | JACK-01 | Phase 11 | Pending |
-| COMBO-01 | Phase 9 | Pending |
-| COMBO-02 | Phase 9 | Pending |
+| COMBO-01 | Phase 9 | Complete |
+| COMBO-02 | Phase 9 | Complete |
 | FINAL-01 | Phase 12 | Pending |
 
 RANK-01 maps to Phase 10, where the ladder is built. Its promotion for the first jackpot of a game can only be connected in Phase 11, so RANK-01 is checked again there.

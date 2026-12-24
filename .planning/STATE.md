@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
-status: executing
-stopped_at: Completed 09-24-PLAN.md
-last_updated: "2026-12-24T22:29:23.669Z"
+status: verifying
+stopped_at: Completed 09-25-PLAN.md
+last_updated: "2026-12-24T23:31:25.656Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 1c481f5021d5d16d3ba627a2ee025b5524cab0bf
+state_head: e243ea92af454846247ee98443304e53e8715c8f
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 50
+  completed_plans: 51
   percent: 33
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 
 Phase: 09 (New Targets) — EXECUTING
 Plan: 25 of 25
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-24 — Phase 09 execution started
 
 Progress: [███░░░░░░░] 33%
@@ -206,6 +206,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P22 | 22min | 3 tasks | 11 files |
 | Phase 09 P23 | 26min | 3 tasks | 1 files |
 | Phase 09 P24 | 60min | 2 tasks | 40 files |
+| Phase 09 P25 | 55min | 3 tasks | 30 files |
 
 ## Accumulated Context
 
@@ -345,6 +346,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-24: a serve ends the pay of a spinner that still turns from the ball before (R1-WR-01); the one change since play session 1 that the user could notice
 - [Phase 09]: 09-24: the recorder replays every scenario and fails on a kept file that is cut off, unreadable or different, and it judges a trial folder by its real path (R1-IN-13)
 - [Phase 09]: 09-24: R1-IN-06 (a target hit that does not count stays dark) and R1-IN-07 (the spinner's light runs on through a ball save) stay in the code as they are until the user answers at session 2
+- [Phase 09]: 09-25: user decision, session 2, 2026-12-24: the full table is approved at 60 and at 144 Hz and the five look fixes stay ("approved 60 and 144, look ok"); points the user was asked about and did not mention are recorded as not commented
+- [Phase 09]: 09-25: the approved full table is on record in recordings/v1.1-targets, made on 2f7602f and compared bit for bit by replay-targets.test.ts; both sets are closed; before the first new element in TABLE_SPEC this set needs a frozen list of its own
+- [Phase 09]: 09-25: review round 2 (0 critical, 0 warnings, 6 notes): 5 fixed in tests and recorder, R2-IN-01 (a slow pass over the spinner decides who gets the turns that are left) goes to Phase 11 with its failing test in 09-REVIEW-LEDGER.md
 
 ### Pending Todos
 
@@ -397,8 +401,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T22:29:22.725Z
-Stopped at: Completed 09-24-PLAN.md
+Last session: 2026-12-24T23:31:24.354Z
+Stopped at: Completed 09-25-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
