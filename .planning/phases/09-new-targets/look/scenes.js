@@ -68,9 +68,13 @@ function lanes(lit) {
 /**
  * From Phase 9 on (09-14): the drop bank through the game's own classes. `fallen` is hit, one
  * step apart, and the picture is taken `steps` fixed steps after the last hit. With `rise`
- * they stand again since that many steps instead.
+ * they stand again since that many steps instead. With `clear` the last hit cleared the bank
+ * (09-15).
  */
-function bank(fallen, { steps = 60, rise = null, calm = false, balls = ["plunger"] } = {}) {
+function bank(
+  fallen,
+  { steps = 60, rise = null, calm = false, clear = false, balls = ["plunger"] } = {},
+) {
   return {
     later: true,
     sizes: [WIDE, NARROW, SMALL],
@@ -100,6 +104,7 @@ function bank(fallen, { steps = 60, rise = null, calm = false, balls = ["plunger
       for (const id of fallen) {
         down.add(id);
         feedback.onTarget(id, 6 * ballMass(BALL_RADIUS_M), 0.07, 2.28 + (id - 720) * 0.23);
+        if (clear && down.size === 3) effects.onBankClear();
         step();
       }
       for (let i = 0; i < steps; i++) step();
@@ -114,7 +119,8 @@ function bank(fallen, { steps = 60, rise = null, calm = false, balls = ["plunger
 
 /**
  * One scene: the windows it is drawn for (CSS px), where the balls lie, which lamps are
- * lit, and the age of the save's kick in fixed steps (-1 for none).
+ * lit, and the age of the save's kick in fixed steps (-1 for none). With `gray` the picture
+ * has no color (grayscale).
  */
 const SCENES = {
   "ui-01": { sizes: [WIDE, NARROW], balls: ["plunger"], lit: [LAMP_SAVE], postAge: 20 },
@@ -137,7 +143,8 @@ const SCENES = {
   "lamps-orbits": lanes([9, 10, 11]),
   // From Phase 9 on: the drop bank (09-14).
   "bank-up": bank([]),
-  "bank-one-down": bank([721]),
+  "bank-middle-down": bank([721]),
+  "bank-middle-down-gray": { ...bank([721]), sizes: [WIDE, SMALL], gray: true },
   "bank-top-down": bank([720]),
   "bank-empty": bank([720, 721, 722]),
   "bank-hit": bank([721], { steps: 0 }),
@@ -146,6 +153,20 @@ const SCENES = {
   "bank-rising": bank([720, 721, 722], { rise: 3 }),
   "bank-hit-calm": bank([721], { steps: 1, calm: true }),
   "bank-ball": bank([721], { balls: ["bank"] }),
+  // From Phase 9 on: the glints of a cleared bank, 0.1 s after its last hit, and the ring where
+  // ball search gave a ball up, 0.05 s after it (09-15).
+  "bank-clear": bank([720, 721, 722], { steps: 12, clear: true }),
+  "ball-lost": {
+    ...lanes([]),
+    balls: [],
+    async frame(world) {
+      const { EffectsTracker } = await import("/src/render/effects.ts");
+      const effects = new EffectsTracker(world.getElements());
+      effects.onGiveUp(PLACES.field.x, PLACES.field.y);
+      for (let i = 0; i < 6; i++) effects.tick();
+      return { ...plate(0.5).frame(), effects };
+    },
+  },
   "orbit-award": {
     ...lanes([10]),
     // The glint and motes of an orbit up the left lane, 12 steps (0.1 s) after the award.
@@ -192,7 +213,18 @@ async function draw(scene, width, height) {
     alpha: 0,
     ...(await scene.frame?.(world)),
   });
-  return new Promise((done) => canvas.toBlob(done, "image/png"));
+  return new Promise((done) => (scene.gray ? grayscale(canvas) : canvas).toBlob(done, "image/png"));
+}
+
+/** A copy of the canvas without color: only the brightness of each pixel is left. */
+function grayscale(canvas) {
+  const copy = document.createElement("canvas");
+  copy.width = canvas.width;
+  copy.height = canvas.height;
+  const ctx = copy.getContext("2d");
+  ctx.filter = "grayscale(1)";
+  ctx.drawImage(canvas, 0, 0);
+  return copy;
 }
 
 const query = new URLSearchParams(location.search);

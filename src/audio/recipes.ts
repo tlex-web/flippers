@@ -753,4 +753,29 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     priority: "middle",
     levelFromStrength: false,
   },
+
+  /**
+   * Ball search gave a ball up (phase 9, D-33): one soft sine that falls from 330 to 220 Hz,
+   * the quietest cue of all. The ball did not drain, so it does not growl like the drain.
+   */
+  ballLost: {
+    peak: 0.2,
+    layers: [
+      {
+        source: "osc",
+        wave: "sine",
+        f0: 330,
+        f1: 220,
+        sweep: 0.3,
+        gainDb: 0,
+        offset: 0,
+        envelope: { attack: 0.03, hold: 0.07, decay: 0.2 },
+      },
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  },
 });

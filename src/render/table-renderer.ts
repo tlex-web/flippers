@@ -50,8 +50,8 @@
  *
  * Particle pass (PLSH-02, D-19, 06-12): drawn last, over the balls, under
  * "lighter" from `frame.effects.particles` at `frame.alpha`. One index loop per
- * particle kind with its color assigned once (rings and bumper sparks
- * FLASH_BUMPER, sling sparks SLING_RUBBER); dead slots are skipped. A spark is a
+ * particle kind with its color assigned once (bumper rings and sparks
+ * FLASH_BUMPER, the ring of a ball given up BALL_EDGE, sling sparks SLING_RUBBER); dead slots are skipped. A spark is a
  * streak of length max(PARTICLE_STREAK_MIN_M, speed * PARTICLE_STREAK_S) back
  * along its velocity from its interpolated position, PARTICLE_STREAK_WIDTH_M
  * wide, at globalAlpha (1 - age/life)^2; a ring is an arc of radius
@@ -161,6 +161,7 @@ import {
   MOTE_SKILL,
   MOTE_TARGET,
   RING,
+  RING_BALL,
   SPARK_BUMPER,
   SPARK_SAVE,
   SPARK_SLING,
@@ -1113,8 +1114,10 @@ export class TableRenderer {
     const ctx = this.ctx;
     const a = alpha > 0 ? (alpha < 1 ? alpha : 1) : 0;
     ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = BALL_EDGE;
+    this.drawRings(particles, a, RING_BALL);
     ctx.strokeStyle = FLASH_BUMPER;
-    this.drawRings(particles, a);
+    this.drawRings(particles, a, RING);
     this.drawSparks(particles, a, SPARK_BUMPER);
     ctx.strokeStyle = SLING_RUBBER;
     this.drawSparks(particles, a, SPARK_SLING);
@@ -1187,12 +1190,12 @@ export class TableRenderer {
     }
   }
 
-  /** Every live ring: an arc growing 1.0R to 2.0R, thinning and fading. */
-  private drawRings(p: ParticlePool, a: number): void {
+  /** Every live ring of `kind`: an arc growing 1.0R to 2.0R, thinning and fading. */
+  private drawRings(p: ParticlePool, a: number, kind: number): void {
     const ctx = this.ctx;
     const n = p.capacity;
     for (let i = 0; i < n; i++) {
-      if (p.kind[i] !== RING) continue;
+      if (p.kind[i] !== kind) continue;
       const life = p.life[i] ?? 0;
       const age = p.age[i] ?? 0;
       if (!(age < life)) continue;

@@ -40,6 +40,7 @@ const ELEMENT_ID: Readonly<Record<CueKind, number>> = {
   sweep: -1,
   bankClear: -1,
   bankReset: -1,
+  ballLost: -1,
 };
 
 interface Voiced {
@@ -397,6 +398,34 @@ describe('the sounds of the bank (09-15, 09-UI-SPEC "Sound Contract")', () => {
       priority: "middle",
       levelFromStrength: false,
     });
+  });
+});
+
+describe('the sound of a ball given up (09-15, D-33, 09-UI-SPEC "Sound Contract")', () => {
+  const { layers, ...lost } = RECIPES.ballLost;
+
+  it("is one sine that falls from 330 to 220 Hz in 0.3 s, with a soft start", () => {
+    const [tone, ...more] = layers;
+    expect(more).toEqual([]);
+    expect([tone?.source, tone?.wave, tone?.f0, tone?.f1]).toEqual(["osc", "sine", 330, 220]);
+    const e = tone?.envelope ?? { attack: NaN, hold: NaN, decay: NaN };
+    expect(e.attack + e.hold + e.decay).toBeCloseTo(0.3, 12);
+    expect(tone?.sweep).toBeCloseTo(0.3, 12);
+    expect(e.attack).toBeGreaterThanOrEqual(0.02);
+  });
+
+  it("is quieter than the drain and every other award or loss, one at a time", () => {
+    expect(lost).toEqual({
+      peak: 0.2,
+      maxSemitones: 0,
+      jitterCents: 0,
+      cap: 1,
+      priority: "middle",
+      levelFromStrength: false,
+    });
+    for (const k of CUE_KINDS) {
+      if (k !== "ballLost") expect(RECIPES[k].peak, k).toBeGreaterThan(lost.peak);
+    }
   });
 });
 

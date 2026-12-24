@@ -21,7 +21,8 @@
  *   a kickback save throws SAVE_SPARK_COUNT save sparks along the top of the post
  *   within SAVE_SPARK_SPREAD_RAD of straight up (06-13); a backstop save throws
  *   none (it already shakes as a drain). A cleared drop bank shows one glint and 3 motes in
- *   front of each slot, and no shake of its own (09-15).
+ *   front of each slot, and no shake of its own (09-15). A ball that ball search gives up
+ *   leaves one ring where it was, and no shake: it did not drain (D-33).
  * `tick()` runs once per fixed step in `onPostStep` (after `lamps.update()`,
  * before `flash.tick()`) and advances every effect clock.
  *
@@ -35,7 +36,7 @@ import type { FxSink, ObserverFx } from "../app/cue-queue";
 import { deriveKickFace } from "../game/reactive-elements";
 import type { SaveKind } from "../game/game-session";
 import type { NudgeDir } from "../game/tuning";
-import { FIXED_DT } from "../physics/constants";
+import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import type { Bar } from "../table/spec";
 import { maxElementId } from "./flash";
@@ -52,6 +53,8 @@ import {
   MOTE_SKILL,
   MOTE_TARGET,
   ParticlePool,
+  RING,
+  RING_BALL,
   SPARK_BUMPER,
   SPARK_SAVE,
   SPARK_SLING,
@@ -68,7 +71,7 @@ import {
 
 const DEG = Math.PI / 180;
 
-/** Bumper shockwave ring life: 24 fixed steps (UI-SPEC). */
+/** Shockwave ring life, of a bumper and of a ball given up: 24 fixed steps (UI-SPEC). */
 export const RING_LIFE_S = 24 * FIXED_DT;
 /** Bumper sparks: count round(BASE + PER_STRENGTH * s), spread, speed and life (D-19). */
 export const BUMPER_SPARK_BASE = 12;
@@ -95,10 +98,12 @@ export const TARGET_SPARK_PER_STRENGTH = 3;
 
 /**
  * A cleared bank (09-UI-SPEC, "2. Drop targets"): the glint and the motes of each slot stand
- * at this x (m), in front of the empty slot. Motes per slot.
+ * at this x (m), in front of the empty slot. The glint is at the slot's middle. The three
+ * motes start this far apart (m), one above the other: all in one place they add up to a
+ * yellow spot, because particles are drawn under "lighter".
  */
 export const BANK_CLEAR_X_M = 0.12;
-export const BANK_CLEAR_MOTES = 3;
+export const BANK_CLEAR_MOTE_STEP_M = 0.07;
 
 /** Motes per reward: REWARD_MOTES_MIN or one more, drawn from the pool's stream (UI-SPEC: 3-4). */
 export const REWARD_MOTES_MIN = 3;
@@ -231,7 +236,7 @@ export class EffectsTracker implements FxSink, ObserverFx {
       ny = -1;
     }
     const pool = this.particles;
-    pool.emitRing(cx, cy, r, RING_LIFE_S);
+    pool.emitRing(RING, cx, cy, r, RING_LIFE_S);
     const sx = cx + r * nx;
     const sy = cy + r * ny;
     const n = sparkCount(BUMPER_SPARK_BASE, BUMPER_SPARK_PER_STRENGTH, strength);
@@ -324,8 +329,19 @@ export class EffectsTracker implements FxSink, ObserverFx {
     for (let i = 0; i < this.slotY.length; i++) {
       const y = this.slotY[i] ?? 0;
       pool.emitGlint(GLINT_TARGET, BANK_CLEAR_X_M, y);
-      for (let k = 0; k < BANK_CLEAR_MOTES; k++) pool.emitMote(MOTE_TARGET, BANK_CLEAR_X_M, y);
+      for (let k = -1; k <= 1; k++) {
+        pool.emitMote(MOTE_TARGET, BANK_CLEAR_X_M, y + k * BANK_CLEAR_MOTE_STEP_M);
+      }
     }
+  }
+
+  /**
+   * Ball search gave up a ball at (x, y) (09-15, D-33): one ring from the ball's radius to
+   * twice that. None at a place that is no number.
+   */
+  onGiveUp(x: number, y: number): void {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    this.particles.emitRing(RING_BALL, x, y, BALL_RADIUS_M, RING_LIFE_S);
   }
 
   /**

@@ -40,6 +40,8 @@ import {
   MOTE_ROLLOVER,
   MOTE_SKILL,
   ParticlePool,
+  RING,
+  RING_BALL,
   SPARK_BUMPER,
   SPARK_SAVE,
   SPARK_SLING,
@@ -47,6 +49,7 @@ import {
 } from "./particles";
 import {
   BALL_GLINT,
+  BALL_EDGE,
   BALL_OUTLINE,
   BALL_OUTLINE_MIN_PX,
   BALL_OUTLINE_SHARE,
@@ -1991,7 +1994,7 @@ function livePool(): ParticlePool {
   p.emitSpark(SPARK_BUMPER, 1.5, 4, -0.6, 0.8, 0, 3, 3, 0.4, 0.4);
   p.emitSpark(SPARK_SLING, 0.8, 6, 0.8, -0.6, 0, 1.5, 1.5, 0.3, 0.3);
   p.emitSpark(SPARK_SLING, 0.8, 6, 0.6, -0.8, 0, 2.2, 2.2, 0.3, 0.3);
-  p.emitRing(1.5, 4, 0.12, 24 * FIXED_DT);
+  p.emitRing(RING, 1.5, 4, 0.12, 24 * FIXED_DT);
   p.tick();
   return p;
 }
@@ -2105,6 +2108,43 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
     expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
   });
 
+  it("the ring of a ball given up grows from R to 2R in BALL_EDGE, and a bumper's ring beside it is drawn as without it (09-15, D-33)", () => {
+    /** Every ring drawn over 24 steps: its arc, color, width and alpha. */
+    const rings = (...kinds: number[]) => {
+      const rig = makeRig();
+      const pool = new ParticlePool();
+      for (const kind of kinds) pool.emitRing(kind, kind, 4, 0.1, 24 * FIXED_DT);
+      const drawn: unknown[][] = [];
+      for (let t = 0; t < 26; t++) {
+        rig.rec.clear();
+        rig.renderer.draw(frameOf(rig.world, { effects: particleEffects(pool), alpha: 1 }));
+        const { start } = particlePass(rig.rec);
+        rig.rec.log.forEach((e, i) => {
+          if (i <= start || e.kind !== "call" || e.name !== "arc") return;
+          const at = (name: string) => stateAt(rig.rec, i, name, "none");
+          drawn.push([...e.args, at("strokeStyle"), at("lineWidth"), at("globalAlpha")]);
+        });
+        expectCleanPass(rig);
+        pool.tick();
+      }
+      return drawn;
+    };
+    const lost = rings(RING_BALL);
+    expect(lost).toHaveLength(24);
+    const radii = lost.map(([, , r]) => r as number);
+    expect(radii[0]).toBeCloseTo(0.1, 6);
+    expect(radii[12]).toBeCloseTo(0.15, 6);
+    for (const [k, r] of radii.entries()) if (k > 0) expect(r).toBeGreaterThan(radii[k - 1] ?? NaN);
+    expect(Math.max(...radii)).toBeLessThanOrEqual(0.2);
+    expect(new Set(lost.map(([, , , , , color]) => color))).toEqual(new Set([BALL_EDGE]));
+
+    const bumper = rings(RING);
+    expect(new Set(bumper.map(([, , , , , color]) => color))).toEqual(new Set([FLASH_BUMPER]));
+    const both = rings(RING, RING_BALL);
+    expect(both.filter(([x]) => x === RING)).toEqual(bumper);
+    expect(both.filter(([x]) => x === RING_BALL)).toEqual(lost);
+  });
+
   it("the particle pass still draws under reducedMotion (D-18)", () => {
     const rig = makeRig();
     rig.renderer.draw(
@@ -2125,7 +2165,7 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
 
     const dead = new ParticlePool();
     dead.emitSpark(SPARK_BUMPER, 1, 1, 1, 0, 0, 2, 2, FIXED_DT, FIXED_DT);
-    dead.emitRing(1, 1, 0.1, FIXED_DT);
+    dead.emitRing(RING, 1, 1, 0.1, FIXED_DT);
     for (let i = 0; i < 3; i++) dead.tick();
     expect(dead.aliveCount()).toBe(0);
     const spent = makeRig();

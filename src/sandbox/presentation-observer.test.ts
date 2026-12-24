@@ -45,6 +45,9 @@ class FakeSession implements ObserverSession {
   reserves = 0;
   lastSaveKind: SaveKind | "none" = "none";
   newBests = 0;
+  givenUp = 0;
+  givenUpX = NaN;
+  givenUpY = NaN;
   elapsed = 0;
   readonly tally = new BonusTally();
   getState(): GameState {
@@ -85,6 +88,15 @@ class FakeSession implements ObserverSession {
   }
   getNewBestCount(): number {
     return this.newBests;
+  }
+  getGiveUpCount(): number {
+    return this.givenUp;
+  }
+  getLastGiveUpX(): number {
+    return this.givenUpX;
+  }
+  getLastGiveUpY(): number {
+    return this.givenUpY;
   }
   getBonusTally(): Readonly<BonusTally> {
     return this.tally;
@@ -164,7 +176,8 @@ class SpyFlash implements FlashSink {
 
 /**
  * Records every effects call as "nudge:<dir>", "tilt" or "drain" (06-09), and
- * "skill:<lane>" or "save:<kind>" (06-13), and "clear" (09-15).
+ * "skill:<lane>" or "save:<kind>" (06-13), and "clear" or
+ * "lost:<x>,<y>" (09-15).
  */
 class SpyFx implements ObserverFx {
   readonly calls: string[] = [];
@@ -185,6 +198,9 @@ class SpyFx implements ObserverFx {
   }
   onBankClear(): void {
     this.calls.push("clear");
+  }
+  onGiveUp(x: number, y: number): void {
+    this.calls.push(`lost:${x},${y}`);
   }
 }
 
@@ -1010,6 +1026,47 @@ describe("PresentationObserver: the drop bank (09-15, TARG-02, COMBO-02)", () =>
       observer.observe();
       expect(cues.size).toBe(0);
     }
+  });
+});
+
+describe("PresentationObserver: a ball that ball search gives up (09-15, D-33, 06.2 WR-01)", () => {
+  it("is one ballLost with its effect at the ball's last place, and no drain in sound, flash or shake", () => {
+    const r = rig("tilted", 1);
+    Object.assign(r.session, { givenUp: 1, givenUpX: 0.75, givenUpY: 5.25, state: "bonus" });
+    r.session.tally.markForfeit();
+    expect(step(r)).toEqual(["ballLost"]);
+    expect(r.cues.at(0)).toEqual({ kind: "ballLost", elementId: -1, strength: 1 });
+    expect(r.fx.calls).toEqual(["lost:0.75,5.25"]);
+    expect(r.flash.records).toEqual([]);
+    expect(step(r)).toEqual([]);
+    expect(r.fx.calls).toEqual(["lost:0.75,5.25"]);
+  });
+
+  it("a drain is no ballLost", () => {
+    const r = rig("playing", 1);
+    r.session.drain();
+    expect(step(r)).toEqual(["drain"]);
+    expect(r.fx.calls).toEqual(["drain"]);
+  });
+
+  it("construction snapshots the count, so the first observe pushes nothing", () => {
+    const session = new FakeSession();
+    session.givenUp = 3;
+    const cues = new CueQueue();
+    const fx = new SpyFx();
+    const observer = new PresentationObserver(
+      cues,
+      new SpyFlash(),
+      session,
+      new FakePlunger(),
+      DRAIN,
+      new FakeFlippers(),
+      FLIPPER_IDS,
+      fx,
+    );
+    observer.observe();
+    expect(cues.size).toBe(0);
+    expect(fx.calls).toEqual([]);
   });
 });
 

@@ -52,9 +52,10 @@ export type CueKind =
   | "target"
   | "sweep"
   | "bankClear"
-  | "bankReset";
+  | "bankReset"
+  | "ballLost";
 
-/** All 24 cue kinds, for exhaustive tests. */
+/** All 25 cue kinds, for exhaustive tests. */
 export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "bumper",
   "slingshot",
@@ -80,6 +81,7 @@ export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "sweep",
   "bankClear",
   "bankReset",
+  "ballLost",
 ]);
 
 /** One recorded cue, as the render frame reads it. */
@@ -167,6 +169,8 @@ export interface ObserverFx {
   onSave(kind: SaveKind | "none"): void;
   /** The whole drop bank was cleared (09-15). */
   onBankClear(): void;
+  /** Ball search gave a ball up, which last was at (x, y) in m (09-15, D-33). */
+  onGiveUp(x: number, y: number): void;
 }
 
 /** A pooled, mutable cue record. */

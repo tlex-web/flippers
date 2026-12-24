@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 import { deriveKickFace } from "../game/reactive-elements";
-import { FIXED_DT } from "../physics/constants";
+import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import { resolve, type ResolvedElement } from "../table/resolve";
 import { TABLE_SPEC, type Bar } from "../table/spec";
 import {
@@ -25,6 +25,7 @@ import {
   GLINT_TARGET,
   MOTE_INLANE,
   MOTE_ORBIT,
+  MOTE_RADIUS_M,
   MOTE_ROLLOVER,
   MOTE_SKILL,
   MOTE_SPEED_MAX,
@@ -35,6 +36,7 @@ import {
   PARTICLE_GRAVITY,
   ParticlePool,
   RING,
+  RING_BALL,
   SPARK_BUMPER,
   SPARK_SAVE,
   SPARK_SLING,
@@ -135,7 +137,7 @@ describe("ParticlePool storage (T-6-27)", () => {
   it("after 10,000 emits every field array still has length 160 and aliveCount() <= 160", () => {
     const p = new ParticlePool();
     for (let i = 0; i < 10_000; i++) {
-      if (i % 7 === 0) p.emitRing(i * 0.001, 1, 0.1, 0.2);
+      if (i % 7 === 0) p.emitRing(RING, i * 0.001, 1, 0.1, 0.2);
       else p.emitSpark(SPARK_BUMPER, 0, 0, 0, -1, 1, 1.5, 3, 0.3, 0.45);
       if (i % 3 === 0) p.tick();
     }
@@ -150,7 +152,7 @@ describe("ParticlePool storage (T-6-27)", () => {
     const p = new ParticlePool();
     for (let i = 0; i < 160; i++) p.emitSpark(SPARK_SLING, 0, 0, 1, 0, 0, 1, 1, 1, 1);
     expect(p.kind[0]).toBe(SPARK_SLING);
-    p.emitRing(4.25, -3.5, 0.2, 0.3);
+    p.emitRing(RING, 4.25, -3.5, 0.2, 0.3);
     expect(p.kind[0]).toBe(RING);
     expect(p.x[0]).toBeCloseTo(4.25, 5);
     expect(p.y[0]).toBeCloseTo(-3.5, 5);
@@ -174,7 +176,7 @@ describe("ParticlePool storage (T-6-27)", () => {
           0.3,
           0.45,
         );
-        if (i % 5 === 0) p.emitRing(1, 1, 0.15, 0.2);
+        if (i % 5 === 0) p.emitRing(RING, 1, 1, 0.15, 0.2);
         p.tick();
       }
       return p;
@@ -227,7 +229,7 @@ describe("ParticlePool tick (step clock)", () => {
 
   it("a ring never moves; it only ages", () => {
     const p = new ParticlePool();
-    p.emitRing(1.25, 2.5, 0.2, 24 * FIXED_DT);
+    p.emitRing(RING, 1.25, 2.5, 0.2, 24 * FIXED_DT);
     for (let i = 0; i < 10; i++) p.tick();
     expect(p.x[0]).toBeCloseTo(1.25, 6);
     expect(p.y[0]).toBeCloseTo(2.5, 6);
@@ -488,14 +490,16 @@ describe("EffectsTracker reward and save emitters (06-13, D-19)", () => {
     const glints = liveOf(p, GLINT_TARGET);
     const motes = liveOf(p, MOTE_TARGET);
     expect([glints.length, motes.length, p.aliveCount()]).toEqual([3, 9, 12]);
+    for (const i of [...glints, ...motes]) expect(p.x[i]).toBeCloseTo(0.12, 5);
     // The middles of the three slots: 0.2 m tall, 0.23 m apart, the first one from y 2.18.
-    for (const y of [2.28, 2.51, 2.74]) {
-      const here = (i: number): boolean =>
-        Math.abs((p.x[i] ?? NaN) - 0.12) < F32 && Math.abs((p.y[i] ?? NaN) - y) < F32;
-      expect([glints.filter(here).length, motes.filter(here).length], `slot at ${y}`).toEqual([
-        1, 3,
-      ]);
-    }
+    const middles = [2.28, 2.51, 2.74];
+    glints.forEach((i, k) => expect(p.y[i]).toBeCloseTo(middles[k] ?? NaN, 5));
+    // The motes of a slot stand one above the other, clear of each other, within its height.
+    motes.forEach((i, k) => {
+      const y = (middles[Math.floor(k / 3)] ?? NaN) + ((k % 3) - 1) * 0.07;
+      expect(p.y[i]).toBeCloseTo(y, 5);
+    });
+    expect(0.07).toBeGreaterThan(2 * MOTE_RADIUS_M);
     expect(trauma).not.toHaveBeenCalled();
     expect(kick).not.toHaveBeenCalled();
     const y0 = motes.map((i) => p.y[i] ?? NaN);
@@ -506,6 +510,33 @@ describe("EffectsTracker reward and save emitters (06-13, D-19)", () => {
   it("a table without a bank has nothing to light when it is told of a clear (09-15)", () => {
     const fx = new EffectsTracker(ELEMENTS.filter((el) => el.kind !== "target"));
     fx.onBankClear();
+    expect(fx.particles.aliveCount()).toBe(0);
+  });
+
+  it("a ball given up leaves one ring of its own kind where it was, from the ball's radius for 24 steps, and no shake (09-15, D-33)", () => {
+    const fx = new EffectsTracker(ELEMENTS);
+    const trauma = vi.spyOn(fx.shake, "addTrauma");
+    const kick = vi.spyOn(fx.shake, "kick");
+    fx.onGiveUp(1.45, 4.2);
+    const p = fx.particles;
+    const [i = -1] = liveOf(p, RING_BALL);
+    expect(p.aliveCount()).toBe(1);
+    expect(p.x[i]).toBeCloseTo(1.45, 5);
+    expect(p.y[i]).toBeCloseTo(4.2, 5);
+    expect(p.size[i]).toBeCloseTo(BALL_RADIUS_M, 6);
+    for (let t = 0; t < 23; t++) fx.tick();
+    expect(p.aliveCount()).toBe(1);
+    expect(p.x[i]).toBeCloseTo(1.45, 5);
+    fx.tick();
+    expect(p.aliveCount()).toBe(0);
+    expect(trauma).not.toHaveBeenCalled();
+    expect(kick).not.toHaveBeenCalled();
+  });
+
+  it("a ball given up at a place that is no number leaves no ring (09-15)", () => {
+    const fx = new EffectsTracker(ELEMENTS);
+    fx.onGiveUp(NaN, 4.2);
+    fx.onGiveUp(1.45, Infinity);
     expect(fx.particles.aliveCount()).toBe(0);
   });
 

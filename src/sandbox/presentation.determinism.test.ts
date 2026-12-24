@@ -30,6 +30,7 @@ import { FlashTracker, maxElementId } from "../render/flash";
 import { interpolateAngles, interpolateBalls, type MutableBall } from "../render/interpolate";
 import { LAMP_COUNT, LampTracker, type LampReader } from "../render/lamps";
 import { MovingParts, type MovingPartsReader } from "../render/moving-parts";
+import { RING_BALL } from "../render/particles";
 import {
   TableRenderer,
   type CanvasTarget,
@@ -39,7 +40,7 @@ import {
 import { createRecordingContext, RecordingLayerFactory } from "../render/test/recording-context";
 import { computeView, tableBounds } from "../render/view-transform";
 import { FixedStepLoop } from "../sim/loop";
-import { PLUNGER_ZONE } from "../table/spec";
+import { PLUNGER_ZONE, TABLE_SPEC } from "../table/spec";
 import { BonusView, HINT_READY_ATTR, HudView, type AttrSink, type TextSink } from "../ui/hud";
 import { PresentationObserver } from "./presentation-observer";
 
@@ -873,6 +874,121 @@ describe("a bank that is swept, cleared and raised, with its sounds, glints and 
 
   it("changes nothing in the game", () => {
     expect(shoot(true, ONE_SHOT).end).toEqual(shoot(false, ONE_SHOT).end);
+  });
+});
+
+/**
+ * No ball of the script is ever stuck. Here the ball lies in a wall cup in the open center,
+ * as in `ball-search.table.test.ts`, and the kicks of the ball search are kept from it
+ * (09-15, D-33, 06.2 WR-01).
+ */
+describe("a tilted ball that ball search gives up, with its own sound and ring attached", () => {
+  const CUP: readonly Vec2[] = [
+    { x: 1.2, y: 4.0 },
+    { x: 1.45, y: 4.6 },
+    { x: 1.7, y: 4.0 },
+  ];
+
+  function giveUp(presented: boolean) {
+    const world = new PlanckWorld({ table: [...TABLE_SPEC, { id: 990, kind: "wall", path: CUP }] });
+    const cues = new CueQueue();
+    const flash = new FlashTracker(maxElementId(world.getElements()));
+    const effects = new EffectsTracker(world.getElements());
+    const flashes = vi.spyOn(flash, "record");
+    const trauma = vi.spyOn(effects.shake, "addTrauma");
+    const rings = vi.spyOn(effects.particles, "emitRing");
+    const feedback = new CueFeedback(cues, flash, effects);
+    const drainId = world.getElements().find((e) => e.kind === "drain")?.id ?? -1;
+    const game = composeGame(world, {
+      spawn: { x: 1.45, y: 4.2 },
+      ...(presented && { feedback, targetFeedback: feedback }),
+      rulesWorld: {
+        addBall: (spec) => world.addBall(spec),
+        removeBall: (id) => world.removeBall(id),
+        getBalls: () => world.getBalls(),
+        getElements: () => world.getElements(),
+        setElementEnabled: (id, enabled) => world.setElementEnabled(id, enabled),
+        applyImpulse: (id, ix, iy) => {
+          if (game.session.getState() !== "tilted") world.applyImpulse(id, ix, iy);
+        },
+      },
+    });
+    const { session } = game;
+    const observer = new PresentationObserver(
+      cues,
+      flash,
+      session,
+      game.plunger,
+      drainId,
+      game.controller,
+      [game.leftFlipperId, game.rightFlipperId],
+      effects,
+      game.targets,
+    );
+    const heard: CueKind[] = [];
+    let steps = 0;
+    const step = (edges: Partial<typeof NO_GAME_EDGES> = {}): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, ...edges });
+      world.step(FIXED_DT);
+      game.afterStep();
+      steps++;
+      if (!presented) return;
+      observer.observe();
+      effects.tick();
+      flash.tick();
+      for (let i = 0; i < cues.size; i++) heard.push(cues.at(i)?.kind ?? "bumper");
+      cues.clear();
+    };
+    step({ start: true });
+    for (let n = 0; session.getState() !== "tilted"; n++) {
+      if (n > 20) throw new Error("no tilt");
+      for (let i = 0; i < 60; i++) step();
+      step(n % 2 === 0 ? { nudgeLeft: true } : { nudgeRight: true });
+    }
+    heard.length = 0;
+    for (const spy of [flashes, trauma, rings]) spy.mockClear();
+    while (session.getState() === "tilted") {
+      if (steps > 20_000) throw new Error("the ball was not given up");
+      step();
+    }
+    const place = [session.getLastGiveUpX(), session.getLastGiveUpY()];
+    const calls = {
+      flashes: flashes.mock.calls.length,
+      trauma: trauma.mock.calls.length,
+      rings: rings.mock.calls.slice(),
+    };
+    const atLoss = heard.splice(0);
+    for (let n = 0; session.getState() !== "playing"; n++) {
+      if (n > 2000) throw new Error("no next ball");
+      step();
+    }
+    const end = {
+      steps,
+      place,
+      drains: session.getDrainCount(),
+      ball: session.getBall(),
+      balls: world.getBalls().map((b) => ({ ...b })),
+    };
+    return { end, atLoss, after: heard, calls };
+  }
+
+  it("plays ballLost once and no drain, without flash or shake, and draws one ring where the ball was", () => {
+    const { end, atLoss, after, calls } = giveUp(true);
+    expect(atLoss).toEqual(["ballLost"]);
+    expect(after).toEqual([]);
+    expect(end.drains).toBe(0);
+    expect(end.ball).toBe(2);
+    const [x = NaN, y = NaN] = end.place;
+    expect(x > 1.2 && x < 1.7 && y > 4 && y < 4.6, `${x}, ${y} in the cup`).toBe(true);
+    expect(calls).toEqual({
+      flashes: 0,
+      trauma: 0,
+      rings: [[RING_BALL, x, y, BALL_RADIUS_M, 24 * FIXED_DT]],
+    });
+  });
+
+  it("changes nothing in the game", () => {
+    expect(giveUp(true).end).toEqual(giveUp(false).end);
   });
 });
 

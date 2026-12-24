@@ -41,15 +41,18 @@ Filled by 09-10, 09-15 and 09-20. Answered by the executor of each plan, from th
 
 ```
 node .planning/phases/09-new-targets/look/shots.mjs --ref WORK --tag after --scenes spinner,lamps-orbits --out .planning/phases/09-new-targets/look
+node .planning/phases/09-new-targets/look/shots.mjs --ref WORK --tag after --scenes bank-up,bank-middle-down,bank-middle-down-gray --out .planning/phases/09-new-targets/look
 ```
 
 `spinner` is the plate at rest with the bolt and the right orbit arrow lit, `lamps-orbits` has the left arrow lit too. Two more scenes are not in the folder and can be drawn the same way: `lamps-dark` (all three lamps off) and `orbit-award` (glint and motes 0.1 s after an orbit up the left lane).
 
+`bank-up` has all three targets standing, `bank-middle-down` has 721 down between 720 and 722, with no ball near. `bank-middle-down-gray` is the same picture in grayscale. Not in the folder but drawn the same way: `bank-clear` (glints and motes 0.1 s after the bank was cleared) and `ball-lost` (the ring where ball search gave a ball up, after 0.05 s).
+
 | No. | Pictures | Question | Answer | What is seen |
 |---|---|---|---|---|
-| 1 | | Does the guide have the cabinet's color and line width and a faint fill, with no orange, lamp or gap to the wall? | | |
-| 2 | | With the middle target down, does the picture show two orange fronts and one black slot with a visible rim, also at 345 x 375? | | |
-| 3 | | In a version of picture 2 without color, can the fallen target still be named? | | |
+| 1 | `after-bank-up` at `1440x900`, `345x700` and `345x375` | Does the guide have the cabinet's color and line width and a faint fill, with no orange, lamp or gap to the wall? | yes | The cabinet's blue line runs down a slim wedge and closes at its lower end. It is as thin and as bright as the wall beside it, the fill between the two is a dim blue, and the wedge touches the wall over its whole height. The orange starts below it, with a dark row in between. |
+| 2 | `after-bank-middle-down` at `1440x900`, `345x700` and `345x375` | With the middle target down, does the picture show two orange fronts and one black slot with a visible rim, also at 345 x 375? | yes | Two orange fronts and a black hole with a copper rim between them. At 345 x 375 a target is four pixels deep: the hole is two black pixels and one of rim, the fronts beside it are two bright pixels each. |
+| 3 | `after-bank-middle-down-gray` at `1440x900` and `345x375` | In a grayscale version of picture 2, can the fallen target still be named? | yes | The middle one is a black gap, the other two are light. Their fronts have a gray value of 144 of 255 and their sides 72, the hole has 3. At 345 x 375 it is 137, 72 and 3. |
 | 4 | `after-spinner`, `after-lamps-orbits`, each at `1440x900`, `345x700` and `345x375` | Do plate, bolt and right orbit arrow not touch each other? | yes, just at 345 x 375 | Dark playfield between plate and bolt and between bolt and arrow: three and five rows of pixels at 1440 x 900, two and three at 345 x 700. At 345 x 375 one row is left between the lit plate and the bolt, with a faint trace of the bolt's tip in it, and two between bolt and arrow. Their glows meet, their shapes do not. |
 | 5 | | With all new lamps lit, does no glow reach a bat, a sling, the save bar or another lamp's lens? | | |
 | 6 | | Does a held ball sit centered in the cup with a dark gap all around it? | | |

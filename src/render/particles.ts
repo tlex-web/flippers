@@ -69,6 +69,8 @@ export const SPARK_TARGET = 13;
 /** The glints and motes of a cleared bank (TARGET_FACE), in front of its slots (09-15). */
 export const GLINT_TARGET = 14;
 export const MOTE_TARGET = 15;
+/** The ring where a ball was that ball search gave up (BALL_EDGE, 09-15). */
+export const RING_BALL = 16;
 
 /** A glint lives this many fixed steps (UI-SPEC: 42 steps, 0.35 s). */
 export const GLINT_LIFE_STEPS = 42;
@@ -186,9 +188,9 @@ export class ParticlePool {
     this.place(kind, x, y, Math.cos(angle) * speed, Math.sin(angle) * speed, life, 0);
   }
 
-  /** One shockwave ring centered at (x, y), starting at `radius`, for `lifeSeconds`. */
-  emitRing(x: number, y: number, radius: number, lifeSeconds: number): void {
-    this.place(RING, x, y, 0, 0, lifeSeconds, radius);
+  /** One shockwave ring of `kind` at (x, y), starting at `radius`, for `lifeSeconds`. */
+  emitRing(kind: number, x: number, y: number, radius: number, lifeSeconds: number): void {
+    this.place(kind, x, y, 0, 0, lifeSeconds, radius);
   }
 
   /**

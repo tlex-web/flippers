@@ -32,6 +32,9 @@
  * - `"drain"` (on the drain element, plus a drain-apron flash): once per
  *   `getDrainCount()` increment, i.e. on the drain step itself, not when the
  *   next ball is served after the bonus tally (06-06, research Pitfall 2);
+ * - `"ballLost"`: once per `getGiveUpCount()` increment (09-15, D-33). Ball search took a
+ *   ball off the table that no kick had freed. It never reached the drain, so there is no
+ *   `"drain"`, no flash and no shake (06.2 WR-01);
  * - `"ballSave"`: once per `getSaveCount()` increment, kickback or backstop, at
  *   strength 1 on no element (06-10, D-10, D-25); a backstop save also raises
  *   the drain count on the same step, so it is heard as the drain growl, then
@@ -60,7 +63,8 @@
  * and every save-count increment `fx.onSave(getLastSaveKind())`, each after its
  * cue (06-13, D-19: the reward glint and the kickback sparks). A grace
  * re-serve's sting calls no effect: no save was spent, so no sparks. A cleared bank calls
- * `fx.onBankClear()` after its cue (09-15).
+ * `fx.onBankClear()` after its cue, and a ball given up `fx.onGiveUp(x, y)` with its last
+ * place (09-15).
  *
  * Read-only by construction (T-05-16): it holds only `Pick<>` getter slices of
  * the session, the plunger, the flipper controller and the targets, never a world handle, and writes only scalars
@@ -86,6 +90,9 @@ export type ObserverSession = Pick<
   | "getLastSkillValue"
   | "getLastSkillLane"
   | "getDrainCount"
+  | "getGiveUpCount"
+  | "getLastGiveUpX"
+  | "getLastGiveUpY"
   | "getNudgeCount"
   | "getLastNudgeDir"
   | "getSaveCount"
@@ -136,6 +143,7 @@ export class PresentationObserver {
   private prevReleases: number;
   private prevSkillShots: number;
   private prevDrains: number;
+  private prevGiveUps: number;
   private prevNudges: number;
   private prevSaves: number;
   private prevReserves: number;
@@ -173,6 +181,7 @@ export class PresentationObserver {
     this.prevReleases = plunger.getReleaseCount();
     this.prevSkillShots = session.getSkillShotCount();
     this.prevDrains = session.getDrainCount();
+    this.prevGiveUps = session.getGiveUpCount();
     this.prevNudges = session.getNudgeCount();
     this.prevSaves = session.getSaveCount();
     this.prevReserves = session.getReserveCount();
@@ -197,6 +206,7 @@ export class PresentationObserver {
     const releases = this.plunger.getReleaseCount();
     const skillShots = this.session.getSkillShotCount();
     const drains = this.session.getDrainCount();
+    const giveUps = this.session.getGiveUpCount();
     const nudges = this.session.getNudgeCount();
     const saves = this.session.getSaveCount();
     const reserves = this.session.getReserveCount();
@@ -259,6 +269,11 @@ export class PresentationObserver {
       if (this.fx) this.fx.onDrain();
     }
 
+    for (let n = this.prevGiveUps; n < giveUps; n++) {
+      this.cues.push("ballLost", NO_ELEMENT, 1);
+      if (this.fx) this.fx.onGiveUp(this.session.getLastGiveUpX(), this.session.getLastGiveUpY());
+    }
+
     if (saves > this.prevSaves) {
       const kind = this.session.getLastSaveKind();
       for (let n = this.prevSaves; n < saves; n++) {
@@ -282,6 +297,7 @@ export class PresentationObserver {
     this.prevReleases = releases;
     this.prevSkillShots = skillShots;
     this.prevDrains = drains;
+    this.prevGiveUps = giveUps;
     this.prevNudges = nudges;
     this.prevSaves = saves;
     this.prevReserves = reserves;
