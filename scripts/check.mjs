@@ -87,6 +87,8 @@ const CHECKS = {
       "drain-bot",
       "save-post",
       "bank-down",
+      "saucer-bot",
+      "saucer-bot-down",
     ],
   },
   build: {
@@ -156,11 +158,12 @@ const RED_SKIP = {
 const BALL_SIZE = "VITE_BALL_RADIUS_M";
 
 /**
- * Settings that change what a check tests: the ball size, and the density, speed
- * and seed of the soak gates. They are for running one gate by hand.
+ * Settings that change what a check tests: the ball size, the density, speed and seed of
+ * the soak gates, and the cup and the number of balls of the saucer gates (09-18). They are
+ * for running one gate by hand.
  */
 const DROPPED =
-  /^(VITE_BALL_RADIUS_M|(SOAK|TABLE_SOAK|REACTIVE_SOAK|FLIP04)_(DURATION|CASES|MAXSPEED|SEED))$/i;
+  /^(VITE_BALL_RADIUS_M|(SOAK|TABLE_SOAK|REACTIVE_SOAK|FLIP04)_(DURATION|CASES|MAXSPEED|SEED)|SAUCER_BOT_(BALLS|Y|RADIUS|EJECT|JITTER))$/i;
 
 /**
  * The caller's environment with the ball size this check asks for. Anything in

@@ -295,12 +295,28 @@ export interface DrainBotResult {
 const NOISE_STEPS = 4;
 const MISS_SHARE = 0.1;
 
+/** One ball of a row, with the seed to replay it. */
+export interface SeededBall extends BotBall {
+  readonly seed: number;
+}
+
+/** Play ball `seed` as every row does. `rules` run beside the kicks, see `BotBallSetup`. */
+export function playRowBall(
+  table: TableSpec,
+  seed: number,
+  rules?: BotBallSetup["rules"],
+): SeededBall {
+  const setup = { table, seed, noise: NOISE_STEPS, miss: MISS_SHARE };
+  return { seed, ...playBall(rules ? { ...setup, rules } : setup) };
+}
+
 /** Play the seeds `firstSeed` to `firstSeed + balls - 1` on `table`. */
 export function runDrainBot({ table, firstSeed, balls }: DrainBotSetup): DrainBotResult {
-  const played = Array.from({ length: balls }, (_, i) => {
-    const seed = firstSeed + i;
-    return { seed, ...playBall({ table, seed, noise: NOISE_STEPS, miss: MISS_SHARE }) };
-  });
+  return summarize(Array.from({ length: balls }, (_, i) => playRowBall(table, firstSeed + i)));
+}
+
+/** The numbers of a row of played balls. */
+export function summarize(played: readonly SeededBall[]): DrainBotResult {
   const n = played.length;
   const sum = (of: (b: BotBall) => number): number => played.reduce((s, b) => s + of(b), 0);
   const share = (is: (b: BotBall) => boolean): number => sum((b) => (is(b) ? 1 : 0)) / n;
