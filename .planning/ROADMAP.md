@@ -212,13 +212,13 @@ Plans:
     - UI-04: the highlight on the lit bar looks like a white streak along half its top edge. New in Phase 8 (older code, new shape).
     - UI-05: the white stars compete with the smaller ball, most of all in small windows. Older than Phase 8 (the stars); the smaller ball made it worse.
 
-**Plans**: 25 plans in 25 waves
+**Plans**: 1/25 plans executed in 25 waves
 
 They run one after the other: each is checked on the whole tree, so a half-finished file of a second plan would turn the check of the first one red.
 
 Plans:
 **Wave 1**
-- [ ] 09-01-PLAN.md — One shared composition for the game and all harnesses (07 IN-10) [wave 1]
+- [x] 09-01-PLAN.md — One shared composition for the game and all harnesses (07 IN-10) [wave 1]
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 09-02-PLAN.md — Sounds get a rank in the voice pool, so bumpers cannot cut off a fanfare [wave 2]
@@ -366,7 +366,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 |-------|----------------|--------|-----------|
 | 7. Updates & Groundwork | 8/8 | Complete    | 2026-12-23 |
 | 8. Smaller Ball & Table Refit | 18/18 | Complete    | 2026-12-24 |
-| 9. New Targets | 0/TBD | Not started | - |
+| 9. New Targets | 1/25 | In Progress | - |
 | 10. Missions & Ranks | 0/TBD | Not started | - |
 | 11. Lock, Multiball & Jackpot | 0/TBD | Not started | - |
 | 12. First Light Finale | 0/TBD | Not started | - |

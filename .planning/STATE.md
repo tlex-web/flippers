@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Phase 9 UI-SPEC approved
-last_updated: "2026-12-24T03:46:34.738Z"
+stopped_at: Completed 09-01-PLAN.md
+last_updated: "2026-12-24T03:56:49.959Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: d5b35c53ce18ac92b1a31f51af138bad099dd3b4
+state_head: 2cba92a6f24d101e36c878c8d46ffb54f398d5de
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 26
+  completed_plans: 27
   percent: 33
 ---
 
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 1 of 25
-Status: Executing Phase 09
+Plan: 2 of 25
+Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
 Progress: [███░░░░░░░] 33%
@@ -182,6 +182,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 08 P16 | 31min | 2 tasks | 25 files |
 | Phase 08 P17 | 33min | 2 tasks | 13 files |
 | Phase 08 P18 | 20min | 3 tasks | 15 files |
+| Phase 09 P01 | 10min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -257,6 +258,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 08]: Both review rounds are closed on 033b087; nothing in src, scripts or index.html changes until the user has played
 - [Phase 08]: User decision, session 2, 2026-12-24: the 0.10 m table is approved at 60 and at 144 Hz for how the bats feel, how often it drains and how easy the ball is to follow (08-18).
 - [Phase 08]: The approved table is on record in src/harness/recordings/v1.1 and replay-v11.test.ts compares every unit run with it bit for bit; from Phase 9 on a difference has to be explained, never recorded over (08-18).
+- [Phase 09]: The game is composed in src/harness/compose-game.ts and nowhere else (D-34): the browser, the replays and every whole-game test call composeGame(); new rules are wired there
+- [Phase 09]: The replays do not catch a changed step order (rules/session, nudge/clock); compose-game.test.ts does and must stay
+- [Phase 09]: A flipper press reaches the session in every whole-game test, with no option to switch it off
 
 ### Pending Todos
 
@@ -309,9 +313,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T02:35:18.418Z
-Stopped at: Phase 9 UI-SPEC approved
-Resume file: .planning/phases/09-new-targets/09-UI-SPEC.md
+Last session: 2026-12-24T03:56:49.099Z
+Stopped at: Completed 09-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
