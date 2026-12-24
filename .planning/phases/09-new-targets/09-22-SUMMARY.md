@@ -93,7 +93,7 @@ coverage:
         status: pass
     human_judgment: false
 
-duration: 27min
+duration: 22min
 completed: 2026-12-24
 status: complete
 ---
@@ -104,9 +104,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** 27 min
+- **Duration:** 22 min
 - **Started:** 2026-12-24T20:29Z
-- **Completed:** 2026-12-24T20:56Z
+- **Completed:** 2026-12-24T20:51Z
 - **Tasks:** 3
 - **Files:** 11 (3 new)
 
@@ -127,7 +127,7 @@ Session 1 asks for no change: "A, plunge ok, wall ok". No source file changed be
 8,206 steps (68 s), three balls, from the start key to game over. One row of 28 columns per step.
 
 - **The search.** 1,080 seeds in 12 processes. 8 games have all twelve parts. Clears and sweeps are the rare ones: 949 and 961 of the 1,067 games that ended within the limit have none.
-- **No defect found in those games.** In all of them the session's balls were the balls on the table after every step, and every catch was followed by its eject.
+- **No defect found.** In every game the session's balls were the balls on the table after every step, and in the 1,067 that ended every catch was followed by its eject.
 - **13 of the 1,080 did not end within the limit of 20,000 steps.** Played on, each ends by itself after 20,074 to 30,969 steps, and no ball lay still for more than 2 steps. They are long games.
 - **Controls.** Seed 519 has everything but a cleared bank and fails with "no clears, raises, so the game proves nothing". A session that counts one ball too many fails on step 0.
 

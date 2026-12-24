@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-21-PLAN.md
-last_updated: "2026-12-24T20:20:32.080Z"
+stopped_at: Completed 09-22-PLAN.md
+last_updated: "2026-12-24T20:51:40.651Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 60c9c2e63c72c8bfc0e136f363799534a725a5d6
+state_head: 14755f2ebb7491773eeaf3de690906eea1d0f748
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 47
+  completed_plans: 48
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 22 of 25
+Plan: 23 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -203,6 +203,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P19 | 40min | 2 tasks | 34 files |
 | Phase 09 P20 | 95min | 2 tasks | 26 files |
 | Phase 09 P21 | 40min | 3 tasks | 2 files |
+| Phase 09 P22 | 22min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -336,6 +337,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-20: the limit of 6.9 ms at the 99th percentile is met at pixel ratio 1 (6.4 ms) and missed at 2 (8.0 ms), by the approved build as well (7.9 ms); the limit was not changed, the user judges 60 and 144 Hz in 09-25
 - [Phase 09]: 09-21: user decision, play session 1 ("A, plunge ok, wall ok"): the saucer stays at A (1.45, 4.60) with radius 0.08 m and an eject of 0.85 m/s; the changed full plunge (D-03) and the guide wall (D-01) are fine
 - [Phase 09]: 09-21: not commented in session 1, so not approved, and to be asked in session 2 (09-25): the catch, balls that roll over the hole, the hold, the eject, the three sounds of the cup with the warning tone, the loudness of the fanfare, the shake that cannot be seen
+- [Phase 09]: 09-22: the proof of the full table is the game of seed 287 (FULL_TABLE_SEED), the shortest of 8 among the seeds 1 to 1080 in which all twelve parts happen; a change to table, ball or rules may need another seed, and the test names what is missing
+- [Phase 09]: 09-22: the recording set v1.1 is closed in code; REPLAY_SET=v1.1-targets is open and is recorded once in 09-25, after the user has approved the full table (D-28)
 
 ### Pending Todos
 
@@ -388,8 +391,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T20:20:28.379Z
-Stopped at: Completed 09-21-PLAN.md
+Last session: 2026-12-24T20:51:39.271Z
+Stopped at: Completed 09-22-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
