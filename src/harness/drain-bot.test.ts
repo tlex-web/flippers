@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { RulesGate } from "../game/reactive-elements";
+import type { RuleHooks, RulesGate } from "../game/reactive-elements";
 import { TableTargets } from "../game/table-targets";
 import { TABLE_SPEC, V11_TABLE_SPEC } from "../table/spec";
 import { reportActivity } from "./activity";
@@ -60,7 +60,12 @@ describe("the drain bot", () => {
     let orbits = 0;
     let switches = 0;
     const rules: BotBallSetup["rules"] = (world, router) => {
-      const hooks = { onSwitch: () => undefined, trySave: () => false };
+      const hooks: RuleHooks = {
+        onSwitch: () => undefined,
+        trySave: () => false,
+        onHold: () => undefined,
+        onRelease: () => undefined,
+      };
       const targets = new TableTargets(world, router, live, hooks, {
         onSpin: () => void spins++,
         onOrbit: () => void orbits++,

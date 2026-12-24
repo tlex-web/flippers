@@ -1211,6 +1211,8 @@ describe("the drop bank in a real game (09-09, TARG-01)", () => {
           session.onSwitch(kind, id, bank);
         },
         trySave: (ballId) => session.trySave(ballId),
+        onHold: (ballId) => session.onHold(ballId),
+        onRelease: (ballId) => session.onRelease(ballId),
       }),
     });
     const touched = new Set<number>();

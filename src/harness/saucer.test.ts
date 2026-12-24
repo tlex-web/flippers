@@ -73,7 +73,12 @@ class Watch {
     if (!ball) throw new Error("no ball to watch");
     this.ball = ball;
     this.paths.update([ball]);
-    const hooks: RuleHooks = { onSwitch: () => undefined, trySave: () => false };
+    const hooks: RuleHooks = {
+      onSwitch: () => undefined,
+      trySave: () => false,
+      onHold: () => undefined,
+      onRelease: () => undefined,
+    };
     this.targets = new TableTargets(
       {
         getElements: () => world.getElements(),

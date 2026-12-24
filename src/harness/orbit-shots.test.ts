@@ -99,6 +99,8 @@ function shotsFrom(bat: 0 | 1, places: readonly number[]): Shots {
           const hooks: RuleHooks = {
             onSwitch: (kind) => targets.onSwitch(kind),
             trySave: () => false,
+            onHold: () => undefined,
+            onRelease: () => undefined,
           };
           const reactive = new ReactiveElements(world, router, LIVE, undefined, hooks);
           const targets = new TableTargets(world, router, LIVE, hooks, {
@@ -256,6 +258,8 @@ function launch(hold: number): Launch {
         session.onSwitch(kind, id, bank);
       },
       trySave: (via) => session.trySave(via),
+      onHold: (ballId) => session.onHold(ballId),
+      onRelease: (ballId) => session.onRelease(ballId),
     }),
   });
   game.router.register((e) => {

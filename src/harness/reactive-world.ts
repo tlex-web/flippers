@@ -77,7 +77,12 @@ const ALWAYS_LIVE: RulesGate = {
 };
 
 /** The targets' own hooks: their switches score nothing, and they never ask for a save. */
-const NO_HOOKS: RuleHooks = { onSwitch: () => undefined, trySave: () => false };
+const NO_HOOKS: RuleHooks = {
+  onSwitch: () => undefined,
+  trySave: () => false,
+  onHold: () => undefined,
+  onRelease: () => undefined,
+};
 
 /** Steps (0.375 s) from one call for the bank to the next. */
 const RAISE_EVERY_STEPS = 45;
@@ -186,6 +191,8 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
               this.queued.add("post");
               return true;
             },
+            onHold: () => undefined,
+            onRelease: () => undefined,
           };
     this.rules = new ReactiveElements(slice, this.router, ALWAYS_LIVE, feedback, hooks);
     this.targets = new TableTargets(inner, this.router, ALWAYS_LIVE, NO_HOOKS);

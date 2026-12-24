@@ -175,6 +175,9 @@ export function playBall({
       metAt = step;
       return ballSave && save.consume();
     },
+    // Only the saucer calls these two, and `rules` brings it with hooks of its own.
+    onHold: () => undefined,
+    onRelease: () => undefined,
   };
   const reactive = new ReactiveElements(world, router, LIVE, undefined, hooks);
   const extra = rules?.(world, router);

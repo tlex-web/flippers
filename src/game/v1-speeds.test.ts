@@ -179,7 +179,12 @@ function kickSpeed(id: number, aim: (world: PlanckWorld, id: number) => Target):
   const world = new PlanckWorld();
   new FlipperController(world);
   const router = new CollisionRouter(world);
-  const hooks: RuleHooks = { onSwitch: () => {}, trySave: () => true };
+  const hooks: RuleHooks = {
+    onSwitch: () => {},
+    trySave: () => true,
+    onHold: () => {},
+    onRelease: () => {},
+  };
   const gate = { isLive: () => true, award: () => {} };
   const reactive = new ReactiveElements(world, router, gate, undefined, hooks);
   let hit: number | undefined;

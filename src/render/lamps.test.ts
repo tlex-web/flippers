@@ -1116,7 +1116,7 @@ describe("the spinner's bolt: its light (09-08, COMBO-01, 09-UI-SPEC acceptance 
       },
       null,
       { isLive: () => true, award: () => {} },
-      { onSwitch: () => {}, trySave: () => false },
+      { onSwitch: () => {}, trySave: () => false, onHold: () => {}, onRelease: () => {} },
     );
     const lamps = new LampTracker(new FakeLights(), new FakeRules(), targets);
     const level = (): number => lamps.level(LAMP_SPINNER, 1);

@@ -808,6 +808,9 @@ class SpyHooks implements RuleHooks {
     this.log.push(["trySave", ballId]);
     return this.grant;
   }
+  // Only the saucer calls these two (`TableTargets`), and there is none here.
+  onHold(): void {}
+  onRelease(): void {}
 }
 
 /** A rig whose gate, feedback and rule hooks share one log. */

@@ -143,6 +143,8 @@ describe("real shots at the bank (TARG-01)", () => {
                 drops++;
               },
               trySave: () => false,
+              onHold: () => undefined,
+              onRelease: () => undefined,
             };
             const reactive = new ReactiveElements(world, router, LIVE, undefined, hooks);
             const targets = new TableTargets(world, router, LIVE, hooks);
@@ -330,6 +332,8 @@ describe("the bank comes back in every order of events (TARG-02, D-05)", () => {
   const noKick: ComposeOptions["hooksFor"] = (session) => ({
     onSwitch: (kind, id, bank) => session.onSwitch(kind, id, bank),
     trySave: () => false,
+    onHold: (ballId) => session.onHold(ballId),
+    onRelease: (ballId) => session.onRelease(ballId),
   });
   /** Steps from the serve to the clear, so that the ball drains during the 90 steps. */
   const BEFORE_CLEAR_STEPS = 30;
@@ -491,7 +495,12 @@ describe("any order of events at all (TARG-02)", () => {
         },
         router,
         { isLive: () => live, award: () => undefined },
-        { onSwitch: () => undefined, trySave: () => false },
+        {
+          onSwitch: () => undefined,
+          trySave: () => false,
+          onHold: () => undefined,
+          onRelease: () => undefined,
+        },
       );
       const seen = { clears: 0, raises: 0, blockedSteps: 0, serves: 0, reServes: 0, tilts: 0 };
       let downFor = 0;

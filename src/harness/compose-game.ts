@@ -64,7 +64,7 @@ export interface ComposeOptions {
   readonly targetRules?: boolean;
   /**
    * The rule hooks of the reactive elements and the targets. Default: the session itself. Hooks
-   * that do not pass `onHold` and `onRelease` on leave the session unaware of a held ball.
+   * that wrap it have to pass every call on, or the session does not know of a held ball.
    */
   readonly hooksFor?: (session: GameSession) => RuleHooks;
   /**

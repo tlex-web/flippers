@@ -559,6 +559,8 @@ function makeArmedRig(saves: number, config: ReactiveConfig = {}): ArmedRig {
       grants.push(step);
       return true;
     },
+    onHold(): void {},
+    onRelease(): void {},
   };
   const counted: ReactiveWorld = {
     getElements: () => world.getElements(),

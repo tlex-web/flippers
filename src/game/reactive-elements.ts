@@ -142,10 +142,11 @@ export interface RuleHooks {
   trySave(ballId: BallId): boolean;
   /**
    * The saucer took ball `ballId` in, or sent it off (09-16), in every state of the game.
-   * Only whoever keeps a list of the balls needs them, so they may be missing.
+   * Both are required: hooks that wrap the session and forget them would leave it unaware of
+   * a held ball, and its ball search would kick that ball (R1-IN-01).
    */
-  onHold?(ballId: BallId): void;
-  onRelease?(ballId: BallId): void;
+  onHold(ballId: BallId): void;
+  onRelease(ballId: BallId): void;
 }
 
 /** Default rule hooks: no switch handling, never a save. Frozen, shared by all. */
@@ -154,6 +155,8 @@ const NO_HOOKS: RuleHooks = Object.freeze({
   trySave(): boolean {
     return false;
   },
+  onHold(): void {},
+  onRelease(): void {},
 });
 
 /** Optional tuning overrides (tests and the energy RED control). */

@@ -959,6 +959,8 @@ function noKickback(session: GameSession): RuleHooks {
   return {
     onSwitch: (kind, elementId, bank) => session.onSwitch(kind, elementId, bank),
     trySave: () => false,
+    onHold: (ballId) => session.onHold(ballId),
+    onRelease: (ballId) => session.onRelease(ballId),
   };
 }
 

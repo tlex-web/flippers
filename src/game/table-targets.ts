@@ -437,7 +437,7 @@ export class TableTargets implements SessionTargets {
     const held = this.saucer.getHeldBallId();
     if (this.saucer.tick() === "eject") {
       this.world.releaseBall(held, -SAUCER_EJECT_SPEED, 0);
-      this.hooks.onRelease?.(held);
+      this.hooks.onRelease(held);
     }
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
@@ -446,7 +446,7 @@ export class TableTargets implements SessionTargets {
       this.saucer.catch(b.id);
       this.world.holdBall(b.id, cup.center.x, cup.center.y);
       this.orbits.reset();
-      this.hooks.onHold?.(b.id);
+      this.hooks.onHold(b.id);
       if (!this.gate.isLive()) continue;
       this.gate.award(SAUCER_POINTS);
       this.hooks.onSwitch("saucer", cup.id, false);

@@ -236,6 +236,17 @@ describe("composeGame: the bus and the world", () => {
   });
 });
 
+/**
+ * R1-IN-01: hooks around the session that forget a held ball do not compile. With them the
+ * session took the ball in the cup for one in play, and the ball search kicked it.
+ */
+// @ts-expect-error: `onHold` and `onRelease` are missing
+const forgetful: ComposeOptions["hooksFor"] = (session) => ({
+  onSwitch: (kind, id, bank) => session.onSwitch(kind, id, bank),
+  trySave: (ballId) => session.trySave(ballId),
+});
+void forgetful;
+
 describe("composeGame: the targets", () => {
   it("pays the turns of a ball that crosses the spinner, then tells the hooks and the feedback", () => {
     const world = new PlanckWorld();
@@ -248,6 +259,8 @@ describe("composeGame: the targets", () => {
           session.onSwitch(kind, id, bank);
         },
         trySave: (ballId) => session.trySave(ballId),
+        onHold: (ballId) => session.onHold(ballId),
+        onRelease: (ballId) => session.onRelease(ballId),
       }),
       targetFeedback: {
         onSpin: (id, _rate, lit) => heard.push(`spin ${id} lit ${lit}`),
@@ -403,6 +416,8 @@ describe("composeGame: orbit shots (ORB-01, 09 D-11)", () => {
             session.onSwitch(kind, id, bank);
           },
           trySave: (ballId) => session.trySave(ballId),
+          onHold: (ballId) => session.onHold(ballId),
+          onRelease: (ballId) => session.onRelease(ballId),
         }),
         targetFeedback: { onSpin: () => {}, onOrbit: (id) => heard.push(`orbit ${id}`) },
       },
@@ -460,6 +475,8 @@ describe.skipIf(BALL_RADIUS_M !== LAUNCH_BALL_RADIUS_M)(
             else if (then === "") then = kind;
           },
           trySave: (ballId) => session.trySave(ballId),
+          onHold: (ballId) => session.onHold(ballId),
+          onRelease: (ballId) => session.onRelease(ballId),
         }),
       });
       const release = SETTLE_STEPS + hold;

@@ -143,6 +143,8 @@ function makeGame({ table = TABLE_SPEC, hooksFor }: GameSetup = {}): Game {
           hooks.onSwitch(kind, id, bank);
         },
         trySave: (via) => hooks.trySave(via),
+        onHold: (ballId) => hooks.onHold(ballId),
+        onRelease: (ballId) => hooks.onRelease(ballId),
       };
     },
   });
@@ -389,6 +391,8 @@ function decide(table: TableSpec, holdSteps: number): Decision {
         }
       },
       trySave: (via) => session.trySave(via),
+      onHold: (ballId) => session.onHold(ballId),
+      onRelease: (ballId) => session.onRelease(ballId),
     }),
   });
   pressEnter(g);
@@ -457,6 +461,8 @@ function launchAt(charge: number): SpinRun {
         session.onSwitch(kind, id, bank);
       },
       trySave: (via) => session.trySave(via),
+      onHold: (ballId) => session.onHold(ballId),
+      onRelease: (ballId) => session.onRelease(ballId),
     }),
   });
   pressEnter(g);
