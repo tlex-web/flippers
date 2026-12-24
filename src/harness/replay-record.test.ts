@@ -8,6 +8,7 @@ import {
   describeDifference,
   encodeRecording,
   openRecordingSet,
+  requireSameRecording,
   type Recording,
   type RecordingSet,
 } from "./replay-record";
@@ -206,6 +207,30 @@ describe("describeDifference", () => {
     expect(text).toContain("row 2");
     expect(text).toContain("a: recorded 0, now -0");
     expect(text).toContain("b: recorded 3, now 4");
+  });
+});
+
+describe("a file that is there already (R1-IN-13)", () => {
+  const good = encodeRecording(BASE);
+  const check = (text: string, fresh: Recording = BASE) => requireSameRecording(text, fresh, 60);
+
+  it("is kept when it holds what a fresh run gives, whatever Node made it", () => {
+    expect(() => check(good)).not.toThrow();
+    expect(() => check(good.replace(/\n/g, "\r\n"))).not.toThrow();
+    expect(() => check(good, { ...BASE, meta: { ...META, node: "v1" } })).not.toThrow();
+  });
+
+  it.each([
+    ["cut off in its header", good.slice(0, 36), /missing/],
+    ["cut off in its rows", good.slice(0, -4), /2 rows, but the header says 3|cells/],
+    ["empty", "", /empty/],
+    ["of another state", good.replace("0.02,1", "0.03,1"), /sample at 60 Hz differs.*row 0/],
+    ["of another scenario", good.replace("sample", "other"), /recording of other/],
+    ["of another ball", good.replace("ballRadius=0.2", "ballRadius=0.1"), /ballRadius=0.1/],
+    ["of another Planck", good.replace("planck=1.5.0", "planck=1.4.0"), /planck=1.4.0/],
+  ])("throws on a file %s", (_what, text, message) => {
+    expect(text).not.toBe(good);
+    expect(() => check(text)).toThrow(message);
   });
 });
 

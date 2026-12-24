@@ -282,6 +282,30 @@ export function compareRecording(
   return null;
 }
 
+/** Header keys a kept file must share with a fresh run. `node` may differ: the rows decide. */
+const KEPT_META = ["planck", "vite", "ballRadius", "playedBalls"] as const;
+
+/**
+ * Throw unless `text`, a recording that is there already, is whole and holds just what
+ * `fresh` holds, which was played at `frameHz` a moment ago (R1-IN-13). A run that broke off
+ * leaves a cut file, and one that went on after a change of the code leaves a set made of two
+ * states. Neither may be kept.
+ */
+export function requireSameRecording(text: string, fresh: Recording, frameHz: number): void {
+  const kept = decodeRecording(text);
+  if (kept.scenario !== fresh.scenario) {
+    throw new Error(`${fresh.scenario}: the kept file is a recording of ${kept.scenario}`);
+  }
+  for (const key of KEPT_META) {
+    if (kept.meta[key] === fresh.meta[key]) continue;
+    throw new Error(
+      `${fresh.scenario}: the kept file says ${key}=${kept.meta[key]}, now it is ${fresh.meta[key]}`,
+    );
+  }
+  const diff = compareRecording(kept, fresh);
+  if (diff) throw new Error(describeDifference(fresh.scenario, frameHz, diff));
+}
+
 /** A failure message: the scenario, the rate, the row, and each field with both values. */
 export function describeDifference(
   name: string,

@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { BALL_RADIUS_M } from "../physics/constants";
-import { encodeApprovedTable, tableParts } from "./approved-table";
+import { encodeApprovedTable, requireSameTable, tableParts } from "./approved-table";
 import {
   V11_META,
   compareRecording,
   describeDifference,
   encodeRecording,
   openRecordingSet,
+  requireSameRecording,
+  type Recording,
 } from "./replay-record";
 import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
 
@@ -25,10 +27,13 @@ import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
  *
  * It never overwrites: an existing file is kept as it is, because these files are
  * the reference that later changes are judged against. A scenario is written only
- * after it gave the same rows at every one of its render rates.
+ * after it gave the same rows at every one of its render rates. A kept file is read and
+ * compared with a fresh run, and the run fails when it is cut off, cannot be read or
+ * differs (R1-IN-13). So a set is whole and of one state when this ends without an error.
  *
  * A trial run writes to the folder named in `REPLAY_TRIAL_FOLDER` instead. That
- * folder must lie outside the repo, so a trial can never leave a recording here:
+ * folder must lie outside the repo, so a trial can never leave a recording here. Links are
+ * followed before that is checked:
  *
  *   REPLAY_SET=v1.1-targets REPLAY_TRIAL_FOLDER=<folder> npm run record:replays
  *
@@ -44,10 +49,13 @@ interface FileSystem {
   existsSync(path: string): boolean;
   mkdirSync(path: string, options: { recursive: boolean }): void;
   readFileSync(path: string, encoding: "utf8"): string;
+  /** The path with every link followed. Throws when nothing is there. */
+  readonly realpathSync: { native(path: string): string };
   writeFileSync(path: string, text: string, options: { flag: "wx" }): void;
 }
 interface Paths {
   readonly sep: string;
+  dirname(path: string): string;
   isAbsolute(path: string): boolean;
   relative(from: string, to: string): string;
   resolve(path: string): string;
@@ -66,20 +74,40 @@ const paths = proc.getBuiltinModule("node:path");
 /** What this run records. Throws unless `REPLAY_SET` names an open set. */
 const SET = openRecordingSet(proc.env.REPLAY_SET);
 
-/** Where this run writes. Throws when a trial folder lies in the repo (Vitest runs at its root). */
-function targetFolder(): string {
-  const trial = proc.env.REPLAY_TRIAL_FOLDER;
-  if (trial === undefined) return SET.folder;
-  const folder = paths.resolve(trial);
-  const fromRepo = paths.relative(paths.resolve("."), folder);
-  // Another drive has no relative path on Windows, so `relative` returns an absolute one.
-  if (!paths.isAbsolute(fromRepo) && fromRepo.split(paths.sep)[0] !== "..") {
-    throw new Error(`REPLAY_TRIAL_FOLDER must lie outside the repo, got "${trial}"`);
-  }
-  return folder;
+/** Where `path` really lies: the links of the part of it that exists are followed. */
+function realPath(path: string): string {
+  const full = paths.resolve(path);
+  let known = full;
+  while (!fs.existsSync(known) && paths.dirname(known) !== known) known = paths.dirname(known);
+  return fs.realpathSync.native(known) + full.slice(known.length);
 }
 
-const FOLDER = targetFolder();
+/** Throw when a trial would write into the repo (Vitest runs at its root), links followed. */
+function refuseTrialInRepo(folder: string): void {
+  if (folder === SET.folder) return;
+  const real = realPath(folder);
+  const fromRepo = paths.relative(realPath("."), real);
+  // Another drive has no relative path on Windows, so `relative` returns an absolute one.
+  if (!paths.isAbsolute(fromRepo) && fromRepo.split(paths.sep)[0] !== "..") {
+    throw new Error(`REPLAY_TRIAL_FOLDER must lie outside the repo, "${folder}" is ${real}`);
+  }
+}
+
+/** Where this run writes: the folder of the set, or that of a trial. */
+const FOLDER =
+  proc.env.REPLAY_TRIAL_FOLDER === undefined
+    ? SET.folder
+    : paths.resolve(proc.env.REPLAY_TRIAL_FOLDER);
+refuseTrialInRepo(FOLDER);
+
+/** Write a new file in the folder. Never opens one that exists. */
+function writeNew(path: string, text: string): void {
+  fs.mkdirSync(FOLDER, { recursive: true });
+  // Again, now that the folder is there: a link to nothing could not be followed before.
+  refuseTrialInRepo(FOLDER);
+  fs.writeFileSync(path, text, { flag: "wx" });
+  console.log(`wrote ${path}`);
+}
 
 function installedVersion(name: string): string {
   const manifest = JSON.parse(fs.readFileSync(`node_modules/${name}/package.json`, "utf8")) as {
@@ -106,16 +134,11 @@ function recordedOn(): Record<string, string> {
   return { planck: meta.planck, vite: meta.vite, node: proc.version, ballRadius: meta.ballRadius };
 }
 
-describe(`record the missing replays of ${SET.name}`, () => {
+describe(`record the missing replays of ${SET.name} and check the others`, () => {
   for (const name of SET.scenarios) {
     it(name, () => {
       const scenario = [...REPLAY_SCENARIOS, ...TARGET_SCENARIOS].find((s) => s.name === name);
       if (!scenario) throw new Error(`${SET.name}: there is no scenario "${name}"`);
-      const path = `${FOLDER}/${scenario.name}.txt`;
-      if (fs.existsSync(path)) {
-        console.log(`kept ${scenario.name}`);
-        return;
-      }
       const meta = recordedOn();
       const { columns } = scenario;
       const [firstHz, ...otherHz] = scenario.cadences;
@@ -128,31 +151,34 @@ describe(`record the missing replays of ${SET.name}`, () => {
         );
         expect(diff && describeDifference(scenario.name, hz, diff)).toBeNull();
       }
-      const text = encodeRecording({
+      const fresh: Recording = {
         scenario: scenario.name,
         // `ballRadius` is the ball of the table; some scenarios play another one.
         meta: { ...meta, playedBalls: scenario.balls.join(" ") || "none" },
         columns,
         rows,
-      });
-      fs.mkdirSync(FOLDER, { recursive: true });
-      fs.writeFileSync(path, text, { flag: "wx" });
-      console.log(`wrote ${path}`);
+      };
+      const path = `${FOLDER}/${scenario.name}.txt`;
+      if (fs.existsSync(path)) {
+        requireSameRecording(fs.readFileSync(path, "utf8"), fresh, firstHz);
+        console.log(`kept ${scenario.name}, the same as a fresh run`);
+        return;
+      }
+      writeNew(path, encodeRecording(fresh));
     });
   }
 });
 
-describe(`store the table of ${SET.name} if it is missing`, () => {
+describe(`store the table of ${SET.name} if it is missing, or check it`, () => {
   it("elements and rule values", () => {
+    recordedOn();
+    const table = { ballRadius: BALL_RADIUS_M, parts: tableParts(SET.table) };
     const path = `${FOLDER}/approved-table.jsonl`;
     if (fs.existsSync(path)) {
-      console.log("kept approved-table");
+      requireSameTable(fs.readFileSync(path, "utf8"), table);
+      console.log("kept approved-table, the same as today's");
       return;
     }
-    recordedOn();
-    const text = encodeApprovedTable({ ballRadius: BALL_RADIUS_M, parts: tableParts(SET.table) });
-    fs.mkdirSync(FOLDER, { recursive: true });
-    fs.writeFileSync(path, text, { flag: "wx" });
-    console.log(`wrote ${path}`);
+    writeNew(path, encodeApprovedTable(table));
   });
 });

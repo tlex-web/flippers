@@ -8,6 +8,7 @@ import {
   changedParts,
   decodeApprovedTable,
   encodeApprovedTable,
+  requireSameTable,
   tableParts,
 } from "./approved-table";
 import approvedText from "./recordings/v1.1/approved-table.jsonl?raw";
@@ -175,5 +176,17 @@ describe("the stored text", () => {
     expect(() => decodeApprovedTable("")).toThrow(/empty/);
     const cut = encodeApprovedTable(table).split("\n")[0] ?? "";
     expect(() => decodeApprovedTable(cut)).toThrow(/0 parts, but the first line says 1/);
+  });
+
+  it("a file that is there already has to be whole and just today's table (R1-IN-13)", () => {
+    const text = encodeApprovedTable(table);
+    const more = { ...table, parts: new Map([...table.parts, ["value B", 1]]) };
+    expect(() => requireSameTable(text, table)).not.toThrow();
+    expect(() => requireSameTable(text.replace(/\n/g, "\r\n"), table)).not.toThrow();
+    expect(() => requireSameTable(text.split("\n")[0] ?? "", table)).toThrow(/0 parts/);
+    expect(() => requireSameTable(text.replace(",3]", ",4]"), table)).toThrow(/value A changed/);
+    expect(() => requireSameTable(text, more)).toThrow(/value B is new/);
+    expect(() => requireSameTable(encodeApprovedTable(more), table)).toThrow(/value B is missing/);
+    expect(() => requireSameTable(text, { ...table, ballRadius: 0.2 })).toThrow(/radius was 0.1/);
   });
 });

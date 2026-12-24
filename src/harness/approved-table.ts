@@ -74,6 +74,21 @@ export function changedParts(approved: TableParts, now: TableParts): string[] {
   });
 }
 
+/**
+ * Throw unless `text`, a stored table that is there already, is whole and is just the text
+ * of `now` (R1-IN-13). Stricter than `changedParts`: a part that is new counts too.
+ */
+export function requireSameTable(text: string, now: ApprovedTable): void {
+  const kept = decodeApprovedTable(text);
+  if (text.replace(/\r\n/g, "\n") === encodeApprovedTable(now)) return;
+  const found = changedParts(kept.parts, now.parts);
+  for (const name of now.parts.keys()) if (!kept.parts.has(name)) found.push(`${name} is new`);
+  if (kept.ballRadius !== now.ballRadius) found.push(`the ball radius was ${kept.ballRadius}`);
+  throw new Error(
+    `approved table: the kept file differs from today's table: ${found.join("; ") || "its text"}`,
+  );
+}
+
 /** How many differences of one part are spelled out. */
 const SHOWN = 4;
 
