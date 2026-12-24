@@ -3,8 +3,8 @@
  * join only through `SoakConfig.makeWorld`: soak.ts and containment.ts know
  * nothing about the rules.
  *
- * It wraps a real `PlanckWorld` built on TABLE_SPEC with the same wiring the
- * game uses: a `CollisionRouter` over the inner world and a `ReactiveElements`
+ * It wraps a real `PlanckWorld`, built on TABLE_SPEC or the `table` it is given, with the
+ * same wiring the game uses: a `CollisionRouter` over the inner world and a `ReactiveElements`
  * that records on the bus and kicks in `service()`. `step()` runs the inner
  * step, then `router.dispatch()`, then `rules.service()`, so every kick lands
  * BETWEEN fixed steps, exactly as `onPostStep` does in the game.
@@ -60,9 +60,11 @@ import type {
 } from "../physics/types";
 import type { ResolvedElement } from "../table/resolve";
 import { TABLE_SPEC } from "../table/spec";
+import type { TableSpec } from "../table/spec";
 import { countContact } from "./activity";
 import type { ContactCounts, ContactTally } from "./activity";
 import type { SelfCountingWorld } from "./soak";
+import { isBehindBank } from "./table-variants";
 
 /** A rules gate that is always live and discards points (the soak scores nothing). */
 const ALWAYS_LIVE: RulesGate = {
@@ -130,16 +132,26 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
   private readonly kicked = noKicks();
   /** Steps since the last call for the bank. */
   private sinceRaise = 0;
+  /** Steps at whose end the ball was where a standing target would be (`isBehindBank`). */
+  private behindSteps = 0;
   /** Kinds queued to kick in this step's `service()`. */
   private readonly queued = new Set<"bumper" | "slingshot" | "post">();
   private readonly contacts: ContactTally = {};
 
   /**
    * `bullet` passes through to the inner world (the CCD-off RED control);
-   * `saveArmed` (default true) arms the ball save on every post overlap.
+   * `saveArmed` (default true) arms the ball save on every post overlap; `table` is the
+   * shipped one when left out.
    */
-  constructor(options: { readonly bullet: boolean; readonly saveArmed?: boolean }) {
-    const inner = new PlanckWorld({ bullet: options.bullet, table: TABLE_SPEC });
+  constructor(options: {
+    readonly bullet: boolean;
+    readonly saveArmed?: boolean;
+    readonly table?: TableSpec;
+  }) {
+    const inner = new PlanckWorld({
+      bullet: options.bullet,
+      table: options.table ?? TABLE_SPEC,
+    });
     this.inner = inner;
     this.router = new CollisionRouter(inner);
     // The rules' world slice, built once: reads delegate, kicks are counted.
@@ -184,6 +196,11 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
     return this.kicked;
   }
 
+  /** Steps in which the ball was where a standing target would be in its way. */
+  get stepsBehindBank(): number {
+    return this.behindSteps;
+  }
+
   /**
    * Count one applied impulse. When two kinds are queued in the same step the
    * impulse cannot be told apart, so it counts in `kicks` only: neither kind is
@@ -203,6 +220,7 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
 
   step(dtSeconds: number): void {
     this.inner.step(dtSeconds);
+    if (isBehindBank(this.inner.getBalls())) this.behindSteps++;
     this.router.dispatch();
     this.rules.service();
     this.queued.clear();

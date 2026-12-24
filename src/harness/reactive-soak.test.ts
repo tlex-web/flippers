@@ -39,6 +39,8 @@ vi.setConfig({ testTimeout: 30_000 });
 function tallyingFactory(prepare: (world: ReactiveSoakWorld) => void = () => undefined): {
   readonly makeWorld: (options: { readonly bullet: boolean }) => ReactiveSoakWorld;
   kicks(): KickCounts;
+  /** Steps in which a ball was where a standing target would be in its way. */
+  behindBank(): number;
 } {
   const worlds: ReactiveSoakWorld[] = [];
   return {
@@ -49,6 +51,7 @@ function tallyingFactory(prepare: (world: ReactiveSoakWorld) => void = () => und
       return world;
     },
     kicks: () => sumKicks(worlds),
+    behindBank: () => worlds.reduce((sum, world) => sum + world.stepsBehindBank, 0),
   };
 }
 
@@ -182,8 +185,8 @@ describe("reactive soak: targets that fall and rise (09-13, TARG-01, TARG-02, D-
     expect(result.casesRun).toBe(8);
     reportActivity(
       "reactive-soak/bank",
-      { ...soakCounts(result), ...tally.kicks() },
-      ["target", "targetDrops", "bankRaises"],
+      { ...soakCounts(result), ...tally.kicks(), behindBank: tally.behindBank() },
+      ["target", "targetDrops", "bankRaises", "behindBank"],
       result.setup,
     );
   });

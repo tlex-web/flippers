@@ -80,8 +80,10 @@ const CHECKS = {
     activity: [
       "soak",
       "table-soak",
+      "table-soak-down",
       "flipper-tunnel",
       "reactive-table-soak",
+      "reactive-table-soak-down",
       "drain-bot",
       "save-post",
     ],

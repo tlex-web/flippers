@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TABLE_SPEC, TARGET_ELEMENTS, V11_TABLE_SPEC, type ElementSpec } from "../table/spec";
 import {
   approvedPlus,
+  isBehindBank,
   stateName,
   TARGET_STATES,
   withoutElements,
@@ -122,5 +123,25 @@ describe("the states of the drop bank (09-13, D-29)", () => {
   it("refuse an element that is no drop target", () => {
     expect(() => withTargetsDown([720, 160])).toThrow(/160 is no drop target/);
     expect(() => withTargetsDown([720], V11_TABLE_SPEC)).toThrow(/720 is no drop target/);
+  });
+});
+
+describe("isBehindBank", () => {
+  it("is true only for a ball center where a standing target would be in its way", () => {
+    expect(isBehindBank([])).toBe(false);
+    expect(isBehindBank([{ x: 0.1, y: 2.5 }])).toBe(true);
+    // Touching the front of a standing target, and beside it.
+    expect(isBehindBank([{ x: 0.17, y: 2.5 }])).toBe(false);
+    expect(isBehindBank([{ x: 0.15, y: 2.5 }])).toBe(false);
+    // Above and below the bank.
+    expect(isBehindBank([{ x: 0.1, y: 2.17 }])).toBe(false);
+    expect(isBehindBank([{ x: 0.1, y: 2.85 }])).toBe(false);
+    // Any ball of the list counts.
+    expect(
+      isBehindBank([
+        { x: 1, y: 2.5 },
+        { x: 0.12, y: 2.2 },
+      ]),
+    ).toBe(true);
   });
 });
