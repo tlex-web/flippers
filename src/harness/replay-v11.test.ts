@@ -29,6 +29,13 @@ const RECORDINGS = import.meta.glob<string>("./recordings/v1.1/*.txt", {
 const RECORDED_RADIUS_M = Number(V11_META.ballRadius);
 const otherRadius = BALL_RADIUS_M !== RECORDED_RADIUS_M;
 
+/**
+ * The `playedBalls` header of a scenario. Some scenarios play the table's ball, and
+ * at another radius the recordings still name the one they were made with.
+ */
+const recordedBalls = (balls: readonly number[]): string =>
+  balls.map((r) => (r === BALL_RADIUS_M ? RECORDED_RADIUS_M : r)).join(" ") || "none";
+
 const fileOf = (name: string): string => `./recordings/v1.1/${name}.txt`;
 
 describe("the v1.1 recordings", () => {
@@ -41,7 +48,7 @@ describe("the v1.1 recordings", () => {
       expect(recording.scenario).toBe(name);
       expect(recording.meta, name).toMatchObject({
         ...V11_META,
-        playedBalls: balls.join(" ") || "none",
+        playedBalls: recordedBalls(balls),
       });
     }
   });
