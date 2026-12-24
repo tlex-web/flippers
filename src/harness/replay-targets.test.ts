@@ -46,6 +46,15 @@ const RECORDINGS = import.meta.glob<string>("./recordings/v1.1-targets/*.txt", {
 });
 const APPROVED = decodeApprovedTable(approvedText);
 
+/**
+ * The commit of the approved recordings, and how many parts were stored with them (32 elements
+ * and 65 values). Another commit in a file means that it was made again (09-REVIEW IN-01).
+ * `approved-table.jsonl` names no commit, so this file does not see a part that was changed in
+ * the code and in that file alike. `git log` does. Neither constant changes when the table does.
+ */
+const RECORDED_AT = "2f7602fd601cb9ec9c9514957d1b4b17cd676328";
+const APPROVED_PARTS = 97;
+
 const found = RECORDING_SETS.find((set) => set.name === NAME);
 if (!found) throw new Error(`there is no set "${NAME}"`);
 const SET = found;
@@ -72,10 +81,9 @@ const recordedBalls = (balls: readonly number[]): string =>
 const fileOf = (name: string): string => `${FOLDER}/${name}.txt`;
 
 describe(`the ${NAME} recordings`, () => {
-  it("there is exactly one recording per scenario, with its packages, its balls and one commit", () => {
+  it("there is exactly one recording per scenario, with its packages, its balls and the approved commit", () => {
     expect(SET.folder).toBe(`src/harness/recordings/${NAME}`);
     expect(Object.keys(RECORDINGS).sort()).toEqual(SCENARIOS.map((s) => fileOf(s.name)).sort());
-    const commits = new Set<string | undefined>();
     for (const { name, balls } of SCENARIOS) {
       const recording = decodeRecording(RECORDINGS[fileOf(name)] ?? "");
       expect(recording.scenario).toBe(name);
@@ -83,11 +91,12 @@ describe(`the ${NAME} recordings`, () => {
         ...V11_META,
         playedBalls: recordedBalls(balls),
       });
-      // A trial on a changed tree says so behind the hash.
-      expect(recording.meta.commit, name).toMatch(/^[0-9a-f]{40}$/);
-      commits.add(recording.meta.commit);
+      expect(recording.meta.commit, name).toBe(RECORDED_AT);
     }
-    expect(commits.size).toBe(1);
+  });
+
+  it("the stored table has as many parts as were approved", () => {
+    expect(APPROVED.parts.size).toBe(APPROVED_PARTS);
   });
 
   it("the replays play just the approved elements, in the stored order", () => {
