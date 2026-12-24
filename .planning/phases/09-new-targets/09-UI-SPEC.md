@@ -64,7 +64,7 @@ Exceptions: none new. The older 10px and 6px values stay where they are and are 
 | Spinner lamp | lamp of 730 | Bolt, center (2.55, 1.83), 0.14 x 0.24, so y 1.71 to 1.95 |
 | Orbit lines | 740, 741 | y 1.75 [RES]. **Not drawn** in the game, only in the debug view: nothing solid is there, and the lamps would lie on it |
 | Orbit lamps | lamps of 740, 741 | Hooked arrows, centers (0.35, 2.17) and (2.55, 2.17), y 2.00 to 2.29 |
-| Saucer | 750 | Center (1.45, 4.65), capture radius 0.10 [CTX D-13]. Hole 0.125, lamp ring from 0.14 to 0.17 |
+| Saucer | 750 | Center (1.45, 4.60), capture radius 0.08 [CTX D-13]. Hole 0.125, lamp ring from 0.14 to 0.17 |
 
 The ids are the proposals of [RES]. Every drawing is placed from its resolved element, never from a copied number [CODE], so the saucer's look follows if play session 1 moves it.
 
@@ -390,7 +390,7 @@ Applicable state considerations resolved: 20 raised by the probe, all covered. A
 | loading | Drop bank, spinner, orbit lamps, saucer | ✅ covered | Nothing loads: every part is drawn on the first frame after the page builds the table |
 | error | Drop bank, spinner, orbit lamps, saucer | ✅ covered | A malformed element fails in `resolve()` when the table is built, never during play |
 | long-text | Spinner, orbit lamps, saucer | ✅ covered | The canvas paints no text |
-| overlap | Lamps, glows, overlay | ✅ covered | The clearance table holds at the saucer place (1.45, 4.65) |
+| overlap | Lamps, glows, overlay | ✅ covered | The clearance table holds at the saucer place (1.45, 4.60) |
 | missing element | All new parts | ✅ covered | On a table without the new elements nothing new is drawn, lit or played, and nothing throws |
 | state map | New lamps | 🧪 backstop | { statement: "Every new lamp shows the state of the Lamp Contract in every game state", verification: backstop } |
 | reduced motion | Targets, spinner, saucer | 🧪 backstop | { statement: "With reduced motion the new parts follow the Motion Contract while rules and sounds stay identical", verification: backstop } |

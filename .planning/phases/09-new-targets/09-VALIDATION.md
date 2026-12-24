@@ -101,7 +101,7 @@ The new unit test files (`drop-bank`, `drop-bank.table`, `spinner`, `orbits`, `s
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Saucer place, catch and eject; how often a catch interrupts play; the changed full plunge; look of the guide wall | SCOOP-01, D-03, D-13, D-31 | Feel cannot be computed | Play session 1, with a build at (1.45, 4.65) and one at (1.45, 4.35). The answer is the user's own words, never filled in automatically |
+| Saucer place, catch and eject; how often a catch interrupts play; the changed full plunge; look of the guide wall | SCOOP-01, D-03, D-13, D-31 | Feel cannot be computed | Play session 1, with a build at (1.45, 4.60) and one at (1.45, 4.35). The answer is the user's own words, never filled in automatically |
 | Everything together at 60 and 144 Hz; before and after of UI-01 to UI-05 | all, D-26, D-31 | Feel and look | Play session 2, same rule. Only after approval are new recordings made (D-28) |
 
 ---
