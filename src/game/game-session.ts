@@ -386,6 +386,9 @@ export class GameSession implements RulesGate, RuleHooks {
    */
   private graceEndsAt = -1;
 
+  /** The ball that was kicked: only its drain counts as inside the grace. -1 with no grace. */
+  private kickedBall: BallId = NO_BALL;
+
   /** Still steps before a tilted ball is searched (0 or less: search off). */
   private readonly searchSteps: number;
 
@@ -496,8 +499,8 @@ export class GameSession implements RulesGate, RuleHooks {
     for (let id = this.ledger.takeDrain(); id !== NO_BALL; id = this.ledger.takeDrain()) {
       this.drainCount++;
       this.dropBall(id);
-      if (this.state === "playing" && (this.save.canSave() || this.inKickbackGrace())) {
-        this.backstop();
+      if (this.state === "playing" && (this.save.canSave() || this.isGraceFor(id))) {
+        this.backstop(id);
       }
     }
     if (this.ledger.size === 0) this.endTurn();
@@ -544,9 +547,9 @@ export class GameSession implements RulesGate, RuleHooks {
    * Every path raises `reserveCount`, so the presentation can sound the save
    * for a grace re-serve that adds no save (06-REVIEW WR-01).
    */
-  private backstop(): void {
+  private backstop(id: BallId): void {
     this.reserveCount++;
-    if (this.inKickbackGrace()) {
+    if (this.isGraceFor(id)) {
       if (this.savedAtStep === this.step) this.lastSaveKind = "backstop";
       this.lastSaveStep = this.step;
     } else if (this.save.consume()) {
@@ -566,10 +569,16 @@ export class GameSession implements RulesGate, RuleHooks {
     return this.savedAtStep >= 0 && this.step <= this.graceEndsAt;
   }
 
+  /** Whether a drain of ball `id` on this step is inside the grace of its own kickback. */
+  private isGraceFor(id: BallId): boolean {
+    return id === this.kickedBall && this.inKickbackGrace();
+  }
+
   /** End the kickback grace (used, tilt, ball lost, new game). */
   private endGrace(): void {
     this.savedAtStep = -1;
     this.graceEndsAt = -1;
+    this.kickedBall = NO_BALL;
   }
 
   /**
@@ -668,7 +677,8 @@ export class GameSession implements RulesGate, RuleHooks {
     // The bar hint's settle count (06.4.1.1 D-10); the skill-shot rest test above keeps its single-step test.
     this.restSteps = this.activeRestingInZone() ? this.restSteps + 1 : 0;
     this.skill.update(phase, resting);
-    this.save.update(this.activeBallX());
+    // The chute-exit test of the save, on the ball of the turn. NaN never starts the timer.
+    this.save.update(this.findBall(this.activeBallId)?.x ?? Number.NaN);
     this.ballSearch();
   }
 
@@ -687,8 +697,9 @@ export class GameSession implements RulesGate, RuleHooks {
     }
   }
 
-  /** The state of ball `id`, or null when it is not on the table. */
+  /** The state of ball `id`, or null when it is not on the table. No ball has the id -1. */
   private findBall(id: BallId): BallState | null {
+    if (id === NO_BALL) return null;
     const balls = this.world.getBalls();
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
@@ -756,17 +767,6 @@ export class GameSession implements RulesGate, RuleHooks {
     this.searchKicks = 0;
   }
 
-  /** The active ball's x, or NaN with no ball (which never starts the save). */
-  private activeBallX(): number {
-    if (this.active === NO_BALL) return Number.NaN;
-    const balls = this.world.getBalls();
-    for (let i = 0; i < balls.length; i++) {
-      const b = balls[i];
-      if (b && b.id === this.active) return b.x;
-    }
-    return Number.NaN;
-  }
-
   /** Whether the ball in play is resting in the plunger zone (false with no ball). */
   private activeRestingInZone(): boolean {
     if (this.active === NO_BALL) return false;
@@ -802,7 +802,7 @@ export class GameSession implements RulesGate, RuleHooks {
 
   /**
    * Spend the ball save as a kickback (the 06-08 center post, through
-   * `RuleHooks`). Returns true only while playing, for the active ball, with
+   * `RuleHooks`). Returns true only while playing, for a tracked ball, with
    * the save timer running; otherwise returns false and changes nothing. A
    * drain of the same ball inside the grace is then kept as a backstop
    * re-serve that does not count again (research A4, 06-REVIEW CR-01).
@@ -815,13 +815,14 @@ export class GameSession implements RulesGate, RuleHooks {
    * The kick therefore never leaves the player worse off than the backstop.
    */
   trySave(ballId: BallId): boolean {
-    if (this.state !== "playing" || ballId === NO_BALL || ballId !== this.active) return false;
+    if (this.state !== "playing" || !this.ledger.has(ballId)) return false;
     const remaining = this.save.getRemaining(); // read BEFORE consume
     if (!this.save.consume()) return false;
     this.saveCount++;
     this.lastSaveKind = "kickback";
     this.lastSaveStep = this.step;
     this.savedAtStep = this.step;
+    this.kickedBall = ballId;
     this.graceEndsAt = this.step + Math.max(KICKBACK_GRACE_STEPS, remaining - 1);
     return true;
   }
@@ -1007,9 +1008,13 @@ export class GameSession implements RulesGate, RuleHooks {
     return this.tilt.getLevel();
   }
 
-  /** The ball in play (the one the plunger launches), or -1. */
+  /**
+   * The ball the plunger launches: the one on the plunger, else the one that came first,
+   * else -1. With one ball it is that ball, wherever it is.
+   */
   get activeBallId(): BallId {
-    return this.active;
+    const onPlunger = this.ledger.firstWithRole("plunger");
+    return onPlunger !== NO_BALL ? onPlunger : this.ledger.at(0);
   }
 
   /** Number of balls the session tracks: 0 in game over and during the bonus tally. */
