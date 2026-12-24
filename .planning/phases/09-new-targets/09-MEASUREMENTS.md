@@ -288,3 +288,7 @@ No limit changed either: the clearance around the cup and the share of direct ca
 Everything since the build of session 1 (`d58091f`) that the user could notice, from plan 09-24 (2026-12-24).
 
 - **Fewer points in a rare case (R1-WR-01).** If a ball drains within about two seconds of turning the spinner and you skip the bonus count, the spinner is still turning when the next ball is served. Those last turns used to pay the new ball 100 points each, with a tick. Now they pay nothing and make no sound. The spinner itself runs down as before. How a ball rolls has not changed: six whole games of the seeded player are the same on every step.
+
+**There is nothing else to notice.** The table, the speeds, the look and the sounds are those of session 1. The other changes to the shipped code are comments, two functions that were never called, and a stricter type. Everything else of 09-24 is in tests, in the recorder and in the check.
+
+Probes run again after the rule change, all in `npm run check`: plunge guide, orbit shots, soaks and bots with the bank up and down, and saucer. The soaks and bots print the same counts as right before it, and the orbit shots are still 19 and 12.
