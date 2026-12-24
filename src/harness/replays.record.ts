@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { BALL_RADIUS_M } from "../physics/constants";
 import { encodeApprovedTable, requireSameTable, tableParts } from "./approved-table";
@@ -29,7 +29,11 @@ import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
  * the reference that later changes are judged against. A scenario is written only
  * after it gave the same rows at every one of its render rates. A kept file is read and
  * compared with a fresh run, and the run fails when it is cut off, cannot be read or
- * differs (R1-IN-13). So a set is whole and of one state when this ends without an error.
+ * differs (R1-IN-13). At the end the folder must hold every file of the set and no other
+ * (R2-IN-04), also after a run filtered with `-t`. Such a run compares only what it plays,
+ * so the last run before the commit has to be one without a filter: when that ends without
+ * an error, the set is whole and of one state. A filter that matches nothing plays nothing
+ * and checks nothing.
  *
  * A trial run writes to the folder named in `REPLAY_TRIAL_FOLDER` instead. That
  * folder must lie outside the repo, so a trial can never leave a recording here. Links are
@@ -49,6 +53,7 @@ interface FileSystem {
   existsSync(path: string): boolean;
   mkdirSync(path: string, options: { recursive: boolean }): void;
   readFileSync(path: string, encoding: "utf8"): string;
+  readdirSync(path: string): string[];
   /** The path with every link followed. Throws when nothing is there. */
   readonly realpathSync: { native(path: string): string };
   writeFileSync(path: string, text: string, options: { flag: "wx" }): void;
@@ -133,6 +138,24 @@ function recordedOn(): Record<string, string> {
   }
   return { planck: meta.planck, vite: meta.vite, node: proc.version, ballRadius: meta.ballRadius };
 }
+
+/** Every file of a whole set, by name. */
+const SET_FILES: readonly string[] = [
+  ...SET.scenarios.map((name) => `${name}.txt`),
+  "approved-table.jsonl",
+];
+
+// Outside every `describe`, so that it runs after a filtered run too (R2-IN-04).
+afterAll(() => {
+  const there = fs.existsSync(FOLDER) ? fs.readdirSync(FOLDER) : [];
+  const missing = SET_FILES.filter((file) => !there.includes(file));
+  const strange = there.filter((file) => !SET_FILES.includes(file));
+  if (missing.length === 0 && strange.length === 0) return;
+  throw new Error(
+    `${SET.name} is not whole in ${FOLDER}: missing ${missing.join(", ") || "none"}, ` +
+      `not of the set ${strange.join(", ") || "none"}`,
+  );
+});
 
 describe(`record the missing replays of ${SET.name} and check the others`, () => {
   for (const name of SET.scenarios) {
