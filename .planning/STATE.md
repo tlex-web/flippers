@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-13-PLAN.md
-last_updated: "2026-12-24T09:43:08.362Z"
+stopped_at: Completed 09-14-PLAN.md
+last_updated: "2026-12-24T10:16:21.566Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 5e3e09e17ac41e873d04e0385cce02b74308ceab
+state_head: 8af3a6a3fd1da08c4cec587c0ddbdb42f1de208a
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 39
+  completed_plans: 40
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 14 of 25
+Plan: 15 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -195,6 +195,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P11 | 39min | 3 tasks | 16 files |
 | Phase 09 P12 | 41min | 3 tasks | 7 files |
 | Phase 09 P13 | 48min | 3 tasks | 16 files |
+| Phase 09 P14 | 27min | 2 tasks | 24 files |
 
 ## Accumulated Context
 
@@ -307,6 +308,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: The soak judges each step by the walls that stood during it, copied before the step: read after it, a target that rises behind a fast ball is a false escape (09-13, D-29)
 - [Phase 09]: Every gate that builds a table runs with the bank up and with all targets down; a soak with the bank down must count steps behind the bank (09-13, D-29)
 - [Phase 09]: The cross-shot cap stays at 30 contacts and 2 knocked down: 17 and 0 before the bank, up and down (09-13, D-29)
+- [Phase 09]: 09-14: onTarget is optional in TargetFeedback, because test files in src/harness build a feedback without it
+- [Phase 09]: 09-14: the rim of a slot lies inside the target's outline, so nothing is drawn beyond x 0.07
+- [Phase 09]: 09-14: a target hit while it still rises slides back from where it is drawn, not from its full depth
 
 ### Pending Todos
 
@@ -359,8 +363,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T09:43:07.790Z
-Stopped at: Completed 09-13-PLAN.md
+Last session: 2026-12-24T10:16:19.727Z
+Stopped at: Completed 09-14-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
