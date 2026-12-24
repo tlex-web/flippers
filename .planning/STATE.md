@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-10-PLAN.md
-last_updated: "2026-12-24T07:18:47.596Z"
+stopped_at: Completed 09-11-PLAN.md
+last_updated: "2026-12-24T08:03:35.046Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 38b15c7612e8c91c3de7b06b9ca15cad1ed31b1c
+state_head: 56b7fd9c907926d8dfdd1e5828890709e6e20584
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 36
+  completed_plans: 37
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 11 of 25
+Plan: 12 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -192,6 +192,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P08 | 20min | 2 tasks | 20 files |
 | Phase 09 P09 | 21min | 3 tasks | 14 files |
 | Phase 09 P10 | 21min | 2 tasks | 28 files |
+| Phase 09 P11 | 39min | 3 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -295,6 +296,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: The hold of an orbit arrow also ends when the ball rests on the plunger, so the arrows are always dark there
 - [Phase 09]: The hot-spot of an orbit arrow is on its head and its award glint in the middle of its glow, because the middle of the hook is empty
 - [Phase 09]: The orbit hum's second wave starts half a period late, so the sound swells instead of falling
+- [Phase 09]: The drop bank and its guide (slope 0.21) are on the shipped table; plunge-guide.test.ts guards every full plunge. A flip at 19 of 8,465 single moments still leads elsewhere, 0 of 7,880 before; reported, shape not changed (09-11)
+- [Phase 09]: Forbidden gaps at the guide or a target count only at 0.10 m, the size that ships; at 0.12 m there are two of 0.260 m (09-11)
+- [Phase 09]: The skill-shot test counts what reaches onSwitch, not every contact: a full plunge now brushes the sling without scoring (09-11)
 
 ### Pending Todos
 
@@ -347,8 +351,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T07:18:45.735Z
-Stopped at: Completed 09-10-PLAN.md
+Last session: 2026-12-24T08:03:34.337Z
+Stopped at: Completed 09-11-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
