@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-04-PLAN.md
-last_updated: "2026-12-24T04:35:59.834Z"
+stopped_at: Completed 09-05-PLAN.md
+last_updated: "2026-12-24T05:03:44.850Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: bebacafefb6fde7068cfac1037f6abee8010d97f
+state_head: 75ef6c847df96b43458e837a8e5f298b3aa41955
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 30
+  completed_plans: 31
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 5 of 25
+Plan: 6 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -186,6 +186,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P02 | 9min | 2 tasks | 6 files |
 | Phase 09 P03 | 14min | 3 tasks | 11 files |
 | Phase 09 P04 | 7min | 2 tasks | 9 files |
+| Phase 09 P05 | 22min | 2 tasks | 33 files |
 
 ## Accumulated Context
 
@@ -270,6 +271,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: Closed ring lenses have no white line, live or baked; stars are dimmed only inside the cabinet's own box, without the margins for meter and plunger (UI-04, UI-05)
 - [Phase 09]: The nine recordings play on V11_TABLE_SPEC, the approved list, which is never edited; TABLE_SPEC is that list with TARGET_ELEMENTS put in before the two flipper mounts (D-27, 09-04)
 - [Phase 09]: The replays do not notice a missing bumper 200, and when it is moved to TARGET_ELEMENTS only the id test in approved-table.test.ts does, so that test must stay (09-04)
+- [Phase 09]: 09-05: Spinner, orbit and saucer elements get no Planck fixture; the rules compare the ball's place before and after the step (D-07)
+- [Phase 09]: 09-05: The rules of the new parts live in TableTargets beside ReactiveElements, built and serviced only by composeGame()
+- [Phase 09]: 09-05: The skill shot returns before any change for spinner and orbit switches; a target or a saucer ends it (D-12)
 
 ### Pending Todos
 
@@ -322,8 +326,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T04:35:58.499Z
-Stopped at: Completed 09-04-PLAN.md
+Last session: 2026-12-24T05:03:42.767Z
+Stopped at: Completed 09-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
