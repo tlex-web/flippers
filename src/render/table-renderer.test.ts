@@ -19,6 +19,7 @@ import {
   LAMP_ROLLOVER_401,
   LAMP_SAVE,
   LAMP_SKILL_402,
+  LAMP_SPINNER,
   type LampReader,
   type LampShape,
 } from "./lamps";
@@ -1291,7 +1292,54 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
     }
   });
 
-  it("without reduced motion there is no such outline, and without `targets` no plate", () => {
+  it("lit: a teal outline 0.016 m wide around the plate as it stands, at the bolt's level", () => {
+    const rig = makeRig();
+    for (const [level, turns, reducedMotion, half] of [
+      [1, 0.5, false, 0.07],
+      [0.4, 0.75, false, 0.012],
+      [0.7, 0.75, true, 0.07],
+    ] as const) {
+      rig.rec.clear();
+      const lamps = lampsAt({ [LAMP_SPINNER]: level });
+      rig.renderer.draw(frameOf(rig.world, { targets: spinnerAt(turns), lamps, reducedMotion }));
+      expect(styledCalls(rig.rec, "strokeStyle", INLANE_LIT, "stroke")).toBe(1);
+      const at = callAfterSet(rig.rec, "strokeStyle", INLANE_LIT, "stroke");
+      expect(plateHalfHeightAt(rig.rec, at)).toBeCloseTo(half, 12);
+      expect(stateAt(rig.rec, at, "globalAlpha", 1)).toBe(level);
+      expect(stateAt(rig.rec, at, "lineWidth", 0)).toBe(0.016);
+      expect(stateAt(rig.rec, at, "globalCompositeOperation", "")).toBe("source-over");
+      expect(at).toBeGreaterThan(callAfterSet(rig.rec, "fillStyle", SPINNER_PLATE, "fill"));
+    }
+    rig.rec.clear();
+    rig.renderer.draw(frameOf(rig.world, { targets: spinnerAt(0.5), lamps: allLampsAt(0) }));
+    expect(styledCalls(rig.rec, "strokeStyle", INLANE_LIT, "stroke")).toBe(0);
+  });
+
+  it("with reduced motion a lit plate that spins has the teal outline in place of the copper one", () => {
+    const rig = makeRig();
+    for (const [level, copper] of [
+      [1, 0],
+      [0.25, 0.75],
+      [0, 1],
+    ] as const) {
+      rig.rec.clear();
+      rig.renderer.draw(
+        frameOf(rig.world, {
+          targets: spinnerAt(0.8),
+          movingParts: { spinnerOutline: () => 1 },
+          lamps: lampsAt({ [LAMP_SPINNER]: level }),
+          reducedMotion: true,
+        }),
+      );
+      expect(styledCalls(rig.rec, "strokeStyle", INLANE_LIT, "stroke")).toBe(level > 0 ? 1 : 0);
+      expect(styledCalls(rig.rec, "strokeStyle", SPINNER_PLATE, "stroke")).toBe(copper > 0 ? 1 : 0);
+      if (copper === 0) continue;
+      const at = callAfterSet(rig.rec, "strokeStyle", SPINNER_PLATE, "stroke");
+      expect(stateAt(rig.rec, at, "globalAlpha", 1)).toBeCloseTo(copper, 12);
+    }
+  });
+
+  it("without reduced motion there is no copper outline, and without `targets` no plate", () => {
     const rig = makeRig();
     const movingParts = { spinnerOutline: () => 1 };
     rig.renderer.draw(frameOf(rig.world, { targets: spinnerAt(0.8), movingParts }));

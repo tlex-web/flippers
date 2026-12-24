@@ -3,7 +3,16 @@ import { describe, it, expect } from "vitest";
 import type { SaveLampPhase } from "../game/ball-save";
 import type { GameState, SaveKind } from "../game/game-session";
 import type { SkillPhase } from "../game/skill-shot";
-import { SKILL_SHOT_LANES } from "../game/tuning";
+import { TableTargets } from "../game/table-targets";
+import { NUDGE_COOLDOWN_STEPS, SKILL_SHOT_LANES } from "../game/tuning";
+import {
+  composeGame,
+  NO_FLIPPER_EDGES,
+  NO_GAME_EDGES,
+  NO_PLUNGER_EDGES,
+  type ComposeOptions,
+} from "../harness/compose-game";
+import { FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import { pathMidpoint } from "../table/resolve";
 import { TABLE_SPEC } from "../table/spec";
@@ -30,6 +39,7 @@ import {
   LAMP_SKILL_400,
   LAMP_SKILL_401,
   LAMP_SKILL_402,
+  LAMP_SPINNER,
   LampTracker,
   SKILL_LAMPS,
   type LampLights,
@@ -652,9 +662,9 @@ describe("Ball-save ring shape (plan 06-10, D-07, D-10)", () => {
   const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
   const post = elements.find((e) => e.kind === "post");
 
-  it("LAMP_SAVE is lamp 8 of 9", () => {
+  it("LAMP_SAVE is lamp 8 of 10", () => {
     expect(LAMP_SAVE).toBe(8);
-    expect(LAMP_COUNT).toBe(9);
+    expect(LAMP_COUNT).toBe(10);
   });
 
   it("buildLampShapes adds one closed 48-point SAVE_LIT / SAVE_UNLIT stroke around the post's bar: centerline R + 0.02 + 0.035 / 2, width 0.035, halo R + 0.08", () => {
@@ -989,5 +999,202 @@ describe("LampTracker state map (06-UI-SPEC E5 backstop)", () => {
       for (const c of CHEVRONS) expect(lamps.level(c, 1)).toBe(0);
       expect(lamps.level(LAMP_SAVE, 1)).toBe(0);
     }
+  });
+});
+
+describe("the spinner's bolt: its lens (09-08, 09 D-21, D-23)", () => {
+  const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
+  const boltOf = (of: typeof elements) =>
+    buildLampShapes(of).filter((s) => s.lamp === LAMP_SPINNER);
+
+  it("is a filled six-point bolt under element 730, in the inlanes' teal", () => {
+    const [bolt, ...more] = boltOf(elements);
+    expect(more).toEqual([]);
+    if (!bolt) throw new Error("no bolt");
+    expect([bolt.style, bolt.closed, bolt.elementDrawn]).toEqual(["fill", true, false]);
+    expect([bolt.lit, bolt.unlit]).toEqual([INLANE_LIT, INLANE_UNLIT]);
+    expect([bolt.haloRadius, bolt.haloHalfSpan]).toEqual([0.16, 0]);
+    expect(bolt.cx).toBeCloseTo(2.55, 12);
+    expect(bolt.cy).toBeCloseTo(1.83, 12);
+    // Points around the center (09-UI-SPEC, "3. Spinner").
+    [
+      [0.03, -0.12],
+      [-0.07, 0.02],
+      [-0.01, 0.02],
+      [-0.03, 0.12],
+      [0.07, -0.02],
+      [0.01, -0.02],
+    ].forEach(([dx, dy], i) => {
+      expect(bolt.xs[i]).toBeCloseTo(2.55 + (dx ?? NaN), 12);
+      expect(bolt.ys[i]).toBeCloseTo(1.83 + (dy ?? NaN), 12);
+    });
+    expect(bolt.xs).toHaveLength(6);
+    // Its place: between the plate and the right orbit arrow (09-UI-SPEC, "Where everything stands").
+    expect(Math.min(...bolt.xs)).toBeGreaterThanOrEqual(2.48 - 1e-9);
+    expect(Math.max(...bolt.xs)).toBeLessThanOrEqual(2.62 + 1e-9);
+    expect(Math.min(...bolt.ys)).toBeGreaterThanOrEqual(1.71 - 1e-9);
+    expect(Math.max(...bolt.ys)).toBeLessThanOrEqual(1.95 + 1e-9);
+  });
+
+  it("moves with its element, and a table without a spinner has none", () => {
+    const moved = elements.map((e) =>
+      e.id === 730 ? { ...e, vertices: e.vertices.map((v) => ({ x: v.x - 1, y: v.y + 2 })) } : e,
+    );
+    expect(boltOf(moved)[0]?.cx).toBeCloseTo(1.55, 12);
+    expect(boltOf(moved)[0]?.cy).toBeCloseTo(3.83, 12);
+    expect(boltOf(elements.filter((e) => e.kind !== "spinner"))).toEqual([]);
+  });
+});
+
+describe("the spinner's bolt: its light (09-08, COMBO-01, 09-UI-SPEC acceptance 11 and 12)", () => {
+  /** The lamp over the real rules, without a ball. */
+  function overRules() {
+    const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
+    const targets = new TableTargets(
+      { getElements: () => elements, getBalls: () => [] },
+      null,
+      { isLive: () => true, award: () => {} },
+      { onSwitch: () => {}, trySave: () => false },
+    );
+    const lamps = new LampTracker(new FakeLights(), new FakeRules(), targets);
+    const level = (): number => lamps.level(LAMP_SPINNER, 1);
+    /** One fixed step: the rules, then the lamps. */
+    const step = (inlane = false): number => {
+      if (inlane) targets.onSwitch("lane");
+      targets.service();
+      lamps.update();
+      return level();
+    };
+    return { step, phase: () => targets.getSpinnerLampPhase() };
+  }
+
+  it("is steady for 480 steps and then blinks for 240, with 4 lit phases", () => {
+    const { step, phase } = overRules();
+    for (let i = 0; i < 50; i++) expect(step()).toBe(0);
+    const levels: number[] = [];
+    const phases: string[] = [];
+    for (let n = 1; n <= 760; n++) {
+      levels[n] = step(n === 1);
+      phases[n] = phase();
+    }
+    expect([480, 481, 720, 721].map((n) => phases[n])).toEqual(["steady", "blink", "blink", "off"]);
+    // Steady: up in 4 steps, then no change until the first half of the first blink is over.
+    for (let n = 4; n <= 510; n++) expect(levels[n], `step ${n}`).toBe(1);
+    // Four phases on, 30 steps each, the first right at step 481; dark at the end of each off half.
+    for (let blink = 0; blink < 4; blink++) {
+      const from = 481 + 60 * blink;
+      expect(levels[from], `blink ${blink}`).toBeGreaterThan(0);
+      for (let n = from + 3; n < from + 30; n++) expect(levels[n], `step ${n}`).toBe(1);
+      for (let n = from + 44; n < from + 60; n++) expect(levels[n], `step ${n}`).toBe(0);
+    }
+    for (let n = 720; n <= 760; n++) expect(levels[n], `step ${n}`).toBe(0);
+    // It comes on at most twice a second.
+    const on = levels.flatMap((level, n) => (level > 0 && !(levels[n - 1] ?? 0) ? [n] : []));
+    expect(on).toEqual([1, 541, 601, 661]);
+    for (let i = 1; i < on.length; i++) {
+      expect((on[i] ?? 0) - (on[i - 1] ?? 0)).toBeGreaterThanOrEqual(LAMP_BLINK_PERIOD_STEPS);
+    }
+  });
+
+  it("lit again in a dark half of the blink, it is steady at once for the full time", () => {
+    const { step, phase } = overRules();
+    for (let n = 1; n < 530; n++) step(n === 1);
+    expect(step()).toBe(0);
+    expect(step(true)).toBeGreaterThan(0);
+    expect(phase()).toBe("steady");
+    // The step of the new pass was its first.
+    for (let n = 2; n <= 510; n++) {
+      const level = step();
+      if (n >= 4) expect(level, `step ${n}`).toBe(1);
+    }
+  });
+
+  it("a second blink starts with its lit half too", () => {
+    const { step } = overRules();
+    for (let n = 1; n <= 1000; n++) step(n === 1);
+    for (let n = 1; n <= 510; n++) {
+      const level = step(n === 1);
+      if (n >= 4) expect(level, `step ${n}`).toBe(1);
+    }
+  });
+
+  it("without the targets it stays dark, and in attract whatever the rules say", () => {
+    const without = new LampTracker(new FakeLights(), new FakeRules());
+    run(without, 30);
+    expect(without.level(LAMP_SPINNER, 1)).toBe(0);
+    const rules = new FakeRules();
+    const lit = new LampTracker(new FakeLights(), rules, { getSpinnerLampPhase: () => "steady" });
+    run(lit, 30);
+    expect(lit.level(LAMP_SPINNER, 1)).toBe(1);
+    rules.state = "game-over";
+    run(lit, LAMP_FADE_OUT_STEPS);
+    expect(lit.level(LAMP_SPINNER, 1)).toBe(0);
+  });
+});
+
+describe("the spinner's bolt in a whole game (09-UI-SPEC acceptance 9)", () => {
+  /** In the left inlane, above its sensor at y 4.6. */
+  const ABOVE_INLANE = { x: 0.3, y: 4.3 };
+
+  function makeGame(options: ComposeOptions = {}) {
+    const world = new PlanckWorld();
+    const game = composeGame(world, options);
+    const lamps = new LampTracker(game.reactive, game.session, game.targets);
+    const step = (edges: { start?: boolean; nudgeLeft?: boolean } = {}): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, ...edges });
+      world.step(FIXED_DT);
+      game.afterStep();
+      lamps.update();
+    };
+    const until = (done: () => boolean): void => {
+      for (let i = 0; !done(); i++) {
+        if (i > 2400) throw new Error("not done after 2400 steps");
+        step();
+      }
+    };
+    const steps = (n: number): void => {
+      for (let i = 0; i < n; i++) step();
+    };
+    const level = (): number => lamps.level(LAMP_SPINNER, 1);
+    return { game, step, steps, until, level };
+  }
+
+  it("is off in attract and with a new ball on the plunger", () => {
+    const g = makeGame();
+    g.steps(300);
+    expect(g.game.session.getState()).toBe("game-over");
+    expect(g.level()).toBe(0);
+    g.step({ start: true });
+    for (let i = 0; i < 300; i++) {
+      g.step();
+      expect(g.level()).toBe(0);
+    }
+    expect(g.game.session.getState()).toBe("playing");
+  });
+
+  it("is on after an inlane, and off in the tally and with the next ball", () => {
+    const g = makeGame({ spawn: ABOVE_INLANE, session: { ballSaveSteps: 0 } });
+    g.step({ start: true });
+    g.until(() => g.game.session.isInlaneScored(500));
+    g.steps(3);
+    expect(g.level()).toBe(1);
+    g.until(() => g.game.session.getState() === "bonus");
+    g.steps(LAMP_FADE_OUT_STEPS);
+    expect(g.game.session.getState()).toBe("bonus");
+    expect(g.level()).toBe(0);
+    g.until(() => g.game.session.getState() === "playing");
+    expect(g.level()).toBe(0);
+  });
+
+  it("goes off with a tilt, and stays off", () => {
+    const g = makeGame({ spawn: ABOVE_INLANE });
+    g.step({ start: true });
+    g.until(() => g.game.session.isInlaneScored(500));
+    while (g.game.session.getState() === "playing") {
+      g.step({ nudgeLeft: true });
+      g.steps(NUDGE_COOLDOWN_STEPS - 1);
+    }
+    expect(g.game.session.getState()).toBe("tilted");
+    expect(g.level()).toBe(0);
   });
 });

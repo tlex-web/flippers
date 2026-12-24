@@ -496,9 +496,9 @@ const fillShapes = lampShapes.filter((s) => s.style === "fill");
 const rolloverShapes = lampShapes.filter((s) => s.style === "stroke" && s.elementDrawn);
 
 describe("bakeStatic unlit lenses (D-21)", () => {
-  it("fills every fill lens (3 chevrons, 2 arrows) with its UNLIT color after the element loop, before the vignette", () => {
+  it("fills every fill lens (3 chevrons, 2 arrows, the bolt) with its UNLIT color after the element loop, before the vignette", () => {
     const { rec } = bake();
-    expect(fillShapes.length).toBe(5);
+    expect(fillShapes.length).toBe(6);
     const end = elementLoopEnd(rec);
     const vig = vignetteIndex(rec);
     expect(end).toBeGreaterThan(0);
@@ -532,9 +532,10 @@ describe("bakeStatic unlit lenses (D-21)", () => {
       expect(rim.index).toBeLessThan(vig);
       expect([...rim.state.transform]).toEqual([...WORLD]);
       // The upper-left outer edge: from the left foot (chevron) or the left head
-      // corner (arrow) up to the apex.
+      // corner (arrow, bolt) up to the apex.
       const xs = Array.from(s.xs);
       const apexY = Math.min(...Array.from(s.ys));
+      const apexX = xs[Array.from(s.ys).indexOf(apexY)] ?? NaN;
       const leftX = Math.min(...xs);
       const leftY = s.ys[xs.indexOf(leftX)] ?? 0;
       const segs = segmentsOf(rim.state.path);
@@ -547,7 +548,7 @@ describe("bakeStatic unlit lenses (D-21)", () => {
       ].sort((p, q) => (p[0] ?? 0) - (q[0] ?? 0));
       expect(pts[0]?.[0]).toBeCloseTo(leftX, 12);
       expect(pts[0]?.[1]).toBeCloseTo(leftY, 12);
-      expect(pts[1]?.[0]).toBeCloseTo(s.cx, 12);
+      expect(pts[1]?.[0]).toBeCloseTo(apexX, 12);
       expect(pts[1]?.[1]).toBeCloseTo(apexY, 12);
     }
   });

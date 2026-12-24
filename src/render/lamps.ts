@@ -33,6 +33,9 @@
  *   on the same LAMP_BLINK_PERIOD_STEPS blink counted from the blink edge, "off"
  *   unlit (the session reads "off" when spent, timed out, tilted or not
  *   playing); unlit in attract whatever it reads.
+ * - Spinner bolt (09-08, COMBO-01): `getSpinnerLampPhase()` in the same words, read once
+ *   per step. The rule itself puts it out with a lost ball and a tilt, so the lamp says
+ *   what a turn pays. Without the targets, and in attract, it is unlit.
  *
  * Post flourish (06-10, D-07): a `getSaveCount()` increment whose
  * `getLastSaveKind()` is "kickback" starts the flourish clock on the update
@@ -49,7 +52,9 @@
  * Allocation-free after construction; DOM-free and engine-free.
  */
 
+import type { SaveLampPhase } from "../game/ball-save";
 import type { GameSession } from "../game/game-session";
+import type { TableTargets } from "../game/table-targets";
 import { SKILL_SHOT_LANES } from "../game/tuning";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import { FLASH_TIMING, flashLevel } from "./flash";
@@ -85,6 +90,9 @@ export type LampRules = Pick<
   | "getLastSaveKind"
 >;
 
+/** What the lamps read from the rules of the new targets (09-08). */
+export type LampTargets = Pick<TableTargets, "getSpinnerLampPhase">;
+
 /** Lamp indices into the level arrays. */
 export const LAMP_ROLLOVER_400 = 0;
 export const LAMP_ROLLOVER_401 = 1;
@@ -95,8 +103,9 @@ export const LAMP_SKILL_402 = 5;
 export const LAMP_INLANE_500 = 6;
 export const LAMP_INLANE_501 = 7;
 export const LAMP_SAVE = 8;
+export const LAMP_SPINNER = 9;
 /** Number of lamps. */
-export const LAMP_COUNT = 9;
+export const LAMP_COUNT = 10;
 
 /** Fixed steps from unlit to fully lit. */
 export const LAMP_FADE_IN_STEPS = 4;
@@ -146,6 +155,20 @@ const SAVE_RING_WIDTH_M = 0.035;
 const SAVE_RING_HALO_M = 0.08;
 /** Points on the ring's closed polyline: a multiple of 4, one set per quarter. */
 const SAVE_RING_POINTS = 48;
+
+/**
+ * Spinner bolt (09-UI-SPEC, "3. Spinner"): its center is this far left of and below the
+ * middle of the spinner's line (m), which puts it between the plate and the right orbit
+ * arrow. Its points are around that center (m).
+ */
+const BOLT_LEFT_M = 0.025;
+const BOLT_DROP_M = 0.23;
+const BOLT_XS: readonly number[] = [0.03, -0.07, -0.01, -0.03, 0.07, 0.01];
+const BOLT_YS: readonly number[] = [-0.12, 0.02, 0.02, 0.12, -0.02, -0.02];
+/** Half the bolt's width (m). */
+const BOLT_HALF_W_M = 0.07;
+/** Bolt halo radius (m). */
+const BOLT_HALO_M = 0.16;
 
 /** Post flourish (UI-SPEC): rise, hold and sink lengths in fixed steps. */
 export const POST_RISE_STEPS = 3;
@@ -321,6 +344,26 @@ function arrowShape(cx: number, cy: number, lamp: number): LampShape {
   };
 }
 
+/** The spinner's bolt centered on (cx, cy). It shares the inlanes' teal, which light it (D-21). */
+function boltShape(cx: number, cy: number): LampShape {
+  return {
+    lamp: LAMP_SPINNER,
+    style: "fill",
+    xs: Float64Array.from(BOLT_XS, (x) => cx + x),
+    ys: Float64Array.from(BOLT_YS, (y) => cy + y),
+    closed: true,
+    lineWidth: 0,
+    elementDrawn: false,
+    lit: INLANE_LIT,
+    unlit: INLANE_UNLIT,
+    haloRadius: BOLT_HALO_M,
+    haloHalfSpan: 0,
+    cx,
+    cy,
+    lensRadius: BOLT_HALF_W_M,
+  };
+}
+
 /**
  * The ball-save ring around the post's bar: a closed polyline of SAVE_RING_POINTS on
  * the bar's outline moved out by gap + width / 2, stroked at the ring width, so its
@@ -377,7 +420,8 @@ function ringShape(el: ResolvedElement): LampShape | null {
  * missing element has no shape), then the three skill chevrons (each
  * CHEVRON_DROP_M below its `SKILL_SHOT_LANES` rollover's midpoint), then the
  * two inlane arrows (each ARROW_RISE_M above its lane sensor's midpoint), then
- * the ball-save ring around the "post" element (none without one). Every lens
+ * the ball-save ring around the "post" element (none without one), then the bolt under
+ * the "spinner" element. Every lens
  * is placed from its resolved element, never a copied coordinate (06-REVIEW
  * WR-03), so a missing element has no lens.
  */
@@ -406,6 +450,11 @@ export function buildLampShapes(elements: readonly ResolvedElement[]): readonly 
   const post = elements.find((e) => e.kind === "post");
   const ring = post ? ringShape(post) : null;
   if (ring) out.push(ring);
+  const spinner = elements.find((e) => e.kind === "spinner");
+  if (spinner) {
+    const m = pathMidpoint(spinner);
+    out.push(boltShape(m.x - BOLT_LEFT_M, m.y + BOLT_DROP_M));
+  }
   return out;
 }
 
@@ -454,6 +503,7 @@ export function postPose(age: number, out: PostPose): void {
 export class LampTracker {
   private readonly lights: LampLights;
   private readonly rules: LampRules;
+  private readonly targets: LampTargets | null;
   private readonly prev = new Float32Array(LAMP_COUNT);
   private readonly cur = new Float32Array(LAMP_COUNT);
   private readonly target = new Uint8Array(LAMP_COUNT);
@@ -478,12 +528,18 @@ export class LampTracker {
   private saveBlinkStart = 0;
   /** Whether the previous update saw the save lamp blinking. */
   private wasSaveBlink = false;
+  /** `lampStep` when the spinner's bolt last began blinking (its blink origin). */
+  private spinnerBlinkStart = 0;
+  /** Whether the previous update saw the bolt blinking. */
+  private wasSpinnerBlink = false;
   /** `lampStep` of the update that saw the last kickback, or -1. */
   private postStart = -1;
 
-  constructor(lights: LampLights, rules: LampRules) {
+  /** Without `targets` the lamps of the new targets stay unlit. */
+  constructor(lights: LampLights, rules: LampRules, targets: LampTargets | null = null) {
     this.lights = lights;
     this.rules = rules;
+    this.targets = targets;
     this.shots = rules.getSkillShotCount();
     this.saves = rules.getSaveCount();
   }
@@ -518,6 +574,7 @@ export class LampTracker {
     // Always run: they track the shot and save counts and the blink edges in every state.
     this.updateSkill(target);
     this.updateSave(target, attract);
+    if (this.targets) this.updateSpinner(target, this.targets.getSpinnerLampPhase(), attract);
 
     for (let i = 0; i < LAMP_COUNT; i++) {
       const c = cur[i] ?? 0;
@@ -601,6 +658,20 @@ export class LampTracker {
     else if (blink) {
       const t = (this.lampStep - this.saveBlinkStart) % LAMP_BLINK_PERIOD_STEPS;
       if (t < LAMP_BLINK_PERIOD_STEPS / 2) target[LAMP_SAVE] = 1;
+    }
+  }
+
+  /** The bolt target from the spinner's lamp phase (never in attract). */
+  private updateSpinner(target: Uint8Array, phase: SaveLampPhase, attract: boolean): void {
+    const blink = phase === "blink";
+    if (blink && !this.wasSpinnerBlink) this.spinnerBlinkStart = this.lampStep;
+    this.wasSpinnerBlink = blink;
+
+    if (attract) return;
+    if (phase === "steady") target[LAMP_SPINNER] = 1;
+    else if (blink) {
+      const t = (this.lampStep - this.spinnerBlinkStart) % LAMP_BLINK_PERIOD_STEPS;
+      if (t < LAMP_BLINK_PERIOD_STEPS / 2) target[LAMP_SPINNER] = 1;
     }
   }
 

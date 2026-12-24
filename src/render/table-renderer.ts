@@ -93,6 +93,7 @@ import { FLASH_EPS, FLASH_TIMING, type FlashTracker } from "./flash";
 import {
   buildLampShapes,
   LAMP_SAVE,
+  LAMP_SPINNER,
   postPose,
   type LampReader,
   type LampShape,
@@ -659,8 +660,9 @@ export class TableRenderer {
   /**
    * The spinner's plate (09-08, D-22): a rounded plate as high as the rules' angle makes it,
    * with the coil lines while its front is up. No flash per turn: the motion is the mark.
-   * Under reduced motion it stays flat, and a steady brighter edge shows that it spins.
-   * Ends source-over at alpha 1.
+   * A lit plate has a teal outline at the level of its bolt. Under reduced motion the plate
+   * stays flat, and a steady brighter edge shows that it spins, as far as the teal one
+   * leaves room for it. Ends source-over at alpha 1.
    */
   private drawSpinner(frame: RenderFrame, spinner: SpinnerView, reduced: boolean): void {
     const at = this.plateAt;
@@ -680,17 +682,25 @@ export class TableRenderer {
         ctx.fillRect(first + i * COIL_PITCH_M, at.y - half, COIL_LINE_M, 2 * half);
       }
     }
+    const lit = frame.lamps?.level(LAMP_SPINNER, frame.alpha) ?? 0;
     const spinning = reduced ? (frame.movingParts?.spinnerOutline(frame.alpha) ?? 0) : 0;
-    if (spinning > FLASH_EPS) {
+    const edge = spinning * (1 - lit);
+    if (!(lit > FLASH_EPS) && !(edge > FLASH_EPS)) return;
+    this.tracePlate(at, half);
+    ctx.lineWidth = PLATE_OUTLINE_M;
+    if (edge > FLASH_EPS) {
       ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = spinning;
-      this.tracePlate(at, half);
+      ctx.globalAlpha = edge;
       ctx.strokeStyle = SPINNER_PLATE;
-      ctx.lineWidth = PLATE_OUTLINE_M;
       ctx.stroke();
       ctx.globalCompositeOperation = "source-over";
-      ctx.globalAlpha = 1;
     }
+    if (lit > FLASH_EPS) {
+      ctx.globalAlpha = lit;
+      ctx.strokeStyle = INLANE_LIT;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** Path of the spinner's plate, `half` high to either side of its axle. */

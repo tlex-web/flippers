@@ -213,8 +213,9 @@ function main(): void {
   );
   // Insert lamps (PLSH-04, D-21): the tracker reads the rollover lights and the
   // session's skill-shot getters once per fixed step and fades each lamp level
-  // on the step clock; the renderer reads only those levels. Built once.
-  const lamps = new LampTracker(reactive, session);
+  // on the step clock; the renderer reads only those levels. The targets light the
+  // spinner's bolt (09-08). Built once.
+  const lamps = new LampTracker(reactive, session, targets);
   // What the moving parts of the new targets need between the rules' steps (09 D-22).
   const movingParts = new MovingParts(targets);
 
