@@ -182,7 +182,7 @@ Plan 09-18, 2026-12-24 (D-13 to D-15, D-17, D-29). All numbers are from commit `
 | Mean ball at most 15% longer, eject varied | kept, +12.5% | **broken**, +23.9% | **broken**, +28.6% |
 | Untouched share moves by at most 2.5 points | kept, 0.2 | **broken**, 4.1 fewer | **broken**, 4.5 fewer |
 
-What this says about D-15: the shipped place passes and y 4.35 does not, and the smaller cup does not help there, because the place decides. The user accepted about 12% longer balls; 15% is that number plus the error of the run, set for the shipped place.
+What this says about D-15: the shipped place passes and y 4.35 does not. The smaller cup shortens the balls a little there, but does not bring the place within any of the three limits. The user accepted about 12% longer balls; 15% is that number plus the error of the run, set for the shipped place.
 
 **The bot does not aim.** Its seconds only compare tables and are not how long a person's ball lasts, and a person's share of direct catches will differ.
 
