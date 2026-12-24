@@ -92,8 +92,8 @@ export const SKILL_LIT = "#ffd166";
 export const INLANE_UNLIT = "#0e3b37";
 /** Inlane arrow, lit (equal to LANE): this inlane scored on this ball. */
 export const INLANE_LIT = "#2ec4b6";
-/** Ball-save ring lens, unlit. */
-export const SAVE_UNLIT = "#3c264d";
+/** Ball-save ring lens, unlit: light enough to follow all the way round (phase 9, UI-02). */
+export const SAVE_UNLIT = "#6b4590";
 /** Ball save: lamp, post body and rim, post flash and save sparks (a violet no other lit element uses). */
 export const SAVE_LIT = "#c77dff";
 /** Lit-lamp white hot-spot. */

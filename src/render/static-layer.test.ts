@@ -19,6 +19,8 @@ import {
   LIGHT_POOL_FADE,
   ROLLOVER_UNLIT,
   RUBBER_LINE_M,
+  SAVE_LIT,
+  SAVE_UNLIT,
   SLING_BODY,
   SLING_RIM,
   SLING_RIM_LINE_M,
@@ -688,6 +690,19 @@ describe("SLING_RIM contrast and meaning (06.4; ELEM-02)", () => {
       .filter(([, v]) => (v as string).toLowerCase() === rim)
       .map(([k]) => k);
     expect(clashes).toEqual([]);
+  });
+});
+
+describe("the ball save's unlit bar can be seen (phase 9, D-26, UI-02)", () => {
+  /** The lightest background on the playfield, measured in the baked layer. */
+  const LIGHTEST = "#151f43";
+
+  it("stands out from the lightest background by at least 2.1:1", () => {
+    expect(contrast(SAVE_UNLIT, LIGHTEST)).toBeGreaterThanOrEqual(2.1);
+  });
+
+  it("cannot be mistaken for the lit bar, which is at least 2.5:1 brighter", () => {
+    expect(contrast(SAVE_LIT, SAVE_UNLIT)).toBeGreaterThanOrEqual(2.5);
   });
 });
 
