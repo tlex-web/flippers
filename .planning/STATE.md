@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-09-PLAN.md
-last_updated: "2026-12-24T06:50:58.650Z"
+stopped_at: Completed 09-10-PLAN.md
+last_updated: "2026-12-24T07:18:47.596Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 85605e0833f2329947e99c9f5e2979418ab882d0
+state_head: 38b15c7612e8c91c3de7b06b9ca15cad1ed31b1c
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 35
+  completed_plans: 36
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 10 of 25
+Plan: 11 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -191,6 +191,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P07 | 28min | 3 tasks | 14 files |
 | Phase 09 P08 | 20min | 2 tasks | 20 files |
 | Phase 09 P09 | 21min | 3 tasks | 14 files |
+| Phase 09 P10 | 21min | 2 tasks | 28 files |
 
 ## Accumulated Context
 
@@ -291,6 +292,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-09: A sweep of three is worth 10,000 in all: the second drop pays 5,000, the third the other 5,000
 - [Phase 09]: 09-09: Each hit keeps the number of its shot, so a bat touch between two hits of one step parts them although drops run in ascending id
 - [Phase 09]: 09-09: Two targets touched in one step both fall only when both are real hits (normal up at most 0.3); all 4 such cases of 865 real flips dropped both
+- [Phase 09]: The hold of an orbit arrow also ends when the ball rests on the plunger, so the arrows are always dark there
+- [Phase 09]: The hot-spot of an orbit arrow is on its head and its award glint in the middle of its glow, because the middle of the hook is empty
+- [Phase 09]: The orbit hum's second wave starts half a period late, so the sound swells instead of falling
 
 ### Pending Todos
 
@@ -343,8 +347,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T06:50:57.821Z
-Stopped at: Completed 09-09-PLAN.md
+Last session: 2026-12-24T07:18:45.735Z
+Stopped at: Completed 09-10-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
