@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-07-PLAN.md
-last_updated: "2026-12-24T05:58:17.934Z"
+stopped_at: Completed 09-08-PLAN.md
+last_updated: "2026-12-24T06:22:09.418Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 700d96e94cec18f1ffb4c4b7efbd543bb48e81df
+state_head: 3628fbc49067a35ee6186f12737f3afcd33e1653
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 33
+  completed_plans: 34
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 8 of 25
+Plan: 9 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -189,6 +189,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P05 | 22min | 2 tasks | 33 files |
 | Phase 09 P06 | 20min | 2 tasks | 16 files |
 | Phase 09 P07 | 28min | 3 tasks | 14 files |
+| Phase 09 P08 | 20min | 2 tasks | 20 files |
 
 ## Accumulated Context
 
@@ -282,6 +283,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-07: The spinner line keeps its end at x 2.95: launches that fall back cross it from x 2.917 on, completing shots up to 2.930, so no shorter end separates them
 - [Phase 09]: 09-07: Turns of a launched ball are kept until it is clear of the chute, then paid at once, or lost when it falls back onto the plunger
 - [Phase 09]: 09-07: A ball in the chute (right of its wall and below the wall's top) forgets its bat touch, so no orbit would pay there
+- [Phase 09]: The spinner's bolt follows the rule alone: after a ball-save re-serve it stays on while a turn still pays 1,000 (09-08)
+- [Phase 09]: Under reduced motion the copper edge of a spinning plate gives way to the teal one by the bolt's level (09-08)
+- [Phase 09]: Turns paid in one step each push their own spin cue; the cap of 2 voices keeps them no louder than one bumper hit (09-08)
 
 ### Pending Todos
 
@@ -334,8 +338,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T05:58:16.826Z
-Stopped at: Completed 09-07-PLAN.md
+Last session: 2026-12-24T06:22:07.492Z
+Stopped at: Completed 09-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
