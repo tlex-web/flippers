@@ -529,20 +529,12 @@ export const RESERVED_SPACE = {
 } as const;
 
 /**
- * Our original table (D-03). Outer cabinet with rounded top corners, a
- * right-side launch chute, a center-bottom drain funnel, and two lower flippers
- * in a classic inverted-V whose droop-limit tip gap is 1.7 ball widths. Right-hand
- * elements are derived from their left twins with `mirrorX` / `mirrorPath`. Ids:
- * 0/1 flipper mounts, 1xx static walls, 2xx bumpers, 3xx slingshots, 4xx rollover
- * sensors, 5xx lane sensors, 600 drain, 610 the ball save's bar (a sensor).
- *
- * Wedge rule: a gap between one ball width and one ball width + 0.05 m can catch
- * a ball. A closed gap is not safe either, because a ball can lie on top of it. So
- * table-gaps.test.ts looks for places where a ball could rest, not only for gaps,
- * and trap-sweep.test.ts drops balls all over the table. Run both whenever a
- * position moves.
+ * The table the user approved on 2026-12-24. Never edited: the nine recordings in
+ * `src/harness/recordings/v1.1` play on it (09 D-27), and `approved-table.test.ts`
+ * compares its ids and values with the stored ones. A new part goes into
+ * TARGET_ELEMENTS, never in here.
  */
-export const TABLE_SPEC: TableSpec = [
+export const V11_TABLE_SPEC: TableSpec = [
   {
     id: 100,
     kind: "wall",
@@ -631,4 +623,30 @@ export const TABLE_SPEC: TableSpec = [
   { id: 610, kind: "post", bar: LOWER.saveBar, sensor: true },
   { id: 0, kind: "flipper", pivot: LEFT_PIVOT, mirror: false, restPose: true },
   { id: 1, kind: "flipper", pivot: mirrorX(LEFT_PIVOT), mirror: true, restPose: true },
+];
+
+/** The parts Phase 9 adds to the approved table. None yet. */
+export const TARGET_ELEMENTS: readonly ElementSpec[] = [];
+
+/**
+ * Our original table (D-03). Outer cabinet with rounded top corners, a
+ * right-side launch chute, a center-bottom drain funnel, and two lower flippers
+ * in a classic inverted-V whose droop-limit tip gap is 1.7 ball widths. Right-hand
+ * elements are derived from their left twins with `mirrorX` / `mirrorPath`. Ids:
+ * 0/1 flipper mounts, 1xx static walls, 2xx bumpers, 3xx slingshots, 4xx rollover
+ * sensors, 5xx lane sensors, 600 drain, 610 the ball save's bar (a sensor).
+ *
+ * Wedge rule: a gap between one ball width and one ball width + 0.05 m can catch
+ * a ball. A closed gap is not safe either, because a ball can lie on top of it. So
+ * table-gaps.test.ts looks for places where a ball could rest, not only for gaps,
+ * and trap-sweep.test.ts drops balls all over the table. Run both whenever a
+ * position moves.
+ *
+ * It is the approved table with the parts of Phase 9 put in before the two flipper
+ * mounts. The order matters: the world makes its fixtures in it.
+ */
+export const TABLE_SPEC: TableSpec = [
+  ...V11_TABLE_SPEC.filter((el) => el.kind !== "flipper"),
+  ...TARGET_ELEMENTS,
+  ...V11_TABLE_SPEC.filter((el) => el.kind === "flipper"),
 ];

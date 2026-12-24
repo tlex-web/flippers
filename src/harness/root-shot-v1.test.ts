@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 import { V1_BALL_RADIUS_M } from "../physics/constants";
-import { TABLE_SPEC } from "../table/spec";
+import { V11_TABLE_SPEC } from "../table/spec";
 import { reportActivity } from "./activity";
 import { probeRootShots, rootShares } from "./root-shot";
 import { withV1LowerTable, withV1Slings } from "./v1-layout";
@@ -14,7 +14,8 @@ vi.setConfig({ testTimeout: 60_000 });
  * slings with v1.0's ball must clear exactly 10 of 142 root flips, whatever ball
  * the build is made with. It fails as soon as the drop point, a band or a flip
  * step moves, so nobody can improve the BALL-02 share by moving the probe. Never
- * edit the two counts to make it pass.
+ * edit the two counts to make it pass. It starts from the approved table, because a
+ * part of Phase 9 on the shipped one could catch a root flip (09 D-27).
  *
  * The count also follows the feel of the game: with the bat at 34 rad/s it is
  * another number. The user may change the feel, so the seven numbers it depends
@@ -39,7 +40,7 @@ vi.mock("../physics/constants", async (importOriginal) => ({
 
 describe("the frozen v1.0 baseline (BALL-02)", () => {
   it("v1.0's lower table, slings, ball and feel clear exactly 10 of 142 root flips, with no own-sling failure", () => {
-    const table = withV1Slings(withV1LowerTable(TABLE_SPEC));
+    const table = withV1Slings(withV1LowerTable(V11_TABLE_SPEC));
     const r = probeRootShots(table, V1_BALL_RADIUS_M);
     console.info(`[root-shot-v1] ${rootShares(r)}; ${r.summary}`);
     expect(`${r.rootClear} of ${r.rootTotal}`, r.summary).toBe("10 of 142");

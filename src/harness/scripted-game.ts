@@ -18,7 +18,7 @@ import { FIXED_DT, PLUNGER_CHARGE_RATE, PLUNGER_MAX_CHARGE } from "../physics/co
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { PLUNGER_ZONE } from "../table/spec";
+import { PLUNGER_ZONE, TABLE_SPEC, type TableSpec } from "../table/spec";
 import { composeGame } from "./compose-game";
 
 const STEP_MS = FIXED_DT * 1000;
@@ -138,13 +138,16 @@ export interface ScriptedGameView {
  * Both hooks are observers and must not change the game. `onStep` runs at the
  * end of every fixed step, after `session.service()`. `onSetup` runs once
  * before the first step, so a bus listener misses no event.
+ *
+ * It plays the table that ships. The `game` replay names its own (09 D-27).
  */
 export function playScriptedGame(
   frameMs: number,
   onStep?: (view: ScriptedGameView) => void,
   onSetup?: (view: ScriptedGameView) => void,
+  table: TableSpec = TABLE_SPEC,
 ): Outcome {
-  const world = new PlanckWorld();
+  const world = new PlanckWorld({ table });
 
   const input = new FlipperInput();
   const plungerInput = new PlungerInput();

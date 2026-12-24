@@ -7,6 +7,9 @@
  * recorded nor compared. The proof box and `ball-search` have a 0.2 m ball of their
  * own; everything else plays the ball of the table. `balls` says which.
  *
+ * The table is the approved one, not the one that ships, so a new part cannot change
+ * a replay (09 D-27). A caller may name another table; the proof box has its own.
+ *
  * `recordings/v1.0/` holds the same nine scenarios of v1.0: its 0.2 m ball on its
  * own table, four of them with a hidden world step in `addBall`. This file no longer
  * plays them; commits ec3f8e2 and 5f8650f do. Never edit or re-record one.
@@ -30,7 +33,8 @@ import {
   PLAYFIELD_CENTER_X,
   PLUNGER_REST,
   PROOF_BOX_WORLD,
-  TABLE_SPEC,
+  V11_TABLE_SPEC,
+  type TableSpec,
 } from "../table/spec";
 import {
   composeGame,
@@ -50,8 +54,11 @@ export interface ReplayScenario {
   readonly balls: readonly number[];
   /** Render rates (Hz) to replay at. One entry when the render loop is not used. */
   readonly cadences: readonly number[];
-  /** Play it with render frames of `frameMs` and return one row per recorded step. */
-  run(frameMs: number): number[][];
+  /**
+   * Play it with render frames of `frameMs` and return one row per recorded step.
+   * `table` is V11_TABLE_SPEC unless given; a proof-box scenario ignores it.
+   */
+  run(frameMs: number, table?: TableSpec): number[][];
 }
 
 /** The three render rates every loop-driven replay must match at. */
@@ -197,7 +204,7 @@ const game: ReplayScenario = {
     "flashId",
   ],
   cadences: RENDER_RATES,
-  run(frameMs) {
+  run(frameMs, table = V11_TABLE_SPEC) {
     const rows: number[][] = [];
     let events = 0;
     let impulseSum = 0;
@@ -238,6 +245,7 @@ const game: ReplayScenario = {
           },
         });
       },
+      table,
     );
     requireActivity("game", "collision events", events);
     requireActivity("game", "contact flashes", flashes);
@@ -308,9 +316,9 @@ const flipperLoop: ReplayScenario = {
     "subSteps",
   ],
   cadences: RENDER_RATES,
-  run(frameMs) {
+  run(frameMs, table = V11_TABLE_SPEC) {
     const steps = 300;
-    const world = new PlanckWorld({ table: TABLE_SPEC });
+    const world = new PlanckWorld({ table });
     const controller = new FlipperController(world);
     const ids = batIds(world);
     const rows: number[][] = [];
@@ -352,12 +360,12 @@ const plungerSteps: ReplayScenario = {
   balls: [BALL_RADIUS_M],
   columns: ["k", "step", "ix", "iy", "x", "y", "vx", "vy"],
   cadences: RENDER_RATES,
-  run(frameMs) {
+  run(frameMs, table = V11_TABLE_SPEC) {
     const settle = 120;
     const followed = 12;
     const rows: number[][] = [];
     for (let k = 0; k <= MAX_CHARGE_STEPS; k++) {
-      const world = new PlanckWorld({ table: TABLE_SPEC });
+      const world = new PlanckWorld({ table });
       const id = world.addBall({ x: PLUNGER_REST.x, y: PLUNGER_REST.y });
       let impulses = 0;
       let ix = NaN;
@@ -419,14 +427,14 @@ const nudge: ReplayScenario = {
     "freeVy",
   ],
   cadences: RENDER_RATES,
-  run(frameMs) {
+  run(frameMs, table = V11_TABLE_SPEC) {
     const settle = 120;
     const followed = 40;
     const rows: number[][] = [];
     NUDGES.forEach((dir, dirIndex) => {
       let impulses = 0;
       const last = new Map<BallId, readonly [number, number]>();
-      const rig = makeRules(new PlanckWorld(), PLUNGER_REST, {}, (id, ix, iy) => {
+      const rig = makeRules(new PlanckWorld({ table }), PLUNGER_REST, {}, (id, ix, iy) => {
         impulses++;
         last.set(id, [ix, iy]);
       });
@@ -497,7 +505,7 @@ const ballSearch: ReplayScenario = {
     "ballNumber",
   ],
   cadences: RENDER_RATES,
-  run(frameMs) {
+  run(frameMs, table = V11_TABLE_SPEC) {
     const settle = 300;
     const nudges = 4;
     const afterServe = 30;
@@ -510,7 +518,7 @@ const ballSearch: ReplayScenario = {
       let ix = NaN;
       let iy = NaN;
       const world = new PlanckWorld({
-        table: withV1LowerTable(TABLE_SPEC),
+        table: withV1LowerTable(table),
         ballRadius: V1_BALL_RADIUS_M,
       });
       const spawn = { x, y: POCKET_SPAWN.y };
@@ -646,8 +654,8 @@ const slingThreshold: ReplayScenario = {
   balls: [BALL_RADIUS_M],
   columns: ["impulse", "points", "ix", "iy", "flashes"],
   cadences: RUN_ONCE,
-  run() {
-    const elements = resolve(TABLE_SPEC);
+  run(_frameMs, table = V11_TABLE_SPEC) {
+    const elements = resolve(table);
     const wall = elements.find((el) => el.kind === "wall");
     if (!wall) throw new Error("sling-threshold: no wall on the table");
     const sling = elements.find((el) => el.id === 300);
@@ -719,8 +727,11 @@ const slingThreshold: ReplayScenario = {
 const ESCAPE_KINDS: readonly EscapeKind[] = ["boundary", "circle", "flipper"];
 const LAUNCH_MODES: readonly LaunchMode[] = ["thin-wall", "flipper", "free"];
 
-/** The red controls of the soak tests, and one green sweep, in stored order. */
-const SOAK_CASES: readonly SoakConfig[] = [
+/**
+ * The red controls of the soak tests, and one green sweep, in stored order. The
+ * third one plays `table`; the others play the proof box.
+ */
+const soakConfigs = (table: TableSpec): readonly SoakConfig[] => [
   // soak.test.ts: CCD off, straight at the proof box's thin wall. Every case runs.
   {
     seed: 0xdead,
@@ -742,7 +753,7 @@ const SOAK_CASES: readonly SoakConfig[] = [
   },
   // table-soak.test.ts: CCD off on the real table. Every case runs.
   {
-    table: TABLE_SPEC,
+    table,
     originRegion: OPEN_FIELD_REGION,
     seed: 0xdead,
     durationSeconds: 4,
@@ -790,10 +801,10 @@ const soakCases: ReplayScenario = {
     "batHalfWidth",
   ],
   cadences: RUN_ONCE,
-  run() {
+  run(_frameMs, table = V11_TABLE_SPEC) {
     const rows: number[][] = [];
     let failures = 0;
-    SOAK_CASES.forEach((config, c) => {
+    soakConfigs(table).forEach((config, c) => {
       const result = runSoak(config);
       const head = [c, result.casesRun, result.simulatedSeconds];
       if (result.failures.length === 0) {

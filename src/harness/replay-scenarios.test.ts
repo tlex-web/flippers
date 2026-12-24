@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PlanckWorld } from "../physics/planck-world";
+import { V11_TABLE_SPEC } from "../table/spec";
 import { REPLAY_SCENARIOS } from "./replay-scenarios";
 
 // Nine replays, the longest of them 40 simulated seconds.
@@ -10,7 +11,9 @@ vi.setConfig({ testTimeout: 30_000 });
  * Plays each replay scenario once, so that one that broke shows here and not only
  * when it is recorded: each throws when nothing happened in it. Also checks the
  * balls it names, because the recordings carry them in their header for good
- * (08-REVIEW-ROUND1 R1-IN-04). Rows are not compared here.
+ * (08-REVIEW-ROUND1 R1-IN-04), and that it plays the table it is given: one that
+ * kept to a table of its own would pass `replay-v11.test.ts` on every table (09-04).
+ * Rows are not compared here.
  */
 
 afterEach(() => {
@@ -20,25 +23,39 @@ afterEach(() => {
 /** The one scenario without a world: it hands its ball straight to the rules. */
 const NO_WORLD = "sling-threshold";
 
+/** The scenarios in the proof box, which ignore the table. */
+const PROOF_BOX_ONLY: readonly string[] = ["proof-box-loop", "proof-box-flippers"];
+
 describe("the replay scenarios", () => {
-  it.each(REPLAY_SCENARIOS)("$name plays, with the balls it names", (scenario) => {
-    const added = new Set<number>();
-    const addBall = PlanckWorld.prototype.addBall;
-    vi.spyOn(PlanckWorld.prototype, "addBall").mockImplementation(function (
-      this: PlanckWorld,
-      spec,
-    ) {
-      added.add(spec.radius ?? this.ballRadius);
-      return addBall.call(this, spec);
-    });
+  it.each(REPLAY_SCENARIOS)(
+    "$name plays, with the balls it names, on the table it is given",
+    (scenario) => {
+      const added = new Set<number>();
+      const addBall = PlanckWorld.prototype.addBall;
+      vi.spyOn(PlanckWorld.prototype, "addBall").mockImplementation(function (
+        this: PlanckWorld,
+        spec,
+      ) {
+        added.add(spec.radius ?? this.ballRadius);
+        return addBall.call(this, spec);
+      });
 
-    const [hz] = scenario.cadences;
-    if (hz === undefined) throw new Error(`${scenario.name} has no cadence`);
-    const rows = scenario.run(1000 / hz);
+      const [hz] = scenario.cadences;
+      if (hz === undefined) throw new Error(`${scenario.name} has no cadence`);
+      let reads = 0;
+      const table = new Proxy(V11_TABLE_SPEC, {
+        get(target, key, receiver): unknown {
+          reads++;
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      const rows = scenario.run(1000 / hz, table);
+      expect(reads > 0).toBe(!PROOF_BOX_ONLY.includes(scenario.name));
 
-    expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect(row).toHaveLength(scenario.columns.length);
-    if (scenario.name === NO_WORLD) expect(added.size).toBe(0);
-    else expect([...added].sort()).toEqual([...scenario.balls].sort());
-  });
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect(row).toHaveLength(scenario.columns.length);
+      if (scenario.name === NO_WORLD) expect(added.size).toBe(0);
+      else expect([...added].sort()).toEqual([...scenario.balls].sort());
+    },
+  );
 });
