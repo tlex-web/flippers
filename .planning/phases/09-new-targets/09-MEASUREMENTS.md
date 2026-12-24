@@ -81,3 +81,74 @@ At 0.10 m that is the same 17 and 0 as before the bank. The root share is unchan
 | Balls stuck, all six sweeps of 150 | 0 | **0** | 0 |
 
 The two gaps at 0.12 m are guide 160 to target 721 and target 720 to 722, 0.260 m each. That ball needs 0.29 m to pass freely. While the target between them stands it fills the gap, and no ball was stuck. As planned, the bank does not move for a size that does not ship: the new parts are judged at 0.10 m, the approved ones at all three sizes.
+
+## Bank up and down
+
+Plan 09-13, 2026-12-24 (D-29). All numbers are from commit `c6d19fd`, at the 0.10 m ball. "Up" is the shipped table with the three targets standing. "Down" is the same table without them. "Before" is the approved table, played by the same code on the same commit.
+
+**No limit had to change.** With the bank down the table is as safe as with the bank up, and the bot's balls last as long.
+
+### Drain bot and ball save
+
+800 balls, seeds 1000 to 1399 (part a) and 5000 to 5399 (part b). The counts for up and down are printed by the soak gates of `npm run check -- --build --sizes`. The seconds and the column "before" come from a one-off run of the same functions.
+
+| | Before | Up | Down | Limit |
+|---|---|---|---|---|
+| Mean ball time, a | 13.23 s ± 0.67 | 12.37 s ± 0.63 | 12.67 s ± 0.61 | none, on purpose |
+| Mean ball time, b | 12.76 s ± 0.61 | 12.21 s ± 0.55 | 12.18 s ± 0.57 | none |
+| Mean ball time, both | 13.00 s ± 0.45 | 12.29 s ± 0.42 | 12.43 s ± 0.42 | none |
+| Untouched by a bat, a and b | 14.8%, 13.3% | 15.5%, 14.8% | 15.3%, 14.5% | none |
+| Balls trapped | 0 | 0 | 0 | none |
+| Early drains sent back, a | 137 of 177 = 77.4% | 143 of 183 = 78.1% | 141 of 180 = 78.3% | at least 67% |
+| Early drains sent back, b | 124 of 163 = 76.1% | 132 of 168 = 78.6% | 132 of 171 = 77.2% | at least 67% |
+| Taken although still in play, a and b | 1, 3 | 3, 0 | 3, 0 | at most 6 |
+
+"Before" is the 13.00 s ± 0.45 that 08-MEASUREMENTS.md gives for the played build. Ball by ball the new table is 0.70 s ± 0.44 shorter with the bank up and 0.57 s ± 0.41 shorter with it down. That is 1.6 and 1.4 errors, so it may be chance. Down against up is 0.14 s ± 0.31.
+
+### The four soak runs
+
+Printed by the same check. Each run is 210 launches of 3 seconds at up to 60 m/s. "Behind the bank" counts the steps in which the ball's center is at x below 0.15 m between y 2.18 and 2.84, where a standing target would be in its way.
+
+| Run | Simulated | Escapes | Steps behind the bank | Targets fell, bank rose |
+|---|---|---|---|---|
+| `table-soak`, up | 630 s | 0 | 0 | the plain run has no rules |
+| `table-soak-down` | 630 s | 0 | 100 | no targets |
+| `reactive-table-soak`, falling and rising | 630 s | 0 | **0** | 39, 36 |
+| `reactive-table-soak-down` | 630 s | 0 | 99 | no targets |
+
+In the run with falling targets no ball came back to the place of one. That is rare: about 1 launch in 100 aimed at the bank does it. So `reactive-soak.test.ts` plays 8 such launches (10 drops, 9 rises, 18 steps behind the bank, 0 escapes). A one-off search with 2,000 aimed launches of 1 second, on the code of `ad590af`, had 831 drops, 757 rises and 0 escapes.
+
+| Control | Result |
+|---|---|
+| Those 8 launches, judged by the walls the world began with | 8 escapes that are none, at x 0.097 to 0.116 and y 2.27 to 2.88 |
+| Walls read after the step instead of before it | a target that rises right behind a fast ball counts as an escape |
+| The run "down" played with the bank up | fails, 0 steps behind the bank |
+| A run with the bank down left out, or `bank-down` silent | `npm run check` fails and names it |
+
+### Gaps, resting spots and traps in all eight states
+
+Printed by `table-gaps.test.ts` and `trap-sweep.test.ts` in the size checks.
+
+| Down | Forbidden gaps | Unexpected resting spots | Stuck of 150 | Drained of 150 |
+|---|---|---|---|---|
+| none | 0 | 0 | 0 in each of six sweeps | 148 to 150 |
+| 720 | 0 | 0 | 0 | 150 |
+| 721 | 0 | 0 | 0 | 150 |
+| 720, 721 | 0 | 0 | 0 | 150 |
+| 722 | 0 | 0 | 0 | 150 |
+| 720, 722 | 0 | 0 | 0 | 150 |
+| 721, 722 | 0 | 0 | 0 | 150 |
+| 720, 721, 722 | 0 | 0 | 0 | 150 |
+
+Control: a guide that ends at y 2.17 instead of 2.15 leaves 0.240 m to target 721 when 720 is down, and that is reported as forbidden.
+
+At 0.09 m the eight states have no forbidden gap either. At 0.12 m the two gaps of "Gaps, traps and the sizes that do not ship" are open holes once the target between them is down: guide 160 to 721 with 720 down, and 720 to 722 with 721 down, 0.260 m each. That ball does not ship, so they are not judged. No ball was stuck there, in any state, at 0.12 or 0.09 m.
+
+### Cross shots with the bank
+
+| | Before | Up | Down | Cap (D-29) |
+|---|---|---|---|---|
+| Cross shots that meet the other sling | 17 | 17 | 17 | 30 |
+| Of those, knocked down | 0 | 0 | 0 | 2 |
+
+**The cap of 30 and 2 stays.** The up column is printed by `root-shot.test.ts`, the other two by a one-off run of the same probe. At 0.12 and 0.09 m it is 16 and 18 contacts, 0 knocked down.
