@@ -8,18 +8,29 @@ import {
   FLIPPER_TIP_RADIUS_M,
   FLIPPER_UPPER_ANGLE,
 } from "../physics/constants";
+import { tableWithCup } from "../harness/saucer-bot";
 import { PlanckWorld } from "../physics/planck-world";
 import type { Segment, Vec2 } from "../physics/types";
 import { DRAIN_Y } from "../table/spec";
 import {
   LAMP_INLANE_500,
   LAMP_INLANE_501,
+  LAMP_ORBIT_740,
+  LAMP_ORBIT_741,
   LAMP_SAUCER,
   LAMP_SAVE,
+  LAMP_SPINNER,
   SAUCER_HOLE_M,
   buildLampShapes,
+  type LampShape,
 } from "./lamps";
-import { BALL_OUTLINE_SHARE, SAVE_LIT, SENSOR_LINE_M, WALL_GLOW_LINE_M } from "./palette";
+import {
+  BALL_OUTLINE_SHARE,
+  RUBBER_LINE_M,
+  SAVE_LIT,
+  SENSOR_LINE_M,
+  WALL_GLOW_LINE_M,
+} from "./palette";
 import { HELD_BALL_SCALE } from "./moving-parts";
 import { HALO_SCALE } from "./sprites";
 import { TableRenderer } from "./table-renderer";
@@ -29,7 +40,7 @@ import { computeView, tableBounds } from "./view-transform";
 /**
  * The ball save's bar as it is drawn, against its sensor and against everything around
  * it. What a player sees must be what kicks, and it must not lie on anything else. At the end
- * the same for the saucer's ring and its glow (09-19).
+ * the same for the saucer's ring and its glow (09-19), and for the glow of every new lamp (09-20).
  */
 
 const world = new PlanckWorld();
@@ -269,5 +280,59 @@ describe("the saucer's ring and its glow at the largest (09-19, 09-UI-SPEC, Clea
     const ballEdge = HELD_BALL_SCALE * BALL_RADIUS_M * (1 + BALL_OUTLINE_SHARE);
     expect(SAUCER_HOLE_M - ballEdge).toBeGreaterThan(0.2 * BALL_RADIUS_M);
     expect(ring.lensRadius - ring.lineWidth / 2).toBeGreaterThan(SAUCER_HOLE_M);
+  });
+});
+
+/** From `p` to the edge of a lamp's lens (m), its line included. */
+function toLens(p: Vec2, { xs, ys, closed, lineWidth }: LampShape): number {
+  const points = Array.from(xs, (x, i): Vec2 => ({ x, y: ys[i] ?? NaN }));
+  const sides = points.flatMap((a, i) => {
+    const b = points[i + 1] ?? (closed ? points[0] : undefined);
+    return b ? [{ a, b }] : [];
+  });
+  return Math.min(...sides.map((side) => distanceToSegment(p, side))) - lineWidth / 2;
+}
+
+/** The two places the user compares in play session 1: 4.60 ships. */
+describe.each([4.6, 4.35])("the glow of every new lamp, with the cup at y %f (09-20)", (cupY) => {
+  const own = new PlanckWorld({ table: tableWithCup({ y: cupY }) }).getElements();
+  const shapes = buildLampShapes(own);
+  const slings = own.filter((el) => el.kind === "slingshot").flatMap((el) => el.segments);
+  const lamps = [LAMP_SPINNER, LAMP_ORBIT_740, LAMP_ORBIT_741, LAMP_SAUCER];
+
+  it("acceptance 5: with all new lamps lit no glow reaches a bat, a sling, the save bar or another lamp's lens", () => {
+    const lit = shapes.filter((s) => lamps.includes(s.lamp));
+    expect(lit.map((s) => s.lamp)).toEqual(lamps);
+    expect(slings.length).toBeGreaterThan(0);
+    for (const lamp of lit) {
+      const at: Vec2 = { x: lamp.cx, y: lamp.haloCy };
+      const glow = Math.max(lamp.haloRadius, lamp.haloSwellRadius ?? 0);
+      let toBat = Infinity;
+      for (let i = -4; i <= 40; i++) {
+        const angle = FLIPPER_LOWER_ANGLE + ((FLIPPER_UPPER_ANGLE - FLIPPER_LOWER_ANGLE) * i) / 40;
+        for (const bat of batAxes(angle)) toBat = Math.min(toBat, distanceToSegment(at, bat));
+      }
+      const others = shapes
+        .filter((s) => s !== lamp)
+        .map((s) => ({ lamp: s.lamp, gap: toLens(at, s) - glow }))
+        .sort((a, b) => a.gap - b.gap);
+      expect(others).toHaveLength(shapes.length - 1);
+      const [nearest = { lamp: NaN, gap: NaN }] = others;
+      /** From the edge of the glow to the edge of the other part (m). */
+      const gaps = {
+        bats: toBat - FLIPPER_TIP_RADIUS_M - glow,
+        slings: Math.min(...slings.map((s) => distanceToSegment(at, s))) - RUBBER_LINE_M / 2 - glow,
+        saveBar: distanceToSegment(at, axis) - bar.radius - glow,
+        [`lens of lamp ${nearest.lamp}`]: nearest.gap,
+      };
+      console.info(
+        `[glow] cup ${cupY}, lamp ${lamp.lamp}, clear of its glow (m): ${Object.entries(gaps)
+          .map(([name, gap]) => `${name} ${gap.toFixed(4)}`)
+          .join(", ")}`,
+      );
+      for (const [name, gap] of Object.entries(gaps)) {
+        expect(gap, `lamp ${lamp.lamp}: ${name}`).toBeGreaterThan(0);
+      }
+    }
   });
 });

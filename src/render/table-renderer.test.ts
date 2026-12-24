@@ -7,11 +7,18 @@ import {
   NO_GAME_EDGES,
   NO_PLUNGER_EDGES,
 } from "../harness/compose-game";
+import { tableWithCup } from "../harness/saucer-bot";
 import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { TABLE_SPEC, type Bar, type ElementKind } from "../table/spec";
+import {
+  TABLE_SPEC,
+  V11_TABLE_SPEC,
+  type Bar,
+  type ElementKind,
+  type TableSpec,
+} from "../table/spec";
 import {
   CONTACT_FLASH_PEAK,
   FLASH_BUMPER as BUMPER_TIMING,
@@ -31,10 +38,11 @@ import {
   LAMP_SAVE,
   LAMP_SKILL_402,
   LAMP_SPINNER,
+  LampTracker,
   type LampReader,
   type LampShape,
 } from "./lamps";
-import type { EffectsReader } from "./effects";
+import { EffectsTracker, type EffectsReader } from "./effects";
 import {
   GLINT_INLANE,
   GLINT_ORBIT,
@@ -75,10 +83,12 @@ import {
   INLANE_LIT,
   LAMP_HOTSPOT,
   ORBIT_LIT,
+  ORBIT_UNLIT,
   ROLLOVER_LIT,
   RUBBER_LINE_M,
   SAUCER_HOLE,
   SAUCER_LIT,
+  SAUCER_UNLIT,
   SAVE_LIT,
   SKILL_LIT,
   SLING_RUBBER,
@@ -86,6 +96,8 @@ import {
   SPINNER_PLATE,
   TARGET_BODY,
   TARGET_FACE,
+  TARGET_SLOT,
+  TARGET_SLOT_RIM,
 } from "./palette";
 import {
   HALO_SCALE,
@@ -163,8 +175,8 @@ interface Rig {
   readonly view: ViewTransform;
 }
 
-function makeRig(): Rig {
-  const world = new PlanckWorld({ table: TABLE_SPEC });
+function makeRig(table: TableSpec = TABLE_SPEC): Rig {
+  const world = new PlanckWorld({ table });
   const canvas: CanvasTarget = { width: 0, height: 0, style: { width: "", height: "" } };
   const rec = createRecordingContext();
   const layers = new RecordingLayerFactory();
@@ -2634,4 +2646,309 @@ describe("TableRenderer reward particles (plan 06-13, D-19, D-24)", () => {
     rig.renderer.draw(frameOf(rig.world, { effects: particleEffects(pool), alpha: 1 }));
     expect(starDraws(rig)).toHaveLength(0);
   });
+});
+
+/** The colors that came with Phase 9 (09-UI-SPEC, "New constants"). The bolt has the inlanes'. */
+const NEW_COLORS: readonly string[] = [
+  TARGET_FACE,
+  TARGET_BODY,
+  TARGET_SLOT,
+  TARGET_SLOT_RIM,
+  FLASH_TARGET,
+  SPINNER_PLATE,
+  SPINNER_COIL,
+  ORBIT_LIT,
+  ORBIT_UNLIT,
+  SAUCER_LIT,
+  SAUCER_UNLIT,
+  SAUCER_HOLE,
+];
+
+/** The new colors that a fill or a stroke of `rec` was really drawn in. */
+function newColorsDrawn(rec: Recorder): Set<string> {
+  const now: Record<string, unknown> = {};
+  const drawn = new Set<string>();
+  for (const e of rec.log) {
+    if (e.kind === "set") now[e.name] = e.value;
+    else if (/^(fill|stroke)/.test(e.name)) {
+      const color = now[e.name.startsWith("fill") ? "fillStyle" : "strokeStyle"];
+      if (NEW_COLORS.includes(color as string)) drawn.add(color as string);
+    }
+  }
+  return drawn;
+}
+
+/** The static layer of the rig's first resize. */
+function bakedLayer(rig: Rig): Recorder {
+  const layer = rig.layers.layers[0];
+  if (!layer) throw new Error("nothing was baked");
+  return layer.recorder;
+}
+
+/** All new parts of Phase 9 together, through the game's own classes (09-20). */
+describe("TableRenderer with all new parts", () => {
+  /** The fastest the plate can turn (turns per step, 09-UI-SPEC "Sound Contract": 17.55 a second). */
+  const TOP_SPEED = 17.55 * FIXED_DT;
+
+  /**
+   * The busiest moment there can be, one step per call of `step`: the bank rises, the plate
+   * turns at full speed, a held ball is 22 steps from its eject, every element flashes, and
+   * every kind of particle flies.
+   */
+  function busiest(rig: Rig) {
+    const elements = rig.world.getElements();
+    let up = false;
+    let left = 0;
+    let turns = 0.5;
+    const targets = {
+      getSpinnerAngle: () => turns,
+      getPreviousSpinnerAngle: () => turns - TOP_SPEED,
+      isSpinnerMoving: () => true,
+      getSpinnerLampPhase: () => "steady" as const,
+      isTargetUp: () => up,
+      isHolding: () => left > 0,
+      getHeldBallId: () => (left > 0 ? 1 : -1),
+      getHoldLeft: () => left,
+      isOrbitLit: () => true,
+      getOrbitCount: () => 0,
+      getLastOrbitId: () => -1,
+    };
+    const lamps = new LampTracker(
+      { isLit: () => true },
+      {
+        getState: () => "playing",
+        getSkillPhase: () => "off",
+        getSkillLitLane: () => -1,
+        getSkillShotCount: () => 0,
+        getLastSkillLane: () => -1,
+        isInlaneScored: () => true,
+        getSaveLampPhase: () => "steady",
+        getSaveCount: () => 0,
+        getLastSaveKind: () => "none",
+        isBallOnPlunger: () => false,
+      },
+      targets,
+    );
+    const parts = new MovingParts(targets, elements);
+    const effects = new EffectsTracker(elements);
+    const flash = trackerFor(rig.world);
+    const step = (): void => {
+      turns += TOP_SPEED;
+      if (left > 0) left--;
+      lamps.update();
+      parts.update();
+      effects.tick();
+      flash.tick();
+    };
+    left = 54;
+    for (let i = 0; i < 30; i++) step();
+    up = true;
+    for (const el of elements) flash.record(el.id, 1);
+    for (let id = 200; id <= 202; id++) effects.onKick("bumper", id, 1, 1.5, 3);
+    for (const el of elements) {
+      if (el.kind === "slingshot") effects.onKick("slingshot", el.id, 1, 0.6, 4);
+      if (el.kind === "orbit") effects.onOrbit(el.id);
+      if (el.kind === "target") effects.onTarget(el.id, 1, 0.07, 2.5);
+    }
+    effects.onBankClear();
+    effects.onGiveUp(1.45, 3);
+    effects.onSaucerCatch();
+    effects.onSaucerEject();
+    effects.onSave("kickback");
+    effects.shake.kick("left");
+    // On the step of the rise itself a target is still all the way in the wall.
+    step();
+    return { targets, lamps, movingParts: parts, effects, flash, step };
+  }
+
+  it("acceptance 24: bank rising, plate at full speed, warning at 0.8, sparks and rings: no gradient, blur, filter, text or new layer, and a clean end", () => {
+    const rig = makeRig();
+    const { step, ...readers } = busiest(rig);
+    const atResize = rig.layers.createCount;
+    const balls = [ball(1.45, 4.6), { ...ball(1.2, 3.4), id: 2 }];
+    const plate = new Set<number>();
+    const levels: number[] = [];
+    let sliding = 0;
+    for (let n = 0; n < 11; n++) {
+      step();
+      for (const alpha of [0, 0.5, 1]) {
+        rig.rec.clear();
+        rig.renderer.draw(frameOf(rig.world, { ...readers, balls, alpha, plungerCharge: 1 }));
+        const names = new Set(callsOf(rig.rec).map((c) => c.name));
+        for (const banned of [
+          "createLinearGradient",
+          "createRadialGradient",
+          "createConicGradient",
+          "createPattern",
+          "fillText",
+          "strokeText",
+          "save",
+          "restore",
+        ]) {
+          expect(names.has(banned), banned).toBe(false);
+        }
+        expect(rig.rec.sets("shadowBlur")).toHaveLength(0);
+        expect(rig.rec.sets("filter")).toHaveLength(0);
+        expect(rig.rec.ctx.globalAlpha).toBe(1);
+        expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
+
+        // All of it was in the frame.
+        const drawn = newColorsDrawn(rig.rec);
+        for (const color of [TARGET_BODY, TARGET_FACE, SPINNER_PLATE, ORBIT_LIT, SAUCER_LIT]) {
+          expect(drawn.has(color), color).toBe(true);
+        }
+        const fill = callAfterSet(rig.rec, "fillStyle", SPINNER_PLATE, "fill");
+        plate.add(plateHalfHeightAt(rig.rec, fill));
+        levels.push(readers.lamps.level(LAMP_SAUCER, alpha));
+        if (rig.rec.calls("scale").some(({ args: [x, y] }) => x !== y)) sliding++;
+      }
+    }
+    expect(rig.layers.createCount).toBe(atResize);
+    expect(sliding).toBeGreaterThan(30);
+    expect(plate.size).toBeGreaterThan(20);
+    expect(Math.min(...levels)).toBeLessThan(0.8);
+    expect(Math.max(...levels)).toBeGreaterThan(0.8);
+    expect(readers.effects.particles.aliveCount()).toBeGreaterThan(60);
+    expect(rig.rec.calls("drawImage")[0]?.args.slice(1), "shaken").not.toEqual([0, 0]);
+  });
+
+  it("every new part is there on the first frame after the page builds the table", () => {
+    const rig = makeRig();
+    // As main.ts does it: no step has run and nobody has pressed a key.
+    const { targets } = composeGame(rig.world);
+    const movingParts = new MovingParts(targets, rig.world.getElements());
+    rig.renderer.draw(frameOf(rig.world, { targets, movingParts, balls: [] }));
+    expect(styledCalls(rig.rec, "fillStyle", TARGET_BODY, "fill")).toBe(3);
+    expect(styledCalls(rig.rec, "fillStyle", SPINNER_PLATE, "fill")).toBe(1);
+    expect([...newColorsDrawn(bakedLayer(rig))].sort()).toEqual(
+      [TARGET_SLOT, TARGET_SLOT_RIM, SPINNER_PLATE, ORBIT_UNLIT, SAUCER_HOLE, SAUCER_UNLIT].sort(),
+    );
+    for (const layer of rig.layers.layers) {
+      const text = layer.recorder.log.filter((e) => /Text$/.test(e.name));
+      expect(text, "the canvas paints no text").toEqual([]);
+    }
+  });
+
+  it("on the table of v1.1 nothing new is baked, drawn, lit or thrown in the air", () => {
+    const rig = makeRig(V11_TABLE_SPEC);
+    const elements = rig.world.getElements();
+    expect(buildLampShapes(elements).filter((s) => s.lamp >= LAMP_SPINNER)).toEqual([]);
+    expect(newColorsDrawn(bakedLayer(rig))).toEqual(new Set());
+
+    const parts = {
+      targets: { ...spinnerAt(0.6), isHolding: () => true, getHeldBallId: () => 1 },
+      movingParts: { spinnerOutline: () => 1, targetOut: () => 0.5, ballScale: () => 1 },
+      lamps: { ...allLampsAt(1), saucerSwell: () => 1 },
+    };
+    for (const reducedMotion of [false, true]) {
+      const seen = [parts, { lamps: allLampsAt(1) }].map((extra) => {
+        rig.rec.clear();
+        rig.renderer.draw(frameOf(rig.world, { ...extra, reducedMotion }));
+        return rig.rec.log.slice();
+      });
+      expect(seen[0]?.length).toBeGreaterThan(50);
+      expect(seen[0]).toEqual(seen[1]);
+    }
+
+    const effects = new EffectsTracker(elements);
+    for (const id of [720, 721, 722]) effects.onTarget(id, 1, 0.07, 2.5);
+    for (const id of [740, 741]) effects.onOrbit(id);
+    effects.onBankClear();
+    effects.onSaucerCatch();
+    effects.onSaucerEject();
+    expect([effects.particles.aliveCount(), effects.shake.getTrauma()]).toEqual([0, 0]);
+  });
+
+  it.each([
+    ["target", [TARGET_FACE, TARGET_BODY, TARGET_SLOT, TARGET_SLOT_RIM, FLASH_TARGET]],
+    ["spinner", [SPINNER_PLATE, SPINNER_COIL]],
+    ["orbit", [ORBIT_LIT, ORBIT_UNLIT]],
+    ["saucer", [SAUCER_LIT, SAUCER_UNLIT, SAUCER_HOLE]],
+  ] as const)(
+    "without its %s the table shows the other new parts and none of that",
+    (kind, own) => {
+      const rig = makeRig(TABLE_SPEC.filter((el) => el.kind !== kind));
+      const { step, ...readers } = busiest(rig);
+      step();
+      rig.rec.clear();
+      // Half a turn on from an edge, so that the front with the coil lines is up.
+      const targets = { ...readers.targets, ...spinnerAt(0.5), isHolding: () => true };
+      rig.renderer.draw(frameOf(rig.world, { ...readers, targets }));
+      const drawn = new Set([...newColorsDrawn(rig.rec), ...newColorsDrawn(bakedLayer(rig))]);
+      const others = NEW_COLORS.filter((c) => !(own as readonly string[]).includes(c));
+      expect([...drawn].sort()).toEqual([...others].sort());
+    },
+  );
+
+  it("a moved saucer takes its hole, ring, glow, held ball and the ring of a catch with it", () => {
+    const at = [1.45, 4.35];
+    const rig = makeRig(tableWithCup({ y: 4.35 }));
+    const hole = callAfterSet(bakedLayer(rig), "fillStyle", SAUCER_HOLE, "fill");
+    expect(lastCallBefore(bakedLayer(rig), hole, "arc")?.args.slice(0, 2)).toEqual(at);
+
+    const effects = new EffectsTracker(rig.world.getElements());
+    effects.onSaucerCatch();
+    effects.tick();
+    const targets = { ...spinnerAt(0.5), isHolding: () => true, getHeldBallId: () => 1 };
+    const lamps = { ...lampsAt({ [LAMP_SAUCER]: 1 }), saucerSwell: () => 1 };
+    rig.renderer.draw(frameOf(rig.world, { targets, lamps, effects }));
+    const [glow, ...glows] = lampHaloDraws(rig);
+    expect(glows).toEqual([]);
+    const [x = NaN, y = NaN, side = NaN] = (glow?.args.slice(1) ?? []) as number[];
+    expect(side).toBeCloseTo(6 * BALL_RADIUS_M, 12);
+    expect(x + side / 2).toBeCloseTo(1.45, 12);
+    expect(y + side / 2).toBeCloseTo(4.35, 12);
+    const ring = callAfterSet(rig.rec, "strokeStyle", SAUCER_LIT, "stroke");
+    const from = lastCallIndexBefore(rig.rec, ring, "beginPath");
+    const points = callsOf({ ...rig.rec, log: rig.rec.log.slice(from, ring) }).filter((c) =>
+      /To$/.test(c.name),
+    );
+    expect(points).toHaveLength(48);
+    for (const { args } of points) {
+      const [px = NaN, py = NaN] = args as number[];
+      expect(Math.hypot(px - 1.45, py - 4.35)).toBeCloseTo(1.55 * BALL_RADIUS_M, 12);
+    }
+    const calls = callsOf(rig.rec);
+    const held = calls.filter((c, i) => c.name === "translate" && calls[i + 1]?.name !== "rotate");
+    expect(held.map((c) => c.args)).toEqual([at]);
+    const caught = lastCallBefore(rig.rec, rig.rec.log.length, "arc");
+    const [cx = NaN, cy = NaN] = (caught?.args ?? []) as number[];
+    // The pool keeps its places in single precision.
+    expect(cx).toBeCloseTo(1.45, 6);
+    expect(cy).toBeCloseTo(4.35, 6);
+  });
+
+  it.each([
+    [1440, 900],
+    [345, 700],
+    [345, 375],
+  ])(
+    "acceptance 6: at %i x %i a held ball lies in the middle of the cup with more than two dark pixels all around it",
+    (width, height) => {
+      const rig = makeRig();
+      const view = computeView(tableBounds(rig.world.getElements()), width, height, 1);
+      rig.renderer.resize(view);
+      rig.rec.clear();
+      const targets = { ...spinnerAt(0.5), isHolding: () => true, getHeldBallId: () => 1 };
+      const movingParts = { spinnerOutline: () => 0, targetOut: () => 1, ballScale: () => 0.94 };
+      const lamps = { ...lampsAt({ [LAMP_SAUCER]: 1 }), saucerSwell: () => 1 };
+      rig.renderer.draw(frameOf(rig.world, { targets, movingParts, lamps }));
+
+      const { log } = rig.rec;
+      const cup = rig.world.getElements().find((el) => el.kind === "saucer")?.circle?.center;
+      const hole = callAfterSet(rig.rec, "fillStyle", SAUCER_HOLE, "fill");
+      const place = log.findIndex(
+        (e) => e.kind === "call" && e.name === "translate" && e.args[0] === cup?.x,
+      );
+      expect(place).toBeGreaterThan(hole);
+      expect((log[place] as CallEntry).args).toEqual([cup?.x, cup?.y]);
+      // The rim is the last bright line of the ball. Its dark outline belongs to the gap.
+      const rim = callAfterSet(rig.rec, "strokeStyle", BALL_RIM, "stroke");
+      const rimAt = lastCallBefore(rig.rec, rim, "arc")?.args[2] as number;
+      const ballEdge = 0.94 * (rimAt + (stateAt(rig.rec, rim, "lineWidth", NaN) as number) / 2);
+      const ring = shapeOf(LAMP_SAUCER);
+      const inner = ring.lensRadius - ring.lineWidth / 2;
+      expect((inner - ballEdge) * view.scale).toBeGreaterThan(2);
+    },
+  );
 });

@@ -13,6 +13,7 @@ import {
   NO_PLUNGER_EDGES,
 } from "../harness/compose-game";
 import { mulberry32 } from "../harness/prng";
+import { tableWithCup } from "../harness/saucer-bot";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
@@ -30,6 +31,7 @@ import { FlashTracker, maxElementId } from "../render/flash";
 import { interpolateAngles, interpolateBalls, type MutableBall } from "../render/interpolate";
 import { LAMP_COUNT, LampTracker, type LampReader } from "../render/lamps";
 import { MovingParts, type MovingPartsReader } from "../render/moving-parts";
+import { TARGET_BODY } from "../render/palette";
 import { RING_BALL, RING_SAUCER } from "../render/particles";
 import {
   TableRenderer,
@@ -37,10 +39,14 @@ import {
   type FlashReader,
   type TargetsView,
 } from "../render/table-renderer";
-import { createRecordingContext, RecordingLayerFactory } from "../render/test/recording-context";
+import {
+  createRecordingContext,
+  RecordingLayerFactory,
+  type Recorder,
+} from "../render/test/recording-context";
 import { computeView, tableBounds } from "../render/view-transform";
 import { FixedStepLoop } from "../sim/loop";
-import { PLUNGER_ZONE, TABLE_SPEC } from "../table/spec";
+import { PLUNGER_ZONE, TABLE_SPEC, V11_TABLE_SPEC, type TableSpec } from "../table/spec";
 import { BonusView, HINT_READY_ATTR, HudView, type AttrSink, type TextSink } from "../ui/hud";
 import { PresentationObserver } from "./presentation-observer";
 
@@ -83,6 +89,9 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * frame, drew the static layer once per frame, wrote the HUD and the bonus
  * overlay, set and cleared the bar hint, dropped no cue and ended muted; the reduced-motion run blitted the
  * static layer only at offset (0, 0).
+ *
+ * Since 09-20 a run also writes down every step: score, balls and bats (`path`) and the cues
+ * of that step (`heard`). So "the same game" means the same on each step, not only at the end.
  */
 
 const STEP_MS = FIXED_DT * 1000;
@@ -90,9 +99,8 @@ const STEP_MS = FIXED_DT * 1000;
 const FRAME_60_HZ = 1000 / 60;
 const FRAME_144_HZ = 1000 / 144;
 
-/** 40 simulated seconds, parked mid-step (see game.determinism.test.ts). */
+/** 40 simulated seconds. A run ends half a step later (see game.determinism.test.ts). */
 const EXPECTED_STEPS = 4800;
-const TOTAL_MS = (EXPECTED_STEPS + 0.5) * STEP_MS;
 
 /**
  * game.determinism.test.ts's script constants (D-05 anchor, skip, tilt). The anchor
@@ -202,6 +210,20 @@ interface PresentationTally {
   readonly hint: readonly string[];
   readonly dropped: number;
   readonly mutedAtEnd: boolean;
+  /** Every cue in order: the step it came on, its kind, its element and its strength. */
+  readonly heard: readonly string[];
+  readonly drawn: DrawnParts;
+}
+
+/** What the frames of a run showed of the new targets, read from the canvas calls (09-20). */
+interface DrawnParts {
+  /** Frames with a drop target part of the way into the wall. */
+  slidingFrames: number;
+  /** Frames that drew another number of targets than stand for the rules. */
+  unlikeRules: number;
+  /** Every half height of the spinner's plate, and every radius of the saucer's glow (m). */
+  readonly plateHalfHeights: Set<number>;
+  readonly glowRadii: Set<number>;
 }
 
 /** game.determinism.test.ts's Outcome, plus the presentation tally. */
@@ -223,10 +245,15 @@ interface Outcome {
   readonly sawSkip: boolean;
   readonly anchorCharge: number;
   readonly trace: readonly number[];
+  /** Per step: the score, the place and speed of every ball, and the angle of both bats. */
+  readonly path: readonly number[];
   readonly balls: readonly BallState[];
   readonly flippers: readonly FlipperSample[];
   readonly presentation: PresentationTally | null;
 }
+
+/** Six digits: a size worked back from the corners of a picture is off in the last ones. */
+const rounded = (v: number): number => Math.round(v * 1e6) / 1e6;
 
 function emptyTally(): Record<CueKind, number> {
   const t = {} as Record<CueKind, number>;
@@ -234,12 +261,40 @@ function emptyTally(): Record<CueKind, number> {
   return t;
 }
 
-/**
- * Build the game of `main.ts` (`composeGame`), play the script at `frameMs`, sample the end.
- * `spawn` replaces the plunger as the place of every serve.
- */
-function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?: Vec2): Outcome {
-  const world = new PlanckWorld();
+/** A ball put on the table at `step` beside the served one, and taken off again at `until`. */
+interface Throw {
+  readonly step: number;
+  readonly until: number;
+  readonly ball: Vec2 & { readonly vx?: number; readonly vy?: number };
+}
+
+/** What a run may change about the scripted game. */
+interface PlaySetup {
+  /** The place of every serve, in place of the plunger. */
+  readonly spawn?: Vec2;
+  /** The table, in place of the one that ships. */
+  readonly table?: TableSpec;
+  readonly throws?: readonly Throw[];
+  /** Keys beside those of the script. */
+  readonly keys?: readonly ScriptedKey[];
+  /** Fixed steps to play, in place of EXPECTED_STEPS. */
+  readonly steps?: number;
+}
+
+/** Build the game of `main.ts` (`composeGame`), play the script at `frameMs`, sample the end. */
+function play(
+  frameMs: number,
+  presented: boolean,
+  reducedMotion = false,
+  {
+    spawn,
+    table = TABLE_SPEC,
+    throws = [],
+    keys = [],
+    steps: playSteps = EXPECTED_STEPS,
+  }: PlaySetup = {},
+): Outcome {
+  const world = new PlanckWorld({ table });
 
   const input = new FlipperInput();
   const plungerInput = new PlungerInput();
@@ -337,13 +392,30 @@ function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?
     if (movingParts) movingParts.update();
     if (effects) effects.tick();
     if (flash) flash.tick();
+    writeDown();
+  }
+
+  // Every step, for a comparison that a difference in the middle of a game cannot escape.
+  const path: number[] = [];
+  const heard: string[] = [];
+  /** Cues of this frame that are written down already: `flush` empties the queue. */
+  let written = 0;
+  function writeDown(): void {
+    path.push(session.getScore());
+    for (const b of world.getBalls()) path.push(b.id, b.x, b.y, b.vx, b.vy);
+    for (const f of world.getFlippers()) path.push(f.angle);
+    if (!cues) return;
+    for (; written < cues.size; written++) {
+      const c = cues.at(written);
+      if (c) heard.push(`${stepIndex} ${c.kind} ${c.elementId} ${c.strength}`);
+    }
   }
 
   // The script (copied from game.determinism.test.ts): fixed keys plus
   // reactions to session state observed at the top of a fixed step.
   let stepIndex = 0;
   let next = 0;
-  const pending: ScriptedKey[] = [];
+  const pending: ScriptedKey[] = [...keys];
   let launchBusyUntil = 0;
   let tiltScheduled = false;
   let skipScheduled = false;
@@ -418,8 +490,17 @@ function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?
     else target.handleKeyUp(key(k.code));
   }
 
+  const thrown = throws.map((t) => ({ ...t, id: -1 }));
+  function throwBalls(): void {
+    for (const t of thrown) {
+      if (t.step === stepIndex) t.id = world.addBall(t.ball);
+      if (t.until === stepIndex) world.removeBall(t.id);
+    }
+  }
+
   function scriptedStep(): void {
     react();
+    throwBalls();
     while (next < SCRIPT.length) {
       const k = SCRIPT[next];
       if (!k || k.step !== stepIndex) break;
@@ -470,6 +551,33 @@ function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?
   let particleFrames = 0;
   let maxLamp = 0;
 
+  const drawn: DrawnParts = {
+    slidingFrames: 0,
+    unlikeRules: 0,
+    plateHalfHeights: new Set(),
+    glowRadii: new Set(),
+  };
+  const targetIds = world.getElements().flatMap((el) => (el.kind === "target" ? [el.id] : []));
+  const axleY = world.getElements().find((el) => el.kind === "spinner")?.vertices[0]?.y ?? NaN;
+  const cup = world.getElements().find((el) => el.kind === "saucer")?.circle?.center;
+  function lookAt(r: Recorder): void {
+    // Only a sliding target is scaled in x alone.
+    if (r.calls("scale").some(({ args: [x, y] }) => x !== y)) drawn.slidingFrames++;
+    const standing = targetIds.filter((id) => targets.isTargetUp(id)).length;
+    const shown = r.sets("fillStyle").filter((e) => e.value === TARGET_BODY).length;
+    if (shown !== standing) drawn.unlikeRules++;
+    // The plate is the only rounded rectangle; its first corner is on its upper edge.
+    const corner = r.calls("arcTo")[0]?.args[1] as number | undefined;
+    if (corner !== undefined) drawn.plateHalfHeights.add(rounded(axleY - corner));
+    // Nothing but the glow of the saucer's ring is a picture around the middle of the cup.
+    for (const { args } of r.calls("drawImage")) {
+      const [, x = NaN, y = NaN, w = NaN] = args as number[];
+      if (!cup || args.length !== 5) continue;
+      if (Math.hypot(x + w / 2 - cup.x, y + w / 2 - cup.y) < 1e-9)
+        drawn.glowRadii.add(rounded(w / 2));
+    }
+  }
+
   function advance(ms: number): number {
     const n = loop.advance(ms, scriptedStep, onPostStep);
     if (!cues || !audio || !renderer || !rec || !layers || !lamps || !effects) return n;
@@ -479,6 +587,7 @@ function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?
       if (c) tally[c.kind]++;
     }
     audio.flush(cues);
+    written = 0;
     interpolateBalls(loop.previous, loop.current, loop.alpha, interpolated);
     interpolateAngles(
       loop.previousFlipperAngles,
@@ -496,6 +605,7 @@ function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?
       staticBlits++;
       if (call.args[1] !== 0 || call.args[2] !== 0) shakenFrames++;
     }
+    lookAt(rec);
     rec.clear();
     if (effects.particles.aliveCount() > 0) particleFrames++;
     for (let i = 0; i < LAMP_COUNT; i++) {
@@ -507,10 +617,11 @@ function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?
     return n;
   }
 
-  const fullFrames = Math.floor(TOTAL_MS / frameMs);
+  const totalMs = (playSteps + 0.5) * STEP_MS;
+  const fullFrames = Math.floor(totalMs / frameMs);
   let steps = 0;
   for (let i = 0; i < fullFrames; i++) steps += advance(frameMs);
-  const remainder = TOTAL_MS - fullFrames * frameMs;
+  const remainder = totalMs - fullFrames * frameMs;
   if (remainder > 0) steps += advance(remainder);
 
   let sourcesStarted = 0;
@@ -541,6 +652,7 @@ function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?
     sawSkip,
     anchorCharge,
     trace,
+    path,
     balls: world.getBalls().map((b) => ({ ...b })),
     flippers: world.getFlippers().map((f) => ({ id: f.id, angle: f.angle })),
     presentation:
@@ -559,6 +671,8 @@ function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?
             hint: hudHint.writes,
             dropped: cues.dropped,
             mutedAtEnd: audio.isMuted(),
+            heard,
+            drawn,
           }
         : null,
   };
@@ -608,6 +722,7 @@ describe("the presentation layer is read-only (RND-02, T-05-18, D-23)", () => {
       expect(run.sawSkip).toBe(bare.sawSkip);
       expect(run.anchorCharge).toBe(bare.anchorCharge);
       expect(run.trace).toEqual(bare.trace);
+      expect(run.path).toEqual(bare.path);
       expect(run.balls).toEqual(bare.balls);
       expect(run.flippers).toEqual(bare.flippers);
     }
@@ -665,6 +780,7 @@ describe("the presentation layer is read-only (RND-02, T-05-18, D-23)", () => {
     expect(p.staticBlits).toBe(p.frames);
     expect(p.shakenFrames).toBe(0);
     expect(p.cues).toEqual(q.cues);
+    expect(p.heard).toEqual(q.heard);
     expect(p.hint).toEqual(q.hint);
   });
 });
@@ -677,7 +793,7 @@ describe("a spinner that turns, with its picture and its ticks attached", () => 
   const ABOVE_SPINNER: Vec2 = { x: 2.55, y: 0.9 };
 
   it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
-    expect(playedAlike(ABOVE_SPINNER, "spin").spin).toBeGreaterThan(3);
+    expect(playedAlike({ spawn: ABOVE_SPINNER }, "spin").spin).toBeGreaterThan(3);
   });
 });
 
@@ -686,7 +802,7 @@ describe("an orbit that pays, with its arrows, hum, glint and text attached", ()
   const ABOVE_RIGHT_BAT: Vec2 = { x: 1.8, y: 4.8 };
 
   it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
-    const orbits = playedAlike(ABOVE_RIGHT_BAT, "orbit").orbit;
+    const orbits = playedAlike({ spawn: ABOVE_RIGHT_BAT }, "orbit").orbit;
     // Another ball size takes another way off the bat.
     if (BALL_RADIUS_M === 0.1) expect(orbits).toBe(1);
   });
@@ -697,7 +813,10 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
   const ABOVE_CUP: Vec2 = { x: 1.45, y: 4.3 };
 
   it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
-    const { saucerCatch, saucerWarn, saucerEject } = playedAlike(ABOVE_CUP, "saucerCatch");
+    const { saucerCatch, saucerWarn, saucerEject } = playedAlike(
+      { spawn: ABOVE_CUP },
+      "saucerCatch",
+    );
     expect(saucerCatch).toBeGreaterThan(2);
     // The script may end while a ball lies in the cup.
     expect(saucerCatch - saucerEject).toBeLessThanOrEqual(1);
@@ -796,7 +915,7 @@ describe("a target that drops, with its flash, sparks, clack and shake attached"
   const ABOVE_RIGHT_BAT: Vec2 = { x: 1.57, y: 4.9 };
 
   it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
-    const hits = playedAlike(ABOVE_RIGHT_BAT, "target").target;
+    const hits = playedAlike({ spawn: ABOVE_RIGHT_BAT }, "target").target;
     // Another ball size takes another way off the bat.
     if (BALL_RADIUS_M === 0.1) expect(hits).toBeGreaterThan(0);
   });
@@ -1093,18 +1212,111 @@ describe("a tilted ball that ball search gives up, with its own sound and ring a
   });
 });
 
+/** The cue kinds that came with Phase 9. `ballLost` is not among them: any table can lose a ball. */
+const NEW_CUES: readonly CueKind[] = [
+  "target",
+  "sweep",
+  "bankClear",
+  "bankReset",
+  "spin",
+  "orbit",
+  "saucerCatch",
+  "saucerWarn",
+  "saucerEject",
+];
+
+/** All new parts of Phase 9 in one game, for every player and on every table (09-20). */
+describe("the whole new presentation at once", () => {
+  /** A ball thrown at the target whose front is around `y`, as in the bank's tests above. */
+  const atTarget = (step: number, y: number): Throw => ({
+    step,
+    until: step + 10,
+    ball: { x: 0.4, y, vx: -8 },
+  });
+  /**
+   * A cleared bank that rises again, a ball in the cup from its catch to past its eject, and
+   * one that turns the spinner while the cup warns. Meanwhile the script launches the served
+   * ball. The nudge is there for the shake: the push of a target or a catch (0.06) alone stays
+   * far below one pixel.
+   */
+  const EVERYTHING: PlaySetup = {
+    steps: 600,
+    keys: press("game", "KeyX", 300, 302),
+    throws: [
+      atTarget(5, 2.28),
+      atTarget(45, 2.51),
+      atTarget(85, 2.74),
+      { step: 10, until: 160, ball: { x: 1.45, y: 4.45, vy: 2 } },
+      { step: 90, until: 130, ball: { x: 2.55, y: 1.2, vy: 8 } },
+    ],
+  };
+
+  it("acceptance 17: with reduced motion nothing shakes, slides, turns or swells, and score, ball path and cues are the same on every step", () => {
+    const bare = play(FRAME_144_HZ, false, false, EVERYTHING);
+    const normal = play(FRAME_144_HZ, true, false, EVERYTHING);
+    const reduced = play(FRAME_144_HZ, true, true, EVERYTHING);
+    const [n, r] = [normal.presentation, reduced.presentation];
+    if (!n || !r) throw new Error("nothing was presented");
+
+    expect(normal.path.length).toBeGreaterThan(600 * 8);
+    expect(reduced.path).toEqual(normal.path);
+    expect(r.heard).toEqual(n.heard);
+    for (const run of [normal, reduced]) expect({ ...run, presentation: null }).toEqual(bare);
+    for (const kind of NEW_CUES) {
+      if (kind !== "orbit") expect(n.cues[kind], kind).toBeGreaterThan(0);
+    }
+
+    expect(r.shakenFrames).toBe(0);
+    expect(r.drawn).toEqual({
+      slidingFrames: 0,
+      unlikeRules: 0,
+      plateHalfHeights: new Set([0.07]),
+      glowRadii: new Set([rounded(2.2 * BALL_RADIUS_M)]),
+    });
+    // The same game with motion does all four, so each of them could have been seen.
+    expect(n.shakenFrames).toBeGreaterThan(0);
+    expect(n.drawn.slidingFrames).toBeGreaterThan(20);
+    expect(n.drawn.unlikeRules).toBeGreaterThan(5);
+    expect(n.drawn.plateHalfHeights.size).toBeGreaterThan(50);
+    expect(Math.max(...n.drawn.glowRadii)).toBeGreaterThan(2.9 * BALL_RADIUS_M);
+  });
+
+  it("on the table of v1.1, which has none of the new parts, nothing new is drawn or heard and nothing throws", () => {
+    const setup: PlaySetup = { table: V11_TABLE_SPEC };
+    const cues = playedAlike(setup, "bumper");
+    expect(NEW_CUES.filter((kind) => cues[kind] > 0)).toEqual([]);
+    const { drawn } = play(FRAME_144_HZ, true, false, setup).presentation ?? {};
+    expect(drawn).toEqual({
+      slidingFrames: 0,
+      unlikeRules: 0,
+      plateHalfHeights: new Set(),
+      glowRadii: new Set(),
+    });
+  });
+
+  it("with the cup at y 4.35, the other place of play session 1, its glow and its sounds go with it", () => {
+    const setup: PlaySetup = { table: tableWithCup({ y: 4.35 }), spawn: { x: 1.45, y: 4.05 } };
+    const { saucerCatch, saucerEject } = playedAlike(setup, "saucerCatch");
+    expect(saucerCatch).toBeGreaterThan(2);
+    expect(saucerCatch - saucerEject).toBeLessThanOrEqual(1);
+    // `glowRadii` counts only what is drawn around the middle of the cup, wherever that is.
+    const { drawn } = play(FRAME_144_HZ, true, false, setup).presentation ?? {};
+    expect(Math.max(...(drawn?.glowRadii ?? []))).toBeGreaterThan(2.9 * BALL_RADIUS_M);
+  });
+});
+
 /**
- * Play the script with every serve at `spawn`, bare and presented in three ways, and expect
- * the same game each time. Prints how often the presented runs heard `cue`, and returns every
- * cue they heard, all alike.
+ * Play the script with `setup`, bare and presented in three ways, and expect the same game and
+ * the same cues on every step. Prints how often the presented runs heard `cue`, and returns how
+ * often they heard each kind.
  */
-function playedAlike(spawn: Vec2, cue: CueKind): Readonly<Record<CueKind, number>> {
-  const bare = play(FRAME_144_HZ, false, false, spawn);
+function playedAlike(setup: PlaySetup, cue: CueKind): Readonly<Record<CueKind, number>> {
+  const bare = play(FRAME_144_HZ, false, false, setup);
   expect(bare.drainCount).toBeGreaterThan(0);
   const runs = [
-    play(FRAME_144_HZ, true, false, spawn),
-    play(FRAME_60_HZ, true, false, spawn),
-    play(FRAME_144_HZ, true, true, spawn),
+    play(FRAME_144_HZ, true, false, setup),
+    play(FRAME_60_HZ, true, false, setup),
+    play(FRAME_144_HZ, true, true, setup),
   ];
   const heard = runs.map((run) => run.presentation?.cues[cue] ?? NaN);
   console.log(`[presentation] ${cue} cues heard: ${heard.join(", ")}`);
@@ -1112,6 +1324,8 @@ function playedAlike(spawn: Vec2, cue: CueKind): Readonly<Record<CueKind, number
   const cues = runs.map((run) => run.presentation?.cues);
   const [first] = cues;
   if (!first) throw new Error("nothing was presented");
+  const [heardFirst] = runs.map((run) => run.presentation?.heard);
+  for (const run of runs) expect(run.presentation?.heard).toEqual(heardFirst);
   expect(cues).toEqual([first, first, first]);
   return first;
 }
