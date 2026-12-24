@@ -61,7 +61,8 @@ export interface RecordingSet {
  *
  * Both are closed in code, so that no later run can write there by mistake (T-09-38). A new
  * set is added open, recorded once after the user has approved its table, and closed with
- * the commit that stores it.
+ * the commit that stores it. While it is open, no file of it may be in the repo
+ * (`replay-record.test.ts`).
  *
  * `v1.1` is the table the user approved on 2026-12-24, before the new targets.
  *
@@ -103,6 +104,11 @@ export const RECORDING_SETS: readonly RecordingSet[] = [
     ],
   },
 ];
+
+/** Every file of a whole set, by name. */
+export function recordingSetFiles(set: Pick<RecordingSet, "scenarios">): string[] {
+  return [...set.scenarios.map((name) => `${name}.txt`), "approved-table.jsonl"];
+}
 
 /**
  * The set to record. Throws, and lists the open sets, when `name` is missing, unknown, or

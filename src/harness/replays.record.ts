@@ -8,6 +8,7 @@ import {
   describeDifference,
   encodeRecording,
   openRecordingSet,
+  recordingSetFiles,
   requireSameRecording,
   type Recording,
 } from "./replay-record";
@@ -171,10 +172,7 @@ function recordedOn(): Record<string, string> {
 }
 
 /** Every file of a whole set, by name. */
-const SET_FILES: readonly string[] = [
-  ...SET.scenarios.map((name) => `${name}.txt`),
-  "approved-table.jsonl",
-];
+const SET_FILES: readonly string[] = recordingSetFiles(SET);
 
 // Outside every `describe`, so that it runs after a filtered run too (R2-IN-04).
 afterAll(() => {

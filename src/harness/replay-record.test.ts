@@ -8,6 +8,7 @@ import {
   describeDifference,
   encodeRecording,
   openRecordingSet,
+  recordingSetFiles,
   requireSameRecording,
   type Recording,
   type RecordingSet,
@@ -270,9 +271,48 @@ describe("the recording sets", () => {
     ]);
   });
 
-  it("none is open: what is stored was approved by the user", () => {
-    expect(RECORDING_SETS.filter((s) => !s.closed)).toEqual([]);
-    expect(() => openRecordingSet(undefined)).toThrow(/Open sets: none/);
+  // Nothing is stored without the user's approval. An open set is no fault: it has to be
+  // committed before it can be recorded (09-REVIEW WR-02).
+  describe("a closed set has all its files and no other, an open one has none", () => {
+    /** Every stored file, as `./recordings/<folder>/<file>`. Only the names are read. */
+    const STORED = Object.keys(import.meta.glob("./recordings/*/*"));
+
+    /** What is wrong with the files of `s`, or an empty list. */
+    const faults = (s: RecordingSet, stored: readonly string[] = STORED): string[] => {
+      const folder = `${s.folder.replace("src/harness/", "./")}/`;
+      const there = stored
+        .filter((path) => path.startsWith(folder))
+        .map((path) => path.slice(folder.length));
+      const wanted = s.closed ? recordingSetFiles(s) : [];
+      return [
+        ...wanted.filter((file) => !there.includes(file)).map((file) => `missing ${file}`),
+        ...there.filter((file) => !wanted.includes(file)).map((file) => `not allowed ${file}`),
+      ];
+    };
+
+    it.each(RECORDING_SETS)("$name", (s) => {
+      expect(faults(s)).toEqual([]);
+    });
+
+    it("control: a missing, a foreign and a too early file are each named", () => {
+      const s = set("v1.1-targets");
+      const at = "./recordings/v1.1-targets/";
+      expect(
+        faults(
+          s,
+          STORED.filter((path) => path !== `${at}game.txt`),
+        ),
+      ).toEqual(["missing game.txt"]);
+      expect(faults(s, [...STORED, `${at}ball-search.txt`])).toEqual([
+        "not allowed ball-search.txt",
+      ]);
+      const next = { ...s, name: "next", folder: "src/harness/recordings/next", closed: false };
+      expect(faults(next)).toEqual([]);
+      expect(faults(next, [...STORED, "./recordings/next/game.txt"])).toEqual([
+        "not allowed game.txt",
+      ]);
+      expect(faults({ ...next, closed: true })).toHaveLength(8);
+    });
   });
 
   it("each has a name and a folder of its own, and names only scenarios that exist", () => {
