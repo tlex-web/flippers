@@ -97,7 +97,7 @@ Settled during phase discussion, not blocking the roadmap:
 
 - Whether the new score scale needs a fresh high-score key: decide once mission points are set
 - Whether ball search should also run during live play (today only while tilted): only if the trap sweep cannot match v1.0
-- The 50% target in BALL-02 has not been shown to be reachable. On the v1.0 layout the candidate sizes clear 17 to 32%; with no slings at all they clear 63 to 78%
+- The 50% target in BALL-02 is met: on the table that ships, 83 of 152 flips from the root of the bat clear the slingshot (55%). On the v1.0 layout the candidate sizes cleared 17 to 32%
 
 ## Traceability
 

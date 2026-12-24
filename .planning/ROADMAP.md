@@ -205,6 +205,12 @@ Plans:
     - Two tests hold on to the table the user approved. Decide when planning how to explain a difference that one of them finds; never write over the nine recordings or `approved-table.jsonl`.
       - `replay-v11.test.ts` compares nine replays bit for bit. It fails when the path of a recorded ball changes. A new target in a place that no recorded ball reaches leaves it green, so a pass does not show that play is unchanged everywhere.
       - `approved-table.test.ts` compares every element of the approved table and every value in `src/game/tuning.ts`. New ones may be added. One that is moved, changed or missing fails and is named. It does not see the order of the elements, wall materials or `src/physics/constants.ts`.
+  - Look findings of `08-UI-REVIEW.md`, handed over from Phase 8. None was fixed there, because the user had approved the look. Settle them together with the look of the new targets and lights:
+    - UI-01: the ball save's kick fills the bar with the bats' color (`POST_BODY` equals `FLIPPER_BODY`), so it looks like a third bat. New in Phase 8: the fill is older, the bat-like shape is not.
+    - UI-02: the unlit bar (`SAVE_UNLIT`) is barely visible on the playfield. Older than Phase 8 (the color); the larger shape shows it more.
+    - UI-03: the lit bar's glow reaches the tips of the bats. Look at the glow's radius, not at the bar's place. New in Phase 8.
+    - UI-04: the highlight on the lit bar looks like a white streak along half its top edge. New in Phase 8 (older code, new shape).
+    - UI-05: the white stars compete with the smaller ball, most of all in small windows. Older than Phase 8 (the stars); the smaller ball made it worse.
 
 **Plans**: TBD
 **UI hint**: yes
@@ -226,6 +232,9 @@ Plans:
   - Write the saucer priority as one function now: lock before mission, with the lock never lit yet. The finale adds its own entry later, so cutting it changes nothing here.
   - Once mission points are set, the user decides whether the new score scale needs a fresh high-score key.
   - v1.0 review rows in reach: 06.4 WR-01 and IN-01 (bar row 2 below about 345 px), and the bar-hint check at 320 and 345 px from the 06.4.1.1 UI review.
+  - Look findings of `08-UI-REVIEW.md`, handed over from Phase 8. None was fixed there, because the user had approved the look:
+    - UI-06: short landscape windows leave a very small table: at 812 x 375 the canvas is 136 x 256 px and the ball about 7 px across. Older than Phase 8 (the layout is from 06.4); the smaller ball makes it matter more.
+    - UI-07: the developer readout (FPS, PHYS, KE) shows on the production page in side-panel layouts. Older than Phase 8.
 
 **Plans**: TBD
 **UI hint**: yes
