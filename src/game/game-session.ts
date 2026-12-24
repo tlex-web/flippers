@@ -314,7 +314,7 @@ export class GameSession implements RulesGate, RuleHooks {
   private prevPlungerPhase: PlungerPhase = "idle";
 
   /**
-   * Consecutive ticks the ball in play rested in PLUNGER_ZONE, counted on the
+   * Consecutive ticks the ball on the plunger rested in PLUNGER_ZONE, counted on the
    * step clock in `tick()` and reset on serve, re-serve and drain. Read only by
    * `isBallOnPlunger()` (06.4.1.1 D-10), never by the sim.
    */
@@ -671,11 +671,11 @@ export class GameSession implements RulesGate, RuleHooks {
     // shows the ball at rest, and counting that would reopen the rotation under
     // a ball that is leaving. So the rest test only counts once the plunger was
     // already idle on the previous step.
-    const resting =
-      phase === "idle" && this.prevPlungerPhase === "idle" && this.activeRestingInZone();
+    const ready = this.restsOnPlunger();
+    const resting = phase === "idle" && this.prevPlungerPhase === "idle" && ready;
     this.prevPlungerPhase = phase;
     // The bar hint's settle count (06.4.1.1 D-10); the skill-shot rest test above keeps its single-step test.
-    this.restSteps = this.activeRestingInZone() ? this.restSteps + 1 : 0;
+    this.restSteps = ready ? this.restSteps + 1 : 0;
     this.skill.update(phase, resting);
     // The chute-exit test of the save, on the ball of the turn. NaN never starts the timer.
     this.save.update(this.findBall(this.activeBallId)?.x ?? Number.NaN);
@@ -728,15 +728,7 @@ export class GameSession implements RulesGate, RuleHooks {
       this.stillSteps = 0;
       return;
     }
-    const balls = this.world.getBalls();
-    let b: BallState | undefined;
-    for (let i = 0; i < balls.length; i++) {
-      const c = balls[i];
-      if (c && c.id === this.active) {
-        b = c;
-        break;
-      }
-    }
+    const b = this.findBall(this.active);
     if (!b) {
       this.stillSteps = 0;
       return;
@@ -767,15 +759,14 @@ export class GameSession implements RulesGate, RuleHooks {
     this.searchKicks = 0;
   }
 
-  /** Whether the ball in play is resting in the plunger zone (false with no ball). */
-  private activeRestingInZone(): boolean {
-    if (this.active === NO_BALL) return false;
-    const balls = this.world.getBalls();
-    for (let i = 0; i < balls.length; i++) {
-      const b = balls[i];
-      if (b && b.id === this.active) return isRestingInZone(b, PLUNGER_ZONE);
-    }
-    return false;
+  /**
+   * Whether the ball with role `plunger` is resting in the plunger zone (false with no such
+   * ball). A ball that comes to rest there gets the role in `updateRoles()`, earlier in the
+   * same tick.
+   */
+  private restsOnPlunger(): boolean {
+    const b = this.findBall(this.ledger.firstWithRole("plunger"));
+    return b !== null && isRestingInZone(b, PLUNGER_ZONE);
   }
 
   /**
@@ -992,15 +983,15 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
-   * Whether the ball in play is ready on the plunger: it has rested in
+   * Whether the ball on the plunger is ready: it has rested in
    * PLUNGER_ZONE (the shared isRestingInZone test) for PLUNGER_HINT_SETTLE_STEPS
-   * consecutive ticks and still rests now; false with no ball. The settle rides
+   * consecutive ticks and still rests now; false with no ball there. The settle rides
    * out the bounce apexes of a weak-plunge fall-back (06.4.1.1-REVIEW CR-01).
    * Read-only; the bar hint reads it, and the count is never read by the sim
    * (06.4.1.1 D-01, D-02, D-10).
    */
   isBallOnPlunger(): boolean {
-    return this.restSteps >= PLUNGER_HINT_SETTLE_STEPS && this.activeRestingInZone();
+    return this.restSteps >= PLUNGER_HINT_SETTLE_STEPS && this.restsOnPlunger();
   }
 
   /** The tilt meter level (read-only; for tests and diagnosis). */

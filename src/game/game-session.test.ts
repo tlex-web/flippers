@@ -1703,7 +1703,7 @@ describe("GameSession ball save rules (plan 06-07 Task 2, PLSH-07, D-08, D-09, r
 describe("GameSession isBallOnPlunger (06.4.1.1 D-02, D-04)", () => {
   it("is false before onStart, even with a resting ball that carries the NO_BALL id (06.4.1.1-REVIEW IN-01)", () => {
     // Before onStart() no spy ball exists, so without this ball the loop in
-    // activeRestingInZone() falls through and the case never reached the
+    // findBall() falls through and the case never reached the
     // NO_BALL guard. -1 is the only id that can match activeBallId while no
     // ball is in play, so this resting ball at SPAWN pins the guard itself.
     const r = makeRig(NO_SAVE, [-1]);
