@@ -23,7 +23,21 @@ const PLACES = {
   plunger: PLUNGER_REST,
   /** In the open field between the slings, with nothing but stars around it. */
   field: { x: 1.45, y: 4.45 },
+  /** Against the wall in the place of the middle drop target. */
+  bank: { x: 0.1, y: 2.51 },
 };
+
+/**
+ * What a frame reads of the new targets when nothing moves: the plate at an angle in turns
+ * and a bank that stands. A renderer from before Phase 9 ignores it.
+ */
+function resting(turns = 0.5) {
+  return {
+    getSpinnerAngle: () => turns,
+    getPreviousSpinnerAngle: () => turns,
+    isTargetUp: () => true,
+  };
+}
 
 /**
  * The plate at an angle in turns, with its bolt lit or not. With `outline` it is the picture
@@ -36,8 +50,8 @@ function plate(turns, lit = false, outline = null) {
     balls: ["plunger"],
     lit: lit ? [9] : [], // LAMP_SPINNER
     frame: () => ({
-      targets: { getSpinnerAngle: () => turns, getPreviousSpinnerAngle: () => turns },
-      movingParts: { spinnerOutline: () => outline ?? 0 },
+      targets: resting(turns),
+      movingParts: { spinnerOutline: () => outline ?? 0, targetOut: () => 1 },
       reducedMotion: outline !== null,
     }),
   };
@@ -49,6 +63,50 @@ function plate(turns, lit = false, outline = null) {
  */
 function lanes(lit) {
   return { ...plate(0.5), sizes: [WIDE, NARROW, SMALL], lit };
+}
+
+/**
+ * From Phase 9 on (09-14): the drop bank through the game's own classes. `fallen` is hit, one
+ * step apart, and the picture is taken `steps` fixed steps after the last hit. With `rise`
+ * they stand again since that many steps instead.
+ */
+function bank(fallen, { steps = 60, rise = null, calm = false, balls = ["plunger"] } = {}) {
+  return {
+    later: true,
+    sizes: [WIDE, NARROW, SMALL],
+    balls,
+    lit: [],
+    async frame(world) {
+      const { MovingParts } = await import("/src/render/moving-parts.ts");
+      const { FlashTracker, maxElementId } = await import("/src/render/flash.ts");
+      const { EffectsTracker } = await import("/src/render/effects.ts");
+      const { CueFeedback, CueQueue } = await import("/src/app/cue-queue.ts");
+      const { ballMass } = await import("/src/physics/constants.ts");
+      const elements = world.getElements();
+      const down = new Set();
+      const targets = { ...resting(), isTargetUp: (id) => !down.has(id) };
+      const flash = new FlashTracker(maxElementId(elements));
+      const effects = new EffectsTracker(elements);
+      const feedback = new CueFeedback(new CueQueue(), flash, effects);
+      const parts = new MovingParts({ ...targets, isSpinnerMoving: () => false }, elements);
+      const step = () => {
+        parts.update();
+        effects.tick();
+        flash.tick();
+      };
+      for (const id of fallen) {
+        down.add(id);
+        feedback.onTarget(id, 6 * ballMass(BALL_RADIUS_M), 0.07, 2.28 + (id - 720) * 0.23);
+        step();
+      }
+      for (let i = 0; i < steps; i++) step();
+      if (rise !== null) {
+        down.clear();
+        for (let i = 0; i <= rise; i++) step();
+      }
+      return { targets, movingParts: parts, flash, effects, reducedMotion: calm };
+    },
+  };
 }
 
 /**
@@ -74,6 +132,17 @@ const SCENES = {
   "lamps-dark": lanes([]),
   spinner: lanes([9, 11]),
   "lamps-orbits": lanes([9, 10, 11]),
+  // From Phase 9 on: the drop bank (09-14).
+  "bank-up": bank([]),
+  "bank-one-down": bank([721]),
+  "bank-top-down": bank([720]),
+  "bank-empty": bank([720, 721, 722]),
+  "bank-hit": bank([721], { steps: 0 }),
+  "bank-sliding": bank([721], { steps: 6 }),
+  "bank-flash-late": bank([721], { steps: 12 }),
+  "bank-rising": bank([720, 721, 722], { rise: 3 }),
+  "bank-hit-calm": bank([721], { steps: 1, calm: true }),
+  "bank-ball": bank([721], { balls: ["bank"] }),
   "orbit-award": {
     ...lanes([10]),
     // The glint and motes of an orbit up the left lane, 12 steps (0.1 s) after the award.
@@ -116,6 +185,7 @@ async function draw(scene, width, height) {
       postAge: () => scene.postAge ?? -1,
     },
     flash: null,
+    targets: resting(),
     alpha: 0,
     ...(await scene.frame?.(world)),
   });
