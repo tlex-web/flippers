@@ -1,6 +1,7 @@
 /**
- * Exact replay recordings: text in and out, and the bit-for-bit comparison
- * (MAINT-01/MAINT-02, plan 07-01). Pure: this file never touches the disk.
+ * Exact replay recordings: text in and out, the bit-for-bit comparison (MAINT-01/MAINT-02,
+ * plan 07-01), and which sets of recordings there are (09-22). Pure: this file never
+ * touches the disk.
  *
  * Format: `# key=value` header lines, then one line per row with comma-separated
  * cells. A cell is the shortest decimal that reads back as the same double, `-0`
@@ -10,6 +11,8 @@
  * Nothing here is lenient. A missing, cut-off or malformed recording throws, so
  * a comparison can never pass because there was nothing to compare.
  */
+
+import { TABLE_SPEC, V11_TABLE_SPEC, type TableSpec } from "../table/spec";
 
 /** One stored replay: named columns of doubles, one row per recorded step. */
 export interface Recording {
@@ -33,11 +36,89 @@ export interface RecordingDifference {
   readonly fields: readonly FieldDifference[];
 }
 
-/** What every v1.1 recording is made on. `ballRadius` is the ball of the table that ships. */
+/** What the recordings of every set are made on. `ballRadius` is the ball of the table that ships. */
 export const V11_META = { planck: "1.5.1", vite: "8.4.5", ballRadius: "0.1" } as const;
 
 /** The header keys every recording must name, besides scenario, rows and columns. */
 export const REQUIRED_META = ["planck", "vite", "node", "ballRadius"] as const;
+
+/** A folder of recordings, and what `replays.record.ts` may write there. */
+export interface RecordingSet {
+  /** What `REPLAY_SET` has to say to record it. */
+  readonly name: string;
+  /** From the root of the repo. */
+  readonly folder: string;
+  /** A closed set is what the user approved: nothing is ever added to it. */
+  readonly closed: boolean;
+  /** The table its scenarios play and its `approved-table.jsonl` describes. */
+  readonly table: TableSpec;
+  /** Names in `REPLAY_SCENARIOS` or `TARGET_SCENARIOS`, one recording each. */
+  readonly scenarios: readonly string[];
+}
+
+/**
+ * Every set the recorder knows (09 D-28).
+ *
+ * `v1.1` is the table the user approved on 2026-12-24, before the new targets. It is closed
+ * in code, so that no later run can write there by mistake (T-09-38).
+ *
+ * `v1.1-targets` is the table that ships, with every part and rule of Phase 9. It leaves
+ * out the proof box and the v1.0 pocket (`ball-search`), which do not depend on them. Record
+ * it once, after the user has approved the full table, and close it with that commit.
+ */
+export const RECORDING_SETS: readonly RecordingSet[] = [
+  {
+    name: "v1.1",
+    folder: "src/harness/recordings/v1.1",
+    closed: true,
+    table: V11_TABLE_SPEC,
+    scenarios: [
+      "game",
+      "proof-box-loop",
+      "flipper-loop",
+      "plunger-steps",
+      "nudge",
+      "ball-search",
+      "sling-threshold",
+      "proof-box-flippers",
+      "soak-cases",
+    ],
+  },
+  {
+    name: "v1.1-targets",
+    folder: "src/harness/recordings/v1.1-targets",
+    closed: false,
+    table: TABLE_SPEC,
+    scenarios: [
+      "game",
+      "flipper-loop",
+      "plunger-steps",
+      "nudge",
+      "sling-threshold",
+      "soak-cases",
+      "full-table",
+    ],
+  },
+];
+
+/**
+ * The set to record. Throws, and lists the open sets, when `name` is missing, unknown, or
+ * names a closed set.
+ */
+export function openRecordingSet(
+  name: string | undefined,
+  sets: readonly RecordingSet[] = RECORDING_SETS,
+): RecordingSet {
+  const set = sets.find((s) => s.name === name);
+  if (set && !set.closed) return set;
+  const open = sets.filter((s) => !s.closed).map((s) => s.name);
+  const why = set
+    ? `the set "${set.name}" is closed, nothing is written there any more`
+    : name
+      ? `there is no set "${name}"`
+      : "REPLAY_SET is missing";
+  throw new Error(`recorder: ${why}. Open sets: ${open.join(", ") || "none"}`);
+}
 
 /** Header keys that come from the recording itself, not from `meta`. */
 const OWN_KEYS: readonly string[] = ["scenario", "rows", "columns"];

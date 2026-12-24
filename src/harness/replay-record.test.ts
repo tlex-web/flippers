@@ -1,17 +1,24 @@
 import { describe, expect, it } from "vitest";
 
+import { TABLE_SPEC, V11_TABLE_SPEC } from "../table/spec";
 import {
+  RECORDING_SETS,
   compareRecording,
   decodeRecording,
   describeDifference,
   encodeRecording,
+  openRecordingSet,
   type Recording,
+  type RecordingSet,
 } from "./replay-record";
+import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
 
 /**
  * Proof that the v1.0 comparison can fail (MAINT-02, plan 07-01): one double
  * away, a sign of zero, a missing or extra row, a renamed column and an empty
  * recording are each caught.
+ *
+ * And which sets the recorder may write (09-22, D-28, T-09-38).
  */
 
 const META = { planck: "1.5.0", vite: "8.1.4", node: "v0", ballRadius: "0.2" };
@@ -199,5 +206,59 @@ describe("describeDifference", () => {
     expect(text).toContain("row 2");
     expect(text).toContain("a: recorded 0, now -0");
     expect(text).toContain("b: recorded 3, now 4");
+  });
+});
+
+describe("the recording sets", () => {
+  const set = (name: string): RecordingSet => {
+    const found = RECORDING_SETS.find((s) => s.name === name);
+    if (!found) throw new Error(`no set ${name}`);
+    return found;
+  };
+
+  it("v1.1 is closed and holds the nine replays of the approved table", () => {
+    const { closed, folder, table, scenarios } = set("v1.1");
+    expect(closed).toBe(true);
+    expect(folder).toBe("src/harness/recordings/v1.1");
+    expect(table).toBe(V11_TABLE_SPEC);
+    expect(scenarios).toEqual(REPLAY_SCENARIOS.map((s) => s.name));
+    expect(() => openRecordingSet("v1.1")).toThrow(/"v1\.1" is closed.*Open sets: /);
+  });
+
+  it("v1.1-targets plays the table that ships, with the full-table game", () => {
+    const { folder, table, scenarios } = set("v1.1-targets");
+    expect(folder).toBe("src/harness/recordings/v1.1-targets");
+    expect(table).toBe(TABLE_SPEC);
+    expect(scenarios).toEqual([
+      "game",
+      "flipper-loop",
+      "plunger-steps",
+      "nudge",
+      "sling-threshold",
+      "soak-cases",
+      "full-table",
+    ]);
+  });
+
+  it("each has a name and a folder of its own, and names only scenarios that exist", () => {
+    const known = [...REPLAY_SCENARIOS, ...TARGET_SCENARIOS].map((s) => s.name);
+    expect(new Set(RECORDING_SETS.map((s) => s.name)).size).toBe(RECORDING_SETS.length);
+    expect(new Set(RECORDING_SETS.map((s) => s.folder)).size).toBe(RECORDING_SETS.length);
+    for (const { scenarios } of RECORDING_SETS)
+      expect(known).toEqual(expect.arrayContaining([...scenarios]));
+  });
+
+  it("only an open set can be picked, and the error lists the open ones", () => {
+    const closed = { ...set("v1.1"), name: "old" };
+    const open = { ...set("v1.1-targets"), name: "new", closed: false };
+    const sets = [closed, open];
+    expect(openRecordingSet("new", sets)).toBe(open);
+    expect(() => openRecordingSet(undefined, sets)).toThrow(
+      "recorder: REPLAY_SET is missing. Open sets: new",
+    );
+    expect(() => openRecordingSet("", sets)).toThrow(/REPLAY_SET is missing/);
+    expect(() => openRecordingSet("New", sets)).toThrow(/no set "New". Open sets: new/);
+    expect(() => openRecordingSet("old", sets)).toThrow(/"old" is closed.*Open sets: new/);
+    expect(() => openRecordingSet("old", [closed])).toThrow(/Open sets: none/);
   });
 });

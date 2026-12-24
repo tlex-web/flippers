@@ -2,24 +2,35 @@ import { describe, expect, it, vi } from "vitest";
 
 import { BALL_RADIUS_M } from "../physics/constants";
 import { encodeApprovedTable, tableParts } from "./approved-table";
-import { V11_META, compareRecording, describeDifference, encodeRecording } from "./replay-record";
-import { REPLAY_SCENARIOS } from "./replay-scenarios";
+import {
+  V11_META,
+  compareRecording,
+  describeDifference,
+  encodeRecording,
+  openRecordingSet,
+} from "./replay-record";
+import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
 
 /**
- * Writes the v1.1 recordings and the approved table (`approved-table.ts`) if they do
- * not exist yet. Only `npm run record:replays` runs this file
+ * Writes one set of recordings and the table they were made on (`approved-table.ts`), as
+ * far as its files do not exist yet. Only `npm run record:replays` runs this file
  * (`vitest.record.config.ts`); no ordinary test run includes it.
+ *
+ * `REPLAY_SET` names the set (`RECORDING_SETS`, 09 D-28). Without a name, with an unknown
+ * one or with a closed set the run ends before it touches a file.
+ *
+ * Record a set once, from a clean checkout, after the user has approved the table by
+ * playing it. This file cannot check that. It does refuse other packages or another ball
+ * than `V11_META` names.
  *
  * It never overwrites: an existing file is kept as it is, because these files are
  * the reference that later changes are judged against. A scenario is written only
  * after it gave the same rows at every one of its render rates.
  *
- * It also refuses to record on other packages or another ball than v1.1 has. It
- * cannot see a change to the game itself, so record only a table that the user has
- * approved, once, from a clean checkout.
- *
  * A trial run writes to the folder named in `REPLAY_TRIAL_FOLDER` instead. That
- * folder must lie outside the repo, so a trial can never leave a recording here.
+ * folder must lie outside the repo, so a trial can never leave a recording here:
+ *
+ *   REPLAY_SET=v1.1-targets REPLAY_TRIAL_FOLDER=<folder> npm run record:replays
  *
  * The v1.0 set in `recordings/v1.0` is never written by this file. To replay it,
  * check out commit ec3f8e2 with its own packages (`npm ci`) and run its
@@ -52,10 +63,13 @@ const proc = (globalThis as unknown as { process: ProcessLike }).process;
 const fs = proc.getBuiltinModule("node:fs");
 const paths = proc.getBuiltinModule("node:path");
 
+/** What this run records. Throws unless `REPLAY_SET` names an open set. */
+const SET = openRecordingSet(proc.env.REPLAY_SET);
+
 /** Where this run writes. Throws when a trial folder lies in the repo (Vitest runs at its root). */
 function targetFolder(): string {
   const trial = proc.env.REPLAY_TRIAL_FOLDER;
-  if (trial === undefined) return "src/harness/recordings/v1.1";
+  if (trial === undefined) return SET.folder;
   const folder = paths.resolve(trial);
   const fromRepo = paths.relative(paths.resolve("."), folder);
   // Another drive has no relative path on Windows, so `relative` returns an absolute one.
@@ -75,8 +89,8 @@ function installedVersion(name: string): string {
   return manifest.version;
 }
 
-/** What this run would record on. Throws unless the packages and the ball are v1.1's. */
-function v11Meta(): Record<string, string> {
+/** What this run would record on. Throws unless the packages and the ball are `V11_META`'s. */
+function recordedOn(): Record<string, string> {
   const meta = {
     planck: installedVersion("planck"),
     vite: installedVersion("vite"),
@@ -85,30 +99,32 @@ function v11Meta(): Record<string, string> {
   for (const key of ["planck", "vite", "ballRadius"] as const) {
     if (meta[key] !== V11_META[key]) {
       throw new Error(
-        `refusing to record v1.1 play: ${key} is ${meta[key]}, v1.1 has ${V11_META[key]}`,
+        `refusing to record ${SET.name}: ${key} is ${meta[key]}, expected ${V11_META[key]}`,
       );
     }
   }
   return { planck: meta.planck, vite: meta.vite, node: proc.version, ballRadius: meta.ballRadius };
 }
 
-describe("record the missing v1.1 replays", () => {
-  for (const scenario of REPLAY_SCENARIOS) {
-    it(scenario.name, () => {
+describe(`record the missing replays of ${SET.name}`, () => {
+  for (const name of SET.scenarios) {
+    it(name, () => {
+      const scenario = [...REPLAY_SCENARIOS, ...TARGET_SCENARIOS].find((s) => s.name === name);
+      if (!scenario) throw new Error(`${SET.name}: there is no scenario "${name}"`);
       const path = `${FOLDER}/${scenario.name}.txt`;
       if (fs.existsSync(path)) {
         console.log(`kept ${scenario.name}`);
         return;
       }
-      const meta = v11Meta();
+      const meta = recordedOn();
       const { columns } = scenario;
       const [firstHz, ...otherHz] = scenario.cadences;
       if (firstHz === undefined) throw new Error(`${scenario.name} has no cadence`);
-      const rows = scenario.run(1000 / firstHz);
+      const rows = scenario.run(1000 / firstHz, SET.table);
       for (const hz of otherHz) {
         const diff = compareRecording(
           { columns, rows },
-          { columns, rows: scenario.run(1000 / hz) },
+          { columns, rows: scenario.run(1000 / hz, SET.table) },
         );
         expect(diff && describeDifference(scenario.name, hz, diff)).toBeNull();
       }
@@ -126,15 +142,15 @@ describe("record the missing v1.1 replays", () => {
   }
 });
 
-describe("store the approved table if it is missing", () => {
+describe(`store the table of ${SET.name} if it is missing`, () => {
   it("elements and rule values", () => {
     const path = `${FOLDER}/approved-table.jsonl`;
     if (fs.existsSync(path)) {
       console.log("kept approved-table");
       return;
     }
-    v11Meta();
-    const text = encodeApprovedTable({ ballRadius: BALL_RADIUS_M, parts: tableParts() });
+    recordedOn();
+    const text = encodeApprovedTable({ ballRadius: BALL_RADIUS_M, parts: tableParts(SET.table) });
     fs.mkdirSync(FOLDER, { recursive: true });
     fs.writeFileSync(path, text, { flag: "wx" });
     console.log(`wrote ${path}`);
