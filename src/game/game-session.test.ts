@@ -2020,6 +2020,83 @@ describe("GameSession ball list (09-12, D-20)", () => {
 });
 
 /**
+ * What the list is for: more than one ball (09 D-20). The game never feeds a second ball, so
+ * these cases call the session's private `feedBall()` to get one.
+ */
+describe("GameSession with a second ball in the list (09-12, D-20)", () => {
+  const SECOND_ID = FIRST_ID + 1;
+
+  /** A started game with two balls, both at x 0 and y 0, clear of the chute after a tick. */
+  function twoBalls(options: GameSessionOptions = NO_SAVE): Rig {
+    const r = makeRig(options);
+    r.session.onStart();
+    (r.session as unknown as { feedBall(): void }).feedBall();
+    expect(r.session.getBallCount()).toBe(2);
+    return r;
+  }
+
+  const removed = (r: Rig): BallId[] => r.calls.flatMap((c) => (c.op === "remove" ? [c.id] : []));
+
+  it("the turn goes on while a ball is left and ends with the last one", () => {
+    const r = twoBalls();
+    r.step(drainOf(FIRST_ID));
+    expect(r.session.getState()).toBe("playing");
+    expect(r.session.getBallCount()).toBe(1);
+    expect(r.session.getDrainCount()).toBe(1);
+    r.step(drainOf(SECOND_ID));
+    expect(r.session.getState()).toBe("bonus");
+    expect(r.session.getBallCount()).toBe(0);
+    expect(r.session.getDrainCount()).toBe(2);
+    expect(r.session.getBall()).toBe(1);
+  });
+
+  it("two drains in one step are handled in ascending id, whatever the order of the contacts", () => {
+    const r = twoBalls();
+    r.step(drainOf(SECOND_ID), drainOf(FIRST_ID), drainOf(SECOND_ID));
+    expect(removed(r)).toEqual([FIRST_ID, SECOND_ID]);
+    expect(r.session.getDrainCount()).toBe(2);
+    expect(r.session.getState()).toBe("bonus");
+  });
+
+  it("activeBallId is the ball on the plunger, else the one that came first", () => {
+    const r = twoBalls();
+    expect(r.session.activeBallId).toBe(FIRST_ID);
+    r.tick(1); // both clear the chute
+    expect(r.session.activeBallId).toBe(FIRST_ID);
+    (r.session as unknown as { feedBall(): void }).feedBall();
+    expect(r.session.activeBallId).toBe(SECOND_ID + 1);
+    r.step(drainOf(FIRST_ID), drainOf(SECOND_ID + 1));
+    expect(r.session.activeBallId).toBe(SECOND_ID);
+  });
+
+  it("the grace of a kickback is for the ball that was kicked", () => {
+    const r = twoBalls({});
+    r.tick(1); // the save starts
+    expect(r.session.trySave(SECOND_ID)).toBe(true);
+    r.step(drainOf(FIRST_ID));
+    expect(r.session.getReserveCount()).toBe(0);
+    expect(r.session.getBallCount()).toBe(1);
+    r.step(drainOf(SECOND_ID));
+    expect(r.session.getReserveCount()).toBe(1);
+    expect(r.session.getState()).toBe("playing");
+  });
+
+  it("the ball search kicks both and gives both up in one step", () => {
+    const r = twoBalls();
+    nudgeTimes(r, 4);
+    expect(r.session.getState()).toBe("tilted");
+    const mark = r.impulses.length;
+    r.tick(BALL_SEARCH_STEPS);
+    expect(r.impulses.slice(mark).map((i) => i.id)).toEqual([FIRST_ID, SECOND_ID]);
+    r.tick(BALL_SEARCH_KICKS * BALL_SEARCH_STEPS);
+    r.step();
+    expect(removed(r)).toEqual([FIRST_ID, SECOND_ID]);
+    expect(r.session.getGiveUpCount()).toBe(2);
+    expect(r.session.getState()).toBe("bonus");
+  });
+});
+
+/**
  * The rules of the new targets, told by the session (plan 09-06): six direct
  * calls, each in the step it happens and after the session's own work, so that a rule
  * never reacts a step late.

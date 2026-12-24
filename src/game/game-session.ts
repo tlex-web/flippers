@@ -65,7 +65,7 @@
  * `"tilted"`, a ball can come to rest where nothing on a dead table frees it
  * (on v1.0's table a dead bat's hinge pocket or a bumper apex), and `onStart()` is
  * refused while tilted, so the game would hang. The last thing `tick()` does is
- * `ballSearch()`: once the active ball has been still (speed below
+ * `ballSearch()`: once the ball has been still (speed below
  * `BALL_SEARCH_SPEED_EPS`) outside `PLUNGER_ZONE` for `ballSearchSteps`
  * consecutive steps (default `BALL_SEARCH_STEPS`), it gets one
  * `BALL_SEARCH_KICK_SPEED` kick, horizontally toward `PLAYFIELD_CENTER_X`
@@ -86,9 +86,15 @@
  * never from a positional `y > DRAIN_Y` test: the plunger rest position lies
  * BELOW the drain line, so a positional check mistakes the parked ball for a
  * drained one and respawns it every frame (03-REVIEW CR-01). The bus listener
- * only records the drained id; `service()` removes it after the batch has been
+ * only reports the ball to the ledger; `service()` removes it after the batch has been
  * delivered and, once the bonus tally ends, serves the next ball
  * (remove-then-add, so at most one ball ever exists).
+ *
+ * Ball list (09 D-20): which balls are on the table and which of them is on the plunger
+ * stands in one `BallLedger`. `feedBall()` puts a ball in, `service()` takes it out, and
+ * `tick()` keeps the roles up to date; everything else asks the list. The turn ends when the
+ * list is empty. The rules feed one ball at a time. A ball that somebody else puts on the
+ * table (the `nudge` replay does) is not listed: only a nudge moves it.
  *
  * The score is always an exact, non-negative integer: anything that is not a
  * non-negative safe integer is ignored, and the sum saturates at
@@ -114,8 +120,8 @@
  *
  * Ball save (PLSH-07, D-08..D-10): the session composes a pure `BallSave`
  * (window `GameSessionOptions.ballSaveSteps`, default `BALL_SAVE_STEPS`; 0
- * disables it). Every serve arms it; `tick()` feeds it the active ball's x, so
- * the timer starts on the chute exit. While it runs, a drain of the active ball
+ * disables it). Every serve arms it; `tick()` feeds it the ball's x, so
+ * the timer starts on the chute exit. While it runs, a drain of a tracked ball
  * is a backstop save: the ball is removed and a new one served to the plunger
  * through the private `reServe()`, with the same ball number, state playing
  * and the flippers on. That is the same ball (research A3): the bonus
@@ -281,8 +287,6 @@ export class GameSession implements RulesGate, RuleHooks {
   private score = 0;
   private ball = 0;
   private played = false;
-  private active: BallId = NO_BALL;
-
   /** The balls the session has fed and not yet lost, with their roles (09 D-20). */
   private readonly ledger = new BallLedger();
 
@@ -557,7 +561,6 @@ export class GameSession implements RulesGate, RuleHooks {
     this.lastSkillStep = -1;
     if (this.state === "tilted") this.tally.markForfeit();
     else this.tally.snapshot(this.bonusCounters);
-    this.active = NO_BALL;
     this.restSteps = 0;
     this.bonusStartStep = this.step;
     this.bonusEndsAt = this.step + bonusDurationSteps(this.tally.rows, this.tally.forfeit);
@@ -629,7 +632,6 @@ export class GameSession implements RulesGate, RuleHooks {
       if (this.newBest) this.newBestCount++;
       this.gameOverStep = this.step;
       this.state = "game-over";
-      this.active = NO_BALL;
       this.flippers.setEnabled(false);
       this.skill.disarm();
       this.save.disarm();
@@ -688,7 +690,7 @@ export class GameSession implements RulesGate, RuleHooks {
    * Advance the session clock by one fixed step, decay the tilt meter, step
    * the skill shot with the plunger phase (read after `plunger.applyEdges`, so
    * a press on this step freezes the lane shown on this step) and step the ball
-   * save with the active ball's x (the chute-exit test), then run the tilted
+   * save with the x of `activeBallId` (the chute-exit test), then run the tilted
    * ball search (`ballSearch()`, last, so its kick lands between steps). Call
    * once per fixed step, after the game edges.
    * It also counts the ball's consecutive resting steps for `isBallOnPlunger()`.
@@ -1149,10 +1151,8 @@ export class GameSession implements RulesGate, RuleHooks {
     this.bonusCounters.reset();
     this.skipRequested = false;
     this.resetSearch();
-    this.restSteps = 0;
     this.state = "playing";
-    this.active = this.world.addBall(this.spawn);
-    this.ledger.add(this.active, "plunger");
+    this.feedBall();
     this.flippers.setEnabled(true);
     this.skill.arm();
     this.save.arm();
@@ -1160,18 +1160,25 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
-   * Re-serve the same ball after a backstop save: only a new ball at the spawn,
-   * made active. State stays playing and the flippers stay on; the counters,
+   * Re-serve the same ball after a backstop save: only a new ball at the spawn.
+   * State stays playing and the flippers stay on; the counters,
    * inlane flags and tilt meter are untouched and the save is not re-armed
    * (research A3). The skill shot is disarmed, so the same ball never gets a
    * second attempt (06-REVIEW IN-04).
    */
   private reServe(): void {
-    this.restSteps = 0;
-    this.active = this.world.addBall(this.spawn);
-    this.ledger.add(this.active, "plunger");
+    this.feedBall();
     this.skill.disarm();
     this.targets?.onReServe();
+  }
+
+  /**
+   * Put one ball on the plunger and into the ledger: the only way a ball of the game gets on
+   * the table. What a new turn resets is up to `serveBall()`.
+   */
+  private feedBall(): void {
+    this.restSteps = 0;
+    this.ledger.add(this.world.addBall(this.spawn), "plunger");
   }
 
   /** Clear the tilt meter and the WARNING window (a new ball or a new game). */
