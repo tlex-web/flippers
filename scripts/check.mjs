@@ -137,6 +137,7 @@ const CHECKS = {
       "pads",
       "orbit-shots",
       "plunge-guide",
+      "saucer",
       "replay-v11",
       "approved-table",
     ],

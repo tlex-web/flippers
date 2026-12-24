@@ -21,14 +21,12 @@ import {
   type ElementSpec,
   type TableSpec,
 } from "../table/spec";
-import { BallPaths } from "./ball-paths";
 import type { GameSessionOptions, SessionTargets } from "./game-session";
 import { TableTargets } from "./table-targets";
 import {
   BANK_CLEARANCE_M,
   NUDGE_COOLDOWN_STEPS,
   ORBIT_POINTS,
-  SAUCER_EJECT_SPEED,
   SAUCER_POINTS,
   SPINNER_LIT_POINTS,
   SPINNER_LIT_STEPS,
@@ -43,7 +41,8 @@ import {
  * ball-paths.test.ts. The orbits (plan 09-06 Task 2, ORB-01) are driven the same way,
  * with bat, bumper and sling contacts on a real bus. The drop bank (plan 09-09, TARG-01)
  * gets its hits on the same bus, on the shipped table with the bank added. The saucer (plan
- * 09-16, SCOOP-01) is tested with balls placed by hand and then in the real game.
+ * 09-16, SCOOP-01) is tested with balls placed by hand and then in the real game. What it
+ * catches off a bat, and where varied ejects go, is in src/harness/saucer.test.ts (09-18).
  */
 
 const LINE_Y = 1.6;
@@ -1634,67 +1633,6 @@ describe("the saucer in a real game (09-16, SCOOP-01)", () => {
 
   const ABOVE_CUP: Vec2 = { x: 1.45, y: 4.2 };
   const STILL: Vec2 = { x: 0, y: 0 };
-
-  /**
-   * Where 11 ejects from `from` at `v` m/s go, at angles up to 10 degrees around level
-   * (D-17): the first bat they touch, the drain, or back over the cup.
-   */
-  function ejects(from: Vec2, v: number) {
-    const met = { leftBat: 0, rightBat: 0, drain: 0, back: 0 };
-    for (let a = -5; a <= 5; a++) {
-      const angle = (2 * a * Math.PI) / 180;
-      const world = new PlanckWorld({ table: TABLE_SPEC });
-      for (const { id } of world.getFlippers()) world.setFlipperMotor(id, -1);
-      const id = world.addBall(from);
-      world.holdBall(id, from.x, from.y);
-      for (let i = 0; i < 30; i++) world.step(FIXED_DT); // the bats come to rest
-      world.drainEvents();
-      world.releaseBall(id, -v * Math.cos(angle), v * Math.sin(angle));
-      const ball = world.getBalls()[0];
-      if (!ball) throw new Error("the ball vanished");
-      const paths = new BallPaths();
-      let outside = false;
-      let end: keyof typeof met | null = null;
-      for (let i = 0; end === null; i++) {
-        if (i >= 1200) throw new Error("the ball met nothing within 10 s");
-        paths.update(world.getBalls());
-        world.step(FIXED_DT);
-        for (const e of world.drainEvents()) {
-          if (e.elementKind === "drain") end ??= "drain";
-          if (e.elementKind === "flipper") end ??= e.elementId === 0 ? "leftBat" : "rightBat";
-        }
-        if (outside && paths.distanceTo(ball, from) <= CUP.radius) end ??= "back";
-        outside ||= Math.hypot(ball.x - from.x, ball.y - from.y) > CUP.radius + ball.radius;
-      }
-      met[end]++;
-    }
-    return met;
-  }
-
-  /** The 11 speeds of an eject, in percent of the planned one. With 11 angles each: 121. */
-  const SPEEDS = Array.from({ length: 11 }, (_, i) => 80 + 4 * i);
-
-  it.each(SPEEDS)(
-    "at %d%% of the shipped eject all 11 angles meet the left bat first",
-    (percent) => {
-      expect(ejects(RESERVED_SPACE.saucer.center, (SAUCER_EJECT_SPEED * percent) / 100)).toEqual({
-        leftBat: 11,
-        rightBat: 0,
-        drain: 0,
-        back: 0,
-      });
-    },
-  );
-
-  // Measured with the ball that ships. A 0.09 m ball meets a bat every time from there.
-  it.runIf(BALL_RADIUS_M === 0.1)(
-    "control: from y 4.35 at 1 m/s some of them drain without a bat",
-    () => {
-      const drains = [0.96, 1, 1.04].map((v) => ejects({ x: 1.45, y: 4.35 }, v).drain);
-      console.info(`[saucer] control, drained without a bat, by speed: ${drains.join(" ")}`);
-      expect(Math.max(...drains)).toBeGreaterThan(0);
-    },
-  );
 
   it("one catch raises the score by exactly 2,500, and the ball is held until the eject", () => {
     const g = makeGame(ABOVE_CUP);
