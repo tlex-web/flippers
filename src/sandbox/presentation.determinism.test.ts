@@ -283,7 +283,7 @@ function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?
         )
       : null;
   const lamps = presented ? new LampTracker(reactive, session, targets) : null;
-  const movingParts = presented ? new MovingParts(targets) : null;
+  const movingParts = presented ? new MovingParts(targets, world.getElements()) : null;
   const fake = presented ? new FakeAudioContext() : null;
   const audio = fake ? new AudioEngine(() => fake, mulberry32(0x0506)) : null;
   // The first trusted gesture, before the first frame.

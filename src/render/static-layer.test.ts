@@ -30,9 +30,12 @@ import {
   SLING_RUBBER,
   SPINNER_PLATE,
   STAR,
+  TARGET_SLOT,
+  TARGET_SLOT_RIM,
   VIGNETTE_CLEAR,
   VIGNETTE_EDGE,
   WALL,
+  WALL_GLOW,
 } from "./palette";
 import * as palette from "./palette";
 import {
@@ -361,7 +364,60 @@ describe("bakeStatic depth (PLSH-03)", () => {
     expect(ids).toEqual(elements.filter(isBaked).map((el) => el.id));
   });
 
-  it("draws a target with the wall's line, and nothing for an orbit or a saucer (09-05)", () => {
+  it("bakes the slot of each target: its own outline, dark, with a rim inside it (09-14, 09 D-22)", () => {
+    const { rec } = bake();
+    const targets = ofKind("target");
+    expect(targets.map((el) => el.id)).toEqual([720, 721, 722]);
+    for (const el of targets) {
+      const [hole, ...more] = drawsOf(rec, el, "fill");
+      expect(more).toHaveLength(0);
+      expect(hole?.state.props.get("fillStyle")).toBe(TARGET_SLOT);
+      expect(hole?.state.props.get("globalAlpha")).toBe(1);
+      const [rim, ...others] = drawsOf(rec, el, "stroke");
+      expect(others).toHaveLength(0); // no neon line, no shadow
+      expect(rim?.state.props.get("strokeStyle")).toBe(TARGET_SLOT_RIM);
+      expect(rim && hole && rim.index > hole.index).toBe(true);
+      // 0.014 m of the line show: the clip to the outline cuts off its outer half, so
+      // that nothing is drawn beyond the front at x 0.07.
+      expect(rim?.state.props.get("lineWidth")).toBe(0.028);
+      const between = rec.log.slice((hole?.index ?? 0) + 1, rim?.index);
+      expect(between.filter((e) => e.kind === "call").map((e) => e.name)).toEqual(["save", "clip"]);
+      const after = rec.log.slice((rim?.index ?? 0) + 1).find((e) => e.kind === "call");
+      expect(after?.name).toBe("restore");
+      expect(Math.max(...el.vertices.map((v) => v.x))).toBe(0.07);
+    }
+    // No slot on a table without targets.
+    const bare = createRecordingContext();
+    bakeStatic(
+      bare.ctx,
+      elements.filter((el) => el.kind !== "target"),
+      view,
+    );
+    const colors = [...bare.sets("fillStyle"), ...bare.sets("strokeStyle")].map((e) => e.value);
+    expect(colors).not.toContain(TARGET_SLOT);
+    expect(colors).not.toContain(TARGET_SLOT_RIM);
+  });
+
+  it("fills the wedge behind the guide 160 with the wall's glow, and no other wall (09-UI-SPEC)", () => {
+    const { rec } = bake();
+    const guide = ofKind("wall").find((el) => el.id === 160);
+    if (!guide) throw new Error("no guide 160");
+    for (const el of ofKind("wall")) {
+      const fills = drawsOf(rec, el, "fill").map((d) => d.state.props.get("fillStyle"));
+      expect(fills, `wall ${el.id}`).toEqual(el === guide ? [WALL_GLOW] : []);
+    }
+    // Between its shadow and its line, which is the one every wall has.
+    const [fill] = drawsOf(rec, guide, "fill");
+    const [shadow, glow, line] = drawsOf(rec, guide, "stroke");
+    expect(fill && shadow && fill.index > shadow.index).toBe(true);
+    expect(fill && glow && fill.index < glow.index).toBe(true);
+    expect([line?.state.props.get("strokeStyle"), line?.state.props.get("lineWidth")]).toEqual([
+      WALL,
+      0.014,
+    ]);
+  });
+
+  it("draws nothing for an orbit or a saucer (09-05)", () => {
     const line = [
       { x: 1, y: 3 },
       { x: 1.8, y: 3 },
@@ -374,7 +430,6 @@ describe("bakeStatic depth (PLSH-03)", () => {
     };
     const wall = bakeOne({ id: 9, kind: "wall", path: line });
     expect(wall.strokes).toBeGreaterThan(0);
-    expect(bakeOne({ id: 9, kind: "target", path: line })).toEqual(wall);
     const none = { ids: [], strokes: 0 };
     expect(bakeOne({ id: 9, kind: "orbit", path: line, sensor: true })).toEqual(none);
     expect(bakeOne({ id: 9, kind: "saucer", center: line[0], radius: 0.1, sensor: true })).toEqual(

@@ -217,7 +217,7 @@ function main(): void {
   // spinner's bolt (09-08). Built once.
   const lamps = new LampTracker(reactive, session, targets);
   // What the moving parts of the new targets need between the rules' steps (09 D-22).
-  const movingParts = new MovingParts(targets);
+  const movingParts = new MovingParts(targets, world.getElements());
 
   // Audio: the factory runs only inside the first trusted gesture (a context
   // built here at boot would start suspended). The DOM factory is handed to a
@@ -503,7 +503,7 @@ function main(): void {
       renderFrame.reducedMotion = reducedMotion;
       tableRenderer.draw(renderFrame);
     } else if (debugRenderer) {
-      debugRenderer.draw(world, interpolated, plunger.getCharge(), reactive);
+      debugRenderer.draw(world, interpolated, plunger.getCharge(), reactive, targets);
     }
     // The score, ball and status land in the frame the session changes them
     // (each line written only on change); the score line counts up over the

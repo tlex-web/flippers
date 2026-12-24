@@ -19,6 +19,9 @@ const NEW = [
   "ORBIT_LIT",
   "ORBIT_UNLIT",
   "TARGET_FACE",
+  "TARGET_BODY",
+  "TARGET_SLOT",
+  "TARGET_SLOT_RIM",
   "FLASH_TARGET",
 ] as const;
 
@@ -48,6 +51,13 @@ describe("the colors of the new targets (09 D-21)", () => {
   it("control: the coil lines on the plate would fail that limit against the background", () => {
     expect(contrast(palette.SPINNER_COIL, LIGHTEST)).toBeLessThan(3);
     expect(contrast(palette.SPINNER_COIL, palette.SPINNER_PLATE)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("a standing target and an empty slot differ by brightness too, not only by color (09-14)", () => {
+    // The front against the hole it leaves, and the slot's rim against the hole beside it.
+    expect(contrast(palette.TARGET_FACE, palette.TARGET_SLOT)).toBeGreaterThanOrEqual(7);
+    expect(contrast(palette.TARGET_BODY, palette.TARGET_SLOT)).toBeGreaterThanOrEqual(2);
+    expect(contrast(palette.TARGET_SLOT_RIM, palette.TARGET_SLOT)).toBeGreaterThanOrEqual(2.5);
   });
 
   it("red is imported only where the drain is drawn", () => {

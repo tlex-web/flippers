@@ -6,8 +6,8 @@
  * layer and rebuilds the cached gradients. `draw(frame)` fills the backing with
  * BG_BOTTOM at identity, blits that layer with one `drawImage` at the shake
  * offset, sets the shaken world transform and draws only what moves, in this
- * order: insert lamps, element flashes, the hit flash of a drop target (09-14), the spinner
- * plate (09-08), the ball-save post
+ * order: insert lamps, element flashes, the drop targets with their hit flash (09-14), the
+ * spinner plate (09-08), the ball-save post
  * flourish, both bats at their interpolated angles, the plunger and its charge meter, one
  * baked soft shadow per ball (PLSH-03, D-20), every ball at its interpolated position and,
  * last, the impact particles.
@@ -106,6 +106,7 @@ import {
   plateHalfHeight,
   plateShowsFront,
   spinnerAngleAt,
+  type BankView,
   type MovingPartsReader,
   type SpinnerView,
 } from "./moving-parts";
@@ -143,6 +144,7 @@ import {
   SLING_RUBBER,
   SPINNER_COIL,
   SPINNER_PLATE,
+  TARGET_BODY,
   TARGET_FACE,
 } from "./palette";
 import {
@@ -200,7 +202,7 @@ export interface CanvasTarget {
 export type FlashReader = Pick<FlashTracker, "level">;
 
 /** What a frame reads from the rules of the new targets (a `TableTargets` in production). */
-export type TargetsView = SpinnerView;
+export type TargetsView = SpinnerView & BankView;
 
 /** Everything one frame draws beyond the static layer. */
 export interface RenderFrame {
@@ -223,8 +225,8 @@ export interface RenderFrame {
   /** Their state on the step clock, or absent / null for none (09-08). */
   readonly movingParts?: MovingPartsReader | null;
   /**
-   * `prefers-reduced-motion: reduce`: the shake offset is exactly 0 (D-18), and the spinner
-   * plate stays flat (09-08).
+   * `prefers-reduced-motion: reduce`: the shake offset is exactly 0 (D-18), the spinner
+   * plate stays flat (09-08), and a drop target is there or gone at once (09-14).
    */
   readonly reducedMotion?: boolean;
 }
@@ -262,9 +264,11 @@ interface FlashPath {
   readonly lineWidth: number;
 }
 
-/** A drop target, from its element (m): the line on its front, inset by half its width. */
-interface TargetFace {
-  readonly id: number;
+/** A drop target: its outline, its place on the wall, and the line on its front (m). */
+interface DrawnTarget {
+  readonly el: ResolvedElement;
+  readonly wallX: number;
+  /** The line's middle: half its width inside the front. */
   readonly x: number;
   readonly top: number;
   readonly bottom: number;
@@ -344,7 +348,7 @@ export class TableRenderer {
   private readonly flashFaces: readonly FlashFace[];
   private readonly flashSensors: readonly FlashSensor[];
   private readonly flashPaths: readonly FlashPath[];
-  private readonly targetFaces: readonly TargetFace[];
+  private readonly dropTargets: readonly DrawnTarget[];
   private readonly maxBumperRadius: number;
   /** The "post" element's bar, the sensor's own field (null without one). */
   private readonly postBar: Bar | null;
@@ -428,7 +432,7 @@ export class TableRenderer {
     const faces: FlashFace[] = [];
     const sensors: FlashSensor[] = [];
     const paths: FlashPath[] = [];
-    const targets: TargetFace[] = [];
+    const targets: DrawnTarget[] = [];
     let maxR = 0;
     for (const el of this.elements) {
       if (el.mount) continue;
@@ -453,11 +457,12 @@ export class TableRenderer {
         }
         case "target": {
           // From the wall to the front, down it and back (`dropTarget` in spec.ts).
-          const [, top, bottom] = el.vertices;
-          if (!top || !bottom) break;
+          const [wall, top, bottom] = el.vertices;
+          if (!wall || !top || !bottom) break;
           const inset = TARGET_FACE_M / 2;
           targets.push({
-            id: el.id,
+            el,
+            wallX: wall.x,
             x: top.x - inset,
             top: top.y + inset,
             bottom: bottom.y - inset,
@@ -479,7 +484,7 @@ export class TableRenderer {
     this.flashFaces = faces;
     this.flashSensors = sensors;
     this.flashPaths = paths;
-    this.targetFaces = targets;
+    this.dropTargets = targets;
     this.maxBumperRadius = maxR;
   }
 
@@ -592,7 +597,7 @@ export class TableRenderer {
 
     if (frame.lamps) this.drawLamps(frame.lamps, frame.alpha);
     if (frame.flash) this.drawFlashes(frame.flash, frame.alpha, frame.flipperAngles);
-    if (frame.flash) this.drawTargetFlashes(frame.flash, frame.alpha);
+    this.drawDropTargets(frame, reduced);
     if (frame.targets) this.drawSpinner(frame, frame.targets, reduced);
     if (frame.lamps) this.drawPost(frame.lamps, frame.alpha);
     this.drawFlippers(frame.flipperAngles);
@@ -696,30 +701,56 @@ export class TableRenderer {
   }
 
   /**
-   * The hit flash of every drop target whose level is above FLASH_EPS (09-14): the line on
-   * its front in FLASH_TARGET at that level, at the place where it stood. Not a part of
-   * `drawFlashes`, because it is drawn source-over: under "lighter", orange added to orange
-   * turns yellow (09-UI-SPEC). Ends source-over at alpha 1.
+   * The drop targets (09-14, D-21, D-22). Each one that is not all the way in the wall is its
+   * outline in TARGET_BODY with a TARGET_FACE line on the front, every x drawn in towards the
+   * wall by its pose, the width of the line too. Under reduced motion it is there or gone.
+   * Over it, or over the slot it left, comes the hit flash: the line in FLASH_TARGET at the
+   * flash level, at the place where the target stood. It is drawn source-over and not with
+   * the other flashes, because under "lighter" orange on orange turns yellow (09-UI-SPEC).
+   * Ends source-over at alpha 1.
    */
-  private drawTargetFlashes(flash: FlashReader, alpha: number): void {
+  private drawDropTargets(frame: RenderFrame, reduced: boolean): void {
     const ctx = this.ctx;
-    for (let i = 0; i < this.targetFaces.length; i++) {
-      const face = this.targetFaces[i];
-      if (!face) continue;
-      const level = flash.level(face.id, alpha, FLASH_TIMING.target);
+    const { targets, flash, alpha } = frame;
+    const parts = reduced ? null : frame.movingParts;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < this.dropTargets.length; i++) {
+      const target = this.dropTargets[i];
+      if (!target) continue;
+      const id = target.el.id;
+      if (targets) {
+        const out = parts ? parts.targetOut(id, alpha) : targets.isTargetUp(id) ? 1 : 0;
+        if (out > 0) this.drawTarget(target, out);
+      }
+      const level = flash ? flash.level(id, alpha, FLASH_TIMING.target) : 0;
       if (!(level > FLASH_EPS)) continue;
       ctx.globalAlpha = level < 1 ? level : 1;
-      this.strokeFace(face, FLASH_TARGET);
+      this.strokeFront(target, FLASH_TARGET);
       ctx.globalAlpha = 1;
     }
   }
 
+  /** One drop target that stands out by the share `out` of its depth. */
+  private drawTarget(target: DrawnTarget, out: number): void {
+    const ctx = this.ctx;
+    if (out < 1) {
+      ctx.translate(target.wallX * (1 - out), 0);
+      ctx.scale(out, 1);
+    }
+    traceElement(ctx, target.el);
+    ctx.fillStyle = TARGET_BODY;
+    ctx.fill();
+    this.strokeFront(target, TARGET_FACE);
+    if (out < 1) this.resetWorld();
+  }
+
   /** The round-capped line on a drop target's front, in `color`. */
-  private strokeFace(face: TargetFace, color: string): void {
+  private strokeFront(target: DrawnTarget, color: string): void {
     const ctx = this.ctx;
     ctx.beginPath();
-    ctx.moveTo(face.x, face.top);
-    ctx.lineTo(face.x, face.bottom);
+    ctx.moveTo(target.x, target.top);
+    ctx.lineTo(target.x, target.bottom);
     ctx.strokeStyle = color;
     ctx.lineWidth = TARGET_FACE_M;
     ctx.stroke();

@@ -12,7 +12,7 @@
  * unlit lamp lens from `buildLampShapes` with its faint specular rim (D-21; none on
  * a closed ring); last, back at identity, the vignette over the whole backing.
  * Flipper mounts are skipped: the bats are drawn live. Of the spinner only the axle is
- * baked (09-08).
+ * baked (09-08), and of a drop target only the slot it leaves (09-14).
  * `shadowBlur` is used only here (bake time, D-24) and is reset to 0 before
  * returning. Pure geometry and gradients, no assets.
  */
@@ -48,6 +48,8 @@ import {
   SLING_RUBBER,
   SPINNER_PLATE,
   STAR,
+  TARGET_SLOT,
+  TARGET_SLOT_RIM,
   VIGNETTE_CLEAR,
   VIGNETTE_EDGE,
   WALL,
@@ -132,6 +134,15 @@ const AXLE_ALPHA = 0.5;
 const AXLE_LINE_M = 0.012;
 const AXLE_DOT_M = 0.018;
 const AXLE_INSET_M = 0.02;
+
+/**
+ * The guide wall above the drop bank (`DROP_BANK_ELEMENTS`). It alone is filled, up to the
+ * cabinet, so that it reads as a thick piece of that wall (09-UI-SPEC, "1. Guide wall").
+ */
+const GUIDE_WALL_ID = 160;
+
+/** Width of the rim inside a drop target's slot (m, 09-UI-SPEC "2. Drop targets"). */
+const SLOT_RIM_M = 0.014;
 
 /** Vignette clear radius as a fraction of the backing half-diagonal. */
 const VIGNETTE_INNER = 0.5;
@@ -372,6 +383,23 @@ function drawAxle(ctx: CanvasRenderingContext2D, el: ResolvedElement): void {
   ctx.globalAlpha = 1;
 }
 
+/**
+ * The slot of a drop target: the outline of the target, dark, with a rim along its three free
+ * sides. It is always there, and a standing target covers it. The rim is a line of twice its
+ * width of which the clip keeps the inner half, so nothing shows beyond the target's front.
+ */
+function drawSlot(ctx: CanvasRenderingContext2D, el: ResolvedElement): void {
+  traceElement(ctx, el);
+  ctx.fillStyle = TARGET_SLOT;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.strokeStyle = TARGET_SLOT_RIM;
+  ctx.lineWidth = 2 * SLOT_RIM_M;
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** Trace a lens outline as the current path (closed for fill and ring lenses). */
 function traceLens(ctx: CanvasRenderingContext2D, s: LampShape, dy: number): void {
   ctx.beginPath();
@@ -503,6 +531,11 @@ export function bakeStatic(
       case "wall":
         drawDropShadow(ctx, el, view);
         traceElement(ctx, el);
+        if (el.id === GUIDE_WALL_ID) {
+          // The open path fills up to a straight line along the cabinet.
+          ctx.fillStyle = WALL_GLOW;
+          ctx.fill();
+        }
         neon(ctx, WALL_GLOW, 1, WALL, WALL_LINE_M);
         break;
       case "chute":
@@ -544,9 +577,7 @@ export function bakeStatic(
         // shadow here.
         continue;
       case "target":
-        // The wall's line until the targets get their own look (09-14).
-        traceElement(ctx, el);
-        neon(ctx, WALL_GLOW, 1, WALL, WALL_LINE_M);
+        drawSlot(ctx, el);
         break;
       case "spinner":
         drawAxle(ctx, el);

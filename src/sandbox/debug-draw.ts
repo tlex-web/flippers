@@ -32,6 +32,11 @@ export interface LightState {
   isLit(elementId: number): boolean;
 }
 
+/** Read-only state of the drop targets (the rules' `TableTargets`). Never written here. */
+export interface TargetState {
+  isTargetUp(elementId: number): boolean;
+}
+
 /** Padding (CSS px) around the world box so strokes are not clipped. */
 const PAD = 24;
 
@@ -209,7 +214,9 @@ export class DebugRenderer {
   /**
    * Render one frame from interface state.
    * `lights` is read-only light state (the rules' `ReactiveElements`); a lit
-   * rollover is drawn solid and bright. Omitted, every sensor draws dashed. `balls` are the drawn (interpolated)
+   * rollover is drawn solid and bright. Omitted, every sensor draws dashed. `targets` says
+   * which drop targets stand: a fallen one is dashed too, because nothing solid is there any
+   * more (09-14). Omitted, every target is solid. `balls` are the drawn (interpolated)
    * positions computed by the caller from the loop's previous/current pair.
    * `plungerCharge` is the controller's normalized charge in [0, 1], the same
    * value the launch impulse is computed from (D-10).
@@ -219,6 +226,7 @@ export class DebugRenderer {
     balls: readonly InterpolatedBall[],
     plungerCharge: number,
     lights?: LightState,
+    targets?: TargetState,
   ): void {
     const ctx = this.ctx;
     const dpr = this.dpr;
@@ -233,7 +241,7 @@ export class DebugRenderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.translate(this.offX, this.offY);
 
-    this.drawElements(world.getElements(), lights);
+    this.drawElements(world.getElements(), lights, targets);
     this.drawFlippers(world.getFlippers());
     this.drawChargeMeter(plungerCharge);
     this.drawBalls(balls);
@@ -243,12 +251,16 @@ export class DebugRenderer {
 
   /**
    * Draw the resolved table: one path per polyline (closed for loops), stroked
-   * in the color of its kind; sensors dashed; circles and bars filled and stroked.
+   * in the color of its kind; sensors and fallen drop targets dashed; circles and bars filled and stroked.
    * Mounts are skipped (drawFlippers draws the live bats). No allocation: the
    * styles and dash arrays are module-level and the geometry is read straight
    * off the resolve.
    */
-  private drawElements(elements: readonly ResolvedElement[], lights?: LightState): void {
+  private drawElements(
+    elements: readonly ResolvedElement[],
+    lights?: LightState,
+    targets?: TargetState,
+  ): void {
     const ctx = this.ctx;
     ctx.lineWidth = 3;
     ctx.lineCap = "round";
@@ -262,7 +274,8 @@ export class DebugRenderer {
         ctx.lineWidth = LIT_ROLLOVER_WIDTH;
       } else {
         ctx.strokeStyle = style.stroke;
-        ctx.setLineDash(el.sensor ? SENSOR_DASH : SOLID_DASH);
+        const fallen = el.kind === "target" && targets?.isTargetUp(el.id) === false;
+        ctx.setLineDash(el.sensor || fallen ? SENSOR_DASH : SOLID_DASH);
         ctx.lineWidth = 3;
       }
       if (el.circle) {

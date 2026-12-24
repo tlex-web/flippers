@@ -128,6 +128,12 @@ export const ORBIT_LIT = "#35d05a";
 export const ORBIT_UNLIT = "#1c5a2a";
 /** Front of a standing drop target, and the sparks of a hit on it: hit it. */
 export const TARGET_FACE = "#ff7a1f";
+/** Side of a standing drop target. */
+export const TARGET_BODY = "#8a3a12";
+/** The dark slot a drop target leaves when it is down. */
+export const TARGET_SLOT = "#02020a";
+/** Edge of that slot. */
+export const TARGET_SLOT_RIM = "#8a4a22";
 /** Hit flash on the front of a drop target. */
 export const FLASH_TARGET = "#ffd0b0";
 

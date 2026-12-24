@@ -4,7 +4,7 @@ import { Spinner } from "../game/spinner";
 import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState } from "../physics/types";
-import { TABLE_SPEC, type Bar } from "../table/spec";
+import { TABLE_SPEC, type Bar, type ElementKind } from "../table/spec";
 import {
   CONTACT_FLASH_PEAK,
   FLASH_BUMPER as BUMPER_TIMING,
@@ -67,6 +67,7 @@ import {
   SLING_RUBBER,
   SPINNER_COIL,
   SPINNER_PLATE,
+  TARGET_BODY,
   TARGET_FACE,
 } from "./palette";
 import {
@@ -77,6 +78,7 @@ import {
   SHADOW_RADIUS_M,
   STAR_GLINT_M,
 } from "./sprites";
+import { targetDropPose, targetRisePose } from "./moving-parts";
 import { ShakeTracker, type ShakeOut } from "./shake";
 import { TableRenderer, type CanvasTarget, type RenderFrame } from "./table-renderer";
 import {
@@ -1261,7 +1263,11 @@ const PLATE_AT = { x: 2.575, y: 1.6 };
 
 /** What the frame reads of the spinner, with the plate between two angles (turns). */
 function spinnerAt(now: number, before = now): NonNullable<RenderFrame["targets"]> {
-  return { getSpinnerAngle: () => now, getPreviousSpinnerAngle: () => before };
+  return {
+    getSpinnerAngle: () => now,
+    getPreviousSpinnerAngle: () => before,
+    isTargetUp: () => true,
+  };
 }
 
 /** Half the height of the plate filled (or outlined) at log index `at`. */
@@ -1317,6 +1323,7 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
     const targets = {
       getSpinnerAngle: () => spinner.getAngle(),
       getPreviousSpinnerAngle: () => spinner.getPreviousAngle(),
+      isTargetUp: () => true,
     };
     spinner.cross(13);
     const seen = { front: 0, back: 0, edge: 0 };
@@ -1366,7 +1373,7 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
       rig.renderer.draw(
         frameOf(rig.world, {
           targets: spinnerAt(turns),
-          movingParts: { spinnerOutline: () => level },
+          movingParts: { spinnerOutline: () => level, targetOut: () => 1 },
           reducedMotion: true,
         }),
       );
@@ -1418,7 +1425,7 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
       rig.renderer.draw(
         frameOf(rig.world, {
           targets: spinnerAt(0.8),
-          movingParts: { spinnerOutline: () => 1 },
+          movingParts: { spinnerOutline: () => 1, targetOut: () => 1 },
           lamps: lampsAt({ [LAMP_SPINNER]: level }),
           reducedMotion: true,
         }),
@@ -1433,7 +1440,7 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
 
   it("without reduced motion there is no copper outline, and without `targets` no plate", () => {
     const rig = makeRig();
-    const movingParts = { spinnerOutline: () => 1 };
+    const movingParts = { spinnerOutline: () => 1, targetOut: () => 1 };
     rig.renderer.draw(frameOf(rig.world, { targets: spinnerAt(0.8), movingParts }));
     expect(styledCalls(rig.rec, "strokeStyle", SPINNER_PLATE, "stroke")).toBe(0);
     rig.rec.clear();
@@ -1452,7 +1459,7 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
         rig.renderer.draw(
           frameOf(rig.world, {
             targets: spinnerAt(0.5 + 0.1 * (i + 1), 0.5 + 0.1 * i),
-            movingParts: { spinnerOutline: () => 0.5 },
+            movingParts: { spinnerOutline: () => 0.5, targetOut: () => 0.5 },
             lamps: allLampsAt(0.7),
             alpha: 0.5,
             reducedMotion,
@@ -1472,6 +1479,269 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
         expect(rig.rec.sets("filter")).toHaveLength(0);
         expect(rig.rec.ctx.globalAlpha).toBe(1);
         expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
+      }
+    }
+    expect(rig.layers.createCount).toBe(atResize);
+  });
+});
+
+/** One fill or stroke of the last frame, in world meters. */
+interface Mark {
+  readonly index: number;
+  readonly call: "fill" | "stroke";
+  readonly color: unknown;
+  /** Corners of the path, and half the drawn width of the line in x (0 for a fill). */
+  readonly points: readonly (readonly [number, number])[];
+  readonly halfWidth: number;
+  readonly alpha: unknown;
+  readonly composite: unknown;
+}
+
+/** Every fill and stroke in `color` up to the first bat, with scale and shift worked in. */
+function marksOf(rig: Rig, color: string): Mark[] {
+  const out: Mark[] = [];
+  const props = new Map<string, unknown>([
+    ["globalAlpha", 1],
+    ["globalCompositeOperation", "source-over"],
+  ]);
+  let [sx, sy, tx, ty] = [1, 1, 0, 0];
+  let points: [number, number][] = [];
+  for (const [index, e] of rig.rec.log.entries()) {
+    if (e.kind === "set") {
+      props.set(e.name, e.value);
+      continue;
+    }
+    const [a = 0, b = 0] = e.args as number[];
+    if (e.name === "rotate") break;
+    if (e.name === "setTransform") [sx, sy, tx, ty] = [1, 1, 0, 0];
+    else if (e.name === "translate") [tx, ty] = [tx + sx * a, ty + sy * b];
+    else if (e.name === "scale") [sx, sy] = [sx * a, sy * b];
+    else if (e.name === "beginPath") points = [];
+    else if (e.name === "moveTo" || e.name === "lineTo") points.push([tx + sx * a, ty + sy * b]);
+    else if (e.name === "fill" || e.name === "stroke") {
+      const drawn = props.get(e.name === "fill" ? "fillStyle" : "strokeStyle");
+      if (drawn !== color) continue;
+      out.push({
+        index,
+        call: e.name,
+        color,
+        points: [...points],
+        halfWidth: e.name === "stroke" ? (sx * (props.get("lineWidth") as number)) / 2 : 0,
+        alpha: props.get("globalAlpha"),
+        composite: props.get("globalCompositeOperation"),
+      });
+    }
+  }
+  return out;
+}
+
+/** The largest x (m) a mark reaches. */
+const reach = (m: Mark | undefined): number =>
+  m ? Math.max(...m.points.map(([x]) => x)) + m.halfWidth : NaN;
+
+const elementsOf = (rig: Rig, kind: ElementKind) =>
+  rig.world.getElements().filter((el) => el.kind === kind);
+
+describe("TableRenderer drop targets (09-14, TARG-01, 09 D-21, D-22)", () => {
+  /** What the frame reads of the bank, with these targets standing. */
+  const bankWith = (up: readonly number[]): NonNullable<RenderFrame["targets"]> => ({
+    ...spinnerAt(0.5),
+    isTargetUp: (id) => up.includes(id),
+  });
+  /** A bank at rest: each target fully out or gone. */
+  const atRest = (up: readonly number[]) => ({
+    spinnerOutline: () => 0,
+    targetOut: (id: number) => (up.includes(id) ? 1 : 0),
+  });
+  const STATES = Array.from({ length: 8 }, (_, bits) =>
+    [720, 721, 722].filter((_id, i) => (bits >> i) & 1),
+  );
+
+  it.each(STATES.map((up) => [up.length > 0 ? up.join(", ") : "none", up] as const))(
+    "standing %s: a filled body with a bright front for each, and nothing for the others",
+    (_name, up) => {
+      const rig = makeRig();
+      for (const reducedMotion of [false, true]) {
+        rig.rec.clear();
+        rig.renderer.draw(
+          frameOf(rig.world, { targets: bankWith(up), movingParts: atRest(up), reducedMotion }),
+        );
+        const bodies = marksOf(rig, TARGET_BODY);
+        const fronts = marksOf(rig, TARGET_FACE);
+        expect([bodies.length, fronts.length]).toEqual([up.length, up.length]);
+        up.forEach((id, i) => {
+          const el = elementsOf(rig, "target").find((e) => e.id === id);
+          const [body, front] = [bodies[i], fronts[i]];
+          // The outline the slot has too, so all eight states are made of the same shapes.
+          expect(body?.call).toBe("fill");
+          expect(body?.points).toEqual(el?.vertices.map((v) => [v.x, v.y]));
+          const a = el?.vertices[0]?.y ?? NaN;
+          expect(front?.call).toBe("stroke");
+          expect(front?.halfWidth).toBe(0.015);
+          const [from = [], to = []] = front?.points ?? [];
+          [0.055, a + 0.035].forEach((v, k) => expect(from[k]).toBeCloseTo(v, 12));
+          [0.055, a + 0.165].forEach((v, k) => expect(to[k]).toBeCloseTo(v, 12));
+          for (const m of [body, front]) {
+            expect([m?.alpha, m?.composite]).toEqual([1, "source-over"]);
+            expect(reach(m)).toBeLessThanOrEqual(0.07 + 1e-12);
+          }
+          expect(body && front && body.index < front.index).toBe(true);
+        });
+        // The slot below is baked, and the same in every state.
+        expect(rig.renderer.bakeCount).toBe(1);
+      }
+    },
+  );
+
+  it("slides into the wall in 8 steps and out in 12: every x follows the pose, no y does (acceptance 14)", () => {
+    const rig = makeRig();
+    for (const [pose, ages] of [
+      [targetDropPose, [0, 4, 7, 8]],
+      [targetRisePose, [0, 6, 11, 12]],
+    ] as const) {
+      for (const age of ages) {
+        const out = pose(age);
+        rig.rec.clear();
+        rig.renderer.draw(
+          frameOf(rig.world, {
+            targets: bankWith([720, 722]),
+            movingParts: {
+              spinnerOutline: () => 0,
+              targetOut: (id) => (id === 721 ? out : 1),
+            },
+          }),
+        );
+        const mine = (color: string) =>
+          marksOf(rig, color).filter((m) => (m.points[0]?.[1] ?? 0) > 2.4)[0];
+        const [body, front] = [mine(TARGET_BODY), mine(TARGET_FACE)];
+        if (out === 0) {
+          // The next one down is all that is left below y 2.4.
+          expect(body?.points[0]?.[1]).toBeCloseTo(2.64, 12);
+          expect(marksOf(rig, TARGET_FACE)).toHaveLength(2);
+          continue;
+        }
+        const el = elementsOf(rig, "target")[1];
+        el?.vertices.forEach((v, i) => {
+          expect(body?.points[i]?.[0]).toBeCloseTo(v.x * out, 12);
+          expect(body?.points[i]?.[1]).toBeCloseTo(v.y, 12);
+        });
+        expect(reach(body)).toBeCloseTo(0.07 * out, 12);
+        expect(reach(front)).toBeCloseTo(0.07 * out, 12);
+        // The front line never hangs out over the cabinet either.
+        expect((front?.points[0]?.[0] ?? NaN) - (front?.halfWidth ?? NaN)).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("with reduced motion a target is there or gone on the next frame, whatever its pose", () => {
+    const rig = makeRig();
+    for (const [up, out] of [
+      [[720, 721, 722], 0.2],
+      [[720, 722], 0.9],
+    ] as const) {
+      rig.rec.clear();
+      const movingParts = { spinnerOutline: () => 0, targetOut: () => out };
+      rig.renderer.draw(
+        frameOf(rig.world, { targets: bankWith(up), movingParts, reducedMotion: true }),
+      );
+      const fronts = marksOf(rig, TARGET_FACE);
+      expect(fronts.map((m) => m.points[0]?.[1])).toHaveLength(up.length);
+      for (const m of fronts) expect(reach(m)).toBeCloseTo(0.07, 12);
+    }
+  });
+
+  it("without `movingParts` it follows the rules, and without `targets` none is drawn", () => {
+    const rig = makeRig();
+    rig.renderer.draw(frameOf(rig.world, { targets: bankWith([721]) }));
+    expect(marksOf(rig, TARGET_BODY)).toHaveLength(1);
+    rig.rec.clear();
+    rig.renderer.draw(frameOf(rig.world, { movingParts: atRest([721]) }));
+    expect(marksOf(rig, TARGET_BODY)).toHaveLength(0);
+  });
+
+  it("the hit flash stays at its place over the slot while the target leaves", () => {
+    const rig = makeRig();
+    const flash = trackerFor(rig.world);
+    flash.record(721, 1);
+    for (const reducedMotion of [false, true]) {
+      rig.rec.clear();
+      const movingParts = {
+        spinnerOutline: () => 0,
+        targetOut: (id: number) => (id === 721 ? 0.4 : 1),
+      };
+      rig.renderer.draw(
+        frameOf(rig.world, { targets: bankWith([720, 722]), movingParts, flash, reducedMotion }),
+      );
+      const [hit, ...more] = marksOf(rig, FLASH_TARGET);
+      expect(more).toHaveLength(0);
+      expect(hit?.points[0]?.[0]).toBeCloseTo(0.055, 12);
+      expect(reach(hit)).toBeCloseTo(0.07, 12);
+      expect(hit?.composite).toBe("source-over");
+      const faces = marksOf(rig, TARGET_FACE).filter((m) => (m.points[0]?.[1] ?? 9) < 2.6);
+      for (const m of faces) expect(m.index).toBeLessThan(hit?.index ?? -1);
+    }
+  });
+
+  it("is drawn after the other flashes and before the plate, the bats and the ball", () => {
+    const rig = makeRig();
+    const flash = trackerFor(rig.world);
+    flash.record(100, 1);
+    rig.renderer.draw(
+      frameOf(rig.world, { targets: bankWith([720]), movingParts: atRest([720]), flash }),
+    );
+    const at = marksOf(rig, TARGET_BODY)[0]?.index ?? -1;
+    expect(marksOf(rig, FLASH_WALL)[0]?.index).toBeLessThan(at);
+    expect(callAfterSet(rig.rec, "fillStyle", SPINNER_PLATE, "fill")).toBeGreaterThan(at);
+  });
+
+  it("keeps the frame contract while the bank moves: nothing is made, and the state ends clean", () => {
+    const rig = makeRig();
+    const atResize = rig.layers.createCount;
+    const flash = trackerFor(rig.world);
+    for (const id of [720, 721, 722]) flash.record(id, 1);
+    for (const reducedMotion of [false, true]) {
+      for (let i = 0; i <= 20; i++) {
+        rig.rec.clear();
+        rig.rec.ctx.globalAlpha = 0.3;
+        rig.rec.ctx.globalCompositeOperation = "lighter";
+        rig.renderer.draw(
+          frameOf(rig.world, {
+            targets: bankWith([720]),
+            movingParts: { spinnerOutline: () => 0, targetOut: () => i / 20 },
+            flash,
+            alpha: 0.5,
+            reducedMotion,
+          }),
+        );
+        flash.tick();
+        for (const m of marksOf(rig, TARGET_BODY)) {
+          expect([m.alpha, m.composite]).toEqual([1, "source-over"]);
+        }
+        const names = new Set(callsOf(rig.rec).map((c) => c.name));
+        for (const banned of [
+          "createLinearGradient",
+          "createRadialGradient",
+          "createConicGradient",
+          "createPattern",
+          "clip",
+          "save",
+          "restore",
+        ]) {
+          expect(names.has(banned), banned).toBe(false);
+        }
+        expect(rig.rec.sets("shadowBlur")).toHaveLength(0);
+        expect(rig.rec.sets("filter")).toHaveLength(0);
+        expect(rig.rec.ctx.globalAlpha).toBe(1);
+        expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
+        // The next parts are drawn in plain meters again.
+        const plate = callAfterSet(rig.rec, "fillStyle", SPINNER_PLATE, "fill");
+        const last = lastCallBefore(rig.rec, plate, "setTransform");
+        expect(last && isWorldTransform(last, rig.view)).toBe(true);
+        const [scaled, reset] = [
+          lastCallIndexBefore(rig.rec, plate, "scale"),
+          lastCallIndexBefore(rig.rec, plate, "setTransform"),
+        ];
+        expect(scaled).toBeLessThan(reset);
       }
     }
     expect(rig.layers.createCount).toBe(atResize);
