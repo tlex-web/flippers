@@ -51,7 +51,8 @@
  * one change listener registered outside the frame (D-18), and passed to the HUD
  * and the bonus overlay, which then snap.
  *
- * Fixed-step order:
+ * Fixed-step order (the game's own part of both hooks is `beforeStep` and
+ * `afterStep` of `composeGame`, `src/harness/compose-game.ts`, 09 D-34):
  * - `onFixedStep` (top of each step): flipper edges (a press edge also latches
  *   the bonus skip, `session.onFlipperPress()`) then the flipper FSM; the
  *   plunger edges through `applyEdges` (same-window order from the held state)
@@ -86,21 +87,17 @@
  */
 
 import { PlanckWorld } from "../physics/planck-world";
-import { CollisionRouter } from "../app/collision-router";
 import { CueFeedback, CueQueue } from "../app/cue-queue";
 import { AudioEngine } from "../audio/audio-engine";
 import { AudioUnlock } from "../audio/audio-unlock";
-import { FlipperController } from "../control/flipper-controller";
-import { PlungerController } from "../control/plunger-controller";
-import { GameSession, type FlipperGate } from "../game/game-session";
 import { HighScore, type StorageLike } from "../game/high-score";
-import { ReactiveElements } from "../game/reactive-elements";
+import { composeGame } from "../harness/compose-game";
 import { FlipperInput, isWindowsPlatform } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
 import { ballMass, FIXED_DT } from "../physics/constants";
 import { FixedStepLoop } from "../sim/loop";
-import { PLUNGER_REST, TABLE_SPEC } from "../table/spec";
+import { TABLE_SPEC } from "../table/spec";
 import { BonusView, DiagView, HudView, MuteView, type DiagData, type TextSink } from "../ui/hud";
 import { initKeyLabels } from "../ui/key-labels";
 import { interpolateAngles, interpolateBalls, type MutableBall } from "../render/interpolate";
@@ -114,16 +111,6 @@ import { computeView, heightUnderBar, sideHudClears, tableBounds } from "../rend
 import type { BallState } from "../physics/types";
 import { DebugRenderer } from "./debug-draw";
 import { PresentationObserver } from "./presentation-observer";
-
-/**
- * Serve point: the session parks every ball on the plunger at `PLUNGER_REST`
- * (from the spec), so the player launches each one up the chute with Space. The
- * next ball is served there only when the ball in play hits the drain sensor (on
- * the bus, see `GameSession`), and the drained ball is REMOVED first, so at most
- * one ball ever exists. (The rest position lies below `DRAIN_Y`, so a positional
- * check would respawn the parked ball every frame — 03-REVIEW CR-01.)
- */
-const BALL_SPAWN = { x: PLUNGER_REST.x, y: PLUNGER_REST.y } as const;
 
 /** Frame-rate smoothing factor for the FPS readout (0..1; higher = snappier). */
 const FPS_SMOOTHING = 0.1;
@@ -144,84 +131,26 @@ function main(): void {
   // below talks to the world through the `PhysicsWorld` interface only.
   const world = new PlanckWorld({ table: TABLE_SPEC });
 
-  // Keyboard input + flipper FSM (D-10). Constructed ONCE here (never inside
-  // frame()). `attach()` registers the window keydown/keyup/blur/focus + document
-  // visibilitychange listeners. Neither module imports an engine — only this
-  // file's `new PlanckWorld()` above is engine-specific; both talk through the
-  // `PhysicsWorld` interface / synthetic-friendly handlers.
-  //
-  // ORDER (idle-symmetry fix): build the controller — whose constructor commands
-  // motor 0 on every flipper — BEFORE the first ball, so the controller's
-  // resting == motor-0 invariant already holds when the first ball is added.
-  // TABLE_SPEC mounts use `restPose`, so both bats are built at their droop limit
-  // with motor 0: they rest DROOPED in the inverted-V, mirror-symmetric, until a
-  // key press (not level; 03-REVIEW IN-03).
+  // Keyboard input (D-10). Constructed ONCE here (never inside frame()).
+  // `attach()` registers the window keydown/keyup/blur/focus + document
+  // visibilitychange listeners.
   // On Windows the input heals the both-Shift merge (G-04-17).
   const input = new FlipperInput({ windowsShiftHeal: isWindowsPlatform(navigator) });
   input.attach();
-  const controller = new FlipperController(world);
 
-  // Plunger (D-07/D-08): Space edge latch + engine-agnostic charge controller,
-  // built ONCE beside the flipper stack. The controller launches only through
-  // `applyImpulse`, and only a ball resting in PLUNGER_ZONE.
+  // Plunger (D-07/D-08): the Space edge latch.
   const plungerInput = new PlungerInput();
   plungerInput.attach();
-  const plunger = new PlungerController(world);
 
   // Game controls: Enter / NumpadEnter latch a start edge (R6); KeyX, Period
   // and ArrowUp latch nudge edges (R9).
   const gameInput = new GameInput();
   gameInput.attach();
 
-  // The collision bus (D-11): one router over the world's pooled event drain,
-  // dispatched once per fixed step at the loop's post-step seam. Built before
-  // the session so it can listen for the drain from the start.
-  const router = new CollisionRouter(world);
-
-  // Side -> flipper-id mapping (D-09/D-10): the physically-LEFT flipper (smaller
-  // pivot x) answers the left keys; the right flipper answers the right keys.
-  // Computed ONCE from the world, before the session needs it for the gate.
-  const flippersByX = world
-    .getFlippers()
-    .slice()
-    .sort((a, b) => a.pivotX - b.pivotX);
-  const leftFlipperId = flippersByX[0]?.id ?? 0;
-  const rightFlipperId = flippersByX[1]?.id ?? leftFlipperId;
-
-  // The flipper relay (R11, Open Question 1, Pitfall 5): the session turns it
-  // off at boot, on a tilt and at game over, and on with every serve. Turning
-  // it on re-presses any side whose key is held right now, so a key held
-  // through a drain raises its bat on the next ball with no new press. Built
-  // once; called only on a start, a tilt, a drain or game over. isHeld reads a
-  // held set that heals on a window focus regain, on any non-Shift key event
-  // that reports Shift up (G-04-11) and, on Windows, on a Shift keyup reporting
-  // Shift up (G-04-17), so a lost keyup no longer survives a serve.
-  const flipperGate: FlipperGate = {
-    setEnabled(on: boolean): void {
-      controller.setEnabled(on);
-      if (!on) return;
-      if (input.isHeld("left")) controller.onPressEdge(leftFlipperId);
-      if (input.isHeld("right")) controller.onPressEdge(rightFlipperId);
-    },
-  };
-
-  // Phase-4 rules (GAME-01/GAME-02/ELEM-01..03): the session is the 3-ball FSM,
-  // the rules gate and the score; it boots into game-over with no ball. The
-  // reactive elements score through it. The session is also the rule hooks
-  // (06-01, PLSH-05): every registered scoring switch reaches session.onSwitch,
-  // which resolves the skill shot, and the session reads the plunger phase to
-  // freeze the lit lane. Listener registration order is not load-bearing: both
-  // listeners and the hooks only record or award (record-then-service), and the
-  // world is mutated only in the two service() calls, in the fixed order of
-  // onPostStep.
   // High score (PLSH-08, D-15, D-16): read once here at boot over the guarded
   // localStorage (null when the getter throws), written by the session only at
   // game over on a new best. Every storage failure is silent.
   const highScore = new HighScore(safeLocalStorage());
-  const session = new GameSession(world, router, BALL_SPAWN, flipperGate, {
-    plunger,
-    highScore,
-  });
   // Phase-5 cues (AUD-01): registered hits are recorded as scalar cues on the
   // step path (no allocation) and flushed to audio once per render frame.
   const cues = new CueQueue();
@@ -234,7 +163,29 @@ function main(): void {
   // and drains; ticked once per step and read by the renderer. Built once.
   const effects = new EffectsTracker(world.getElements());
   const cueFeedback = new CueFeedback(cues, flash, effects);
-  const reactive = new ReactiveElements(world, router, session, cueFeedback, session);
+
+  // The game itself (09 D-34): flipper controller, plunger, collision bus,
+  // flipper gate, session and rules, from the one function every whole-game test
+  // uses too. Built before the first ball. It re-presses a bat whose key is still
+  // down when the flippers come back on: isHeld reads a held set that heals on a
+  // window focus regain, on any non-Shift key event that reports Shift up
+  // (G-04-11) and, on Windows, on a Shift keyup reporting Shift up (G-04-17), so
+  // a lost keyup no longer survives a serve.
+  const {
+    controller,
+    plunger,
+    router,
+    session,
+    reactive,
+    leftFlipperId,
+    rightFlipperId,
+    beforeStep,
+    afterStep,
+  } = composeGame(world, {
+    session: { highScore },
+    isHeld: (side) => input.isHeld(side),
+    feedback: cueFeedback,
+  });
   // Walls, the chute and the bats flash on a real hit straight off the bus,
   // silently (D-03): ContactFlash holds only the flash sink, never the cues.
   new ContactFlash(router, flash);
@@ -274,65 +225,26 @@ function main(): void {
   // The drain-and-tick step callback (D-10). Built ONCE as a stable, long-lived
   // reference and passed BY REFERENCE to `loop.advance()` every frame, so it adds
   // NO per-frame allocation (threat T-02-05). It runs at the TOP OF EACH FIXED
-  // 120 Hz STEP (before that step's `world.step()`): drain the input latch, feed
-  // each per-side edge to the FSM, then tick it — so a key press applies on the
-  // very next 120 Hz step (<= ~8.3 ms, sub-frame vs a 60 fps render), NOT once
-  // per render frame. drainEdges resolves a same-window press and release from
-  // the held state at drain time, so applying press before release is always
-  // correct (WR-01).
+  // 120 Hz STEP (before that step's `world.step()`): drain the three input
+  // latches, then hand the edges to the game, so a key press applies on the very
+  // next 120 Hz step (<= ~8.3 ms, sub-frame vs a 60 fps render), NOT once per
+  // render frame. The plunger's held state is read at drain time: it orders the
+  // edges of one window (IN-02).
   function onFixedStep(): void {
     const edges = input.drainEdges();
-    if (edges.leftPress) controller.onPressEdge(leftFlipperId);
-    if (edges.leftRelease) controller.onReleaseEdge(leftFlipperId);
-    if (edges.rightPress) controller.onPressEdge(rightFlipperId);
-    if (edges.rightRelease) controller.onReleaseEdge(rightFlipperId);
-    // Bonus skip (D-12): a press on either side latched at the top of this step
-    // ends a running tally at once (the session ignores it outside "bonus" and
-    // for a tilt forfeit); the credit and the next serve land in this step's
-    // session.service().
-    if (edges.leftPress || edges.rightPress) session.onFlipperPress();
-    controller.update();
-
-    // Plunger: same top-of-step drain. All of this window's edges go through
-    // applyEdges, which orders them by the held state at drain time (IN-02): a
-    // release and re-press inside one step launches, then starts a new charge.
-    // Release launches the ball in play only if it rests on the plunger; cancel
-    // (focus loss) drops the charge with no launch. Then advance the charge.
     const pe = plungerInput.drainEdges();
-    plunger.applyEdges(
-      pe.press,
-      pe.release,
-      pe.cancel,
-      plungerInput.isHeld(),
-      session.activeBallId,
-    );
-    plunger.update();
-
-    // Game: a start edge starts a game only from game-over (Enter mid-game is
-    // ignored by the session); a new game turns every rollover light off (R12).
-    // Then each latched nudge (R9): the session applies it only while playing
-    // and outside the cooldown, as a velocity impulse at the top of this step.
-    // Then the session clock advances one fixed step.
+    const held = plungerInput.isHeld();
     const ge = gameInput.drainEdges();
-    if (ge.start && session.onStart()) reactive.resetLights();
-    if (ge.nudgeLeft) session.onNudge("left");
-    if (ge.nudgeRight) session.onNudge("right");
-    if (ge.nudgeUp) session.onNudge("up");
+    beforeStep(edges, pe, held, ge);
     // M (D-02): presentation only; the master gain ramps, the sim never reads it.
     if (ge.mute) audio.toggleMute();
-    session.tick();
   }
 
   // Built ONCE and passed by reference, like onFixedStep: runs right after each
-  // fixed step's world.step(), so every simulated step's events reach the
-  // listeners as exactly one batch and the event pool stays bounded. After the
-  // batch is delivered, at this fixed-step boundary (never in the render frame),
-  // the rules apply their queued kicks, then the session removes a ball the batch
-  // reported drained and serves the next one (or ends the game).
+  // fixed step's world.step(). First the game's own part (contacts, kicks, drain
+  // and serve), then the presentation reads the result.
   function onPostStep(): void {
-    router.dispatch();
-    reactive.service();
-    session.service();
+    afterStep();
     // Diff the session and plunger getters for this step's game-event cues
     // (after the drain and serve landed, before the flash clock advances).
     observer.observe();

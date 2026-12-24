@@ -1,0 +1,241 @@
+/**
+ * The one composition of the game (09 D-34, 07 IN-10): flipper controller,
+ * plunger, collision bus, flipper gate, session and reactive elements, in the
+ * order the browser needs, plus the bodies of the two fixed-step hooks.
+ *
+ * `src/sandbox/main.ts` and every test that plays a whole game build it here, so
+ * a part that is wired here is in all of them. What needs a device stays with the
+ * caller: the world, the input latches, the render loop and the presentation.
+ * Nothing in this file touches the DOM or the engine.
+ *
+ * Use it like this:
+ * - build the world, then `composeGame(world, options)`, before the first ball;
+ * - register further bus listeners on the returned `router`: they run after the
+ *   session's and the rules' own;
+ * - call `beforeStep(...)` at the top of each fixed step with the edges drained
+ *   for that step, and `afterStep()` right after `world.step()`.
+ *
+ * Both run 120 times a second in the browser. They read the pooled edge views of
+ * the inputs and create no object, array or closure (T-09-02).
+ */
+
+import { CollisionRouter } from "../app/collision-router";
+import { FlipperController } from "../control/flipper-controller";
+import { PlungerController } from "../control/plunger-controller";
+import { GameSession, type FlipperGate, type GameSessionOptions } from "../game/game-session";
+import { ReactiveElements, type ReactiveFeedback, type RuleHooks } from "../game/reactive-elements";
+import type { FlipperSide, InputEdges } from "../input/flipper-input";
+import type { GameEdges } from "../input/game-input";
+import type { PlungerEdges } from "../input/plunger-input";
+import type { PhysicsWorld, Vec2 } from "../physics/types";
+import { PLUNGER_REST } from "../table/spec";
+
+/** What the plunger, the session and the rules may do to the world, minus stepping it. */
+export type RulesWorld = Pick<
+  PhysicsWorld,
+  "addBall" | "removeBall" | "getBalls" | "getElements" | "applyImpulse"
+>;
+
+/** What a caller may set; the defaults are the browser's game without its devices. */
+export interface ComposeOptions {
+  /** Session options, merged over `{ plunger }`. */
+  readonly session?: GameSessionOptions;
+  /** Serve point of every ball (m). Default: `PLUNGER_REST`. */
+  readonly spawn?: Vec2;
+  /** Whether a side's key is down right now, for the re-press on enable. Default: none held. */
+  readonly isHeld?: (side: FlipperSide) => boolean;
+  /** Where registered hits are reported for presentation. Default: nowhere. */
+  readonly feedback?: ReactiveFeedback;
+  /** The rule hooks of the reactive elements. Default: the session itself. */
+  readonly hooksFor?: (session: GameSession) => RuleHooks;
+  /**
+   * The world as the plunger, the session and the rules see it, for a caller that
+   * watches their calls. Default: `world`. The flipper controller and the router
+   * always get `world` itself.
+   */
+  readonly rulesWorld?: RulesWorld;
+}
+
+/** The composed game. The two step functions are closures: pass them on freely. */
+export interface ComposedGame {
+  readonly controller: FlipperController;
+  readonly plunger: PlungerController;
+  readonly router: CollisionRouter;
+  readonly session: GameSession;
+  readonly reactive: ReactiveElements;
+  readonly leftFlipperId: number;
+  readonly rightFlipperId: number;
+  /**
+   * The top of a fixed step, before `world.step()`. Drain all three inputs for
+   * this step first, and read `plungerHeld` at that moment. The mute edge is not
+   * handled here: it is presentation only and belongs to the caller.
+   */
+  beforeStep(
+    flipperEdges: InputEdges,
+    plungerEdges: PlungerEdges,
+    plungerHeld: boolean,
+    gameEdges: GameEdges,
+  ): void;
+  /** The bottom of a fixed step, after `world.step()`: contacts, kicks, drain and serve. */
+  afterStep(): void;
+}
+
+/** No flipper key pressed or released, for a caller without that input. */
+export const NO_FLIPPER_EDGES: InputEdges = Object.freeze({
+  leftPress: false,
+  leftRelease: false,
+  rightPress: false,
+  rightRelease: false,
+});
+
+/** No plunger edge, for a caller without that input. */
+export const NO_PLUNGER_EDGES: PlungerEdges = Object.freeze({
+  press: false,
+  release: false,
+  cancel: false,
+});
+
+/** No start, nudge or mute edge, for a caller without that input. */
+export const NO_GAME_EDGES: GameEdges = Object.freeze({
+  start: false,
+  nudgeLeft: false,
+  nudgeRight: false,
+  nudgeUp: false,
+  mute: false,
+});
+
+/** Default held state: no key is down. */
+const NONE_HELD = (): boolean => false;
+
+/**
+ * Serve point: the session parks every ball on the plunger at `PLUNGER_REST`
+ * (from the spec), so the player launches each one up the chute with Space. The
+ * next ball is served there only when the ball in play hits the drain sensor (on
+ * the bus, see `GameSession`), and the drained ball is REMOVED first, so at most
+ * one ball ever exists. (The rest position lies below `DRAIN_Y`, so a positional
+ * check would respawn the parked ball every frame, 03-REVIEW CR-01.)
+ */
+const BALL_SPAWN: Vec2 = { x: PLUNGER_REST.x, y: PLUNGER_REST.y };
+
+/** Build the game around `world`. Throws when the world has fewer than two bats. */
+export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): ComposedGame {
+  const rulesWorld = options.rulesWorld ?? world;
+  const isHeld = options.isHeld ?? NONE_HELD;
+
+  // ORDER (idle-symmetry fix): build the controller, whose constructor commands
+  // motor 0 on every flipper, BEFORE the first ball, so the controller's
+  // resting == motor-0 invariant already holds when the first ball is added.
+  // TABLE_SPEC mounts use `restPose`, so both bats are built at their droop limit
+  // with motor 0: they rest DROOPED in the inverted-V, mirror-symmetric, until a
+  // key press (not level; 03-REVIEW IN-03).
+  const controller = new FlipperController(world);
+
+  // Plunger (D-07/D-08): engine-agnostic charge controller. It launches only
+  // through `applyImpulse`, and only a ball resting in PLUNGER_ZONE.
+  const plunger = new PlungerController(rulesWorld);
+
+  // The collision bus (D-11): one router over the world's pooled event drain,
+  // dispatched once per fixed step at the loop's post-step seam. Built before
+  // the session so it can listen for the drain from the start.
+  const router = new CollisionRouter(world);
+
+  // Side -> flipper-id mapping (D-09/D-10): the physically-LEFT flipper (smaller
+  // pivot x) answers the left keys; the right flipper answers the right keys.
+  // Computed ONCE from the world, before the session needs it for the gate.
+  const [left, right] = [...world.getFlippers()].sort((a, b) => a.pivotX - b.pivotX);
+  if (!left || !right) throw new Error("the table needs two flippers");
+  const leftFlipperId = left.id;
+  const rightFlipperId = right.id;
+
+  // The flipper relay (R11, Open Question 1, Pitfall 5): the session turns it
+  // off at boot, on a tilt and at game over, and on with every serve. Turning
+  // it on re-presses any side whose key is held right now, so a key held
+  // through a drain raises its bat on the next ball with no new press. Built
+  // once; called only on a start, a tilt, a drain or game over.
+  const flipperGate: FlipperGate = {
+    setEnabled(on: boolean): void {
+      controller.setEnabled(on);
+      if (!on) return;
+      if (isHeld("left")) controller.onPressEdge(leftFlipperId);
+      if (isHeld("right")) controller.onPressEdge(rightFlipperId);
+    },
+  };
+
+  // Phase-4 rules (GAME-01/GAME-02/ELEM-01..03): the session is the 3-ball FSM,
+  // the rules gate and the score; it boots into game-over with no ball. The
+  // reactive elements score through it. The session is also the rule hooks
+  // (06-01, PLSH-05): every registered scoring switch reaches session.onSwitch,
+  // which resolves the skill shot, and the session reads the plunger phase to
+  // freeze the lit lane. Listener registration order is not load-bearing: both
+  // listeners and the hooks only record or award (record-then-service), and the
+  // world is mutated only in the two service() calls, in the fixed order of
+  // afterStep.
+  const session = new GameSession(rulesWorld, router, options.spawn ?? BALL_SPAWN, flipperGate, {
+    plunger,
+    ...options.session,
+  });
+  const hooks = options.hooksFor ? options.hooksFor(session) : session;
+  const reactive = new ReactiveElements(rulesWorld, router, session, options.feedback, hooks);
+
+  return {
+    controller,
+    plunger,
+    router,
+    session,
+    reactive,
+    leftFlipperId,
+    rightFlipperId,
+
+    beforeStep(flipperEdges, plungerEdges, plungerHeld, gameEdges): void {
+      // Flippers: drainEdges resolves a same-window press and release from the
+      // held state at drain time, so applying press before release is always
+      // correct (WR-01).
+      if (flipperEdges.leftPress) controller.onPressEdge(leftFlipperId);
+      if (flipperEdges.leftRelease) controller.onReleaseEdge(leftFlipperId);
+      if (flipperEdges.rightPress) controller.onPressEdge(rightFlipperId);
+      if (flipperEdges.rightRelease) controller.onReleaseEdge(rightFlipperId);
+      // Bonus skip (D-12): a press on either side latched at the top of this step
+      // ends a running tally at once (the session ignores it outside "bonus" and
+      // for a tilt forfeit); the credit and the next serve land in this step's
+      // session.service().
+      if (flipperEdges.leftPress || flipperEdges.rightPress) session.onFlipperPress();
+      controller.update();
+
+      // Plunger: all of this window's edges go through applyEdges, which orders
+      // them by the held state at drain time (IN-02): a release and re-press
+      // inside one step launches, then starts a new charge. Release launches the
+      // ball in play only if it rests on the plunger; cancel (focus loss) drops
+      // the charge with no launch. Then advance the charge.
+      plunger.applyEdges(
+        plungerEdges.press,
+        plungerEdges.release,
+        plungerEdges.cancel,
+        plungerHeld,
+        session.activeBallId,
+      );
+      plunger.update();
+
+      // Game: a start edge starts a game only from game-over (Enter mid-game is
+      // ignored by the session); a new game turns every rollover light off (R12).
+      // Then each latched nudge (R9): the session applies it only while playing
+      // and outside the cooldown, as a velocity impulse at the top of this step.
+      // Then the session clock advances one fixed step.
+      if (gameEdges.start && session.onStart()) reactive.resetLights();
+      if (gameEdges.nudgeLeft) session.onNudge("left");
+      if (gameEdges.nudgeRight) session.onNudge("right");
+      if (gameEdges.nudgeUp) session.onNudge("up");
+      session.tick();
+    },
+
+    // Every simulated step's events reach the listeners as exactly one batch, so
+    // the event pool stays bounded. After the batch is delivered, at this
+    // fixed-step boundary (never in the render frame), the rules apply their
+    // queued kicks, then the session removes a ball the batch reported drained
+    // and serves the next one (or ends the game).
+    afterStep(): void {
+      router.dispatch();
+      reactive.service();
+      session.service();
+    },
+  };
+}

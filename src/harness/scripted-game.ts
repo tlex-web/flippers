@@ -7,12 +7,10 @@
  * (`replay-scenarios.ts`) drive the same game.
  */
 
-import { CollisionRouter } from "../app/collision-router";
-import { FlipperController } from "../control/flipper-controller";
-import { isRestingInZone, PlungerController } from "../control/plunger-controller";
+import type { CollisionRouter } from "../app/collision-router";
+import { isRestingInZone } from "../control/plunger-controller";
 import { bonusDurationSteps } from "../game/bonus";
-import { GameSession, type FlipperGate, type GameState, type SaveKind } from "../game/game-session";
-import { ReactiveElements } from "../game/reactive-elements";
+import type { GameSession, GameState, SaveKind } from "../game/game-session";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
@@ -20,7 +18,8 @@ import { FIXED_DT, PLUNGER_CHARGE_RATE, PLUNGER_MAX_CHARGE } from "../physics/co
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { PLUNGER_REST, PLUNGER_ZONE } from "../table/spec";
+import { PLUNGER_ZONE } from "../table/spec";
+import { composeGame } from "./compose-game";
 
 const STEP_MS = FIXED_DT * 1000;
 
@@ -134,7 +133,7 @@ export interface ScriptedGameView {
 }
 
 /**
- * Build the `main.ts` composition, play the script at `frameMs`, sample the end.
+ * Build the game of `main.ts` (`composeGame`), play the script at `frameMs`, sample the end.
  *
  * Both hooks are observers and must not change the game. `onStep` runs at the
  * end of every fixed step, after `session.service()`. `onSetup` runs once
@@ -148,42 +147,14 @@ export function playScriptedGame(
   const world = new PlanckWorld();
 
   const input = new FlipperInput();
-  const controller = new FlipperController(world);
-
   const plungerInput = new PlungerInput();
-  const plunger = new PlungerController(world);
-
   const gameInput = new GameInput();
 
-  const router = new CollisionRouter(world);
-
-  const flippersByX = world
-    .getFlippers()
-    .slice()
-    .sort((a, b) => a.pivotX - b.pivotX);
-  const leftFlipperId = flippersByX[0]?.id ?? 0;
-  const rightFlipperId = flippersByX[1]?.id ?? leftFlipperId;
-
-  const flipperGate: FlipperGate = {
-    setEnabled(on: boolean): void {
-      controller.setEnabled(on);
-      if (!on) return;
-      if (input.isHeld("left")) controller.onPressEdge(leftFlipperId);
-      if (input.isHeld("right")) controller.onPressEdge(rightFlipperId);
-    },
-  };
-
-  // main.ts parity: the plunger freezes the skill-shot lane; the production
-  // ball-save window and the default in-memory high score.
-  const session = new GameSession(
-    world,
-    router,
-    { x: PLUNGER_REST.x, y: PLUNGER_REST.y },
-    flipperGate,
-    { plunger },
-  );
-  // The session is the rule hooks (skill shot, bonus counters, kickback save).
-  const reactive = new ReactiveElements(world, router, session, undefined, session);
+  // The browser's game: the production ball-save window and the default in-memory
+  // high score.
+  const { plunger, router, session, beforeStep, afterStep } = composeGame(world, {
+    isHeld: (side) => input.isHeld(side),
+  });
 
   const loop = new FixedStepLoop(world);
 
@@ -192,34 +163,11 @@ export function playScriptedGame(
 
   function onFixedStep(): void {
     const edges = input.drainEdges();
-    if (edges.leftPress) controller.onPressEdge(leftFlipperId);
-    if (edges.leftRelease) controller.onReleaseEdge(leftFlipperId);
-    if (edges.rightPress) controller.onPressEdge(rightFlipperId);
-    if (edges.rightRelease) controller.onReleaseEdge(rightFlipperId);
-    if (edges.leftPress || edges.rightPress) session.onFlipperPress();
-    controller.update();
-
     const pe = plungerInput.drainEdges();
-    plunger.applyEdges(
-      pe.press,
-      pe.release,
-      pe.cancel,
-      plungerInput.isHeld(),
-      session.activeBallId,
-    );
-    plunger.update();
-
-    const ge = gameInput.drainEdges();
-    if (ge.start && session.onStart()) reactive.resetLights();
-    if (ge.nudgeLeft) session.onNudge("left");
-    if (ge.nudgeRight) session.onNudge("right");
-    if (ge.nudgeUp) session.onNudge("up");
-    session.tick();
+    beforeStep(edges, pe, plungerInput.isHeld(), gameInput.drainEdges());
   }
   function onPostStep(): void {
-    router.dispatch();
-    reactive.service();
-    session.service();
+    afterStep();
     onStep?.(view);
   }
 
