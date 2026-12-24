@@ -282,7 +282,10 @@ export function compareRecording(
   return null;
 }
 
-/** Header keys a kept file must share with a fresh run. `node` may differ: the rows decide. */
+/**
+ * Header keys a kept file must share with a fresh run. `node` and `commit` may differ: the
+ * rows decide.
+ */
 const KEPT_META = ["planck", "vite", "ballRadius", "playedBalls"] as const;
 
 /**

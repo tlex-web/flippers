@@ -21,9 +21,10 @@ import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
  * `REPLAY_SET` names the set (`RECORDING_SETS`, 09 D-28). Without a name, with an unknown
  * one or with a closed set the run ends before it touches a file.
  *
- * Record a set once, from a clean checkout, after the user has approved the table by
- * playing it. This file cannot check that. It does refuse other packages or another ball
- * than `V11_META` names.
+ * Record a set once, after the user has approved the table by playing it. This file cannot
+ * check that. It does refuse other packages or another ball than `V11_META` names, and a
+ * tree in which something that decides a recording is not committed (`DECIDES`, R2-IN-05).
+ * Each recording names the commit it was made on.
  *
  * It never overwrites: an existing file is kept as it is, because these files are
  * the reference that later changes are judged against. A scenario is written only
@@ -37,7 +38,7 @@ import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
  *
  * A trial run writes to the folder named in `REPLAY_TRIAL_FOLDER` instead. That
  * folder must lie outside the repo, so a trial can never leave a recording here. Links are
- * followed before that is checked:
+ * followed before that is checked. A trial may play a changed tree, and its files say so:
  *
  *   REPLAY_SET=v1.1-targets REPLAY_TRIAL_FOLDER=<folder> npm run record:replays
  *
@@ -58,6 +59,10 @@ interface FileSystem {
   readonly realpathSync: { native(path: string): string };
   writeFileSync(path: string, text: string, options: { flag: "wx" }): void;
 }
+interface ChildProcess {
+  /** Runs a program without a shell. Throws when it cannot start or does not exit 0. */
+  execFileSync(file: string, args: readonly string[], options: { encoding: "utf8" }): string;
+}
 interface Paths {
   readonly sep: string;
   dirname(path: string): string;
@@ -68,6 +73,7 @@ interface Paths {
 interface ProcessLike {
   readonly version: string;
   readonly env: Readonly<Record<string, string | undefined>>;
+  getBuiltinModule(name: "node:child_process"): ChildProcess;
   getBuiltinModule(name: "node:fs"): FileSystem;
   getBuiltinModule(name: "node:path"): Paths;
 }
@@ -75,6 +81,7 @@ interface ProcessLike {
 const proc = (globalThis as unknown as { process: ProcessLike }).process;
 const fs = proc.getBuiltinModule("node:fs");
 const paths = proc.getBuiltinModule("node:path");
+const { execFileSync } = proc.getBuiltinModule("node:child_process");
 
 /** What this run records. Throws unless `REPLAY_SET` names an open set. */
 const SET = openRecordingSet(proc.env.REPLAY_SET);
@@ -104,6 +111,30 @@ const FOLDER =
     ? SET.folder
     : paths.resolve(proc.env.REPLAY_TRIAL_FOLDER);
 refuseTrialInRepo(FOLDER);
+
+/** What decides a recording, as git paths. The set's own folder is written by this run. */
+const DECIDES: readonly string[] = [
+  "src",
+  `:(exclude)${SET.folder}`,
+  "package.json",
+  "package-lock.json",
+  "tsconfig.json",
+  ":(glob)vite*.config.ts",
+];
+
+function git(...args: string[]): string {
+  return execFileSync("git", args, { encoding: "utf8" }).trimEnd();
+}
+
+/** The commit this run plays. Throws when `DECIDES` holds a change, unless this is a trial. */
+function playedCommit(): string {
+  const commit = git("rev-parse", "HEAD");
+  const changed = git("status", "--porcelain", "--untracked-files=all", "--", ...DECIDES);
+  if (changed === "") return commit;
+  if (FOLDER !== SET.folder) return `${commit} and changes`;
+  throw new Error(`refusing to record ${SET.name}: not committed:\n${changed}`);
+}
+const COMMIT = playedCommit();
 
 /** Write a new file in the folder. Never opens one that exists. */
 function writeNew(path: string, text: string): void {
@@ -177,7 +208,8 @@ describe(`record the missing replays of ${SET.name} and check the others`, () =>
       const fresh: Recording = {
         scenario: scenario.name,
         // `ballRadius` is the ball of the table; some scenarios play another one.
-        meta: { ...meta, playedBalls: scenario.balls.join(" ") || "none" },
+        // `commit` is left out when a kept file is compared: a later run has another one.
+        meta: { ...meta, commit: COMMIT, playedBalls: scenario.balls.join(" ") || "none" },
         columns,
         rows,
       };

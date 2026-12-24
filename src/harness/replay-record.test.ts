@@ -214,10 +214,13 @@ describe("a file that is there already (R1-IN-13)", () => {
   const good = encodeRecording(BASE);
   const check = (text: string, fresh: Recording = BASE) => requireSameRecording(text, fresh, 60);
 
-  it("is kept when it holds what a fresh run gives, whatever Node made it", () => {
+  it("is kept when it holds what a fresh run gives, whatever Node and commit made it", () => {
     expect(() => check(good)).not.toThrow();
     expect(() => check(good.replace(/\n/g, "\r\n"))).not.toThrow();
     expect(() => check(good, { ...BASE, meta: { ...META, node: "v1" } })).not.toThrow();
+    const named = encodeRecording({ ...BASE, meta: { ...META, commit: "abc" } });
+    expect(() => check(named, { ...BASE, meta: { ...META, commit: "def" } })).not.toThrow();
+    expect(() => check(good, { ...BASE, meta: { ...META, commit: "def" } })).not.toThrow();
   });
 
   it.each([
