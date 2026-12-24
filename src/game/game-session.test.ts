@@ -1947,6 +1947,18 @@ describe("GameSession ball list (09-12, D-20)", () => {
     expect(r.session.getBallRole(FIRST_ID + 1)).toBe("plunger");
   });
 
+  it("a nudge pushes every ball on the table in getBalls() order, also one that is not in the list", () => {
+    const r = makeRig(NO_SAVE, [77, 5]);
+    r.session.onStart();
+    r.session.onNudge("left");
+    expect(r.session.getBallCount()).toBe(1);
+    expect(r.impulses).toEqual([
+      { id: FIRST_ID, ix: NUDGE_J, iy: 0 },
+      { id: 77, ix: NUDGE_J, iy: 0 },
+      { id: 5, ix: NUDGE_J, iy: 0 },
+    ]);
+  });
+
   it("never lists a ball that somebody else put on the table", () => {
     const r = makeRig(NO_SAVE, [77]);
     r.session.onStart();

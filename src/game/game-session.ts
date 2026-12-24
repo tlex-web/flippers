@@ -392,7 +392,7 @@ export class GameSession implements RulesGate, RuleHooks {
   /** Still steps before a tilted ball is searched (0 or less: search off). */
   private readonly searchSteps: number;
 
-  /** Consecutive still steps of the tilted active ball outside PLUNGER_ZONE. */
+  /** Consecutive steps, while tilted, on which every tracked ball `isStuck()`. */
   private stillSteps = 0;
 
   /** Search kicks spent on the ball in play (reset on serve, re-serve and tilt). */
@@ -620,6 +620,8 @@ export class GameSession implements RulesGate, RuleHooks {
    * velocity by `NUDGE_SPEED` along `NUDGE_DIRS[dir]`, then feed the tilt
    * meter (a warning opens the WARNING window, a tilt enters `"tilted"`, drops
    * the flippers and disarms the skill shot).
+   * Every ball on the table is pushed, in the order of `getBalls()`, also one that
+   * is not in the ledger: the cabinet moves under all of them.
    * Velocity only, never a position write. Call it at the top of a fixed step
    * (between steps, as the `applyImpulse` contract requires). Ignored in any
    * other state, so a tilted or game-over table neither moves nor fills the meter.
@@ -710,47 +712,58 @@ export class GameSession implements RulesGate, RuleHooks {
 
   /**
    * The tilted ball search (06.2, 6590dce IN-04). Only while `"tilted"`, with
-   * an active ball and the search on: count consecutive steps where the active
-   * ball (found by id; untracked balls are never read) is outside
-   * `PLUNGER_ZONE` (inclusive bounds) with speed below `BALL_SEARCH_SPEED_EPS`
-   * (a speed of exactly the threshold counts as moving). Any other step resets
-   * the count. On the `searchSteps`-th still step the count restarts and the
+   * a tracked ball and the search on: count consecutive steps where every tracked
+   * ball `isStuck()` (untracked balls are never read). Any other step resets
+   * the count. On the `searchSteps`-th still step the count restarts and each
    * ball gets one `BALL_SEARCH_KICK_SPEED` kick, horizontally toward
    * `PLAYFIELD_CENTER_X` (+x left of it, -x at or right of it), while fewer
-   * than `BALL_SEARCH_KICKS` were spent on this ball; after that, the trigger
-   * records the ball as drained and this step's `service()` forfeits it on the
-   * tilted path. Never a position test, never `isRestingInZone` (that is the
-   * inside-the-zone rest test), and it never touches the nudge or tilt state.
-   * Allocates nothing.
+   * than `BALL_SEARCH_KICKS` were spent since the serve; after that, the trigger
+   * records the balls as drained and this step's `service()` forfeits the turn on
+   * the tilted path. It never touches the nudge or tilt state. Allocates nothing.
    */
   private ballSearch(): void {
-    if (this.state !== "tilted" || this.active === NO_BALL || this.searchSteps <= 0) {
+    const balls = this.ledger.size;
+    if (this.state !== "tilted" || balls === 0 || this.searchSteps <= 0) {
       this.stillSteps = 0;
       return;
     }
-    const b = this.findBall(this.active);
-    if (!b) {
-      this.stillSteps = 0;
-      return;
-    }
-    const z = PLUNGER_ZONE;
-    const inZone = b.x >= z.minX && b.x <= z.maxX && b.y >= z.minY && b.y <= z.maxY;
-    if (inZone || Math.hypot(b.vx, b.vy) >= BALL_SEARCH_SPEED_EPS) {
+    for (let i = 0; i < balls; i++) {
+      const b = this.findBall(this.ledger.at(i));
+      if (b && this.isStuck(b)) continue;
       this.stillSteps = 0;
       return;
     }
     this.stillSteps++;
     if (this.stillSteps < this.searchSteps) return;
     this.stillSteps = 0;
-    if (this.searchKicks < BALL_SEARCH_KICKS) {
-      this.searchKicks++;
-      this.searchCount++;
-      const sign = b.x < PLAYFIELD_CENTER_X ? 1 : -1;
-      const j = BALL_SEARCH_KICK_SPEED * ballMass(b.radius);
-      this.world.applyImpulse(this.active, sign * j, 0);
-    } else {
-      this.ledger.recordDrain(this.active);
+    const giveUp = this.searchKicks >= BALL_SEARCH_KICKS;
+    if (!giveUp) this.searchKicks++;
+    for (let i = 0; i < balls; i++) {
+      const b = this.findBall(this.ledger.at(i));
+      if (!b) continue;
+      if (giveUp) this.ledger.recordDrain(b.id);
+      else this.searchKick(b);
     }
+  }
+
+  /**
+   * Whether a ball is still at a place where nothing on a dead table moves it: outside
+   * `PLUNGER_ZONE` (inclusive bounds) with speed below `BALL_SEARCH_SPEED_EPS` (a speed of
+   * exactly the threshold counts as moving). Not `isRestingInZone`, which is the rest test
+   * inside the zone.
+   */
+  private isStuck(b: BallState): boolean {
+    const z = PLUNGER_ZONE;
+    const inZone = b.x >= z.minX && b.x <= z.maxX && b.y >= z.minY && b.y <= z.maxY;
+    return !inZone && Math.hypot(b.vx, b.vy) < BALL_SEARCH_SPEED_EPS;
+  }
+
+  /** One search kick, toward the centre line. */
+  private searchKick(b: BallState): void {
+    this.searchCount++;
+    const sign = b.x < PLAYFIELD_CENTER_X ? 1 : -1;
+    const j = BALL_SEARCH_KICK_SPEED * ballMass(b.radius);
+    this.world.applyImpulse(b.id, sign * j, 0);
   }
 
   /** Restart the ball search for a new ball, a re-serve or a tilt entry. */
