@@ -138,8 +138,12 @@ const ARROW_HALO_M = 0.14;
 /** Ball-save ring: inner edge this far outside the post's sensor, this wide (m). */
 const SAVE_RING_GAP_M = 0.02;
 const SAVE_RING_WIDTH_M = 0.035;
-/** The ring's halo ends this far outside the post's sensor (m). */
-const SAVE_RING_HALO_M = 0.13;
+/**
+ * The ring's halo ends this far outside the post's sensor (m): 0.015 below the tips of
+ * the resting bats, so a dark gap stays between them (phase 9, UI-03). The flash of the
+ * kick has the same size.
+ */
+const SAVE_RING_HALO_M = 0.08;
 /** Points on the ring's closed polyline: a multiple of 4, one set per quarter. */
 const SAVE_RING_POINTS = 48;
 

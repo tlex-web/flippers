@@ -657,7 +657,7 @@ describe("Ball-save ring shape (plan 06-10, D-07, D-10)", () => {
     expect(LAMP_COUNT).toBe(9);
   });
 
-  it("buildLampShapes adds one closed 48-point SAVE_LIT / SAVE_UNLIT stroke around the post's bar: centerline R + 0.02 + 0.035 / 2, width 0.035, halo R + 0.13", () => {
+  it("buildLampShapes adds one closed 48-point SAVE_LIT / SAVE_UNLIT stroke around the post's bar: centerline R + 0.02 + 0.035 / 2, width 0.035, halo R + 0.08", () => {
     const shapes = buildLampShapes(elements);
     const rings = shapes.filter((s) => s.lamp === LAMP_SAVE);
     expect(rings).toHaveLength(1);
@@ -673,8 +673,8 @@ describe("Ball-save ring shape (plan 06-10, D-07, D-10)", () => {
     expect(s.lineWidth).toBe(0.035);
     expect(s.lit).toBe(SAVE_LIT);
     expect(s.unlit).toBe(SAVE_UNLIT);
-    // As far outside the post as the 0.22 m halo was outside the round one (R 0.09).
-    expect(s.haloRadius).toBeCloseTo(R + 0.13, 12);
+    // 0.025 m past the ring's outer edge (phase 9, UI-03).
+    expect(s.haloRadius).toBeCloseTo(R + 0.08, 12);
     expect(s.haloHalfSpan).toBe(bar.halfSpan);
     expect(s.cx).toBe(bar.center.x);
     expect(s.cy).toBe(bar.center.y);
