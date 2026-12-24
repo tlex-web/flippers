@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-15-PLAN.md
-last_updated: "2026-12-24T10:48:52.949Z"
+stopped_at: Completed 09-16-PLAN.md
+last_updated: "2026-12-24T12:46:41.624Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 2ee6b3e1159b6a9882b320034488b23d2cd5e285
+state_head: 6749cc7f909c38282557d58338b066331c59a928
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 41
+  completed_plans: 42
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 16 of 25
+Plan: 17 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -197,6 +197,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P13 | 48min | 3 tasks | 16 files |
 | Phase 09 P14 | 27min | 2 tasks | 24 files |
 | Phase 09 P15 | 25min | 2 tasks | 19 files |
+| Phase 09 P16 | 1h 52min | 2 tasks | 34 files |
 
 ## Accumulated Context
 
@@ -315,6 +316,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-15: a sweep is heard when its count or its value rises, never on a step on which the bank was cleared; clear, sweep, reset and give-up come from counters in the observer
 - [Phase 09]: 09-15: the notes of the bank's fanfare are 3 dB down, because a square wave overshoots in the low-pass (D-25)
 - [Phase 09]: 09-15: the three motes in front of a cleared slot start 0.07 m apart, because in one place they add up to a yellow spot
+- [Phase 09]: User decision, 2026-12-24 (09-16): the saucer stands at (1.45, 4.60) with a capture radius of 0.08 m (D-13), because at 4.65 with 0.10 it caught orbit shots: 12 and 9 of 144 against 21 and 15 without a cup, now 19 and 12
+- [Phase 09]: User decision, 2026-12-24 (09-16): about 12% longer balls are accepted (D-15). With a varied eject no measured place stays within 10%; a fixed eject measures the bot's answer to it, not the place
+- [Phase 09]: 09-16: a held ball has the role held; nudge, ball search and role update skip it. Ball save, kickback grace and the lit time still run on until 09-17
 
 ### Pending Todos
 
@@ -367,8 +371,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T10:48:52.209Z
-Stopped at: Completed 09-15-PLAN.md
+Last session: 2026-12-24T12:46:41.065Z
+Stopped at: Completed 09-16-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

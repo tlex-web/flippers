@@ -187,7 +187,7 @@ The same with each eject varied by up to 10% in speed and 5 degrees (seeded):
 
 - **A fixed eject measures the bot, not the place.** The bot answers the same eject with nearly the same shot every time, so 0.05 m/s moves the mean by up to 2.7 s. The +0.2% of the shipped cup is partly luck of the exact speed. With a varied eject no place stays within 10%.
 - **What the smaller cup costs:** the left bat reaches it from 26 of its starts instead of 37, the right bat from 27 instead of 31.
-- In none of the 24 rows with a cup did an eject return to it or drain before a bat touch.
+- In none of the 23 rows with a cup did an eject return to it or drain before a bat touch.
 
 ## Verification Results
 
