@@ -390,6 +390,11 @@ describe("TABLE_SPEC layout", () => {
       expect(ORBIT_Y).toBeLessThan(lane.maxY);
     }
 
+    // Phase 9: the saucer on the axis (D-13). It has no body, like the lines.
+    expect(ofKind("saucer").map(({ id, sensor, circle }) => ({ id, sensor, circle }))).toEqual([
+      { id: 750, sensor: true, circle: { center: { x: 1.45, y: 4.65 }, radius: 0.1 } },
+    ]);
+
     // Phase 9: three drop targets on the left wall, solid and open paths, because a second
     // closed wall would break the gap table (D-01).
     expect(

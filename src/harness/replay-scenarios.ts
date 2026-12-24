@@ -128,6 +128,8 @@ function watchImpulses(
     getBalls: () => world.getBalls(),
     getElements: () => world.getElements(),
     setElementEnabled: (id, enabled) => world.setElementEnabled(id, enabled),
+    holdBall: (id, x, y) => world.holdBall(id, x, y),
+    releaseBall: (id, vx, vy) => world.releaseBall(id, vx, vy),
     applyImpulse(ballId, ix, iy) {
       onImpulse(ballId, ix, iy);
       world.applyImpulse(ballId, ix, iy);

@@ -908,6 +908,8 @@ describe("a tilted ball that ball search gives up, with its own sound and ring a
         getBalls: () => world.getBalls(),
         getElements: () => world.getElements(),
         setElementEnabled: (id, enabled) => world.setElementEnabled(id, enabled),
+        holdBall: (id, x, y) => world.holdBall(id, x, y),
+        releaseBall: (id, vx, vy) => world.releaseBall(id, vx, vy),
         applyImpulse: (id, ix, iy) => {
           if (game.session.getState() !== "tilted") world.applyImpulse(id, ix, iy);
         },

@@ -31,6 +31,10 @@
  * many targets fell and how often the bank rose, and `getBoundarySegments()` is the live
  * list, without the walls of fallen targets.
  *
+ * The saucer stays out unless it is asked for with `saucer: true` (plan 09-16). It would
+ * hold most fast balls for a second and send them off slowly, and the soak would lose its
+ * stress. With it, `TableTargets` catches and ejects as in the game.
+ *
  * The soak counts contacts, but this world's events are already consumed by its
  * router, so a second listener on that router counts them (`contactCounts`).
  *
@@ -141,16 +145,18 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
   /**
    * `bullet` passes through to the inner world (the CCD-off RED control);
    * `saveArmed` (default true) arms the ball save on every post overlap; `table` is the
-   * shipped one when left out.
+   * shipped one when left out; `saucer` (default false) leaves the saucer on it.
    */
   constructor(options: {
     readonly bullet: boolean;
     readonly saveArmed?: boolean;
     readonly table?: TableSpec;
+    readonly saucer?: boolean;
   }) {
+    const table = options.table ?? TABLE_SPEC;
     const inner = new PlanckWorld({
       bullet: options.bullet,
-      table: options.table ?? TABLE_SPEC,
+      table: options.saucer === true ? table : table.filter((el) => el.kind !== "saucer"),
     });
     this.inner = inner;
     this.router = new CollisionRouter(inner);
@@ -259,6 +265,14 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
 
   setElementEnabled(elementId: number, enabled: boolean): void {
     this.inner.setElementEnabled(elementId, enabled);
+  }
+
+  holdBall(ballId: BallId, x: number, y: number): void {
+    this.inner.holdBall(ballId, x, y);
+  }
+
+  releaseBall(ballId: BallId, vx: number, vy: number): void {
+    this.inner.releaseBall(ballId, vx, vy);
   }
 
   getElements(): readonly ResolvedElement[] {

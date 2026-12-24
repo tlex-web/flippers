@@ -917,6 +917,44 @@ export class PlanckWorld implements PhysicsWorld {
     }
   }
 
+  holdBall(ballId: BallId, x: number, y: number): void {
+    // Rejects what applyImpulse rejects (threat T-09-28).
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    for (let i = 0; i < this.balls.length; i++) {
+      const entry = this.balls[i];
+      const snap = this.ballPool[i];
+      if (!entry || !snap || entry.id !== ballId) continue;
+      const { body } = entry;
+      body.setLinearVelocity(Vec2(0, 0));
+      body.setAngularVelocity(0);
+      body.setTransform(Vec2(x, y), body.getAngle());
+      // Out of the simulation: no gravity, no contacts, and the old ones are gone.
+      body.setActive(false);
+      snap.x = x;
+      snap.y = y;
+      snap.vx = 0;
+      snap.vy = 0;
+      return;
+    }
+  }
+
+  releaseBall(ballId: BallId, vx: number, vy: number): void {
+    if (!Number.isFinite(vx) || !Number.isFinite(vy)) return;
+    for (let i = 0; i < this.balls.length; i++) {
+      const entry = this.balls[i];
+      const snap = this.ballPool[i];
+      if (!entry || !snap || entry.id !== ballId) continue;
+      const { body } = entry;
+      if (body.isActive()) return; // nobody holds it
+      body.setActive(true);
+      body.setLinearVelocity(Vec2(vx, vy));
+      body.setAwake(true);
+      snap.vx = vx;
+      snap.vy = vy;
+      return;
+    }
+  }
+
   setElementEnabled(elementId: number, enabled: boolean): void {
     // Only targets are in the map, so every other id changes nothing (threat T-09-12).
     // Planck copies the three numbers, so the shared filter objects are safe.

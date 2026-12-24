@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+
+import { Saucer, type SaucerEvent } from "./saucer";
+import { SAUCER_HOLD_STEPS, SAUCER_WARN_STEPS } from "./tuning";
+
+/**
+ * Saucer contracts (plan 09-16 Task 1, SCOOP-01, D-16): the countdown from the catch to the
+ * eject, its warning, and the wait until the ball sent off has left. Pure: driven only by
+ * `catch()`, `tick()` and `left()`.
+ */
+
+/** What each of `steps` ticks reports, by the number of the tick (1 is the first). */
+function events(s: Saucer, steps: number): (readonly [number, SaucerEvent])[] {
+  return Array.from({ length: steps }, (_, i) => [i + 1, s.tick()] as const).filter(
+    ([, event]) => event !== "none",
+  );
+}
+
+const shipped = (): Saucer => new Saucer(SAUCER_HOLD_STEPS, SAUCER_WARN_STEPS);
+
+describe("Saucer: the hold (D-16)", () => {
+  it("lasts 120 steps, with the warning in the middle", () => {
+    expect([SAUCER_HOLD_STEPS, SAUCER_WARN_STEPS]).toEqual([120, 60]);
+    const s = shipped();
+    s.catch(7);
+    expect(s.getHoldLeft()).toBe(120);
+    expect(events(s, 400)).toEqual([
+      [60, "warn"],
+      [120, "eject"],
+    ]);
+  });
+
+  it("holds the ball up to the tick that ejects it", () => {
+    const s = shipped();
+    s.catch(7);
+    for (let i = 1; i <= 119; i++) {
+      s.tick();
+      expect(s.getHeldBallId(), `tick ${i}`).toBe(7);
+      expect(s.getHoldLeft()).toBe(120 - i);
+    }
+    s.tick();
+    expect(s.isHolding()).toBe(false);
+    expect(s.getHeldBallId()).toBe(-1);
+    expect(s.getHoldLeft()).toBe(0);
+  });
+
+  it.each([
+    [300, 60, 240],
+    [90, 30, 60],
+    [2, 1, 1],
+  ])("its length is a parameter: %d steps with the last %d warned", (hold, warn, warnAt) => {
+    const s = new Saucer(hold, warn);
+    s.catch(1);
+    expect(events(s, hold + 10)).toEqual([
+      [warnAt, "warn"],
+      [hold, "eject"],
+    ]);
+  });
+
+  it.each([
+    [0, 0],
+    [120, 0],
+    [120, 120],
+    [120, 121],
+    [1.5, 1],
+    [120, 0.5],
+    [NaN, 60],
+    [Infinity, 60],
+  ])("refuses a hold of %d with a warning of %d", (hold, warn) => {
+    expect(() => new Saucer(hold, warn)).toThrow(RangeError);
+  });
+
+  it("an empty cup counts nothing", () => {
+    const s = shipped();
+    expect(events(s, 500)).toEqual([]);
+    expect([s.isHolding(), s.getHeldBallId(), s.getHoldLeft()]).toEqual([false, -1, 0]);
+    expect([s.getCatchCount(), s.getWarnCount(), s.getEjectCount()]).toEqual([0, 0, 0]);
+  });
+});
+
+describe("Saucer: which ball it catches (T-09-29)", () => {
+  it("catches any ball while empty, and none while it holds one", () => {
+    const s = shipped();
+    expect(s.canCatch(1)).toBe(true);
+    s.catch(1);
+    expect(s.canCatch(1)).toBe(false);
+    expect(s.canCatch(2)).toBe(false);
+    s.catch(2); // refused: the first ball stays
+    expect(s.getHeldBallId()).toBe(1);
+    expect(s.getCatchCount()).toBe(1);
+  });
+
+  it("ignores the ball it sent off until that has left, and no other one", () => {
+    const s = shipped();
+    s.catch(1);
+    events(s, 120);
+    expect(s.getAwaitedBallId()).toBe(1);
+    expect(s.canCatch(1)).toBe(false);
+    expect(s.canCatch(2)).toBe(true);
+    s.catch(1);
+    expect(s.isHolding()).toBe(false);
+    s.left();
+    expect(s.getAwaitedBallId()).toBe(-1);
+    expect(s.canCatch(1)).toBe(true);
+  });
+
+  it("counts each catch, warning and eject", () => {
+    const s = shipped();
+    for (let round = 1; round <= 3; round++) {
+      s.catch(1);
+      expect(s.getCatchCount()).toBe(round);
+      events(s, 60);
+      expect([s.getWarnCount(), s.getEjectCount()]).toEqual([round, round - 1]);
+      events(s, 60);
+      expect(s.getEjectCount()).toBe(round);
+      s.left();
+    }
+  });
+});

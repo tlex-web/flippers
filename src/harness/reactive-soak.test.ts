@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 import { BANK_CLEARANCE_M } from "../game/tuning";
+import { FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import { OPEN_FIELD_REGION, RESERVED_SPACE, TABLE_SPEC, TARGET_DEPTH_M } from "../table/spec";
 import { reportActivity } from "./activity";
@@ -150,6 +151,24 @@ describe("reactive soak — swept containment on TABLE_SPEC with every kick live
       ["failures"],
       replayed.setup,
     );
+  });
+});
+
+describe("reactive soak: the saucer (09-16, SCOOP-01)", () => {
+  /** Drop a ball over the cup. Returns whether it stood still there on some step end. */
+  function stops(saucer?: boolean): boolean {
+    const world = new ReactiveSoakWorld({ bullet: true, ...(saucer !== undefined && { saucer }) });
+    world.addBall({ ...RESERVED_SPACE.saucer.center, vy: 2 });
+    for (let i = 0; i < 60; i++) {
+      world.step(FIXED_DT);
+      const b = world.getBalls()[0];
+      if (b?.vx === 0 && b.vy === 0) return true;
+    }
+    return false;
+  }
+
+  it("is left out of the soaks unless a run asks for it", () => {
+    expect([stops(), stops(false), stops(true)]).toEqual([false, false, true]);
   });
 });
 

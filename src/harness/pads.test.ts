@@ -36,8 +36,12 @@ interface Area {
 const CABINET_ID = 100;
 /** How far the cabinet's rounded corner may cut into a pad (meters). */
 const MAX_CABINET_DEPTH_M = 0.03;
-/** Least distance from the saucer's center to anything solid (meters). */
-const SAUCER_CLEARANCE_M = 0.8;
+/**
+ * Least distance from the saucer's center to anything solid (meters). It was 0.8 for the
+ * place at y 4.35. The measurements moved the saucer down to 4.65 (09 D-13), where the tips
+ * of the raised bats come to 0.59 m, so the limit is 0.5.
+ */
+const SAUCER_CLEARANCE_M = 0.5;
 const ROUNDING_M = 1e-9;
 
 /** The three targets of the drop bank, and the guide wall above them (09 D-01). */
@@ -128,9 +132,12 @@ function intruders(table: TableSpec): string[] {
 const wall = (id: number, ...path: Vec2[]): ElementSpec => ({ id, kind: "wall", path });
 
 describe("the reserved space holds what it was kept for", () => {
-  it("holds the bank and a sliver of its guide, and nothing solid is within 0.8 m of the saucer", () => {
+  it("holds the bank and a sliver of its guide, and nothing solid is within 0.5 m of the saucer", () => {
     const found = intruders(TABLE_SPEC);
     const near = nearestToSaucer(TABLE_SPEC);
+    // The place kept free is the place of the saucer that stands on the table.
+    const cup = resolve(TABLE_SPEC).find((el) => el.kind === "saucer");
+    expect(cup?.circle?.center).toEqual(saucer.center);
     console.info(
       `[pads] nearest solid to the saucer's center: ${near.id} at ${near.distance.toFixed(3)} m`,
     );
@@ -156,7 +163,7 @@ describe("the reserved space holds what it was kept for", () => {
 
   it.each([
     ["dropBank", { x: 0.05, y: 2.0 }, { x: 0.05, y: 3.0 }],
-    ["saucer", { x: 1.2, y: 4.3 }, { x: 1.7, y: 4.4 }],
+    ["saucer", { x: 1.2, y: 4.6 }, { x: 1.7, y: 4.7 }],
     ["leftOrbit", { x: 0.0, y: 1.7 }, { x: 0.7, y: 1.5 }],
     ["rightOrbit", { x: 2.2, y: 1.7 }, { x: 2.9, y: 1.5 }],
   ])("RED control: a wall across %s is found", (pad, a, b) => {

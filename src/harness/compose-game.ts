@@ -34,7 +34,14 @@ import { PLUNGER_REST } from "../table/spec";
 /** What the plunger, the session and the rules may do to the world, minus stepping it. */
 export type RulesWorld = Pick<
   PhysicsWorld,
-  "addBall" | "removeBall" | "getBalls" | "getElements" | "applyImpulse" | "setElementEnabled"
+  | "addBall"
+  | "removeBall"
+  | "getBalls"
+  | "getElements"
+  | "applyImpulse"
+  | "setElementEnabled"
+  | "holdBall"
+  | "releaseBall"
 >;
 
 /** What a caller may set; the defaults are the browser's game without its devices. */
@@ -185,7 +192,8 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   // listeners and the hooks only record or award (record-then-service), and the
   // world is mutated only in the service() calls of the two, in the fixed order
   // of afterStep. The targets (09-05) push no ball. They switch drop targets off and on
-  // (09-09), in their service() and when the session tells them of a serve.
+  // (09-09), in their service() and when the session tells them of a serve, and in their
+  // service() the saucer holds a ball and sends it off (09-16).
   const session = new GameSession(rulesWorld, router, options.spawn ?? BALL_SPAWN, flipperGate, {
     plunger,
     ...options.session,
@@ -258,7 +266,8 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     // Every simulated step's events reach the listeners as exactly one batch, so
     // the event pool stays bounded. After the batch is delivered, at this
     // fixed-step boundary (never in the render frame), the rules apply their
-    // queued kicks, the targets look at the way each ball took in this step, then the
+    // queued kicks, the targets look at the way each ball took in this step (a ball in the
+    // saucer is held or sent off here), then the
     // session removes a ball the batch reported drained and serves the next one (or
     // ends the game).
     afterStep(): void {

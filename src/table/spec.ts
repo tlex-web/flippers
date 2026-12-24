@@ -551,12 +551,25 @@ const LEFT_INLANE: readonly Vec2[] = [
 const LEFT_DRAIN_END: Vec2 = { x: LOWER.drainX, y: DRAIN_Y };
 
 /**
+ * Height (y) of the saucer's center on the table's axis (D-13). At 4.35, the place kept
+ * free in Phase 8, only half of the drain bot's catches came straight off a bat and its
+ * balls lasted 30% longer. Here it is 62% and 3.5% (09-RESEARCH, "2. Saucer").
+ */
+export const SAUCER_Y = 4.65;
+
+/**
+ * Capture radius (m): a ball is caught when its center passes this near to the saucer's
+ * center, at any speed and from any side (D-13, D-14).
+ */
+export const SAUCER_RADIUS_M = 0.1;
+
+/**
  * Space kept free for the targets of Phase 9 (08-09). Plain data and no part of
  * TABLE_SPEC; the parts themselves are in TARGET_ELEMENTS. pads.test.ts checks that no
  * other solid of the table lies in it, and that flips from the bats reach every part of it.
  *
- * The place of the saucer is our default. 08-11 asked the user about it and got no
- * comment.
+ * The place of the saucer is our default: the measurements chose it, not the user, who
+ * settles it at the first play session of Phase 9 (09 D-13).
  */
 export const RESERVED_SPACE = {
   /**
@@ -564,8 +577,11 @@ export const RESERVED_SPACE = {
    * 0.07 m deep: the top edge of a deeper one could hold a 0.09 m ball.
    */
   dropBank: { minX: 0, maxX: 0.07, minY: 2.18, maxY: 2.84 },
-  /** Capture saucer in the open center. Nothing solid within 0.8 m of its center. */
-  saucer: { center: { x: PLAYFIELD_CENTER_X, y: 4.35 }, radius: 0.15 },
+  /**
+   * Capture saucer in the open center. Nothing solid within 0.5 m of its center: the tips
+   * of the raised bats come to 0.59 m. This radius is room for its ring, not its capture radius.
+   */
+  saucer: { center: { x: PLAYFIELD_CENTER_X, y: SAUCER_Y }, radius: 0.15 },
   /**
    * Orbit lanes with their sensors. The rounded corner of the cabinet cuts about
    * 0.03 m off the top left corner of the left one.
@@ -791,6 +807,14 @@ export const TARGET_ELEMENTS: readonly ElementSpec[] = [
     ],
     sensor: true,
   },
+  // The saucer in the open center (D-13).
+  {
+    id: 750,
+    kind: "saucer",
+    center: { x: PLAYFIELD_CENTER_X, y: SAUCER_Y },
+    radius: SAUCER_RADIUS_M,
+    sensor: true,
+  },
 ];
 
 /**
@@ -800,7 +824,7 @@ export const TARGET_ELEMENTS: readonly ElementSpec[] = [
  * elements are derived from their left twins with `mirrorX` / `mirrorPath`. Ids:
  * 0/1 flipper mounts, 1xx static walls, 2xx bumpers, 3xx slingshots, 4xx rollover
  * sensors, 5xx lane sensors, 600 drain, 610 the ball save's bar (a sensor), 720 to 722 the
- * drop targets, 730 the spinner and 740/741 the orbit lines (no bodies).
+ * drop targets, 730 the spinner, 740/741 the orbit lines and 750 the saucer (no bodies).
  *
  * Wedge rule: a gap between one ball width and one ball width + 0.05 m can catch
  * a ball. A closed gap is not safe either, because a ball can lie on top of it. So

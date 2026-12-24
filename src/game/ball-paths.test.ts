@@ -25,6 +25,43 @@ function crossings(places: readonly (readonly [number, number])[]): Crossing[] {
   });
 }
 
+describe("BallPaths.distanceTo (09-16, D-14)", () => {
+  const POINT = { x: 1.45, y: 4.65 };
+
+  /** How near a ball came to the point on its way between two places. */
+  function near(from: readonly [number, number], to: readonly [number, number]): number {
+    const paths = new BallPaths();
+    paths.update([ball(...from)]);
+    return paths.distanceTo(ball(...to), POINT);
+  }
+
+  it("measures to the way between the two places, not to its ends", () => {
+    // Both ends 0.0615 m and more from the point, the way passes it at 0.03 m.
+    expect(near([1.48, 4.6], [1.48, 4.71])).toBeCloseTo(0.03, 12);
+    expect(near([1.4, 4.65], [1.5, 4.65])).toBeCloseTo(0, 12);
+  });
+
+  it("measures to the nearer end when the ball turned back before the point or came from it", () => {
+    expect(near([1.45, 4.35], [1.45, 4.45])).toBeCloseTo(0.2, 12);
+    expect(near([1.45, 4.45], [1.45, 4.35])).toBeCloseTo(0.2, 12);
+  });
+
+  it("takes the place itself for a ball that lies still, is new or was forgotten", () => {
+    expect(near([1.45, 4.55], [1.45, 4.55])).toBeCloseTo(0.1, 12);
+    const paths = new BallPaths();
+    expect(paths.distanceTo(ball(1.45, 4.55), POINT)).toBeCloseTo(0.1, 12);
+    paths.update([ball(1.45, 4.75)]);
+    paths.forget(0);
+    expect(paths.distanceTo(ball(1.45, 4.55), POINT)).toBeCloseTo(0.1, 12);
+  });
+
+  it("is NaN for a broken position", () => {
+    expect(near([1.45, 4.6], [NaN, 4.7])).toBeNaN();
+    expect(near([1.45, 4.6], [1.45, NaN])).toBeNaN();
+    expect(near([1.45, 4.6], [Infinity, 4.7])).toBeNaN();
+  });
+});
+
 describe("BallPaths.crossed", () => {
   it("names the direction, and only on the step that crosses", () => {
     const down = [1.4, 1.5, 1.55, 1.65, 1.7].map((y) => [2.5, y] as const);

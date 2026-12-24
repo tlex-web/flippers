@@ -1,7 +1,7 @@
 /**
  * TableTargets: the rules of the parts Phase 9 adds to the table (plan 09-05). So far the
- * spinner in the right orbit lane (SPIN-01), the orbit shots (ORB-01) and the drop bank
- * (TARG-01).
+ * spinner in the right orbit lane (SPIN-01), the orbit shots (ORB-01), the drop bank
+ * (TARG-01) and the saucer (SCOOP-01).
  *
  * It stands beside `ReactiveElements`. Build it once at the composition root
  * (`composeGame`), and call `service()` once per fixed step, after the rules' and before
@@ -46,19 +46,27 @@
  * the hits are handled in ascending id. One drop pays its target, the clear and the sweep,
  * in this order.
  *
+ * Saucer (plan 09-16, SCOOP-01): a ball whose center passes within the cup's radius is
+ * caught, at any speed and from any side. Aim alone decides (D-14). The test is the distance
+ * of its way in this step, because a shot can jump over the cup within one step. The ball
+ * lies in the cup for `SAUCER_HOLD_STEPS` and then goes off to the left bat, the same every
+ * time (D-17). It is not caught again until it has left. All of this is mechanics, so it
+ * runs in every state of the game: a ball held at a tilt comes out as usual (D-19).
+ *
  * What the session knows reaches this class as `SessionTargets`: `composeGame` attaches
  * it, and the session calls it in the step it happens.
  *
  * Presentation reads the getters. They answer for the first spinner of the table, and
  * with a plate at rest when there is none.
  *
- * Engine-agnostic: the world is a type-only `PhysicsWorld` slice. Its one write switches a
- * drop target, only in `service()` and in the calls of the session, never in the listener.
+ * Engine-agnostic: the world is a type-only `PhysicsWorld` slice. Its writes switch a drop
+ * target, in `service()` and in the calls of the session, and hold or release a ball, in
+ * `service()` alone. The listener never writes.
  * Steady state allocates nothing (fixed records, index loops).
  */
 
 import type { CollisionRouter } from "../app/collision-router";
-import type { BallState, CollisionEvent, PhysicsWorld } from "../physics/types";
+import type { BallState, CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
 import type { ResolvedElement } from "../table/resolve";
 import { CHUTE_TOP_Y, CHUTE_X } from "../table/spec";
 import { BallPaths, type LevelLine } from "./ball-paths";
@@ -67,11 +75,23 @@ import { DropBank, isRealHit } from "./drop-bank";
 import type { SessionTargets } from "./game-session";
 import { Orbits } from "./orbits";
 import type { RuleHooks, RulesGate, SwitchKind } from "./reactive-elements";
+import { Saucer } from "./saucer";
 import { Spinner } from "./spinner";
-import { BANK_CLEARANCE_M, ORBIT_POINTS, SPINNER_LIT_POINTS, SPINNER_POINTS } from "./tuning";
+import {
+  BANK_CLEARANCE_M,
+  ORBIT_POINTS,
+  SAUCER_EJECT_SPEED,
+  SAUCER_HOLD_STEPS,
+  SAUCER_WARN_STEPS,
+  SPINNER_LIT_POINTS,
+  SPINNER_POINTS,
+} from "./tuning";
 
 /** The world slice these rules need. */
-export type TargetsWorld = Pick<PhysicsWorld, "getElements" | "getBalls" | "setElementEnabled">;
+export type TargetsWorld = Pick<
+  PhysicsWorld,
+  "getElements" | "getBalls" | "setElementEnabled" | "holdBall" | "releaseBall"
+>;
 
 /**
  * Where scored hits of the new parts are reported for presentation, after the award and
@@ -139,6 +159,16 @@ interface TargetRule {
   y: number;
 }
 
+/** The saucer of the table: its id, its center (m) and its capture radius (m). */
+interface Cup {
+  readonly id: number;
+  readonly center: Vec2;
+  readonly radius: number;
+}
+
+/** Rounding (m) of a distance, so that a ball exactly at the capture radius is caught. */
+const ROUNDING_M = 1e-9;
+
 /** Whether the ball is in the launch chute: right of its wall and below the wall's top. */
 function isInChute(ball: BallState): boolean {
   return ball.x > CHUTE_X && ball.y > CHUTE_TOP_Y;
@@ -167,6 +197,9 @@ export class TableTargets implements SessionTargets {
   private readonly bank: DropBank;
   /** The box around all drop targets (m), empty without one. */
   private readonly bankBox = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+  /** The table's saucer, or null without one, and whom it holds. */
+  private cup: Cup | null = null;
+  private readonly saucer = new Saucer(SAUCER_HOLD_STEPS, SAUCER_WARN_STEPS);
   /** Whether the ball in play came out of the chute and is not yet clear of it. */
   private launching = false;
   /** Step ends since the latest orbit award of the ball in play, or -1. */
@@ -207,6 +240,10 @@ export class TableTargets implements SessionTargets {
           this.bankBox.minY = Math.min(this.bankBox.minY, v.y);
           this.bankBox.maxY = Math.max(this.bankBox.maxY, v.y);
         }
+      } else if (el.kind === "saucer") {
+        if (this.cup) throw new Error(`saucer ${el.id}: the rules know one saucer, not two`);
+        if (!el.circle) throw new Error(`saucer ${el.id} has no circle`);
+        this.cup = { id: el.id, ...el.circle };
       }
     }
     this.targets.sort((a, b) => a.id - b.id);
@@ -378,8 +415,38 @@ export class TableTargets implements SessionTargets {
   }
 
   /**
+   * One step of the saucer: count down and send the held ball off, or catch one that passed
+   * over the cup. Comes after everything else that looks at the balls' ways, because it puts
+   * a ball somewhere else.
+   */
+  private serviceSaucer(cup: Cup, balls: readonly BallState[]): void {
+    const held = this.saucer.getHeldBallId();
+    if (this.saucer.tick() === "eject") this.world.releaseBall(held, -SAUCER_EJECT_SPEED, 0);
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i];
+      if (!b || !this.saucer.canCatch(b.id)) continue;
+      if (!(this.paths.distanceTo(b, cup.center) <= cup.radius + ROUNDING_M)) continue;
+      this.saucer.catch(b.id);
+      this.world.holdBall(b.id, cup.center.x, cup.center.y);
+    }
+    // After the catches: the step in which a ball leaves is still part of its eject.
+    if (this.hasLeft(cup, balls)) this.saucer.left();
+  }
+
+  /** Whether the ball sent off last is wholly outside the cup, or off the table. */
+  private hasLeft(cup: Cup, balls: readonly BallState[]): boolean {
+    const id = this.saucer.getAwaitedBallId();
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i];
+      if (b?.id !== id) continue;
+      return Math.hypot(b.x - cup.center.x, b.y - cup.center.y) > cup.radius + b.radius;
+    }
+    return true;
+  }
+
+  /**
    * One fixed step: see where a launch stands, raise or drop targets, find the crossings,
-   * pay the orbits, turn the plates, pay the turns.
+   * pay the orbits, turn the plates, pay the turns, then the saucer.
    */
   service(): void {
     const balls = this.world.getBalls();
@@ -416,6 +483,8 @@ export class TableTargets implements SessionTargets {
         rule.keptRate = rate;
       }
     }
+    if (this.cup) this.serviceSaucer(this.cup, balls);
+    // A ball just caught is stored at the cup, so its way there is no way over a line.
     this.paths.update(balls);
   }
 

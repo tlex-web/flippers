@@ -449,6 +449,27 @@ export const SWEEP_TWO_POINTS = 5000;
 export const SWEEP_THREE_POINTS = 10000;
 
 // ---------------------------------------------------------------------------
+// Saucer (SCOOP-01)
+// ---------------------------------------------------------------------------
+//
+// The cup in the open center catches a ball, holds it and sends it to the left bat. Its
+// place and capture radius are SAUCER_Y and SAUCER_RADIUS_M in src/table/spec.ts.
+
+/** Fixed steps from the catch to the eject (120 = 1 s at 120 Hz, D-16). */
+export const SAUCER_HOLD_STEPS = 120;
+
+/** How many of the last steps of the hold are the warning (60 = 0.5 s at 120 Hz, D-16). */
+export const SAUCER_WARN_STEPS = 60;
+
+/**
+ * Speed (m/s) at which the ball leaves the cup, level and to the left, the same every time
+ * (D-17). It falls onto the left bat, slowly enough to be trapped: of 121 variations by 20%
+ * and 10 degrees around 0.8 and around 0.9 all met that bat, and 119 and 121 could be
+ * trapped (09-RESEARCH, "2. Saucer").
+ */
+export const SAUCER_EJECT_SPEED = 0.85;
+
+// ---------------------------------------------------------------------------
 // Bar hint (06.4.1.1)
 // ---------------------------------------------------------------------------
 //

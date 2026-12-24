@@ -36,7 +36,8 @@ import {
  * the feedback. The plate itself is tested in spinner.test.ts, the path in
  * ball-paths.test.ts. The orbits (plan 09-06 Task 2, ORB-01) are driven the same way,
  * with bat, bumper and sling contacts on a real bus. The drop bank (plan 09-09, TARG-01)
- * gets its hits on the same bus, on the shipped table with the bank added.
+ * gets its hits on the same bus, on the shipped table with the bank added. The saucer (plan
+ * 09-16, SCOOP-01) is tested with balls placed by hand and then in the real game.
  */
 
 const LINE_Y = 1.6;
@@ -101,6 +102,18 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
       setElementEnabled: (id, on) => {
         calledWorld("setElementEnabled");
         log.push(["enabled", id, on]);
+      },
+      // As the adapter does it: the snapshot shows the new place and speed at once.
+      holdBall: (id, x, y) => {
+        calledWorld("holdBall");
+        log.push(["hold", id, x, y]);
+        place(x, y, 0, 0, id);
+      },
+      releaseBall: (id, vx, vy) => {
+        calledWorld("releaseBall");
+        log.push(["release", id, vx, vy]);
+        const b = balls.find((ball) => ball.id === id);
+        if (b) place(b.x, b.y, vx, vy, id);
       },
     },
     router,
@@ -1264,6 +1277,232 @@ describe("the drop bank in a real game (09-09, TARG-01)", () => {
     }
     expect(game.targets.isTargetUp(721)).toBe(true);
     expect(game.session.getScore()).toBe(0);
+  });
+});
+
+/** The cup of the shipped table (m): its center and its capture radius. */
+const CUP = { x: 1.45, y: 4.65, radius: 0.1 };
+
+describe("TableTargets: the saucer catches (09-16, SCOOP-01, D-14)", () => {
+  /** Take ball `id` from one place to the other within one step. Returns whether it is caught. */
+  function goes(
+    rig: ReturnType<typeof makeRig>,
+    from: readonly [number, number],
+    to: readonly [number, number],
+    id = 0,
+  ): boolean {
+    for (const at of [from, to]) {
+      rig.place(...at, 0, 0, id);
+      rig.targets.service();
+    }
+    return rig.log.some(([what, who]) => what === "hold" && who === id);
+  }
+
+  /** The way of a step of `length` m, `offset` m beside the center, going at `angle` degrees. */
+  function beside(offset: number, angle: number, length: number) {
+    const a = (angle * Math.PI) / 180;
+    const at = (along: number): readonly [number, number] => [
+      CUP.x + along * Math.cos(a) - offset * Math.sin(a),
+      CUP.y + along * Math.sin(a) + offset * Math.cos(a),
+    ];
+    return [at(-length / 2), at(length / 2)] as const;
+  }
+
+  /** Every 15 degrees: up from the bats, down from above, and across. */
+  const ANGLES = Array.from({ length: 24 }, (_, i) => i * 15);
+
+  it.each([1, 5, 14])("at %d m/s, from every side: 0.10 m is caught, 0.101 m is not", (speed) => {
+    for (const angle of ANGLES) {
+      for (const side of [1, -1]) {
+        const length = speed * FIXED_DT;
+        const name = `${angle} degrees, side ${side}`;
+        expect(goes(makeRig(), ...beside(side * 0.1, angle, length)), name).toBe(true);
+        expect(goes(makeRig(), ...beside(side * 0.101, angle, length)), name).toBe(false);
+        expect(goes(makeRig(), ...beside(0, angle, length)), name).toBe(true);
+      }
+    }
+  });
+
+  it("catches a ball at 14 m/s that jumps over the cup within one step", () => {
+    const [from, to] = beside(0.09, -90, 14 * FIXED_DT);
+    for (const [x, y] of [from, to]) {
+      expect(Math.hypot(x - CUP.x, y - CUP.y)).toBeGreaterThan(CUP.radius);
+    }
+    expect(goes(makeRig(), from, to)).toBe(true);
+  });
+
+  it("a ball with a broken position is not caught", () => {
+    expect(goes(makeRig(), [1.45, 4.5], [NaN, 4.7])).toBe(false);
+  });
+
+  it("puts the ball in the middle of the cup, and only service() does", () => {
+    const rig = makeRig();
+    goes(rig, [1.5, 4.7], [1.5, 4.6]);
+    expect(rig.log.filter(([what]) => what === "hold")).toEqual([["hold", 0, CUP.x, CUP.y]]);
+    expect(rig.callsWhileDispatching).toEqual([]);
+  });
+
+  it("catches one ball of two in a step, and the other one passes", () => {
+    const rig = makeRig();
+    rig.place(1.45, 4.8, 0, -12, 3);
+    rig.place(1.5, 4.8, 0, -12, 2);
+    rig.run(1);
+    rig.place(1.45, 4.7, 0, -12, 3);
+    rig.place(1.5, 4.7, 0, -12, 2);
+    rig.run(1);
+    expect(rig.log.filter(([what]) => what === "hold")).toEqual([["hold", 3, CUP.x, CUP.y]]);
+  });
+
+  it("a table without a saucer catches nothing, and one with two is refused", () => {
+    const saucer = TABLE_SPEC.find((el) => el.kind === "saucer");
+    if (!saucer) throw new Error("the table has no saucer");
+    const without = TABLE_SPEC.filter((el) => el !== saucer);
+    expect(goes(makeRig(without), [1.45, 4.7], [1.45, 4.6])).toBe(false);
+    expect(() => makeRig([...TABLE_SPEC, { ...saucer, id: 751 }])).toThrow("751");
+  });
+});
+
+describe("TableTargets: the saucer holds and sends off (09-16, D-16, D-17)", () => {
+  type Rig = ReturnType<typeof makeRig>;
+
+  /** Drop ball 0 into the cup. The service of the catch is the last one run. */
+  function caught(live = true): Rig {
+    const rig = makeRig();
+    rig.gate.live = live;
+    rig.place(1.45, 4.5, 0, 1);
+    rig.run(1);
+    rig.place(1.45, 4.6, 0, 1);
+    rig.run(1);
+    expect(rig.log.filter(([what]) => what === "hold")).toHaveLength(1);
+    return rig;
+  }
+  const releases = (rig: Rig) => rig.log.filter(([what]) => what === "release");
+
+  it.each([
+    ["live", true],
+    ["not live", false],
+  ])("sends the ball off on step end 120 and not on 119, while %s", (_name, live) => {
+    const rig = caught(live);
+    rig.run(119);
+    expect(releases(rig)).toEqual([]);
+    rig.run(1);
+    expect(releases(rig)).toEqual([["release", 0, -0.85, 0]]);
+  });
+
+  it("a tilt during the hold does not stop the countdown (D-19)", () => {
+    const rig = caught();
+    rig.run(50);
+    rig.gate.live = false;
+    rig.session.onTilt();
+    rig.run(70);
+    expect(releases(rig)).toHaveLength(1);
+  });
+
+  it("ignores the ball until its center is 0.2 m away, then catches it again (T-09-29)", () => {
+    const rig = caught();
+    rig.run(120);
+    const holds = () => rig.log.filter(([what]) => what === "hold").length;
+    // On its way out, at the edge, and back over the middle: still the same visit.
+    for (const x of [1.44, 1.3, 1.25 + 1e-6, 1.45, 1.3]) {
+      rig.place(x, CUP.y, -0.85, 0);
+      rig.run(1);
+      expect(holds(), `at x ${x}`).toBe(1);
+    }
+    rig.place(1.25 - 1e-6, CUP.y, -0.85, 0);
+    rig.run(1);
+    expect(holds()).toBe(1);
+    rig.place(1.36, CUP.y, 0.85, 0);
+    rig.run(1);
+    expect(holds()).toBe(2);
+  });
+
+  it("the step in which the ball leaves is no new catch, however fast it is", () => {
+    const rig = caught();
+    rig.run(120);
+    // Pushed from inside the capture radius to beyond 0.2 m in one step.
+    rig.place(1.37, CUP.y, 0, 0);
+    rig.run(1);
+    rig.place(1.24, CUP.y, -15, 0);
+    rig.run(1);
+    expect(rig.log.filter(([what]) => what === "hold")).toHaveLength(1);
+  });
+
+  it("a ball taken off the table while it is held does not block the cup", () => {
+    const rig = caught();
+    rig.balls.length = 0;
+    rig.run(121);
+    rig.place(1.45, 4.6, 0, 1, 5);
+    rig.run(1);
+    expect(rig.log.at(-1)).toEqual(["hold", 5, CUP.x, CUP.y]);
+  });
+});
+
+describe("the saucer in a real game (09-16, SCOOP-01)", () => {
+  /** A game with its ball at `spawn`, given `velocity` (m/s), and its step function. */
+  function makeGame(spawn: Vec2, velocity: Vec2 = { x: 0, y: 0 }, targetRules = true) {
+    const world = new PlanckWorld({ table: TABLE_SPEC });
+    const game = composeGame(world, { spawn, targetRules, session: { ballSaveSteps: 0 } });
+    const touched: string[] = [];
+    game.router.register((e) => void touched.push(`${e.elementKind} ${e.elementId}`));
+    const id = (): number => game.session.activeBallId;
+    const ball = (): BallState => {
+      const b = world.getBalls()[0];
+      if (!b) throw new Error("no ball on the table");
+      return b;
+    };
+    const step = (): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+      world.step(FIXED_DT);
+      game.afterStep();
+    };
+    game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, start: true });
+    const m = ballMass(BALL_RADIUS_M);
+    world.applyImpulse(id(), velocity.x * m, velocity.y * m);
+    world.step(FIXED_DT);
+    game.afterStep();
+    /** Step until the ball lies in the cup. Throws when it is not there within a second. */
+    const toCatch = (): void => {
+      for (let i = 0; !(ball().x === CUP.x && ball().y === CUP.y); i++) {
+        if (i >= 120) throw new Error("the ball was not caught");
+        step();
+      }
+    };
+    return { world, game, touched, ball, step, toCatch };
+  }
+
+  it.each([
+    ["falls in from above", { x: 1.45, y: 4.2 }, { x: 0, y: 0 }],
+    ["is shot up from the left bat at 14 m/s", { x: 1.2, y: 5.2 }, { x: 5.8, y: -12.7 }],
+    ["rolls in from the side", { x: 1.8, y: 4.64 }, { x: -3, y: -0.2 }],
+  ])("a ball that %s lies still for 120 steps and goes to the left bat", (_name, from, v) => {
+    const g = makeGame(from, v);
+    g.toCatch();
+    for (let i = 1; i <= 119; i++) {
+      g.step();
+      const { x, y, vx, vy } = g.ball();
+      expect([x, y, vx, vy], `step ${i}`).toEqual([CUP.x, CUP.y, 0, 0]);
+    }
+    g.step();
+    expect([g.ball().x, g.ball().y, g.ball().vx, g.ball().vy]).toEqual([CUP.x, CUP.y, -0.85, 0]);
+    // The first thing it meets is the left bat (id 0).
+    g.touched.length = 0;
+    for (let i = 0; g.touched.length === 0; i++) {
+      if (i >= 600) throw new Error("the ball met nothing");
+      g.step();
+    }
+    expect(g.touched[0]).toBe("flipper 0");
+  });
+
+  it("with targetRules: false the ball rolls on", () => {
+    const g = makeGame({ x: 1.45, y: 4.2 }, { x: 0, y: 0 }, false);
+    let nearest = Infinity;
+    for (let i = 0; g.ball().y < 4.9; i++) {
+      if (i >= 240) throw new Error("the ball did not get past the cup");
+      g.step();
+      nearest = Math.min(nearest, Math.hypot(g.ball().x - CUP.x, g.ball().y - CUP.y));
+      expect(g.ball().vy, `step ${i}`).toBeGreaterThan(0);
+    }
+    expect(nearest).toBeLessThan(CUP.radius);
   });
 });
 

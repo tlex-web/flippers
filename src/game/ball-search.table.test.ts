@@ -122,6 +122,8 @@ function makeGame(
     getBalls: () => world.getBalls(),
     getElements: () => world.getElements(),
     setElementEnabled: (id, enabled) => world.setElementEnabled(id, enabled),
+    holdBall: (id, x, y) => world.holdBall(id, x, y),
+    releaseBall: (id, vx, vy) => world.releaseBall(id, vx, vy),
     applyImpulse: (id, ix, iy) => {
       // The tilting nudge still comes while playing. In a tilt only the search pushes.
       if (dropSearchKicks && session.getState() === "tilted") dropped++;

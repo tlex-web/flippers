@@ -256,6 +256,8 @@ describe("a ball in the way of the bank (TARG-02, D-05)", () => {
         }
         if (rises || !on) world.setElementEnabled(id, on);
       },
+      holdBall: (id, x, y) => world.holdBall(id, x, y),
+      releaseBall: (id, vx, vy) => world.releaseBall(id, vx, vy),
     };
     const g = makeGame({ rulesWorld, session: { ballSaveSteps: 0 } }, world);
     g.step({ start: true });
@@ -484,6 +486,8 @@ describe("any order of events at all (TARG-02)", () => {
           setElementEnabled: (_id, on) => {
             if (on && !clear) raisedWhileBlocked++;
           },
+          holdBall: () => undefined,
+          releaseBall: () => undefined,
         },
         router,
         { isLive: () => live, award: () => undefined },

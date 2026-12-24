@@ -8,7 +8,8 @@
  *
  * A pure module: no world, no clock, no random source. Use it like this, once per fixed
  * step after `world.step()`:
- * - ask `crossed(ball, line)` for each ball and line;
+ * - ask `crossed(ball, line)` for each ball and line, and `distanceTo(ball, point)` for the
+ *   saucer (09-16);
  * - then `update(balls)`, which stores every ball's place for the next step.
  *
  * A ball that was not there on the previous step has no earlier place and crosses
@@ -18,7 +19,7 @@
  * Allocation-free after construction.
  */
 
-import type { BallId, BallState } from "../physics/types";
+import type { BallId, BallState, Vec2 } from "../physics/types";
 
 /** Most balls followed at once. Today there is one; more than this many are not followed. */
 export const MAX_PATH_BALLS = 4;
@@ -58,6 +59,25 @@ export class BallPaths {
     // Also false for NaN, so a broken position crosses nothing.
     if (!(x > line.minX && x < line.maxX)) return "none";
     return wasBelow ? "up" : "down";
+  }
+
+  /**
+   * How near (m) `ball` came to `point` since the last `update()`, on the straight way
+   * between the two places. A fast ball can jump over a small circle within one step, with
+   * both ends outside it (09 D-14). For a ball without an earlier place it is the distance
+   * of the place where it is now, and for a broken position NaN.
+   */
+  distanceTo(ball: BallState, point: Vec2): number {
+    const i = this.ids.indexOf(ball.id);
+    const fromX = i < 0 ? ball.x : (this.xs[i] ?? NaN);
+    const fromY = i < 0 ? ball.y : (this.ys[i] ?? NaN);
+    const dx = ball.x - fromX;
+    const dy = ball.y - fromY;
+    const lengthSquared = dx * dx + dy * dy;
+    // Share of the way at which the ball is nearest to the point.
+    const along = (point.x - fromX) * dx + (point.y - fromY) * dy;
+    const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, along / lengthSquared));
+    return Math.hypot(fromX + t * dx - point.x, fromY + t * dy - point.y);
   }
 
   /** Store every ball's place, and drop the balls that are gone. */

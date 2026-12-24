@@ -212,6 +212,8 @@ class SpyWorld implements PhysicsWorld {
   setFlipperMotor(): void {}
   applyImpulse(): void {}
   setElementEnabled(): void {}
+  holdBall(): void {}
+  releaseBall(): void {}
   getElements(): readonly ResolvedElement[] {
     return [];
   }

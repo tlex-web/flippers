@@ -209,6 +209,20 @@ export interface PhysicsWorld {
    */
   setElementEnabled(elementId: number, enabled: boolean): void;
   /**
+   * Put a ball at (x, y) in meters and keep it there (09 D-16): no speed, no spin, no
+   * gravity, and other balls pass through it. `getBalls()` shows that at once, before the
+   * next step. Call it only BETWEEN fixed steps. No-op for an unknown id or a non-finite
+   * place. An impulse on a held ball does not move it.
+   */
+  holdBall(ballId: BallId, x: number, y: number): void;
+  /**
+   * Let a held ball go with the velocity (vx, vy) in m/s: from the next step on it rolls and
+   * collides again. Nothing of its way before the hold is left, so the same place and
+   * velocity give the same way. Call it only BETWEEN fixed steps. No-op for an unknown id, a
+   * ball that is not held, or a non-finite velocity; a held ball then stays held.
+   */
+  releaseBall(ballId: BallId, vx: number, vy: number): void;
+  /**
    * The id-keyed resolved table, built ONCE at construction from the table spec
    * (D-01/D-02). Returns the SAME array on every call. It is the single source
    * both the renderer and the containment harness derive from: the engine's
