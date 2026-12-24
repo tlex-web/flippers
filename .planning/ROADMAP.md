@@ -202,7 +202,9 @@ Plans:
   - Handed over from Phase 8 (`08-REVIEW-LEDGER.md`):
     - The place kept free for the saucer, (1.45, 4.35), is a default the user did not comment on. Decide the final place after testing capture and eject.
     - Cross shots may meet the other sling at most 30 times and be knocked down at most twice (17 and 0 today). Look at this cap again if the drop bank changes it.
-    - `replay-v11.test.ts` compares play with the table the user approved, bit for bit. It fails as soon as a new target changes play. Decide when planning how to explain such a difference; never write over the nine recordings.
+    - Two tests hold on to the table the user approved. Decide when planning how to explain a difference that one of them finds; never write over the nine recordings or `approved-table.jsonl`.
+      - `replay-v11.test.ts` compares nine replays bit for bit. It fails when the path of a recorded ball changes. A new target in a place that no recorded ball reaches leaves it green, so a pass does not show that play is unchanged everywhere.
+      - `approved-table.test.ts` compares every element of the approved table and every value in `src/game/tuning.ts`. New ones may be added. One that is moved, changed or missing fails and is named. It does not see the order of the elements, wall materials or `src/physics/constants.ts`.
 
 **Plans**: TBD
 **UI hint**: yes

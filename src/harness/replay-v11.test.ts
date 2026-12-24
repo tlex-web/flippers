@@ -9,12 +9,18 @@ import { REPLAY_SCENARIOS } from "./replay-scenarios";
 vi.setConfig({ testTimeout: 30_000 });
 
 /**
- * The table the user approved on 2026-12-24, bit for bit (plan 08-18).
+ * Nine replays on the table the user approved on 2026-12-24, bit for bit (plan 08-18).
  *
  * The determinism suites compare 60, 120 and 144 Hz with each other, so a change
  * that moved all three together would pass them. This suite compares each one with
  * the doubles that the approved table produced: the 0.10 m ball, on Planck 1.5.1
  * and Vite 8.4.5, recorded from a clean checkout of the build the user played.
+ *
+ * A pass proves that the recorded balls still take the same paths, and nothing about
+ * the places they do not reach. With the upper-left bumper 5 cm further right, or the
+ * right orbit guide moved by 3 cm, every replay still passes. That is why
+ * `approved-table.test.ts` compares every part and rule value. A new target shows here
+ * only when a recorded ball reaches it.
  *
  * A failure here means that the game no longer plays like that table. From Phase 9
  * on such a difference has to be explained. Never record over it to make it pass.

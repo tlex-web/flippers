@@ -94,7 +94,7 @@ The pending todo `2026-11-24-rescale-bat-to-ball-for-root-shots` is answered by 
 | Phase 9 | 07 IN-10: move the copied composition of `main.ts` into one shared harness function before the wiring changes |
 | Phase 9 | The final place of the saucer. The space at (1.45, 4.35) is a default that the user did not comment on, and nobody has tested capture or eject there |
 | Phase 9 | The cross-shot cap (at most 30 contacts, 2 knocked down), if the drop bank changes it. Today it is 17 and 0 |
-| Phase 9 | `replay-v11.test.ts` fails as soon as play differs from the approved table, also when a new target causes it. The difference has to be explained, and the recordings are never written over |
+| Phase 9 | `replay-v11.test.ts` fails when the path of a recorded ball differs from the approved table, also when a new target causes it. It does not see a change in a place that no recorded ball reaches. `approved-table.test.ts` covers that for the approved elements and rule values: new ones are allowed, changed or missing ones fail. A difference has to be explained, and the stored files are never written over |
 | Phase 11 | A second ball needs a reset of the ball save |
 | Phase 11 | The chute stacks two balls, one above the other, so nothing may launch while a second one waits there |
 

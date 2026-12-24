@@ -1,16 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { BALL_RADIUS_M } from "../physics/constants";
+import { encodeApprovedTable, tableParts } from "./approved-table";
 import { V11_META, compareRecording, describeDifference, encodeRecording } from "./replay-record";
 import { REPLAY_SCENARIOS } from "./replay-scenarios";
 
 /**
- * Writes the v1.1 recordings that do not exist yet. Only `npm run record:replays`
- * runs this file (`vitest.record.config.ts`); no ordinary test run includes it.
+ * Writes the v1.1 recordings and the approved table (`approved-table.ts`) if they do
+ * not exist yet. Only `npm run record:replays` runs this file
+ * (`vitest.record.config.ts`); no ordinary test run includes it.
  *
- * It never overwrites: an existing recording is kept as it is, because the
- * recordings are the reference that later changes are judged against. A scenario
- * is written only after it gave the same rows at every one of its render rates.
+ * It never overwrites: an existing file is kept as it is, because these files are
+ * the reference that later changes are judged against. A scenario is written only
+ * after it gave the same rows at every one of its render rates.
  *
  * It also refuses to record on other packages or another ball than v1.1 has. It
  * cannot see a change to the game itself, so record only a table that the user has
@@ -122,4 +124,19 @@ describe("record the missing v1.1 replays", () => {
       console.log(`wrote ${path}`);
     });
   }
+});
+
+describe("store the approved table if it is missing", () => {
+  it("elements and rule values", () => {
+    const path = `${FOLDER}/approved-table.jsonl`;
+    if (fs.existsSync(path)) {
+      console.log("kept approved-table");
+      return;
+    }
+    v11Meta();
+    const text = encodeApprovedTable({ ballRadius: BALL_RADIUS_M, parts: tableParts() });
+    fs.mkdirSync(FOLDER, { recursive: true });
+    fs.writeFileSync(path, text, { flag: "wx" });
+    console.log(`wrote ${path}`);
+  });
 });
