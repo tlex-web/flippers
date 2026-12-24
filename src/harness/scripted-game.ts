@@ -117,6 +117,16 @@ export interface Outcome {
   readonly sawForfeit: boolean;
   /** A tally left "bonus" before its `bonusDurationSteps` elapsed. */
   readonly sawSkip: boolean;
+  /** Fixed steps after which the session's ball count was compared with the table's. */
+  readonly countChecks: number;
+  /**
+   * Of these, the steps where the two differed, or where a ball was left in the bonus tally
+   * or in game over (09 D-20). Must be 0.
+   */
+  readonly countMismatches: number;
+  /** A tracked ball was seen on the plunger, and one in play. */
+  readonly sawPlungerBall: boolean;
+  readonly sawBallInPlay: boolean;
   /** `getLastReleaseCharge()` right after the anchor release. */
   readonly anchorCharge: number;
   /** (step, score, active ball x, y) every TRACE_EVERY_STEPS steps (NaN x, y with no ball). */
@@ -172,8 +182,29 @@ export function playScriptedGame(
     const pe = plungerInput.drainEdges();
     beforeStep(edges, pe, plungerInput.isHeld(), gameInput.drainEdges());
   }
+  // The session's list of balls against the table, on every step (09 D-20, T-09-20). It
+  // stands here and not in the session: the `nudge` replay adds a ball of its own.
+  let countChecks = 0;
+  let countMismatches = 0;
+  let sawPlungerBall = false;
+  let sawBallInPlay = false;
+  function checkLedger(): void {
+    const balls = world.getBalls();
+    const state = session.getState();
+    const expected = state === "bonus" || state === "game-over" ? 0 : 1;
+    countChecks++;
+    if (session.getBallCount() !== balls.length || balls.length !== expected) countMismatches++;
+    for (const b of balls) {
+      const role = session.getBallRole(b.id);
+      if (role === "plunger") sawPlungerBall = true;
+      else if (role === "inPlay") sawBallInPlay = true;
+      else countMismatches++;
+    }
+  }
+
   function onPostStep(): void {
     afterStep();
+    checkLedger();
     onStep?.(view);
   }
 
@@ -304,6 +335,10 @@ export function playScriptedGame(
     sawTilt,
     sawForfeit,
     sawSkip,
+    countChecks,
+    countMismatches,
+    sawPlungerBall,
+    sawBallInPlay,
     anchorCharge,
     trace,
     balls: world.getBalls().map((b) => ({ ...b })),

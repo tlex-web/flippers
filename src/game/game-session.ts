@@ -156,9 +156,10 @@ import {
   type PlungerController,
   type PlungerPhase,
 } from "../control/plunger-controller";
-import { ballMass } from "../physics/constants";
+import { BALL_RADIUS_M, ballMass } from "../physics/constants";
 import type { BallId, BallSpec, BallState, CollisionEvent, PhysicsWorld } from "../physics/types";
-import { PLAYFIELD_CENTER_X, PLUNGER_ZONE } from "../table/spec";
+import { CHUTE_X, PLAYFIELD_CENTER_X, PLUNGER_ZONE } from "../table/spec";
+import { BallLedger, type BallRole } from "./ball-ledger";
 import { BallSave, type SaveLampPhase } from "./ball-save";
 import { BonusCounters, BonusTally, bonusDurationSteps } from "./bonus";
 import { HighScore, type HighScoreSink } from "./high-score";
@@ -280,6 +281,9 @@ export class GameSession implements RulesGate, RuleHooks {
   private ball = 0;
   private played = false;
   private active: BallId = NO_BALL;
+
+  /** The balls the session has fed and not yet lost, with their roles (09 D-20). */
+  private readonly ledger = new BallLedger();
 
   /** Id of the active ball seen on the drain sensor this step, or -1. */
   private drained: BallId = NO_BALL;
@@ -497,6 +501,7 @@ export class GameSession implements RulesGate, RuleHooks {
       return;
     }
     this.world.removeBall(this.drained);
+    this.ledger.remove(this.drained);
     this.drained = NO_BALL;
     this.drainCount++;
     this.save.disarm();
@@ -529,6 +534,7 @@ export class GameSession implements RulesGate, RuleHooks {
    */
   private backstop(): void {
     this.world.removeBall(this.drained);
+    this.ledger.remove(this.drained);
     this.drained = NO_BALL;
     this.drainCount++;
     this.reserveCount++;
@@ -640,6 +646,7 @@ export class GameSession implements RulesGate, RuleHooks {
   tick(): void {
     this.step++;
     this.tilt.update();
+    this.updateRoles();
     const phase = this.plunger.getPhase();
     // The ball snapshot is from the end of the previous world step, i.e. from
     // BEFORE this step's plunger edges. On the step the plunger leaves
@@ -655,6 +662,31 @@ export class GameSession implements RulesGate, RuleHooks {
     this.skill.update(phase, resting);
     this.save.update(this.activeBallX());
     this.ballSearch();
+  }
+
+  /**
+   * Bring the role of each tracked ball up to date with where the ball is: in play once it
+   * has cleared the launch chute (the test that starts the ball save), on the plunger again
+   * once it rests there.
+   */
+  private updateRoles(): void {
+    for (let i = 0; i < this.ledger.size; i++) {
+      const id = this.ledger.at(i);
+      const b = this.findBall(id);
+      if (!b) continue;
+      if (b.x + BALL_RADIUS_M < CHUTE_X) this.ledger.setRole(id, "inPlay");
+      else if (isRestingInZone(b, PLUNGER_ZONE)) this.ledger.setRole(id, "plunger");
+    }
+  }
+
+  /** The state of ball `id`, or null when it is not on the table. */
+  private findBall(id: BallId): BallState | null {
+    const balls = this.world.getBalls();
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i];
+      if (b && b.id === id) return b;
+    }
+    return null;
   }
 
   /**
@@ -972,6 +1004,16 @@ export class GameSession implements RulesGate, RuleHooks {
     return this.active;
   }
 
+  /** Number of balls the session tracks: 0 in game over and during the bonus tally. */
+  getBallCount(): number {
+    return this.ledger.size;
+  }
+
+  /** What ball `id` is doing, or null for a ball the session does not track. */
+  getBallRole(id: BallId): BallRole | null {
+    return this.ledger.roleOf(id);
+  }
+
   /** The current ball number: 0 before the first game, then 1..BALLS_PER_GAME. */
   getBall(): number {
     return this.ball;
@@ -1038,6 +1080,7 @@ export class GameSession implements RulesGate, RuleHooks {
     this.restSteps = 0;
     this.state = "playing";
     this.active = this.world.addBall(this.spawn);
+    this.ledger.add(this.active, "plunger");
     this.flippers.setEnabled(true);
     this.skill.arm();
     this.save.arm();
@@ -1055,6 +1098,7 @@ export class GameSession implements RulesGate, RuleHooks {
     this.resetSearch();
     this.restSteps = 0;
     this.active = this.world.addBall(this.spawn);
+    this.ledger.add(this.active, "plunger");
     this.skill.disarm();
     this.targets?.onReServe();
   }

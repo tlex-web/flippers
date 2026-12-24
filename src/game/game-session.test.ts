@@ -4,7 +4,7 @@ import { CollisionRouter } from "../app/collision-router";
 import type { PlungerPhase } from "../control/plunger-controller";
 import { BALL_RADIUS_M, ballMass } from "../physics/constants";
 import type { BallId, BallSpec, BallState, CollisionEvent } from "../physics/types";
-import { PLAYFIELD_CENTER_X, PLUNGER_REST } from "../table/spec";
+import { CHUTE_X, PLAYFIELD_CENTER_X, PLUNGER_REST } from "../table/spec";
 import {
   BALLS_PER_GAME,
   GameSession,
@@ -1887,6 +1887,75 @@ describe("GameSession isBallOnPlunger settle window (06.4.1.1 D-10, CR-01)", () 
     expect(r.session.isBallOnPlunger()).toBe(false);
     r.tick(1);
     expect(r.session.isBallOnPlunger()).toBe(true);
+  });
+});
+
+/**
+ * The list of balls the session tracks (09 D-20). The spy world holds one ball at a time;
+ * the comparison with the real table runs in the scripted game.
+ */
+describe("GameSession ball list (09-12, D-20)", () => {
+  /** x (m) at which a ball has just cleared the chute, and one that has not: the save's test. */
+  const CLEAR_X = CHUTE_X - BALL_RADIUS_M - 1e-9;
+  const NOT_CLEAR_X = CHUTE_X - BALL_RADIUS_M;
+
+  it("holds one ball from the serve to its drain, and none in the tally or in game over", () => {
+    const r = makeRig(NO_SAVE);
+    expect(r.session.getBallCount()).toBe(0);
+    r.session.onStart();
+    for (let ball = 1; ball <= BALLS_PER_GAME; ball++) {
+      const id = r.session.activeBallId;
+      expect(r.session.getBallCount()).toBe(1);
+      expect(r.session.getBallRole(id)).toBe("plunger");
+      r.step(drainOf(id));
+      expect(r.session.getBallCount()).toBe(0);
+      expect(r.session.getBallRole(id)).toBeNull();
+      finishBonus(r);
+    }
+    expect(r.session.getState()).toBe("game-over");
+    expect(r.session.getBallCount()).toBe(0);
+  });
+
+  it("a ball is on the plunger until it clears the chute, and again once it rests there", () => {
+    const r = makeRig(NO_SAVE);
+    r.session.onStart();
+    const role = (): string | null => r.session.getBallRole(FIRST_ID);
+    const tickAt = (x: number, y: number, vx: number): string | null => {
+      r.setBallX(x);
+      r.setBallY(y);
+      r.setBallVx(vx);
+      r.tick(1);
+      return role();
+    };
+    expect(role()).toBe("plunger");
+    expect(tickAt(SPAWN.x, 2, 1), "on its way up the chute").toBe("plunger");
+    expect(tickAt(NOT_CLEAR_X, 0.5, 1), "touching the chute wall's line").toBe("plunger");
+    expect(tickAt(CLEAR_X, 0.5, 1), "clear of the chute").toBe("inPlay");
+    expect(tickAt(SPAWN.x, SPAWN.y, 1), "back down, still moving").toBe("inPlay");
+    expect(tickAt(SPAWN.x, SPAWN.y, 0), "at rest on the plunger").toBe("plunger");
+    expect(tickAt(SPAWN.x, SPAWN.y, 1), "launched again").toBe("plunger");
+  });
+
+  it("a re-serve swaps the ball in the list, and the new one is on the plunger", () => {
+    const r = makeRig(); // the default save
+    r.session.onStart();
+    r.tick(1); // the ball left the chute: the save starts
+    expect(r.session.getBallRole(FIRST_ID)).toBe("inPlay");
+    r.step(drainOf(FIRST_ID));
+    expect(r.session.getBallCount()).toBe(1);
+    expect(r.session.getBallRole(FIRST_ID)).toBeNull();
+    expect(r.session.getBallRole(FIRST_ID + 1)).toBe("plunger");
+  });
+
+  it("never lists a ball that somebody else put on the table", () => {
+    const r = makeRig(NO_SAVE, [77]);
+    r.session.onStart();
+    r.tick(10);
+    r.step(drainOf(77));
+    expect(r.session.getBallCount()).toBe(1);
+    expect(r.session.getBallRole(77)).toBeNull();
+    expect(r.session.getState()).toBe("playing");
+    expect(r.calls).toEqual([{ op: "add", spec: SPAWN }]);
   });
 });
 

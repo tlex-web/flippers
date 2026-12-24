@@ -47,6 +47,9 @@ vi.setConfig({ testTimeout: 30_000 });
  * the anchor charge, at least one save fired, a tally was skipped, a tilted ball
  * forfeited, and the game reached game-over on a new best.
  *
+ * In every run the session's list of balls (`getBallCount()`) also equals the balls on the
+ * table after each of the 4,800 steps, with none in the tally or in game over (09 D-20).
+ *
  * TOTAL_MS is parked in the middle of a fixed step, as in
  * `src/sim/loop.determinism.test.ts`, so float summation across cadences
  * cannot move the executed step count. If the tuning changes, move script
@@ -85,6 +88,11 @@ describe("game replay determinism across render cadences (GAME-01..03, D-23)", (
       expect(run.isNewBest).toBe(true);
       expect(run.best).toBe(run.score);
       expect(run.score).toBeGreaterThan(0);
+      // The session tracks exactly the balls on the table, on every step (09 D-20).
+      expect(run.countChecks).toBe(EXPECTED_STEPS);
+      expect(run.countMismatches).toBe(0);
+      expect(run.sawPlungerBall).toBe(true);
+      expect(run.sawBallInPlay).toBe(true);
     }
 
     // Exact equality: identical step inputs and no hidden time or random source.
