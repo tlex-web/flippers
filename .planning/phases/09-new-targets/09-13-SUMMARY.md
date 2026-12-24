@@ -109,7 +109,7 @@ coverage:
         status: pass
     human_judgment: false
 
-duration: 50min
+duration: 48min
 completed: 2026-12-24
 status: complete
 ---
@@ -120,9 +120,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** 50 min
+- **Duration:** 48 min
 - **Started:** 2026-12-24T08:54Z
-- **Completed:** 2026-12-24T09:44Z
+- **Completed:** 2026-12-24T09:42Z
 - **Tasks:** 3, and the test split of the execution note
 - **Files:** 16 (2 new)
 
@@ -173,7 +173,7 @@ All of it is in 09-MEASUREMENTS.md, "Bank up and down".
 | `table-soak-down` played with the bank up | fails: `"behindBank" is 0` |
 | `reactive-table-soak-down` left out, `bank-down` renamed | `npm run check` exit 1, "no [activity] line" for each |
 
-The last three rows were one changed run of the soak check, taken back afterwards.
+The last two rows were one changed run of the soak check, taken back afterwards.
 
 ### The slow tests
 

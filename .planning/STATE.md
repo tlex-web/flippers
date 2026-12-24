@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-12-PLAN.md
-last_updated: "2026-12-24T08:50:28.329Z"
+stopped_at: Completed 09-13-PLAN.md
+last_updated: "2026-12-24T09:43:08.362Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: a3ce706fb2b7f8376a3765c5225397250ac8fc02
+state_head: 5e3e09e17ac41e873d04e0385cce02b74308ceab
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 38
+  completed_plans: 39
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 13 of 25
+Plan: 14 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -194,6 +194,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P10 | 21min | 2 tasks | 28 files |
 | Phase 09 P11 | 39min | 3 tasks | 16 files |
 | Phase 09 P12 | 41min | 3 tasks | 7 files |
+| Phase 09 P13 | 48min | 3 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -303,6 +304,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: The session keeps its balls in BallLedger (roles plunger and inPlay); the turn ends when the list is empty, and drains run in ascending id (09-12, D-20)
 - [Phase 09]: A ball the ball search gives up is no drain: its own counter with the last place, for the cue of 09-15 (09-12, 06.2 WR-01)
 - [Phase 09]: The ball search waits until every tracked ball is stuck, then kicks or gives up all of them; a held ball must be skipped from 09-16 on (09-12)
+- [Phase 09]: The soak judges each step by the walls that stood during it, copied before the step: read after it, a target that rises behind a fast ball is a false escape (09-13, D-29)
+- [Phase 09]: Every gate that builds a table runs with the bank up and with all targets down; a soak with the bank down must count steps behind the bank (09-13, D-29)
+- [Phase 09]: The cross-shot cap stays at 30 contacts and 2 knocked down: 17 and 0 before the bank, up and down (09-13, D-29)
 
 ### Pending Todos
 
@@ -355,8 +359,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T08:50:15.843Z
-Stopped at: Completed 09-12-PLAN.md
+Last session: 2026-12-24T09:43:07.790Z
+Stopped at: Completed 09-13-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
