@@ -1,14 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { CollisionRouter } from "../app/collision-router";
-import { BALL_RADIUS_M, FIXED_DT, FLIPPER_HALF_WIDTH_M } from "../physics/constants";
-import { PlanckWorld } from "../physics/planck-world";
+import { BALL_RADIUS_M } from "../physics/constants";
 import type { Segment, Vec2 } from "../physics/types";
 import { resolve } from "../table/resolve";
 import { CHUTE_X, RESERVED_SPACE, TABLE_SPEC } from "../table/spec";
 import type { ElementSpec, TableSpec } from "../table/spec";
 import { reportActivity } from "./activity";
-import { BAT_POSES, distToSegment, gapTable, isAllowedRest, restPoints } from "./table-gaps";
+import { aimedFlip, FLIP_PLACES, FLIP_ROLLS } from "./aimed-flip";
+import { BAT_POSES, gapTable, isAllowedRest, restPoints } from "./table-gaps";
 import { trapSweep } from "./trap-sweep";
 
 // 288 short flights, and 150 balls that are followed until they drain.
@@ -163,14 +162,6 @@ const WITH_BANK: TableSpec = [
   ),
 ];
 
-/** Steps both bats droop before the ball is placed. */
-const SETTLE_STEPS = 30;
-/** Contact points along the bat (meters): 0.02 to 0.49. At 0.5 the bat ends. */
-const PLACES = Array.from({ length: 48 }, (_, i) => 0.02 + 0.01 * i);
-/** How fast the ball rolls toward the tip when the bat flips (m/s). */
-const ROLLS = [0, 1, 2];
-/** A flight has left the bat this far above the hinge (meters). */
-const AWAY_M = 0.45;
 /** Longest flight (steps, 2.5 s). */
 const FLIGHT_STEPS = 300;
 
@@ -212,58 +203,37 @@ function reachOf(id: 0 | 1): Reach {
     rightOrbit: 0,
     highInLane: 0,
   };
-  for (const place of PLACES) {
-    for (const roll of ROLLS) {
-      const world = new PlanckWorld({ table: WITH_BANK });
-      for (let i = 0; i < SETTLE_STEPS; i++) {
-        world.setFlipperMotor(0, -1);
-        world.setFlipperMotor(1, -1);
-        world.step(FIXED_DT);
-      }
-      const bat = world.getFlippers().find((f) => f.id === id);
-      if (!bat) throw new Error(`no flipper ${id}`);
-      // `u` runs along the bat to its tip, `n` points up from it.
-      const ux = Math.cos(bat.angle);
-      const uy = Math.sin(bat.angle);
-      const side = ux > 0 ? 1 : -1;
-      const off = FLIPPER_HALF_WIDTH_M + BALL_RADIUS_M + 0.002;
-      const start: Vec2 = {
-        x: bat.pivotX + place * ux + off * side * uy,
-        y: bat.pivotY + place * uy - off * side * ux,
-      };
-      if (world.getBoundarySegments().some((s) => distToSegment(start, s) < BALL_RADIUS_M)) {
+  for (const place of FLIP_PLACES) {
+    for (const roll of FLIP_ROLLS) {
+      let firstSolid: number | null = null;
+      const over = { saucer: false, leftOrbit: false, rightOrbit: false, highInLane: false };
+      const flight = aimedFlip({
+        table: WITH_BANK,
+        bat: id,
+        place,
+        roll,
+        maxSteps: FLIGHT_STEPS,
+        onEvent: (e, { away }) => {
+          const isSolid = ["wall", "chute", "bumper", "slingshot"].includes(e.elementKind);
+          if (away && firstSolid === null && isSolid) firstSolid = e.elementId;
+        },
+        onStep: ({ ball, away }) => {
+          if (away && ball.vy > 0) return true;
+          const { x, y } = saucer.center;
+          if (Math.hypot(ball.x - x, ball.y - y) <= saucer.radius) over.saucer = true;
+          for (const lane of ["leftOrbit", "rightOrbit"] as const) {
+            if (!isIn(ball, AREAS[lane])) continue;
+            over[lane] = true;
+            if (ball.y <= spinnerY) over.highInLane = true;
+          }
+          return firstSolid !== null;
+        },
+      });
+      if (!flight) {
         reach.noRoom++;
         continue;
       }
-      world.addBall({ ...start, vx: roll * ux, vy: roll * uy });
-      const ball = world.getBalls()[0];
-      if (!ball) throw new Error("no ball was added");
-
-      let away = false;
-      let firstSolid: number | null = null;
-      const router = new CollisionRouter(world);
-      router.register((e) => {
-        const isSolid = ["wall", "chute", "bumper", "slingshot"].includes(e.elementKind);
-        if (away && firstSolid === null && isSolid) firstSolid = e.elementId;
-      });
-      world.drainEvents();
-
-      const over = { saucer: false, leftOrbit: false, rightOrbit: false, highInLane: false };
-      world.setFlipperMotor(id, 1);
-      for (let i = 0; i < FLIGHT_STEPS && firstSolid === null; i++) {
-        world.step(FIXED_DT);
-        if (ball.y < bat.pivotY - AWAY_M) away = true;
-        router.dispatch();
-        if (away && ball.vy > 0) break;
-        const { x, y } = saucer.center;
-        if (Math.hypot(ball.x - x, ball.y - y) <= saucer.radius) over.saucer = true;
-        for (const lane of ["leftOrbit", "rightOrbit"] as const) {
-          if (!isIn(ball, AREAS[lane])) continue;
-          over[lane] = true;
-          if (ball.y <= spinnerY) over.highInLane = true;
-        }
-      }
-      if (away) reach.flights++;
+      if (flight.away) reach.flights++;
       if (firstSolid === BANK_ID) reach.dropBank++;
       for (const pad of ["saucer", "leftOrbit", "rightOrbit", "highInLane"] as const) {
         if (over[pad]) reach[pad]++;
@@ -274,7 +244,7 @@ function reachOf(id: 0 | 1): Reach {
 }
 
 describe("flips reach the reserved space", () => {
-  const FLIPS = PLACES.length * ROLLS.length;
+  const FLIPS = FLIP_PLACES.length * FLIP_ROLLS.length;
 
   it(`flips from ${FLIPS} starts per bat reach the bank, the saucer and both orbits`, () => {
     expect(FLIPS).toBe(144);

@@ -132,6 +132,7 @@ const CHECKS = {
       "table-gaps",
       "trap-sweep",
       "pads",
+      "orbit-shots",
       "replay-v11",
       "approved-table",
     ],
