@@ -152,3 +152,72 @@ At 0.09 m the eight states have no forbidden gap either. At 0.12 m the two gaps 
 | Of those, knocked down | 0 | 0 | 0 | 2 |
 
 **The cap of 30 and 2 stays.** The up column is printed by `root-shot.test.ts`, the other two by a one-off run of the same probe. At 0.12 and 0.09 m it is 16 and 18 contacts, 0 knocked down.
+
+## Saucer
+
+Plan 09-18, 2026-12-24 (D-13 to D-15, D-17, D-29). All numbers are from commit `c3dbb62`, at the 0.10 m ball. "Shipped" is the cup at (1.45, 4.60) with a capture radius of 0.08 m that sends the ball off at 0.85 m/s.
+
+**For the first play session:** the shipped place keeps every limit of D-15. The place at y 4.35 breaks them at both radii: fewer than half of the catches come straight from a bat, clearly fewer balls drain untouched, and balls last about a quarter longer.
+
+### What the cup does to the bot's balls
+
+3,200 balls per row, seeds 1000 to 4199, without the time in the cup. Played with `saucer-a` and `saucer-b` by hand, 1,600 balls each (`SAUCER_BOT_BALLS=1600` and the other settings). "Varied" means that each eject differs by up to 10% in speed and 5 degrees, seeded; the game itself never varies one. All columns but the last are with the drop bank standing at the start.
+
+| Cup y, radius, eject | Mean ball | Against no cup | Untouched | Catches per ball | Direct | Returns | Direct, bank down |
+|---|---|---|---|---|---|---|---|
+| no cup | 12.18 s ± 0.21 | | 15.0% | | | | |
+| **4.60, 0.08 m, 0.85 m/s varied (shipped)** | 13.71 s ± 0.24 | +12.5% | 14.8% | 0.77 | 62.6% | 0 | 63.4% |
+| 4.60, 0.08 m, 0.85 m/s, always the same (as in the game) | 12.20 s ± 0.20 | +0.2% | 14.8% | 0.66 | 63.3% | 0 | 62.9% |
+| 4.35, 0.08 m, 0.70 m/s varied | 15.09 s ± 0.25 | +23.9% | 10.9% | 0.88 | 48.3% | 0 | 46.8% |
+| 4.35, 0.10 m, 0.70 m/s varied | 15.66 s ± 0.27 | +28.6% | 10.5% | 1.10 | 48.7% | 0 | 47.5% |
+
+- "Direct" means that the ball hit nothing solid between its last bat contact and the cup. The error of these shares is about 1 point, that of the untouched shares 0.6.
+- No eject came back to the cup or drained before a bat touched the ball, in any row, with the bank up or down.
+- Rows 1, 2, 3 and 5 give the same numbers as the measurements of 09-16. The row at 4.35 with 0.08 m is new.
+- **The +0.2% is partly luck.** The bot answers an eject that never changes with nearly the same shot. At 0.80 m/s the same cup gave +17.5% (09-16). So the varied rows are the ones to compare.
+
+| Limit (D-15) | 4.60, 0.08 m | 4.35, 0.08 m | 4.35, 0.10 m |
+|---|---|---|---|
+| At least half of the catches direct | kept, 62.6% | **broken**, 48.3% | **broken**, 48.7% |
+| Mean ball at most 15% longer, eject varied | kept, +12.5% | **broken**, +23.9% | **broken**, +28.6% |
+| Untouched share moves by at most 2.5 points | kept, 0.2 | **broken**, 4.1 fewer | **broken**, 4.5 fewer |
+
+What this says about D-15: the shipped place passes and y 4.35 does not, and the smaller cup does not help there, because the place decides. The user accepted about 12% longer balls; 15% is that number plus the error of the run, set for the shipped place.
+
+**The bot does not aim.** Its seconds only compare tables and are not how long a person's ball lasts, and a person's share of direct catches will differ.
+
+### What it catches
+
+Aimed flips of 440 starts per bat with a full flip and as many with a weak one, and 60 balls from above. "On line" means that the ball's way passes within 0.9 of the capture radius. The shipped column is printed by `saucer.test.ts`, the others by a one-off run of the same code.
+
+| On-line balls caught | 4.60, 0.08 m | 4.35, 0.08 m | 4.35, 0.10 m |
+|---|---|---|---|
+| Left bat, full flip | 80 of 80 | 67 of 67 | 82 of 82 |
+| Right bat, full flip | 82 of 82 | 73 of 73 | 87 of 87 |
+| Left bat, weak flip | 177 of 177 | 124 of 124 | 156 of 156 |
+| Right bat, weak flip | 163 of 163 | 164 of 164 | 203 of 203 |
+| From above | 60 of 60 | 60 of 60 | 60 of 60 |
+| Share caught | 100% | 100% | 100% |
+| Slowest and fastest shot | 4.5, 14.7 m/s | 3.4, 14.6 m/s | 3.1, 14.6 m/s |
+| Control: missed when judged at the end of each step | 9 of 562 | 8 of 488 | 2 of 588 |
+
+### Where the eject goes
+
+121 variations each: 11 speeds from -20 to +20% by 11 angles from -10 to +10 degrees, with both bats at rest and no kicks.
+
+| From y | Eject | Left bat first | Right bat first | Drained without a bat | Back to the cup | Last one drained, bats dead |
+|---|---|---|---|---|---|---|
+| 4.60 (shipped) | 0.85 m/s | 121 | 0 | 0 | 0 | after 1.69 s |
+| 4.35 | 0.70 m/s | 121 | 0 | 0 | 0 | after 1.67 s |
+| 4.35, control | 1.00 m/s | 117 | 0 | 4 | 0 | not looked at |
+
+### What it costs the orbits
+
+Paid orbit shots of 144 starts per bat, from a one-off run of the probe in `orbit-shots.test.ts`. Its floors of 15 and 9 hold for the shipped table only.
+
+| Cup | Right orbit from the left bat | Left orbit from the right bat |
+|---|---|---|
+| no cup | 21 | 15 |
+| 4.60, 0.08 m (shipped) | 19 | 12 |
+| 4.35, 0.08 m | 21 | 15 |
+| 4.35, 0.10 m | 21 | 15 |
