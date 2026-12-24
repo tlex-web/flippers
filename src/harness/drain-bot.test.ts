@@ -22,7 +22,9 @@ function ballOf(seed: number): ReturnType<typeof play> {
 }
 
 describe("the drain bot", () => {
-  it.each([1000, 1001, 1060, 1061, 1062])("plays ball %i to its end", (seed) => {
+  // Short balls: ball 1001 lasts 40 s and once took longer than the 5 s limit in a full run
+  // (09-18). It is played in `drain-bot-a.gate.test.ts`.
+  it.each([1000, 1084, 1060, 1061, 1062])("plays ball %i to its end", (seed) => {
     expect(ballOf(seed).end).toBe("drained");
   });
 
@@ -31,7 +33,7 @@ describe("the drain bot", () => {
   });
 
   it("plays different balls for different seeds", () => {
-    const [a, b] = [ballOf(1000), ballOf(1001)];
+    const [a, b] = [ballOf(1000), ballOf(1084)];
     expect(a.seconds).not.toBe(b.seconds);
     expect(a.at).not.toEqual(b.at);
   });
