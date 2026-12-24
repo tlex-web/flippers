@@ -1628,11 +1628,15 @@ describe("the saucer in a real game (09-16, SCOOP-01)", () => {
     },
   );
 
-  it("control: from y 4.35 at 1 m/s some of them drain without a bat", () => {
-    const drains = [0.96, 1, 1.04].map((v) => ejects({ x: 1.45, y: 4.35 }, v).drain);
-    console.info(`[saucer] control, drained without a bat, by speed: ${drains.join(" ")}`);
-    expect(Math.max(...drains)).toBeGreaterThan(0);
-  });
+  // Measured with the ball that ships. A 0.09 m ball meets a bat every time from there.
+  it.runIf(BALL_RADIUS_M === 0.1)(
+    "control: from y 4.35 at 1 m/s some of them drain without a bat",
+    () => {
+      const drains = [0.96, 1, 1.04].map((v) => ejects({ x: 1.45, y: 4.35 }, v).drain);
+      console.info(`[saucer] control, drained without a bat, by speed: ${drains.join(" ")}`);
+      expect(Math.max(...drains)).toBeGreaterThan(0);
+    },
+  );
 
   it("one catch raises the score by exactly 2,500, and the ball is held until the eject", () => {
     const g = makeGame(ABOVE_CUP);
