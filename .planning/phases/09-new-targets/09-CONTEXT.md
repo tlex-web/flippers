@@ -3,6 +3,7 @@
 **Gathered:** 2026-12-24
 **Status:** Ready for planning
 **Mode:** `--auto`. Claude picked the recommended option for every question. The user has not confirmed any decision below that does not name an earlier source.
+**Amended:** 2026-12-24, after `09-RESEARCH.md` measured the defaults. D-01, D-03, D-10, D-11, D-13 and D-19 changed; each says what and why. Also Claude's choice, not confirmed by the user.
 
 <domain>
 ## Phase Boundary
@@ -21,9 +22,9 @@ Not in this phase: missions, ranks, mission HUD (Phase 10); lock, second ball, j
 All points, times and counts are starting values in `src/game/tuning.ts`, to be tuned by playing. Times are fixed steps at 120 Hz, never wall clock.
 
 ### Drop-target bank
-- **D-01:** Three targets stand on the left wall in the reserved space (`RESERVED_SPACE.dropBank`), shot from the right bat. They can be hit in any order. A hit drops the target at once, and it stays down.
+- **D-01:** Three targets stand on the left wall in the reserved space (`RESERVED_SPACE.dropBank`), shot from the right bat. They can be hit in any order. A hit drops the target at once, and it stays down. *Amended:* a solid guide wall stands above the bank and stays up when targets fall: open path (0, 1.8167), (0.07, 2.15), (0, 2.15). Without it every full plunge lands on top of the bank and bounces into the bumpers. The window is narrow (slope 0.21 works, 0.20 and 0.24 are clearly worse), so a permanent test guards it.
 - **D-02:** Only a real hit on the front face drops a target. A ball that brushes the top edge or trickles down the wall neither drops one nor scores.
-- **D-03:** A launch must not knock a target down. A full plunge comes down the left orbit, whose mouth is right above the bank, so research must measure where launched balls meet it before the bank's shape is fixed. If the bank changes the path of a full plunge, report the change to the user.
+- **D-03:** A launch must not knock a target down. A full plunge comes down the left orbit, whose mouth is right above the bank, so research must measure where launched balls meet it before the bank's shape is fixed. If the bank changes the path of a full plunge, report the change to the user. *Measured:* with the guide no launch touches a target. A full plunge (hold 76 steps and more) still takes the left inlane to the left bat after 2.60 s (2.62 s today), but arrives at 3.6 instead of 2.9 m/s. The user judges this at the first play session. Fallback: slope 0.32, which skips the inlane.
 - **D-04:** Points: 1,500 per target, 12,000 for clearing the bank. Every clear pays the same in this phase.
 - **D-05:** The bank rises about 0.75 s after the clear, all three together. It also rises for each new ball and each new game, and not on a ball-save re-serve. If a ball is in the way, the reset waits until the space is clear and has no timeout.
 - **D-06 (COMBO-02):** A sweep is two or more targets dropped by one shot: each drop within about 0.5 s of the one before, with no bat touched in between. It pays 5,000 for two and 10,000 for three, on top of the target and bank points.
@@ -32,18 +33,18 @@ All points, times and counts are starting values in `src/game/tuning.ts`, to be 
 - **D-07:** The spinner spans the right orbit lane at `RESERVED_SPACE.spinnerY`. It is a sensor and never pushes or slows the ball.
 - **D-08:** One full turn is one spin: it scores once and ticks once. The number of turns follows the ball's crossing speed and dies away naturally. Aim for about 6 to 8 turns on a good shot, 1 or 2 on a slow roll, and never more than 12. A second pass raises the spin to the higher value and does not add to it.
 - **D-09:** Points: 100 per spin, 1,000 per spin while lit.
-- **D-10 (COMBO-01):** Either inlane lights the spinner for about 6 s, and the lamp blinks for the last 2 s. Another inlane pass restarts the time and does not add to it. A drain or a tilt ends it. The left inlane is the natural combo, because it feeds the left bat, which shoots the right orbit.
-- **D-11 (ORB-01):** An orbit counts when the ball travels up through the lane past its sensor, on either side, for 5,000. Coming down never counts, so a shot around the top counts once and a launch never scores an orbit.
+- **D-10 (COMBO-01):** Either inlane lights the spinner for about 6 s, and the lamp blinks for the last 2 s. Another inlane pass restarts the time and does not add to it. A drain or a tilt ends it. *Added:* the time stands still while the saucer holds the ball, like the ball-save timer. The left inlane is the natural combo, because it feeds the left bat, which shoots the right orbit.
+- **D-11 (ORB-01):** An orbit counts when the ball travels up through the lane past its sensor, on either side, for 5,000. Coming down never counts, so a shot around the top counts once and a launch never scores an orbit. *Amended:* the upward pass alone is not enough, because launches held 58, 59, 63 and 65 steps cross the line upward off a bumper. It counts only when a bat has touched the ball and no bumper or sling was hit since, with one award per bat touch.
 - **D-12 (SPIN-02):** The skill shot ignores the spinner and both orbit sensors completely. Spins during a launch still score their points. Every other switch, the drop targets and the saucer included, ends the skill shot as before (v1.0 D-03).
 
 ### Saucer
-- **D-13:** Prototype at the reserved place (1.45, 4.35). It stays in the center unless the measurements speak against it, because missions, lock and jackpot will all go through it and both bats reach it (38 and 39 of 144 flips).
+- **D-13:** *Amended:* the saucer stands at (1.45, 4.65) with a capture radius of 0.10 m, not at the reserved (1.45, 4.35). It stays on the center axis, because missions, lock and jackpot will all go through it and both bats reach it. Measured with the drain bot: at 4.35 (radius 0.08) half of the catches are unaimed, balls last 15.6 s against 12.7 s today and 10.9% drain untouched against 14.2%, which breaks D-15. At 4.65 it is 62% direct catches, 13.1 s and 15.0%. `RESERVED_SPACE.saucer` and the clearance limit in `pads.test.ts` (0.8 to 0.5 m, because of the raised bats) change in the same commit. The user settles the place at the first play session, with a build of each place to compare.
 - **D-14:** Aim decides a catch, not a hidden speed rule. A shot through the middle of the cup at normal flip speed is caught, and a ball that only clips the rim rolls on. Target: at least 90% of on-line shots across the measured range of shot speeds. Balls falling from above follow the same rule.
 - **D-15:** Limits that decide the place: the drain bot's mean ball time and the share of catches that no flip aimed must be measured with and without the saucer. If more than about half of the catches are unaimed, or the drain rate the user approved clearly shifts, shrink or move the saucer. Do not add a rule for the direction of travel.
 - **D-16:** The hold lasts about 1 s: the ball sits visibly in the cup, and for the last 0.5 s the lamp swells and a tone rises. The lamp does not strobe; the 2 Hz blink limit stays. The hold length is a parameter, because Phase 10 needs a longer one.
 - **D-17:** The eject is the same every time, with no random part, and goes to the left bat slowly enough to be trapped or shot at once. From there the player has the spinner and the right orbit. Seeded tests vary the speed and angle around it: none may go straight down the drain or straight back into the cup.
 - **D-18:** Each catch pays 2,500 in this phase.
-- **D-19:** While the ball is held, the bats stay live, a nudge counts toward tilt but does not move the ball, ball search ignores the ball, and the ball-save timer stands still. After a tilt the eject comes as usual, without points, and the ball drains.
+- **D-19:** While the ball is held, the bats stay live, a nudge counts toward tilt but does not move the ball, ball search ignores the ball, and the ball-save timer, the kickback grace and the lit-spinner time stand still. After a tilt the eject comes as usual, without points, and the ball drains.
 - **D-20:** The ball ledger in `GameSession` (each ball is on the plunger, in play or held) lands as its own refactor with one ball, proven by bit-identical replays, before any saucer code. — **Reversibility:** costly — serving, draining, ball save, ball search and nudge all read it afterwards, and Phase 11 builds on it.
 
 ### Look, sound and messages
