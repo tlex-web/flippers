@@ -11,12 +11,9 @@
 
 import { expect, it, vi } from "vitest";
 
-import { CollisionRouter } from "../app/collision-router";
-import { FlipperController } from "../control/flipper-controller";
-import { isRestingInZone, PlungerController } from "../control/plunger-controller";
-import { GameSession, type FlipperGate } from "../game/game-session";
-import { ReactiveElements } from "../game/reactive-elements";
+import { isRestingInZone } from "../control/plunger-controller";
 import { reportActivity } from "../harness/activity";
+import { composeGame } from "../harness/compose-game";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
@@ -44,37 +41,24 @@ function key(code: string): KeyEventLike {
   return { code, repeat: false, preventDefault: () => {} };
 }
 
-/** The `main.ts` composition without a browser and with the ball save off. */
+/** The game of `main.ts` (`composeGame`) without a browser and with the ball save off. */
 function makeGame() {
   const world = new PlanckWorld({ table: TABLE_SPEC });
   const input = new FlipperInput();
-  const controller = new FlipperController(world);
   const plungerInput = new PlungerInput();
-  const plunger = new PlungerController(world);
   const gameInput = new GameInput();
-  const router = new CollisionRouter(world);
-
-  const [left, right] = world
-    .getFlippers()
-    .slice()
-    .sort((a, b) => a.pivotX - b.pivotX);
-  if (!left || !right) throw new Error("the table needs two flippers");
-  const leftId = left.id;
-  const rightId = right.id;
-
-  const flipperGate: FlipperGate = {
-    setEnabled(on: boolean): void {
-      controller.setEnabled(on);
-      if (!on) return;
-      if (input.isHeld("left")) controller.onPressEdge(leftId);
-      if (input.isHeld("right")) controller.onPressEdge(rightId);
-    },
-  };
-  const session = new GameSession(world, router, PLUNGER_REST, flipperGate, {
-    plunger,
-    ballSaveSteps: 0,
+  const {
+    controller,
+    router,
+    session,
+    leftFlipperId: leftId,
+    rightFlipperId: rightId,
+    beforeStep,
+    afterStep,
+  } = composeGame(world, {
+    session: { ballSaveSteps: 0 },
+    isHeld: (side) => input.isHeld(side),
   });
-  const reactive = new ReactiveElements(world, router, session, undefined, session);
   const loop = new FixedStepLoop(world);
 
   /** Contacts and drains per ball, off the bus. */
@@ -87,31 +71,8 @@ function makeGame() {
 
   function onFixedStep(): void {
     const edges = input.drainEdges();
-    if (edges.leftPress) controller.onPressEdge(leftId);
-    if (edges.leftRelease) controller.onReleaseEdge(leftId);
-    if (edges.rightPress) controller.onPressEdge(rightId);
-    if (edges.rightRelease) controller.onReleaseEdge(rightId);
-    if (edges.leftPress || edges.rightPress) session.onFlipperPress();
-    controller.update();
-
     const pe = plungerInput.drainEdges();
-    plunger.applyEdges(
-      pe.press,
-      pe.release,
-      pe.cancel,
-      plungerInput.isHeld(),
-      session.activeBallId,
-    );
-    plunger.update();
-
-    const ge = gameInput.drainEdges();
-    if (ge.start && session.onStart()) reactive.resetLights();
-    session.tick();
-  }
-  function onPostStep(): void {
-    router.dispatch();
-    reactive.service();
-    session.service();
+    beforeStep(edges, pe, plungerInput.isHeld(), gameInput.drainEdges());
   }
 
   return {
@@ -129,7 +90,7 @@ function makeGame() {
       return ball;
     },
     step(): void {
-      const steps = loop.advance(FIXED_DT * 1000, onFixedStep, onPostStep);
+      const steps = loop.advance(FIXED_DT * 1000, onFixedStep, afterStep);
       if (steps !== 1) throw new Error(`one frame ran ${steps} fixed steps`);
     },
   };

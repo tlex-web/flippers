@@ -15,9 +15,10 @@
 import { CollisionRouter } from "../app/collision-router";
 import { FlipperController } from "../control/flipper-controller";
 import { PlungerController } from "../control/plunger-controller";
-import { GameSession, type GameSessionOptions, type GameState } from "../game/game-session";
+import type { GameSession, GameSessionOptions, GameState } from "../game/game-session";
 import { ReactiveElements, deriveKickFace } from "../game/reactive-elements";
 import { NUDGE_COOLDOWN_STEPS, SLING_MIN_IMPULSE, type NudgeDir } from "../game/tuning";
+import type { GameEdges } from "../input/game-input";
 import { BALL_RADIUS_M, V1_BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, BallState, CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
@@ -31,6 +32,13 @@ import {
   PROOF_BOX_WORLD,
   TABLE_SPEC,
 } from "../table/spec";
+import {
+  composeGame,
+  NO_FLIPPER_EDGES,
+  NO_GAME_EDGES,
+  NO_PLUNGER_EDGES,
+  type RulesWorld,
+} from "./compose-game";
 import { playScriptedGame } from "./scripted-game";
 import { runSoak, type EscapeKind, type LaunchMode, type SoakConfig } from "./soak";
 import { withV1LowerTable } from "./v1-layout";
@@ -100,12 +108,6 @@ function drive(
   }
 }
 
-/** What the rules may do to the world, minus stepping it. */
-type RulesWorld = Pick<
-  PhysicsWorld,
-  "addBall" | "removeBall" | "getBalls" | "getElements" | "applyImpulse"
->;
-
 /** `world`, forwarding every call and reporting each applied impulse first. */
 function watchImpulses(
   world: PhysicsWorld,
@@ -134,7 +136,7 @@ function ballById(world: PhysicsWorld, id: BallId): BallState | undefined {
   return world.getBalls().find((b) => b.id === id);
 }
 
-/** The `main.ts` rules composition without its input devices, around `world`. */
+/** The shared composition (`composeGame`) without input devices, around `world`. */
 interface RulesRig {
   readonly world: PlanckWorld;
   readonly session: GameSession;
@@ -144,37 +146,32 @@ interface RulesRig {
   after(): void;
 }
 
+/** The game edges of a step on which just that nudge key went down. */
+const NUDGE_EDGES: Readonly<Record<NudgeDir, GameEdges>> = {
+  left: { ...NO_GAME_EDGES, nudgeLeft: true },
+  right: { ...NO_GAME_EDGES, nudgeRight: true },
+  up: { ...NO_GAME_EDGES, nudgeUp: true },
+};
+
 function makeRules(
   world: PlanckWorld,
   spawn: Vec2,
   options: GameSessionOptions,
   onImpulse: (ballId: BallId, ix: number, iy: number) => void,
 ): RulesRig {
-  const watched = watchImpulses(world, onImpulse);
-  const controller = new FlipperController(world);
-  const plunger = new PlungerController(watched);
-  const router = new CollisionRouter(world);
-  const session = new GameSession(
-    watched,
-    router,
+  const { session, beforeStep, afterStep } = composeGame(world, {
     spawn,
-    { setEnabled: (on) => controller.setEnabled(on) },
-    { plunger, ...options },
-  );
-  const reactive = new ReactiveElements(watched, router, session, undefined, session);
+    session: options,
+    rulesWorld: watchImpulses(world, onImpulse),
+  });
   return {
     world,
     session,
     before(nudge) {
-      controller.update();
-      if (nudge) session.onNudge(nudge);
-      session.tick();
+      const gameEdges = nudge ? NUDGE_EDGES[nudge] : NO_GAME_EDGES;
+      beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, gameEdges);
     },
-    after() {
-      router.dispatch();
-      reactive.service();
-      session.service();
-    },
+    after: afterStep,
   };
 }
 
