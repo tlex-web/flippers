@@ -680,6 +680,14 @@ export const V11_TABLE_SPEC: TableSpec = [
  */
 const RIGHT_LANE_LINE_END_X = 2.95;
 
+/**
+ * Height (y) of the line across each orbit lane that a shot has to pass going up (D-11).
+ * On the left the height hardly matters. A higher right line loses the shots that drift
+ * over the open top of the chute: of 138 completed ones 138 cross at y 1.85, 136 at 1.6,
+ * 107 at 1.2 and 82 at 1.0 (09-RESEARCH, "4. Orbits").
+ */
+export const ORBIT_Y = 1.75;
+
 /** The parts Phase 9 adds to the approved table. */
 export const TARGET_ELEMENTS: readonly ElementSpec[] = [
   // The spinner across the right orbit lane (D-07).
@@ -692,6 +700,25 @@ export const TARGET_ELEMENTS: readonly ElementSpec[] = [
     ],
     sensor: true,
   },
+  // The two orbit lines (D-11). The right one ends where the spinner does.
+  {
+    id: 740,
+    kind: "orbit",
+    path: [
+      { x: RESERVED_SPACE.leftOrbit.minX, y: ORBIT_Y },
+      { x: RESERVED_SPACE.leftOrbit.maxX, y: ORBIT_Y },
+    ],
+    sensor: true,
+  },
+  {
+    id: 741,
+    kind: "orbit",
+    path: [
+      { x: RESERVED_SPACE.rightOrbit.minX, y: ORBIT_Y },
+      { x: RIGHT_LANE_LINE_END_X, y: ORBIT_Y },
+    ],
+    sensor: true,
+  },
 ];
 
 /**
@@ -701,7 +728,7 @@ export const TARGET_ELEMENTS: readonly ElementSpec[] = [
  * elements are derived from their left twins with `mirrorX` / `mirrorPath`. Ids:
  * 0/1 flipper mounts, 1xx static walls, 2xx bumpers, 3xx slingshots, 4xx rollover
  * sensors, 5xx lane sensors, 600 drain, 610 the ball save's bar (a sensor), 730 the
- * spinner (no body).
+ * spinner and 740/741 the orbit lines (no bodies).
  *
  * Wedge rule: a gap between one ball width and one ball width + 0.05 m can catch
  * a ball. A closed gap is not safe either, because a ball can lie on top of it. So

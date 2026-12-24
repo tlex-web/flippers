@@ -145,7 +145,7 @@ describe("FLASH_TIMING for the parts of Phase 9 (09-05)", () => {
 });
 
 describe("maxElementId", () => {
-  it("is 730 (the spinner) for TABLE_SPEC", () => {
-    expect(maxElementId(resolve(TABLE_SPEC))).toBe(730);
+  it("is 741 (the right orbit line) for TABLE_SPEC", () => {
+    expect(maxElementId(resolve(TABLE_SPEC))).toBe(741);
   });
 });

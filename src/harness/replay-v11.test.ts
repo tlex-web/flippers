@@ -109,13 +109,14 @@ describe.skipIf(otherRadius)(
     });
 
     // Proves that a new part without a body changes the path of no recorded ball. The
-    // rules of the new parts are off, because the points of a turning spinner would change
-    // the score column (no recorded ball turns it today). One rate is enough, because the block above compares the rates.
+    // rules of the new parts are off, because the points of a turning spinner or an orbit
+    // shot would change the score column (no recorded ball does either today). One
+    // rate is enough, because the block above compares the rates.
     describe("the shipped table without its new solid parts", () => {
       const table = withoutNewSolids();
 
       it("holds the new parts without a body", () => {
-        expect(table.map((el) => el.id)).toContain(730);
+        expect(table.map((el) => el.id)).toEqual(expect.arrayContaining([730, 740, 741]));
       });
 
       for (const scenario of REPLAY_SCENARIOS) {

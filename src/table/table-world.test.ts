@@ -12,6 +12,7 @@ import {
   DRAIN_Y,
   HEIGHT_M,
   OPEN_FIELD_REGION,
+  ORBIT_Y,
   PLAYFIELD_CENTER_X,
   PLUNGER_REST,
   PLUNGER_ZONE,
@@ -364,6 +365,30 @@ describe("TABLE_SPEC layout", () => {
       { x: 2.2, y: RESERVED_SPACE.spinnerY },
       { x: 2.95, y: RESERVED_SPACE.spinnerY },
     ]);
+
+    // Phase 9: one line across each orbit lane, both at the same height (D-11).
+    expect(ofKind("orbit").map(({ id, sensor, vertices }) => ({ id, sensor, vertices }))).toEqual([
+      {
+        id: 740,
+        sensor: true,
+        vertices: [
+          { x: 0, y: 1.75 },
+          { x: 0.7, y: 1.75 },
+        ],
+      },
+      {
+        id: 741,
+        sensor: true,
+        vertices: [
+          { x: 2.2, y: 1.75 },
+          { x: 2.95, y: 1.75 },
+        ],
+      },
+    ]);
+    for (const lane of [RESERVED_SPACE.leftOrbit, RESERVED_SPACE.rightOrbit]) {
+      expect(ORBIT_Y).toBeGreaterThan(lane.minY);
+      expect(ORBIT_Y).toBeLessThan(lane.maxY);
+    }
 
     const ids = elements.map((el) => el.id);
     expect(new Set(ids).size).toBe(ids.length);

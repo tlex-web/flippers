@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { NUDGE_COOLDOWN_STEPS, ROLLOVER_POINTS, SPINNER_POINTS } from "../game/tuning";
+import {
+  NUDGE_COOLDOWN_STEPS,
+  ORBIT_POINTS,
+  ROLLOVER_POINTS,
+  SPINNER_POINTS,
+} from "../game/tuning";
 import type { FlipperSide } from "../input/flipper-input";
 import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { CollisionEvent, PhysicsWorld } from "../physics/types";
+import type { CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
 import { PLUNGER_REST } from "../table/spec";
 import {
   composeGame,
@@ -241,7 +246,10 @@ describe("composeGame: the targets", () => {
         },
         trySave: (ballId) => session.trySave(ballId),
       }),
-      targetFeedback: { onSpin: (id, _rate, lit) => heard.push(`spin ${id} lit ${lit}`) },
+      targetFeedback: {
+        onSpin: (id, _rate, lit) => heard.push(`spin ${id} lit ${lit}`),
+        onOrbit: (id) => heard.push(`orbit ${id}`),
+      },
     });
     start(game);
     game.afterStep();
@@ -334,6 +342,84 @@ describe("composeGame: an inlane lights the spinner (COMBO-01, 09 D-10)", () => 
     expect(lamp()).toBe("off");
     step();
     expect(lamp()).toBe("off");
+  });
+});
+
+describe("composeGame: orbit shots (ORB-01, 09 D-11)", () => {
+  /** Just above the left bat at rest. */
+  const ABOVE_BAT = { x: 1.0, y: 5.2 };
+  const CAP_STEPS = 2400;
+
+  function serveAt(spawn: Vec2, options: ComposeOptions = {}) {
+    const world = new PlanckWorld();
+    const game = composeGame(world, { spawn, ...options });
+    const step = (): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+      world.step(FIXED_DT);
+      game.afterStep();
+    };
+    start(game);
+    return { world, game, step };
+  }
+
+  it("a real bat contact lights the orbits, and the ball save's re-serve ends that", () => {
+    const { game, step } = serveAt(ABOVE_BAT);
+    expect(game.targets.isOrbitLit()).toBe(false);
+    let litSteps = 0;
+    for (let i = 0; game.session.getReserveCount() === 0; i++) {
+      if (i >= CAP_STEPS) throw new Error("the ball never drained");
+      step();
+      if (game.targets.isOrbitLit()) litSteps++;
+    }
+    expect(litSteps).toBeGreaterThan(1);
+    // The step of the re-serve itself: the ball is back at the spawn, untouched.
+    expect(game.targets.isOrbitLit()).toBe(false);
+  });
+
+  it("hears no bat with targetRules: false", () => {
+    const { game, step } = serveAt(ABOVE_BAT, { targetRules: false });
+    let touched = false;
+    game.router.register((e) => {
+      if (e.elementKind === "flipper") touched = true;
+    });
+    for (let i = 0; i < 120; i++) {
+      step();
+      expect(game.targets.isOrbitLit()).toBe(false);
+    }
+    expect(touched).toBe(true);
+  });
+
+  it("a ball sent up the left lane after a bat contact pays, then tells hooks and feedback", () => {
+    const heard: string[] = [];
+    const { world, game, step } = serveAt(
+      { x: 0.35, y: 1.9 },
+      {
+        hooksFor: (session) => ({
+          onSwitch(kind, id, bank) {
+            heard.push(`${kind} ${id} at ${session.getScore()}`);
+            session.onSwitch(kind, id, bank);
+          },
+          trySave: (ballId) => session.trySave(ballId),
+        }),
+        targetFeedback: { onSpin: () => {}, onOrbit: (id) => heard.push(`orbit ${id}`) },
+      },
+    );
+    const bat: CollisionEvent = {
+      type: "ball-flipper",
+      ballId: game.session.activeBallId,
+      elementKind: "flipper",
+      elementId: game.rightFlipperId,
+      point: { x: 0, y: 0 },
+      center: { x: 0, y: 0 },
+      normalImpulse: 1,
+    };
+    vi.spyOn(world, "drainEvents").mockReturnValueOnce([bat]);
+    step();
+    expect(game.targets.isOrbitLit()).toBe(true);
+    world.applyImpulse(game.session.activeBallId, 0, -4 * ballMass(BALL_RADIUS_M));
+    for (let i = 0; i < 20; i++) step();
+    expect(heard).toEqual([`orbit 740 at ${ORBIT_POINTS}`, "orbit 740"]);
+    expect(game.session.getSkillPhase()).toBe("rotating"); // the skill shot did not see it
   });
 });
 

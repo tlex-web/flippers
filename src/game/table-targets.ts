@@ -1,6 +1,6 @@
 /**
  * TableTargets: the rules of the parts Phase 9 adds to the table (plan 09-05). So far the
- * spinner in the right orbit lane (SPIN-01).
+ * spinner in the right orbit lane (SPIN-01) and the orbit shots (ORB-01).
  *
  * It stands beside `ReactiveElements`. Build it once at the composition root
  * (`composeGame`), and call `service()` once per fixed step, after the rules' and before
@@ -18,6 +18,12 @@
  * `SPINNER_LIT_STEPS`, and a turn then pays `SPINNER_LIT_POINTS`. A lost ball or a tilt
  * ends that at once. A ball that the ball save brings back is the same ball and keeps it.
  *
+ * Orbits (plan 09-06, ORB-01, D-11): a ball that goes up over the line of either orbit
+ * lane pays `ORBIT_POINTS`, in the same order as a turn, if `Orbits` says so: after a bat
+ * touch with no bumper or sling hit since, once per touch. The bats come from the
+ * collision bus, the hits from the session. `isOrbitLit()` is the test the rule itself
+ * makes, so a lamp that reads it never lies.
+ *
  * What the session knows reaches this class as `SessionTargets`: `composeGame` attaches
  * it, and the session calls it in the step it happens.
  *
@@ -29,14 +35,15 @@
  */
 
 import type { CollisionRouter } from "../app/collision-router";
-import type { PhysicsWorld } from "../physics/types";
+import type { CollisionEvent, PhysicsWorld } from "../physics/types";
 import type { ResolvedElement } from "../table/resolve";
 import { BallPaths, type LevelLine } from "./ball-paths";
 import type { SaveLampPhase } from "./ball-save";
 import type { SessionTargets } from "./game-session";
+import { Orbits } from "./orbits";
 import type { RuleHooks, RulesGate, SwitchKind } from "./reactive-elements";
 import { Spinner } from "./spinner";
-import { SPINNER_LIT_POINTS, SPINNER_POINTS } from "./tuning";
+import { ORBIT_POINTS, SPINNER_LIT_POINTS, SPINNER_POINTS } from "./tuning";
 
 /** The world slice these rules need: they read it and change nothing. */
 export type TargetsWorld = Pick<PhysicsWorld, "getElements" | "getBalls">;
@@ -52,11 +59,14 @@ export interface TargetFeedback {
    * that step (turns per second, at most 17.55), `lit` whether it was lit.
    */
   onSpin(elementId: number, rate: number, lit: boolean): void;
+  /** A paid shot up the orbit lane with line `elementId`. */
+  onOrbit(elementId: number): void;
 }
 
 /** Default feedback: does nothing. Module-level and frozen, shared by all. */
 const NO_TARGET_FEEDBACK: TargetFeedback = Object.freeze({
   onSpin(): void {},
+  onOrbit(): void {},
 });
 
 /** One spinner of the table: its line and its plate. */
@@ -66,7 +76,13 @@ interface SpinnerRule {
   readonly plate: Spinner;
 }
 
-/** The level line of a spinner element. `resolve()` made sure that it is one. */
+/** One orbit lane of the table: the line a shot has to pass going up. */
+interface OrbitRule {
+  readonly id: number;
+  readonly line: LevelLine;
+}
+
+/** The level line of a spinner or orbit element. `resolve()` made sure that it is one. */
 function lineOf(el: ResolvedElement): LevelLine {
   const [a, b] = el.vertices;
   if (!a || !b) throw new Error(`${el.kind} ${el.id} has no line`);
@@ -82,11 +98,18 @@ export class TableTargets implements SessionTargets {
   private readonly spinners: SpinnerRule[] = [];
   /** The plate the getters answer for: the first spinner's, or one that never turns. */
   private readonly shownPlate: Spinner;
+  private readonly orbitLanes: OrbitRule[] = [];
+  private readonly orbits = new Orbits();
+  /** Step ends since the latest orbit award of the ball in play, or -1. */
+  private orbitAge = -1;
 
-  /** `_router` is not read yet: the spinner has no contacts. The orbits need it (09-06). */
+  /**
+   * `router`: the bus that names the bat contacts, or null to hear none. `composeGame`
+   * gives null when these rules are switched off.
+   */
   constructor(
     world: TargetsWorld,
-    _router: CollisionRouter,
+    router: CollisionRouter | null,
     gate: RulesGate,
     hooks: RuleHooks,
     feedback: TargetFeedback = NO_TARGET_FEEDBACK,
@@ -98,22 +121,43 @@ export class TableTargets implements SessionTargets {
     for (const el of world.getElements()) {
       if (el.kind === "spinner") {
         this.spinners.push({ id: el.id, line: lineOf(el), plate: new Spinner() });
+      } else if (el.kind === "orbit") {
+        this.orbitLanes.push({ id: el.id, line: lineOf(el) });
       }
     }
     this.shownPlate = this.spinners[0]?.plate ?? new Spinner();
+    router?.register(this.onEvent);
   }
 
-  /** A new ball. Nothing to do yet: the lit time ended with the ball before it. */
-  onServe(): void {}
+  /** Bus listener, bound once: only records a bat contact (D-11). */
+  private readonly onEvent = (e: CollisionEvent): void => {
+    if (e.elementKind === "flipper") this.orbits.onBat();
+  };
+
+  /** A new ball, which no bat has touched. The lit time ended with the ball before it. */
+  onServe(): void {
+    this.orbits.reset();
+  }
+
+  /**
+   * The ball save put the ball back on the plunger. The spinner stays lit, because it is
+   * the same ball. But a bat touch from before the drain is no shot any more, and the
+   * orbit lamps are dark on the plunger (09-UI-SPEC, "Lamp Contract").
+   */
+  onReServe(): void {
+    this.orbits.reset();
+  }
 
   /** The ball in play is lost, tilted or not: the spinner goes dark (D-10). */
   onBallLost(): void {
     this.unlightSpinners();
+    this.orbitAge = -1;
   }
 
-  /** The table tilted: the spinner goes dark (D-10). */
+  /** The table tilted: the spinner goes dark (D-10), and no orbit pays (D-11). */
   onTilt(): void {
     this.unlightSpinners();
+    this.orbits.reset();
   }
 
   /** The game is over. Nothing to do yet: the last ball was lost before. */
@@ -121,9 +165,11 @@ export class TableTargets implements SessionTargets {
 
   /**
    * A scored switch, passed on by the session. Hits score only while the game is live, so
-   * this needs no check of its own. Either inlane lights the spinner (COMBO-01).
+   * this needs no check of its own. Either inlane lights the spinner (COMBO-01), and a
+   * bumper or a sling takes back the bat touch (D-11).
    */
   onSwitch(kind: SwitchKind): void {
+    if (kind === "bumper" || kind === "slingshot") this.orbits.onKick();
     if (kind !== "lane") return;
     for (let i = 0; i < this.spinners.length; i++) this.spinners[i]?.plate.light();
   }
@@ -132,9 +178,18 @@ export class TableTargets implements SessionTargets {
     for (let i = 0; i < this.spinners.length; i++) this.spinners[i]?.plate.unlight();
   }
 
-  /** One fixed step: find the crossings, turn the plates, pay the turns. */
+  /** One fixed step: find the crossings, pay the orbits, turn the plates, pay the turns. */
   service(): void {
     const balls = this.world.getBalls();
+    if (this.orbitAge >= 0) this.orbitAge++;
+    for (let i = 0; i < this.orbitLanes.length; i++) {
+      const lane = this.orbitLanes[i];
+      if (!lane) continue;
+      for (let j = 0; j < balls.length; j++) {
+        const b = balls[j];
+        if (b && this.paths.crossed(b, lane.line) === "up") this.passOrbit(lane.id);
+      }
+    }
     for (let i = 0; i < this.spinners.length; i++) {
       const rule = this.spinners[i];
       if (!rule) continue;
@@ -152,6 +207,15 @@ export class TableTargets implements SessionTargets {
       for (let t = 0; t < turns; t++) this.paySpin(rule.id, rate, lit);
     }
     this.paths.update(balls);
+  }
+
+  /** A ball went up over the line of lane `id`: points, then the rule hook, then the feedback. */
+  private passOrbit(id: number): void {
+    if (!this.isOrbitLit() || !this.orbits.pass(id)) return;
+    this.orbitAge = 0;
+    this.gate.award(ORBIT_POINTS);
+    this.hooks.onSwitch("orbit", id, false);
+    this.feedback.onOrbit(id);
   }
 
   /** One full turn: points, then the rule hook, then the feedback. Nothing while not live. */
@@ -190,5 +254,29 @@ export class TableTargets implements SessionTargets {
   /** Full turns of the plate so far, those after a tilt included. */
   getSpinCount(): number {
     return this.shownPlate.getTurns();
+  }
+
+  /** Whether a ball that goes up through an orbit lane now would pay (D-11). */
+  isOrbitLit(): boolean {
+    return this.gate.isLive() && this.orbits.isLit();
+  }
+
+  /** Paid orbits since construction. */
+  getOrbitCount(): number {
+    return this.orbits.getCount();
+  }
+
+  /** Element id of the lane that paid last, or -1 before any. */
+  getLastOrbitId(): number {
+    return this.orbits.getLastId();
+  }
+
+  /**
+   * Step ends since the latest orbit award of the ball in play: 0 at the end of the
+   * award's own step, -1 before any and once that ball is lost. An age and not a step
+   * number, because the session counts its own steps and the two must not be compared.
+   */
+  getOrbitAge(): number {
+    return this.orbitAge;
   }
 }

@@ -141,10 +141,10 @@
  * `onStart()` clears `isNewBest()`.
  *
  * Rules of the new targets (plan 09-06): `attachTargets()` takes one optional
- * `SessionTargets`, and the session calls it for a serve, a lost ball, a tilt, game over
- * and every scored switch, each after its own work for that event. The calls are direct,
+ * `SessionTargets`, and the session calls it for a serve, a re-serve, a lost ball, a tilt,
+ * game over and every scored switch, each after its own work for that event. The calls are direct,
  * because those rules run before the session in a step and would see a changed counter one
- * step late. The backstop re-serve is the same ball, so it is no serve.
+ * step late.
  *
  * Engine-agnostic: no engine import, talks to the `PhysicsWorld` interface
  * only. Steady state allocates nothing; remove/add run only on a start or drain.
@@ -221,6 +221,8 @@ export type SessionPlunger = Pick<PlungerController, "getPhase">;
 export interface SessionTargets {
   /** A new ball is on the plunger: game start and every next ball, not a re-serve. */
   onServe(): void;
+  /** The ball save brought the same ball back to the plunger. */
+  onReServe(): void;
   /** The ball in play drained for good, tilted or not. The tally runs now. */
   onBallLost(): void;
   /** The table tilted. The ball is still on it. */
@@ -1054,6 +1056,7 @@ export class GameSession implements RulesGate, RuleHooks {
     this.restSteps = 0;
     this.active = this.world.addBall(this.spawn);
     this.skill.disarm();
+    this.targets?.onReServe();
   }
 
   /** Clear the tilt meter and the WARNING window (a new ball or a new game). */

@@ -51,7 +51,8 @@ export interface ComposeOptions {
   readonly targetFeedback?: TargetFeedback;
   /**
    * Whether the rules of the new targets run. Default: true. Off only in the second
-   * replay run (`replay-v11.test.ts`): a turning spinner would change the stored score.
+   * replay run (`replay-v11.test.ts`): a turning spinner or an orbit shot would change the
+   * stored score.
    */
   readonly targetRules?: boolean;
   /** The rule hooks of the reactive elements and the targets. Default: the session itself. */
@@ -71,7 +72,7 @@ export interface ComposedGame {
   readonly router: CollisionRouter;
   readonly session: GameSession;
   readonly reactive: ReactiveElements;
-  /** The rules of the new targets. With `targetRules: false` they never run. */
+  /** The rules of the new targets. With `targetRules: false` they never run and hear nothing. */
   readonly targets: TableTargets;
   readonly leftFlipperId: number;
   readonly rightFlipperId: number;
@@ -180,7 +181,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   // reactive elements score through it. The session is also the rule hooks
   // (06-01, PLSH-05): every registered scoring switch reaches session.onSwitch,
   // which resolves the skill shot, and the session reads the plunger phase to
-  // freeze the lit lane. Listener registration order is not load-bearing: both
+  // freeze the lit lane. Listener registration order is not load-bearing: the
   // listeners and the hooks only record or award (record-then-service), and the
   // world is mutated only in the service() calls of the two, in the fixed order
   // of afterStep. The targets (09-05) only read it.
@@ -190,9 +191,16 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   });
   const hooks = options.hooksFor ? options.hooksFor(session) : session;
   const reactive = new ReactiveElements(rulesWorld, router, session, options.feedback, hooks);
-  const targets = new TableTargets(rulesWorld, router, session, hooks, options.targetFeedback);
-  // The session tells the targets of a serve, a lost ball, a tilt and each switch in the
-  // same step (09-06). Without their rules it tells nobody.
+  // The targets hear the bats on the bus, and the session tells them of a serve, a lost
+  // ball, a tilt and each switch in the same step (09-06). Without their rules they hear
+  // neither.
+  const targets = new TableTargets(
+    rulesWorld,
+    targetRules ? router : null,
+    session,
+    hooks,
+    options.targetFeedback,
+  );
   if (targetRules) session.attachTargets(targets);
 
   return {

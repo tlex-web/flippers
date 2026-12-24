@@ -1891,7 +1891,7 @@ describe("GameSession isBallOnPlunger settle window (06.4.1.1 D-10, CR-01)", () 
 });
 
 /**
- * The rules of the new targets, told by the session (plan 09-06 Task 1): five direct
+ * The rules of the new targets, told by the session (plan 09-06): six direct
  * calls, each in the step it happens and after the session's own work, so that a rule
  * never reacts a step late.
  */
@@ -1906,6 +1906,7 @@ describe("GameSession tells the rules of the targets (09-06)", () => {
     };
     const targets: SessionTargets = {
       onServe: () => note("serve"),
+      onReServe: () => note("re-serve"),
       onBallLost: () => note("lost"),
       onTilt: () => note("tilt"),
       onGameOver: () => note("game over"),
@@ -1966,7 +1967,7 @@ describe("GameSession tells the rules of the targets (09-06)", () => {
     expect(heard).toEqual(["tilt: tilted, ball 10, bats off", "lost: bonus, ball -1, bats off"]);
   });
 
-  it("tells no serve and no lost ball when the ball save brings the ball back", () => {
+  it("tells a re-serve, and no serve or lost ball, when the ball save brings the ball back", () => {
     const r = makeRig(); // the default save
     const heard = listenTo(r);
     r.session.onStart();
@@ -1974,7 +1975,7 @@ describe("GameSession tells the rules of the targets (09-06)", () => {
     heard.length = 0;
     r.step(drainOf(FIRST_ID));
     expect(r.session.getReserveCount()).toBe(1);
-    expect(heard).toEqual([]);
+    expect(heard).toEqual(["re-serve: playing, ball 11, bats on"]);
   });
 
   it("passes every switch on after the session has scored it", () => {
