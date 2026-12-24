@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-02-PLAN.md
-last_updated: "2026-12-24T04:07:13.268Z"
+stopped_at: Completed 09-03-PLAN.md
+last_updated: "2026-12-24T04:24:37.023Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 69fb0b948a210be2729c97b517f7cd48670fa85e
+state_head: aea16687120a82adbece3df4736719dd8ff875f0
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 28
+  completed_plans: 29
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 3 of 25
+Plan: 4 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -184,6 +184,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 08 P18 | 20min | 3 tasks | 15 files |
 | Phase 09 P01 | 10min | 3 tasks | 10 files |
 | Phase 09 P02 | 9min | 2 tasks | 6 files |
+| Phase 09 P03 | 14min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -264,6 +265,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: A flipper press reaches the session in every whole-game test, with no option to switch it off
 - [Phase 09]: A full voice pool steals the lowest rank, then the oldest voice; a sound that ranks below every sounding one is refused before a node exists (D-25)
 - [Phase 09]: Every cue kind gives its rank in its RECIPES row or it does not compile; high and low lists are tested by name in recipes.test.ts
+- [Phase 09]: The save's kick has a dark base (BG_BOTTOM) under SAVE_LIT at 0.35, because the save lamp stays lit through a kick's grace and its glow kept the bar as bright as the bats (UI-01, D-26)
+- [Phase 09]: Closed ring lenses have no white line, live or baked; stars are dimmed only inside the cabinet's own box, without the margins for meter and plunger (UI-04, UI-05)
 
 ### Pending Todos
 
@@ -316,8 +319,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T04:07:12.096Z
-Stopped at: Completed 09-02-PLAN.md
+Last session: 2026-12-24T04:24:35.830Z
+Stopped at: Completed 09-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
