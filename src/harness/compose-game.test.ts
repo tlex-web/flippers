@@ -209,6 +209,7 @@ describe("composeGame: the bus and the world", () => {
         calls.push("applyImpulse");
         world.applyImpulse(id, ix, iy);
       },
+      setElementEnabled: (id, enabled) => world.setElementEnabled(id, enabled),
     };
     const spawn = { x: PLUNGER_REST.x, y: PLUNGER_REST.y - 0.01 };
     const game = composeGame(world, { rulesWorld, spawn });

@@ -199,6 +199,10 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
     this.inner.applyImpulse(ballId, ix, iy);
   }
 
+  setElementEnabled(elementId: number, enabled: boolean): void {
+    this.inner.setElementEnabled(elementId, enabled);
+  }
+
   getElements(): readonly ResolvedElement[] {
     return this.inner.getElements();
   }

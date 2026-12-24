@@ -200,6 +200,15 @@ export interface PhysicsWorld {
    */
   applyImpulse(ballId: BallId, ix: number, iy: number): void;
   /**
+   * Switch a drop target (an element of kind `"target"`) on or off (09 D-01). Off, balls
+   * pass through its place, a ball that lay on it wakes and falls, and
+   * `getBoundarySegments()` lacks its sides. On again it is as solid as before, also for a
+   * ball that is inside it by then: whoever switches it on makes sure that none is. Call it
+   * only BETWEEN fixed steps, never while events are dispatched. No-op for any id that is
+   * no target, and for a target already in that state.
+   */
+  setElementEnabled(elementId: number, enabled: boolean): void;
+  /**
    * The id-keyed resolved table, built ONCE at construction from the table spec
    * (D-01/D-02). Returns the SAME array on every call. It is the single source
    * both the renderer and the containment harness derive from: the engine's
@@ -212,6 +221,10 @@ export interface PhysicsWorld {
    * Back-compat shim over `getElements()`: the solid (non-sensor) segments of
    * that same resolve, as the SAME object references (no second copy). This is
    * what the swept-containment invariant and the soak gates read.
+   *
+   * A LIVE list: always the same array, rewritten in place by `setElementEnabled()`. It
+   * lacks the segments of every target that is switched off and has the same segment
+   * objects again, in spec order, once the target is back on. Copy it to keep one state.
    */
   getBoundarySegments(): readonly Segment[];
   /**

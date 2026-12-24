@@ -34,7 +34,7 @@ import { PLUNGER_REST } from "../table/spec";
 /** What the plunger, the session and the rules may do to the world, minus stepping it. */
 export type RulesWorld = Pick<
   PhysicsWorld,
-  "addBall" | "removeBall" | "getBalls" | "getElements" | "applyImpulse"
+  "addBall" | "removeBall" | "getBalls" | "getElements" | "applyImpulse" | "setElementEnabled"
 >;
 
 /** What a caller may set; the defaults are the browser's game without its devices. */
@@ -184,7 +184,8 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   // freeze the lit lane. Listener registration order is not load-bearing: the
   // listeners and the hooks only record or award (record-then-service), and the
   // world is mutated only in the service() calls of the two, in the fixed order
-  // of afterStep. The targets (09-05) only read it.
+  // of afterStep. The targets (09-05) push no ball. They switch drop targets off and on
+  // (09-09), in their service() and when the session tells them of a serve.
   const session = new GameSession(rulesWorld, router, options.spawn ?? BALL_SPAWN, flipperGate, {
     plunger,
     ...options.session,

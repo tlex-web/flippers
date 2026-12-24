@@ -1,10 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
+import {
+  composeGame,
+  NO_FLIPPER_EDGES,
+  NO_GAME_EDGES,
+  NO_PLUNGER_EDGES,
+} from "../harness/compose-game";
 import { mulberry32 } from "../harness/prng";
-import type { BallState, CollisionEvent } from "../physics/types";
+import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
+import { PlanckWorld } from "../physics/planck-world";
+import type { BallState, CollisionEvent, Vec2 } from "../physics/types";
 import { resolve } from "../table/resolve";
-import { TABLE_SPEC, V11_TABLE_SPEC, type TableSpec } from "../table/spec";
+import {
+  DROP_BANK_ELEMENTS,
+  TABLE_SPEC,
+  V11_TABLE_SPEC,
+  type ElementSpec,
+  type TableSpec,
+} from "../table/spec";
 import type { SessionTargets } from "./game-session";
 import { TableTargets } from "./table-targets";
 import {
@@ -20,7 +34,8 @@ import {
  * spinner of the shipped table, and each full turn pays, reaches the rule hook and then
  * the feedback. The plate itself is tested in spinner.test.ts, the path in
  * ball-paths.test.ts. The orbits (plan 09-06 Task 2, ORB-01) are driven the same way,
- * with bat, bumper and sling contacts on a real bus.
+ * with bat, bumper and sling contacts on a real bus. The drop bank (plan 09-09, TARG-01)
+ * gets its hits on the same bus, on the shipped table with the bank added.
  */
 
 const LINE_Y = 1.6;
@@ -62,6 +77,11 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
     award: (points: number) => void log.push(["award", points]),
   };
   let batch: CollisionEvent[] = [];
+  let dispatching = false;
+  const callsWhileDispatching: string[] = [];
+  const calledWorld = (what: string): void => {
+    if (dispatching) callsWhileDispatching.push(what);
+  };
   const router = new CollisionRouter({ drainEvents: () => batch });
   // Stands for the reactive elements, which hear the bus first: a bumper or sling hit
   // reaches the targets through the session, inside the same event.
@@ -69,7 +89,17 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
     if (kind === "bumper" || kind === "slingshot") session.onSwitch(kind, elementId);
   });
   const targets = new TableTargets(
-    { getElements: () => elements, getBalls: () => balls },
+    {
+      getElements: () => elements,
+      getBalls: () => {
+        calledWorld("getBalls");
+        return balls;
+      },
+      setElementEnabled: (id, on) => {
+        calledWorld("setElementEnabled");
+        log.push(["enabled", id, on]);
+      },
+    },
     router,
     gate,
     {
@@ -84,9 +114,13 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
   /** The same rules, as the session calls them. */
   const session: SessionTargets = targets;
   /** One bus batch: the ball touches these, in this order. */
-  const touch = (...kinds: Touched[]): void => {
-    batch = kinds.map(contact);
+  const touch = (...kinds: Touched[]): void => send(...kinds.map(contact));
+  /** One bus batch of these events, in this order. */
+  const send = (...events: CollisionEvent[]): void => {
+    batch = events;
+    dispatching = true;
     router.dispatch();
+    dispatching = false;
     batch = [];
   };
   /** Put ball `id` at (x, y) with the speed (vx, vy), for the next service. */
@@ -121,7 +155,21 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
     place(x, ORBIT_Y - side, 0, down ? 5 : -5);
     targets.service();
   };
-  return { targets, session, balls, log, gate, touch, place, pass, orbit, run, paid };
+  return {
+    targets,
+    session,
+    balls,
+    log,
+    gate,
+    callsWhileDispatching,
+    touch,
+    send,
+    place,
+    pass,
+    orbit,
+    run,
+    paid,
+  };
 }
 
 /** Longer than any spin and its settling. */
@@ -624,6 +672,292 @@ describe("TableTargets: the launch chute (09-07)", () => {
   });
 });
 
+/** The shipped table with the drop bank, whether it holds one already or not. */
+const WITH_BANK: TableSpec = (() => {
+  const bank = DROP_BANK_ELEMENTS.map((el) => el.id);
+  const isMount = (el: ElementSpec): boolean => el.kind === "flipper";
+  const others = TABLE_SPEC.filter((el) => !bank.includes(el.id));
+  return [...others.filter((el) => !isMount(el)), ...DROP_BANK_ELEMENTS, ...others.filter(isMount)];
+})();
+
+/** Ids of the three targets, the top one first. */
+const IDS = [720, 721, 722] as const;
+
+/** A contact with target `id`: `speed` m/s into the front, the normal pointing up by `up`. */
+function hitOn(id: number, speed = 5, up = 0): CollisionEvent {
+  const point = { x: 0.07, y: 2.28 + (id - 720) * 0.23 };
+  return {
+    type: "ball-wall",
+    ballId: 0,
+    elementKind: "target",
+    elementId: id,
+    point,
+    center: {
+      x: point.x + BALL_RADIUS_M * Math.sqrt(1 - up * up),
+      y: point.y - BALL_RADIUS_M * up,
+    },
+    normalImpulse: speed * ballMass(BALL_RADIUS_M),
+  };
+}
+
+/** What one dropped target writes down: switched off, points, then the rule hook. */
+const dropped = (id: number, points = 1500) => [
+  ["enabled", id, false],
+  ["award", points],
+  ["switch", "target", id, false],
+];
+
+describe("TableTargets: a hit drops a target (09-09, TARG-01, D-01, D-02)", () => {
+  const upNow = (targets: TableTargets) => IDS.map((id) => targets.isTargetUp(id));
+
+  it("switches it off, pays 1,500 and tells the rule hook, and it stays down", () => {
+    const rig = makeRig(WITH_BANK);
+    expect(upNow(rig.targets)).toEqual([true, true, true]);
+    rig.send(hitOn(721));
+    expect(rig.log).toEqual([]); // the listener only records
+    rig.run(1);
+    expect(rig.log).toEqual(dropped(721));
+    expect(upNow(rig.targets)).toEqual([true, false, true]);
+    expect(rig.targets.getDropCount()).toBe(1);
+    rig.run(2000);
+    expect(rig.log).toHaveLength(3);
+    expect(upNow(rig.targets)).toEqual([true, false, true]);
+  });
+
+  it("makes no call to the world while events are dispatched", () => {
+    const rig = makeRig(WITH_BANK);
+    for (const id of IDS) {
+      rig.send(hitOn(id), hitOn(id));
+      rig.run(1);
+    }
+    expect(rig.targets.getDropCount()).toBe(3);
+    expect(rig.callsWhileDispatching).toEqual([]);
+  });
+
+  it.each([
+    ["1.49 m/s into the face", hitOn(720, 1.49)],
+    ["a normal that points up by 0.31", hitOn(720, 5, 0.31)],
+    ["an impulse that is NaN", { ...hitOn(720), normalImpulse: NaN }],
+    ["a contact point that is NaN", { ...hitOn(720), point: { x: NaN, y: NaN } }],
+    ["a target id the table does not have", hitOn(723)],
+  ])("nothing for %s", (_name, event) => {
+    const rig = makeRig(WITH_BANK);
+    rig.send(event);
+    rig.run(3);
+    expect(rig.log).toEqual([]);
+    expect(upNow(rig.targets)).toEqual([true, true, true]);
+  });
+
+  it.each([
+    ["1.5 m/s into the face", hitOn(720, 1.5)],
+    ["a normal that points up by 0.29", hitOn(720, 5, 0.29)],
+  ])("drops it for %s", (_name, event) => {
+    const rig = makeRig(WITH_BANK);
+    rig.send(event);
+    rig.run(1);
+    expect(rig.log).toEqual(dropped(720));
+  });
+
+  it("nothing while the game is not live, then or later", () => {
+    const rig = makeRig(WITH_BANK);
+    rig.gate.live = false;
+    rig.send(hitOn(720));
+    rig.gate.live = true;
+    rig.run(3);
+    expect(rig.log).toEqual([]);
+  });
+
+  it("counts two events of one target in one step once, and hits on a fallen one never", () => {
+    const rig = makeRig(WITH_BANK);
+    rig.send(hitOn(722), hitOn(722));
+    rig.run(1);
+    rig.send(hitOn(722));
+    rig.run(1);
+    expect(rig.log).toEqual(dropped(722));
+  });
+
+  it("a hard hit after a soft one in the same step still counts", () => {
+    const rig = makeRig(WITH_BANK);
+    rig.send(hitOn(722, 0.2), hitOn(722, 6));
+    rig.run(1);
+    expect(rig.log).toEqual(dropped(722));
+  });
+
+  it("onServe raises every fallen target at once, a re-serve raises none", () => {
+    const rig = makeRig(WITH_BANK);
+    rig.send(hitOn(722));
+    rig.run(1);
+    rig.send(hitOn(720));
+    rig.run(1);
+    rig.log.length = 0;
+    rig.session.onReServe();
+    expect(rig.log).toEqual([]);
+    expect(upNow(rig.targets)).toEqual([false, true, false]);
+    rig.session.onServe();
+    expect(rig.log).toEqual([
+      ["enabled", 720, true],
+      ["enabled", 722, true],
+    ]);
+    expect(upNow(rig.targets)).toEqual([true, true, true]);
+  });
+
+  it("knows no other id as a target that is up", () => {
+    const rig = makeRig(WITH_BANK);
+    for (const id of [160, 719, 723, NaN]) expect(rig.targets.isTargetUp(id)).toBe(false);
+  });
+
+  it("needs a world that can switch its targets", () => {
+    const elements = resolve(WITH_BANK);
+    const build = () =>
+      new TableTargets(
+        { getElements: () => elements, getBalls: () => [] },
+        null,
+        { isLive: () => true, award: () => {} },
+        { onSwitch: () => {}, trySave: () => false },
+      );
+    expect(build).toThrow(/switch/);
+  });
+});
+
+describe("the drop bank in a real game (09-09, TARG-01)", () => {
+  /**
+   * Serve a ball at `at`, give it `velocity` (m/s) and play `steps` steps, or until the ball
+   * is below `untilY`. Returns the game and what the ball did: the target ids that dropped,
+   * in order, and the step of each, the ids it touched, and its smallest x.
+   */
+  function play(at: Vec2, velocity: Vec2, steps: number, untilY = Infinity) {
+    const world = new PlanckWorld({ table: WITH_BANK });
+    const drops: number[] = [];
+    const dropSteps: number[] = [];
+    let step = 0;
+    const game = composeGame(world, {
+      spawn: at,
+      hooksFor: (session) => ({
+        onSwitch(kind, id, bank) {
+          if (kind === "target") {
+            drops.push(id);
+            dropSteps.push(step);
+          }
+          session.onSwitch(kind, id, bank);
+        },
+        trySave: (ballId) => session.trySave(ballId),
+      }),
+    });
+    const touched = new Set<number>();
+    game.router.register((e) => {
+      if (e.elementKind === "target") touched.add(e.elementId);
+    });
+    game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, start: true });
+    const m = ballMass(BALL_RADIUS_M);
+    world.applyImpulse(game.session.activeBallId, velocity.x * m, velocity.y * m);
+    let minX = Infinity;
+    for (; step < steps && !((world.getBalls()[0]?.y ?? 0) > untilY); step++) {
+      if (step > 0) game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+      world.step(FIXED_DT);
+      minX = Math.min(minX, world.getBalls()[0]?.x ?? Infinity);
+      game.afterStep();
+    }
+    return { game, world, drops, dropSteps, touched, minX };
+  }
+
+  it.each([
+    [720, 2.28],
+    [721, 2.51],
+    [722, 2.74],
+  ])("a ball shot at target %d drops that one, and the score is 1,500", (id, y) => {
+    const { game, drops } = play({ x: 0.5, y }, { x: -8, y: 0 }, 12);
+    expect(drops).toEqual([id]);
+    expect(game.targets.isTargetUp(id)).toBe(false);
+    expect(game.session.getScore()).toBe(1500);
+  });
+
+  it.each([4.5, 8, 15, 20])(
+    "drops one at %d m/s, also when it comes steeply from below",
+    (speed) => {
+      // 60 degrees up from level, as from the right bat. Aimed at the middle of 721.
+      const v = { x: -speed / 2, y: (-speed * Math.sqrt(3)) / 2 };
+      const from = { x: 0.17 + 0.2, y: 2.51 + 0.2 * Math.sqrt(3) };
+      const { game, drops } = play(from, v, 12);
+      expect(drops).toEqual([721]);
+      expect(game.session.getScore()).toBe(1500);
+    },
+  );
+
+  it("the place of a fallen target is empty: the next ball reaches the wall behind it", () => {
+    const standing = play({ x: 0.5, y: 2.51 }, { x: -8, y: 0 }, 12);
+    expect(standing.minX).toBeGreaterThan(0.07 + BALL_RADIUS_M - 0.02);
+    const { world, game } = standing;
+    world.removeBall(game.session.activeBallId);
+    const id = world.addBall({ x: 0.5, y: 2.51, vx: -8 });
+    let minX = Infinity;
+    for (let i = 0; i < 12; i++) {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+      world.step(FIXED_DT);
+      minX = Math.min(minX, world.getBalls().find((b) => b.id === id)?.x ?? Infinity);
+      game.afterStep();
+    }
+    // Targets 720 and 722 still stand, 0.03 m above and below the place of 721.
+    expect(minX).toBeLessThan(0.07 + BALL_RADIUS_M - 0.02);
+  });
+
+  it("a ball that rolls down over the fronts drops nothing and scores nothing (D-02)", () => {
+    const met = new Set<number>();
+    // Leaning on the bank at 0.3 m/s, from beside each target in turn.
+    for (const y of [2.2, 2.43, 2.66]) {
+      const from = { x: 0.07 + BALL_RADIUS_M + 0.005, y };
+      const { game, drops, touched } = play(from, { x: -0.3, y: 0 }, 240, 2.95);
+      for (const id of touched) met.add(id);
+      expect(drops).toEqual([]);
+      expect(game.session.getScore()).toBe(0);
+    }
+    expect(met).toEqual(new Set(IDS));
+  });
+
+  it("a ball that falls on the upper edge of a target drops nothing (D-02)", () => {
+    // 720 is down, so the top of 721 is bare. Straight down on it at 6 m/s.
+    const { game, world, drops, touched } = play({ x: 0.5, y: 2.28 }, { x: -8, y: 0 }, 12);
+    expect(drops).toEqual([720]);
+    touched.clear();
+    world.removeBall(game.session.activeBallId);
+    world.addBall({ x: BALL_RADIUS_M + 0.001, y: 2.24, vy: 6 });
+    for (let i = 0; i < 60; i++) {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+      world.step(FIXED_DT);
+      game.afterStep();
+    }
+    expect(touched).toContain(721);
+    expect(drops).toEqual([720]);
+  });
+
+  it("two real hits in the same step drop both, 720 before 721 (adjacency, ordering)", () => {
+    // Level shots around the gap between the two, y 2.36 to 2.43, 2 mm apart. Not every one
+    // that touches both drops both: 721 may be met on its upper corner, with a normal that
+    // points up by more than 0.3, which is no hit on its front (D-02).
+    let pairs = 0;
+    for (let mm = 2360; mm <= 2430; mm += 2) {
+      const { drops, dropSteps } = play({ x: 0.5, y: mm / 1000 }, { x: -8, y: 0 }, 12);
+      if (drops.length < 2 || dropSteps[0] !== dropSteps[1]) continue;
+      expect(drops, `y ${mm} mm`).toEqual([720, 721]);
+      pairs++;
+    }
+    expect(pairs).toBeGreaterThan(0);
+  });
+
+  it("with targetRules: false a hit does nothing", () => {
+    const world = new PlanckWorld({ table: WITH_BANK });
+    const game = composeGame(world, { spawn: { x: 0.5, y: 2.51 }, targetRules: false });
+    game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, start: true });
+    world.applyImpulse(game.session.activeBallId, -8 * ballMass(BALL_RADIUS_M), 0);
+    for (let i = 0; i < 12; i++) {
+      world.step(FIXED_DT);
+      game.afterStep();
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+    }
+    expect(game.targets.isTargetUp(721)).toBe(true);
+    expect(game.session.getScore()).toBe(0);
+  });
+});
+
 describe("TableTargets: while the game is not live", () => {
   it("a crossing does nothing, and none is made up when the game is live again", () => {
     const rig = makeRig();
@@ -659,8 +993,13 @@ describe("TableTargets: a table without the new parts", () => {
     rig.touch("flipper");
     rig.orbit(LANE_X);
     rig.pass(13);
+    rig.send(...IDS.map((id) => hitOn(id)));
     rig.run(TO_REST);
+    rig.session.onServe();
+    rig.session.onGameOver();
     expect(rig.log).toEqual([]);
+    for (const id of IDS) expect(rig.targets.isTargetUp(id)).toBe(false);
+    expect(rig.targets.getDropCount()).toBe(0);
     expect(rig.targets.getSpinnerLampPhase()).toBe("off");
     expect(rig.targets.getSpinnerAngle()).toBe(0.5);
     expect(rig.targets.getPreviousSpinnerAngle()).toBe(0.5);

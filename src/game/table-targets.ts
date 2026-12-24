@@ -1,6 +1,7 @@
 /**
  * TableTargets: the rules of the parts Phase 9 adds to the table (plan 09-05). So far the
- * spinner in the right orbit lane (SPIN-01) and the orbit shots (ORB-01).
+ * spinner in the right orbit lane (SPIN-01), the orbit shots (ORB-01) and the drop bank
+ * (TARG-01).
  *
  * It stands beside `ReactiveElements`. Build it once at the composition root
  * (`composeGame`), and call `service()` once per fixed step, after the rules' and before
@@ -30,13 +31,20 @@
  * (plan 09-07). `isOrbitLit()` is the test the rule itself
  * makes, so a lamp that reads it never lies.
  *
+ * Drop bank (plan 09-09, TARG-01, D-01, D-02): a real hit on the front of a standing target
+ * drops it. The bus listener only records the hit. `service()` then handles the hits of the
+ * step in ascending element id: it switches the target off in the engine, pays its points
+ * and tells the rule hook. The target stays down until the next ball is served (D-05). The
+ * rules themselves are `DropBank`'s.
+ *
  * What the session knows reaches this class as `SessionTargets`: `composeGame` attaches
  * it, and the session calls it in the step it happens.
  *
  * Presentation reads the getters. They answer for the first spinner of the table, and
  * with a plate at rest when there is none.
  *
- * Engine-agnostic: the world is a type-only `PhysicsWorld` slice without a write.
+ * Engine-agnostic: the world is a type-only `PhysicsWorld` slice. Its one write switches a
+ * drop target, only in `service()` and in the calls of the session, never in the listener.
  * Steady state allocates nothing (fixed records, index loops).
  */
 
@@ -46,14 +54,19 @@ import type { ResolvedElement } from "../table/resolve";
 import { CHUTE_TOP_Y, CHUTE_X } from "../table/spec";
 import { BallPaths, type LevelLine } from "./ball-paths";
 import type { SaveLampPhase } from "./ball-save";
+import { DropBank, isRealHit } from "./drop-bank";
 import type { SessionTargets } from "./game-session";
 import { Orbits } from "./orbits";
 import type { RuleHooks, RulesGate, SwitchKind } from "./reactive-elements";
 import { Spinner } from "./spinner";
 import { ORBIT_POINTS, SPINNER_LIT_POINTS, SPINNER_POINTS } from "./tuning";
 
-/** The world slice these rules need: they read it and change nothing. */
-export type TargetsWorld = Pick<PhysicsWorld, "getElements" | "getBalls">;
+/**
+ * The world slice these rules need. `setElementEnabled` may be missing only while the
+ * table has no drop target: with one, the constructor throws.
+ */
+export type TargetsWorld = Pick<PhysicsWorld, "getElements" | "getBalls"> &
+  Partial<Pick<PhysicsWorld, "setElementEnabled">>;
 
 /**
  * Where scored hits of the new parts are reported for presentation, after the award and
@@ -100,6 +113,17 @@ interface OrbitRule {
   readonly line: LevelLine;
 }
 
+/** One drop target of the table. Its place in the list is its index in the `DropBank`. */
+interface TargetRule {
+  readonly id: number;
+  /** Whether a real hit of this step waits for `service()`, and what it was. */
+  hit: boolean;
+  /** Normal impulse of that hit (kg·m/s), and where it was (m). */
+  impulse: number;
+  x: number;
+  y: number;
+}
+
 /** Whether the ball is in the launch chute: right of its wall and below the wall's top. */
 function isInChute(ball: BallState): boolean {
   return ball.x > CHUTE_X && ball.y > CHUTE_TOP_Y;
@@ -123,6 +147,9 @@ export class TableTargets implements SessionTargets {
   private readonly shownPlate: Spinner;
   private readonly orbitLanes: OrbitRule[] = [];
   private readonly orbits = new Orbits();
+  /** The drop targets in ascending element id, the order in which a step's hits count. */
+  private readonly targets: TargetRule[] = [];
+  private readonly bank: DropBank;
   /** Whether the ball in play came out of the chute and is not yet clear of it. */
   private launching = false;
   /** Step ends since the latest orbit award of the ball in play, or -1. */
@@ -155,26 +182,57 @@ export class TableTargets implements SessionTargets {
         });
       } else if (el.kind === "orbit") {
         this.orbitLanes.push({ id: el.id, line: lineOf(el) });
+      } else if (el.kind === "target") {
+        this.targets.push({ id: el.id, hit: false, impulse: 0, x: 0, y: 0 });
       }
     }
+    if (this.targets.length > 0 && !world.setElementEnabled) {
+      throw new Error("the table has drop targets, but its world cannot switch them");
+    }
+    this.targets.sort((a, b) => a.id - b.id);
+    this.bank = new DropBank(this.targets.length);
     this.shownPlate = this.spinners[0]?.plate ?? new Spinner();
     router?.register(this.onEvent);
   }
 
-  /** Bus listener, bound once: only records a bat contact (D-11). */
+  /** Bus listener, bound once: only records a bat contact (D-11) or a hit on a target. */
   private readonly onEvent = (e: CollisionEvent): void => {
     if (e.elementKind === "flipper") this.orbits.onBat();
+    else if (e.elementKind === "target") this.recordHit(e);
   };
 
-  /** A new ball, which no bat has touched. The lit time ended with the ball before it. */
+  /** Keep a real hit on a standing target for `service()`: the first one of the step. */
+  private recordHit(e: CollisionEvent): void {
+    if (!this.gate.isLive()) return;
+    const index = this.indexOf(e.elementId);
+    const target = this.targets[index];
+    if (!target || target.hit || !this.bank.isUp(index) || !isRealHit(e)) return;
+    target.hit = true;
+    target.impulse = e.normalImpulse;
+    target.x = e.point.x;
+    target.y = e.point.y;
+  }
+
+  /** Index of target `id` in the bank, or -1. */
+  private indexOf(id: number): number {
+    for (let i = 0; i < this.targets.length; i++) if (this.targets[i]?.id === id) return i;
+    return -1;
+  }
+
+  /**
+   * A new ball, which no bat has touched. The lit time ended with the ball before it. It
+   * finds all targets standing (D-05).
+   */
   onServe(): void {
     this.orbits.reset();
+    this.raiseBank();
   }
 
   /**
    * The ball save put the ball back on the plunger. The spinner stays lit, because it is
    * the same ball. But a bat touch from before the drain is no shot any more, and the
-   * orbit lamps are dark on the plunger (09-UI-SPEC, "Lamp Contract").
+   * orbit lamps are dark on the plunger (09-UI-SPEC, "Lamp Contract"). Fallen targets stay
+   * down (D-05).
    */
   onReServe(): void {
     this.orbits.reset();
@@ -243,13 +301,36 @@ export class TableTargets implements SessionTargets {
     }
   }
 
+  /** Drop the targets that were hit in this step, in ascending element id. */
+  private serviceBank(): void {
+    for (let i = 0; i < this.targets.length; i++) {
+      const target = this.targets[i];
+      if (!target?.hit) continue;
+      target.hit = false;
+      const points = this.bank.drop(i);
+      this.world.setElementEnabled?.(target.id, false);
+      this.gate.award(points);
+      this.hooks.onSwitch("target", target.id, false);
+    }
+  }
+
+  /** Raise every fallen target, in ascending element id. */
+  private raiseBank(): void {
+    for (let i = 0; i < this.targets.length; i++) {
+      const target = this.targets[i];
+      if (target && !this.bank.isUp(i)) this.world.setElementEnabled?.(target.id, true);
+    }
+    this.bank.raise();
+  }
+
   /**
-   * One fixed step: see where a launch stands, find the crossings, pay the orbits, turn the
-   * plates, pay the turns.
+   * One fixed step: see where a launch stands, drop the targets that were hit, find the
+   * crossings, pay the orbits, turn the plates, pay the turns.
    */
   service(): void {
     const balls = this.world.getBalls();
     this.followLaunch(balls);
+    this.serviceBank();
     if (this.orbitAge >= 0) this.orbitAge++;
     for (let i = 0; i < this.orbitLanes.length; i++) {
       const lane = this.orbitLanes[i];
@@ -329,6 +410,16 @@ export class TableTargets implements SessionTargets {
   /** Full turns of the plate so far, those that did not pay included. */
   getSpinCount(): number {
     return this.shownPlate.getTurns();
+  }
+
+  /** Whether drop target `id` stands. False for an id that is no drop target of the table. */
+  isTargetUp(id: number): boolean {
+    return this.bank.isUp(this.indexOf(id));
+  }
+
+  /** Targets dropped since construction. */
+  getDropCount(): number {
+    return this.bank.getDropCount();
   }
 
   /** Whether a ball that goes up through an orbit lane now would pay (D-11). */

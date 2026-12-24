@@ -692,6 +692,73 @@ const RIGHT_LANE_LINE_END_X = 2.95;
  */
 export const ORBIT_Y = 1.75;
 
+/** How far (m) a drop target stands out from the wall. A deeper one could hold a ball (08-09). */
+export const TARGET_DEPTH_M = 0.07;
+
+/** Height (m) of one drop target on the wall. */
+export const TARGET_HEIGHT_M = 0.2;
+
+/** Gap (m) between two targets, and between the guide and the top one. */
+export const TARGET_GAP_M = 0.03;
+
+/** How far (m) the top and bottom corner of a target lie inside its ends on the wall. */
+export const TARGET_BEVEL_M = 0.02;
+
+/**
+ * Slope of the guide above the bank: how far it stands out per meter of its height (09
+ * D-01). It leads a full plunge past the bank to the left bat. The window is narrow: 0.21
+ * works, 0.20 and 0.24 are clearly worse (09-RESEARCH, "1. Launches").
+ */
+export const GUIDE_SLOPE = 0.21;
+
+/** `v` (m) rounded to a tenth of a millimeter, so that a sum reads as it was planned. */
+const tenthMm = (v: number): number => Math.round(v * 1e4) / 1e4;
+
+/** Lower end (y) of the guide, one gap above the top target. */
+const GUIDE_END_Y = tenthMm(RESERVED_SPACE.dropBank.minY - TARGET_GAP_M);
+
+/** Upper end (y) of target `n` on the wall, counted from the top one, 0. */
+const targetTopY = (n: number): number =>
+  tenthMm(RESERVED_SPACE.dropBank.minY + n * (TARGET_HEIGHT_M + TARGET_GAP_M));
+
+/** Drop target `n` from the top: its front stands off the wall, both corners beveled. */
+function dropTarget(n: number): ElementSpec {
+  const top = targetTopY(n);
+  const end = tenthMm(top + TARGET_HEIGHT_M);
+  const wallX = RESERVED_SPACE.dropBank.minX;
+  const frontX = tenthMm(wallX + TARGET_DEPTH_M);
+  return {
+    id: 720 + n,
+    kind: "target",
+    path: [
+      { x: wallX, y: top },
+      { x: frontX, y: tenthMm(top + TARGET_BEVEL_M) },
+      { x: frontX, y: tenthMm(end - TARGET_BEVEL_M) },
+      { x: wallX, y: end },
+    ],
+  };
+}
+
+/**
+ * The drop bank on the left wall (09 D-01): the guide, a wall that always stays up, and
+ * the three targets below it, top one first. Not on the shipped table yet: 09-11 puts it
+ * into TARGET_ELEMENTS, with the test that guards the guide.
+ */
+export const DROP_BANK_ELEMENTS: readonly ElementSpec[] = [
+  {
+    id: 160,
+    kind: "wall",
+    path: [
+      { x: 0, y: tenthMm(GUIDE_END_Y - TARGET_DEPTH_M / GUIDE_SLOPE) },
+      { x: TARGET_DEPTH_M, y: GUIDE_END_Y },
+      { x: 0, y: GUIDE_END_Y },
+    ],
+  },
+  dropTarget(0),
+  dropTarget(1),
+  dropTarget(2),
+];
+
 /** The parts Phase 9 adds to the approved table. */
 export const TARGET_ELEMENTS: readonly ElementSpec[] = [
   // The spinner across the right orbit lane (D-07).

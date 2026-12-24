@@ -395,6 +395,34 @@ export const SPINNER_SETTLE_STEPS = 30;
 export const ORBIT_POINTS = 5000;
 
 // ---------------------------------------------------------------------------
+// Drop bank (TARG-01, TARG-02, COMBO-02)
+// ---------------------------------------------------------------------------
+//
+// Three targets on the left wall. A real hit on the front drops one at once, and it stays
+// down (09 D-01, D-02).
+
+/** Points for dropping one target (D-04). */
+export const TARGET_POINTS = 1500;
+
+/**
+ * Slowest hit that drops a target, as the velocity change (m/s) the contact gives the
+ * ball along the face's normal, its rebound included. In bot play 24 contacts lay below
+ * 0.5 m/s, 3 between 0.5 and 2, and 84 above 2, so this separates a shot (4.5 to 15 m/s)
+ * from a ball that rolls down the wall (D-02; 09-RESEARCH, "5. Sweep").
+ */
+export const TARGET_MIN_SPEED = 1.5;
+
+/** `TARGET_MIN_SPEED` as a normal impulse (kg·m/s) on the shipped ball. Derived, never tuned. */
+export const TARGET_MIN_IMPULSE = TARGET_MIN_SPEED * ballMass(BALL_RADIUS_M);
+
+/**
+ * Largest upward part of the contact normal (0 is level, 1 straight up) that still is a hit
+ * on the front. The upper bevel of a target points up by 0.96, so a ball that falls on it
+ * drops nothing (D-02).
+ */
+export const TARGET_MAX_UP = 0.3;
+
+// ---------------------------------------------------------------------------
 // Bar hint (06.4.1.1)
 // ---------------------------------------------------------------------------
 //

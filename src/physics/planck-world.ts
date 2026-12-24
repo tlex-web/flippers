@@ -23,6 +23,7 @@ import {
   World,
   WorldManifold,
   type Contact,
+  type Fixture,
 } from "planck";
 
 import {
@@ -64,6 +65,13 @@ const POSITION_ITERATIONS = 3;
 
 // --- Wall material: low grip so the ball slides along walls like real steel. ---
 const WALL_FRICTION = 0.1;
+
+// --- Collision filters of a drop target. ON is what Planck gives every fixture. OFF meets
+//     nothing. The filter and not `setSensor()`: a changed filter makes the engine drop the
+//     contact and wake the ball, while a ball asleep on a fixture that turns into a sensor
+//     stays in the air (09-RESEARCH, "Pattern 2"; the control is in element-switch.test.ts).
+const TARGET_ON = { groupIndex: 0, categoryBits: 1, maskBits: 0xffff } as const;
+const TARGET_OFF = { groupIndex: 0, categoryBits: 1, maskBits: 0 } as const;
 
 // --- Flipper bat material. Placement (pivot + mirror) comes from the table
 //     spec's flipper mounts; feel/torque/angle values live in constants.ts; only
@@ -348,8 +356,14 @@ export class PlanckWorld implements PhysicsWorld {
   /** The one resolve output (D-01): fixtures, segments and getElements() all read it. */
   private readonly elements: readonly ResolvedElement[];
 
-  /** Solid (non-sensor) segments of `elements`, same object references. */
-  private readonly segments: readonly Segment[];
+  /** The fixture of every drop target by element id, and whether it is switched on. */
+  private readonly targets = new Map<number, { readonly fixture: Fixture; enabled: boolean }>();
+
+  /**
+   * Solid (non-sensor) segments of `elements`, same object references, without those of
+   * the targets that are switched off. One array for good, rewritten in place.
+   */
+  private readonly segments: Segment[] = [];
 
   // Collision-event pool: grow-only, mutated in place. `eventCount` is the live
   // count accumulated since the last drain; `drainEvents()` resets it to 0 so a
@@ -392,7 +406,8 @@ export class PlanckWorld implements PhysicsWorld {
     // ONE resolve (D-01): validates the spec (throws before any body exists on a
     // malformed descriptor) and is the single origin of every collider below.
     this.elements = resolve(options?.table ?? TABLE_SPEC);
-    this.segments = this.buildTable(this.elements);
+    this.buildTable(this.elements);
+    this.listSegments();
     // Solid contacts are reported once per solve with their summed normal
     // impulse (a hit-strength proxy).
     this.world.on("post-solve", (contact, impulse) => {
@@ -458,12 +473,10 @@ export class PlanckWorld implements PhysicsWorld {
    * `isSensor` from the
    * element. Flipper mounts are built after every static fixture, in spec order, so the
    * body/fixture creation order for a given spec is fixed (the calibrated proofs depend
-   * on it). Returns the solid boundary segments: the concatenated `segments` of
-   * every non-sensor, non-mount element, same object references.
+   * on it). The fixture of a drop target is kept, so that it can be switched.
    */
-  private buildTable(elements: readonly ResolvedElement[]): readonly Segment[] {
+  private buildTable(elements: readonly ResolvedElement[]): void {
     const walls = this.world.createBody(); // static by default
-    const solid: Segment[] = [];
     for (const el of elements) {
       if (el.mount || hasNoFixture(el.kind)) continue;
       const fixtureOpts = {
@@ -488,23 +501,15 @@ export class PlanckWorld implements PhysicsWorld {
         const v = el.vertices;
         const first = v[0];
         const second = v[1];
-        if (!el.loop && v.length === 2 && first && second) {
-          walls.createFixture(
-            new Edge(Vec2(first.x, first.y), Vec2(second.x, second.y)),
-            fixtureOpts,
-          );
-        } else {
-          walls.createFixture(
-            new Chain(
-              v.map((p) => Vec2(p.x, p.y)),
-              el.loop,
-            ),
-            fixtureOpts,
-          );
-        }
-      }
-      if (!el.sensor) {
-        for (const seg of el.segments) solid.push(seg);
+        const shape =
+          !el.loop && v.length === 2 && first && second
+            ? new Edge(Vec2(first.x, first.y), Vec2(second.x, second.y))
+            : new Chain(
+                v.map((p) => Vec2(p.x, p.y)),
+                el.loop,
+              );
+        const fixture = walls.createFixture(shape, fixtureOpts);
+        if (el.kind === "target") this.targets.set(el.id, { fixture, enabled: true });
       }
     }
     // Flipper mounts (D-05): N flippers is additive — the joint/pool registries
@@ -514,7 +519,24 @@ export class PlanckWorld implements PhysicsWorld {
         this.buildFlipper(el.id, el.mount.pivot, el.mount.mirror, el.mount.restPose);
       }
     }
-    return solid;
+  }
+
+  /**
+   * Rewrite the boundary list in place: the segments of every element that is solid now, in
+   * spec order. A mount has none here: its bat is no wall.
+   */
+  private listSegments(): void {
+    let n = 0;
+    for (let i = 0; i < this.elements.length; i++) {
+      const el = this.elements[i];
+      if (!el || el.mount || el.sensor) continue;
+      if (this.targets.get(el.id)?.enabled === false) continue;
+      for (let k = 0; k < el.segments.length; k++) {
+        const seg = el.segments[k];
+        if (seg) this.segments[n++] = seg;
+      }
+    }
+    this.segments.length = n;
   }
 
   /**
@@ -893,6 +915,16 @@ export class PlanckWorld implements PhysicsWorld {
       entry.body.applyLinearImpulse(Vec2(ix, iy), entry.body.getWorldCenter(), true);
       return;
     }
+  }
+
+  setElementEnabled(elementId: number, enabled: boolean): void {
+    // Only targets are in the map, so every other id changes nothing (threat T-09-12).
+    // Planck copies the three numbers, so the shared filter objects are safe.
+    const target = this.targets.get(elementId);
+    if (!target || target.enabled === enabled) return;
+    target.enabled = enabled;
+    target.fixture.setFilterData(enabled ? TARGET_ON : TARGET_OFF);
+    this.listSegments();
   }
 
   getElements(): readonly ResolvedElement[] {

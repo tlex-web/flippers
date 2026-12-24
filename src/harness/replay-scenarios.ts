@@ -127,6 +127,7 @@ function watchImpulses(
     removeBall: (id) => world.removeBall(id),
     getBalls: () => world.getBalls(),
     getElements: () => world.getElements(),
+    setElementEnabled: (id, enabled) => world.setElementEnabled(id, enabled),
     applyImpulse(ballId, ix, iy) {
       onImpulse(ballId, ix, iy);
       world.applyImpulse(ballId, ix, iy);
