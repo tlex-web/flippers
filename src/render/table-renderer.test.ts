@@ -25,6 +25,7 @@ import {
   FLASH_CUTOFF_TAUS,
   FLASH_EPS,
   FLASH_TARGET as TARGET_TIMING,
+  FLASH_TIMING,
   FlashTracker,
   maxElementId,
 } from "./flash";
@@ -157,11 +158,18 @@ const LAMP_HALO_LAYERS = LAMP_COLORS.length;
 /** Reward star sprites baked per resize: one per glint color, after the lamp halos (06-13, D-19). */
 const STAR_LAYERS = 5;
 
+/** The flash of the cabinet's outline, baked last (09-20). */
+const OUTLINE_LAYERS = 1;
+
 /**
  * Every layer one resize creates: the static layer, the halos, the shadow, the
- * lamp halos and the reward stars.
+ * lamp halos, the reward stars and the cabinet's flash.
  */
-const LAYERS_PER_RESIZE = 1 + HALO_LAYERS + SHADOW_LAYERS + LAMP_HALO_LAYERS + STAR_LAYERS;
+const LAYERS_PER_RESIZE =
+  1 + HALO_LAYERS + SHADOW_LAYERS + LAMP_HALO_LAYERS + STAR_LAYERS + OUTLINE_LAYERS;
+
+/** Where one resize's reward stars end among its layers. */
+const STARS_END = LAYERS_PER_RESIZE - OUTLINE_LAYERS;
 
 /** Index of the ball-shadow sprite among one resize's layers (baked after the halos). */
 const SHADOW_LAYER_INDEX = 1 + HALO_LAYERS;
@@ -628,13 +636,15 @@ function trackerFor(world: PlanckWorld): FlashTracker {
   return new FlashTracker(maxElementId(world.getElements()));
 }
 
-/** drawImage calls that are neither the static-layer blit nor a ball-shadow stamp. */
+/** The baked flash of the cabinet's outline from the rig's first resize (09-20). */
+function outlineCanvas(rig: Rig): unknown {
+  return rig.layers.layers[STARS_END]?.canvas;
+}
+
+/** drawImage calls that are none of the static layer, a ball's shadow and the cabinet's flash. */
 function haloDraws(rig: Rig): CallEntry[] {
-  const staticCanvas = rig.layers.layers[0]?.canvas;
-  const shadow = shadowCanvas(rig);
-  return rig.rec
-    .calls("drawImage")
-    .filter((c) => c.args[0] !== staticCanvas && c.args[0] !== shadow);
+  const others = [rig.layers.layers[0]?.canvas, shadowCanvas(rig), outlineCanvas(rig)];
+  return rig.rec.calls("drawImage").filter((c) => !others.includes(c.args[0]));
 }
 
 function setsLighter(rec: Recorder): boolean {
@@ -771,7 +781,7 @@ describe("TableRenderer flash pass (RND-03, T-05-15)", () => {
     expect(setsLighter(rig.rec)).toBe(false);
   });
 
-  it("a recorded wall (100) adds one FLASH_WALL stroke an unflashed frame lacks", () => {
+  it("a recorded wall (120) adds one FLASH_WALL stroke an unflashed frame lacks", () => {
     const rig = makeRig();
     const flash = trackerFor(rig.world);
     rig.renderer.draw(frameOf(rig.world, { flash }));
@@ -779,9 +789,61 @@ describe("TableRenderer flash pass (RND-03, T-05-15)", () => {
     expect(before).toBe(0);
 
     rig.rec.clear();
-    flash.record(100, CONTACT_FLASH_PEAK);
+    flash.record(120, CONTACT_FLASH_PEAK);
     rig.renderer.draw(frameOf(rig.world, { flash }));
     expect(styledCalls(rig.rec, "strokeStyle", FLASH_WALL, "stroke")).toBe(before + 1);
+  });
+
+  it("the cabinet (100) flashes as a baked picture of its outline that shakes with the view, and is not stroked (09-20)", () => {
+    const rig = makeRig();
+    const { view } = rig;
+    const outline = rig.world.getElements().find((el) => el.id === 100);
+    const layer = rig.layers.layers[STARS_END];
+    if (!outline || !layer) throw new Error("no outline, or no layer");
+    // The same line that the other walls get, once around in the view of the table.
+    expect([layer.width, layer.height]).toEqual([view.backingW, view.backingH]);
+    const calls = callsOf(layer.recorder);
+    expect(calls[0]?.args).toEqual([view.scale, 0, 0, view.scale, view.offX, view.offY]);
+    const corners = calls.filter((c) => /To$/.test(c.name)).map((c) => c.args);
+    expect(corners).toEqual(outline.vertices.map((v) => [v.x, v.y]));
+    expect(calls.slice(-2).map((c) => c.name)).toEqual(["closePath", "stroke"]);
+    const at = layer.recorder.log.length;
+    expect(stateAt(layer.recorder, at, "strokeStyle", null)).toBe(FLASH_WALL);
+    expect(stateAt(layer.recorder, at, "lineWidth", null)).toBe(RUBBER_LINE_M);
+    expect(stateAt(layer.recorder, at, "lineJoin", null)).toBe("round");
+
+    const flash = trackerFor(rig.world);
+    const stamps = (): number[] =>
+      rig.rec.log.flatMap((e, i) =>
+        e.kind === "call" && e.name === "drawImage" && e.args[0] === layer.canvas ? [i] : [],
+      );
+    rig.renderer.draw(frameOf(rig.world, { flash }));
+    expect(stamps(), "without a flash").toEqual([]);
+    flash.record(100, 0.6);
+    rig.rec.clear();
+    rig.renderer.draw(frameOf(rig.world, { flash, effects: fixedEffects(3, -2) }));
+    const [stamp = -1, ...more] = stamps();
+    expect(stamp).toBeGreaterThan(0);
+    expect(more).toEqual([]);
+    expect((rig.rec.log[stamp] as CallEntry).args.slice(1)).toEqual([3, -2]);
+    expect(lastCallBefore(rig.rec, stamp, "setTransform")?.args).toEqual([1, 0, 0, 1, 0, 0]);
+    expect(stateAt(rig.rec, stamp, "globalCompositeOperation", null)).toBe("lighter");
+    expect(stateAt(rig.rec, stamp, "globalAlpha", null)).toBeCloseTo(
+      flash.level(100, 0, FLASH_TIMING.wall),
+      12,
+    );
+    expect(styledCalls(rig.rec, "strokeStyle", FLASH_WALL, "stroke")).toBe(0);
+    // What comes after it is in the view of the table again.
+    const next = rig.rec.log.slice(stamp + 1).find((e) => e.kind === "call") as CallEntry;
+    expect([next.name, ...next.args]).toEqual([
+      "setTransform",
+      view.scale,
+      0,
+      0,
+      view.scale,
+      view.offX + 3,
+      view.offY - 2,
+    ]);
   });
 
   it("a recorded flipper (0) adds one FLASH_FLIPPER fill an unflashed frame lacks", () => {
@@ -879,7 +941,7 @@ function isInside(s: LampShape, x: number, y: number): boolean {
 
 /** The lamp halo sprite canvases from the rig's first resize (baked after the shadow). */
 function lampHaloCanvases(rig: Rig): unknown[] {
-  return rig.layers.layers.slice(SHADOW_LAYER_INDEX + 1, LAYERS_PER_RESIZE).map((l) => l.canvas);
+  return rig.layers.layers.slice(SHADOW_LAYER_INDEX + 1, STARS_END).map((l) => l.canvas);
 }
 
 /** The lamp halo canvas baked for `color`. */
@@ -1723,7 +1785,7 @@ describe("TableRenderer drop targets (09-14, TARG-01, 09 D-21, D-22)", () => {
   it("is drawn after the other flashes and before the plate, the bats and the ball", () => {
     const rig = makeRig();
     const flash = trackerFor(rig.world);
-    flash.record(100, 1);
+    flash.record(120, 1);
     rig.renderer.draw(
       frameOf(rig.world, { targets: bankWith([720]), movingParts: atRest([720]), flash }),
     );
@@ -2449,11 +2511,9 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
   });
 });
 
-/** The reward star sprites one resize bakes (last), in order rollover, inlane, skill, orbit, target. */
+/** The reward star sprites one resize bakes, in order rollover, inlane, skill, orbit, target. */
 function starCanvases(rig: Rig): unknown[] {
-  return rig.layers.layers
-    .slice(LAYERS_PER_RESIZE - STAR_LAYERS, LAYERS_PER_RESIZE)
-    .map((l) => l.canvas);
+  return rig.layers.layers.slice(STARS_END - STAR_LAYERS, STARS_END).map((l) => l.canvas);
 }
 
 /** Every drawImage of a star sprite, with its log index. */

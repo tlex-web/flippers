@@ -30,7 +30,8 @@
  * element-local marks under "lighter" with its level as `globalAlpha`: a baked
  * halo sprite (bumpers, rollover and lane passes), a bright stroke of its own
  * outline (sling rubber, sensor, drain apron, wall, chute) or a glowing rim
- * around a bat. Nothing larger than the element is ever drawn (photosensitive
+ * around a bat. The cabinet's outline is as large as the table, so its stroke is baked
+ * (`bakePathFlash`, 09-20). Nothing larger than the element is ever drawn (photosensitive
  * safety). Halos are baked once per resize (`bakeHalo`).
  *
  * Post flourish (PLSH-07, D-07, D-10, 06-10): the frame's `LampReader` gives
@@ -279,6 +280,8 @@ interface FlashPath {
   readonly el: ResolvedElement;
   readonly color: string;
   readonly lineWidth: number;
+  /** Whether the flash is a baked picture of the whole outline, and not a stroke (09-20). */
+  readonly baked: boolean;
 }
 
 /** A drop target: its outline, its place on the wall, and the line on its front (m). */
@@ -289,6 +292,23 @@ interface DrawnTarget {
   readonly x: number;
   readonly top: number;
   readonly bottom: number;
+}
+
+/** A closed outline at least this wide and tall (m) has a baked flash. Only the cabinet is. */
+const LARGE_OUTLINE_M = 1;
+
+/**
+ * Whether the outline of `el` is closed and that large. As a stroke the cabinet's flash was the
+ * dearest mark of a frame: the browser works out a bent line for the whole area around it, here
+ * the whole table. On an Intel Iris Xe that took 1.6 to 2.4 ms at pixel ratio 2 and 0.5 to
+ * 0.7 ms at 1. The baked picture takes 0.3 and 0.1 ms, and no pixel differs by more than 1 of
+ * 255 (09-20, 09-UI-SPEC acceptance 25).
+ */
+function isLargeOutline({ loop, vertices }: ResolvedElement): boolean {
+  const xs = vertices.map((v) => v.x);
+  const ys = vertices.map((v) => v.y);
+  const span = (of: number[]): number => Math.max(...of) - Math.min(...of);
+  return loop && span(xs) >= LARGE_OUTLINE_M && span(ys) >= LARGE_OUTLINE_M;
 }
 
 /** Stands for no ball. Ball ids are 0 and up. */
@@ -406,6 +426,8 @@ export class TableRenderer {
   private bakes = 0;
   /** This frame's shake offset in whole device px (renderer-owned, preallocated). */
   private readonly shakeOut: ShakeOut = { x: 0, y: 0 };
+  /** Per flash path, the picture of its flash, or null for one that is stroked (09-20). */
+  private pathFlashes: (Layer | null)[] = [];
   /** This frame's world translation: view offset plus shake offset (device px). */
   private tx = 0;
   private ty = 0;
@@ -495,11 +517,16 @@ export class TableRenderer {
           break;
         }
         case "drain":
-          paths.push({ el, color: FLASH_DRAIN, lineWidth: RUBBER_LINE_M });
+          paths.push({ el, color: FLASH_DRAIN, lineWidth: RUBBER_LINE_M, baked: false });
           break;
         case "wall":
         case "chute":
-          paths.push({ el, color: FLASH_WALL, lineWidth: RUBBER_LINE_M });
+          paths.push({
+            el,
+            color: FLASH_WALL,
+            lineWidth: RUBBER_LINE_M,
+            baked: isLargeOutline(el),
+          });
           break;
         default:
           break;
@@ -588,7 +615,22 @@ export class TableRenderer {
     this.starSkill = bakeStar(this.layers, SKILL_LIT, starPx);
     this.starOrbit = bakeStar(this.layers, ORBIT_LIT, starPx);
     this.starTarget = bakeStar(this.layers, TARGET_FACE, starPx);
+    this.pathFlashes = this.flashPaths.map((p) => (p.baked ? this.bakePathFlash(p, view) : null));
     this.bakes++;
+  }
+
+  /** The flash of a whole outline at full level, as large as the canvas. */
+  private bakePathFlash(p: FlashPath, view: ViewTransform): Layer {
+    const layer = this.layers.create(view.backingW, view.backingH);
+    const { ctx } = layer;
+    ctx.setTransform(view.scale, 0, 0, view.scale, view.offX, view.offY);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = p.lineWidth;
+    traceElement(ctx, p.el);
+    ctx.stroke();
+    return layer;
   }
 
   /** Draw one frame. A no-op before the first `resize`. */
@@ -994,6 +1036,13 @@ export class TableRenderer {
       const p = paths[i];
       if (!p) continue;
       if (!this.flashOn(flash.level(p.el.id, alpha, FLASH_TIMING[p.el.kind]))) continue;
+      const baked = this.pathFlashes[i];
+      if (baked) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(baked.canvas, this.shakeOut.x, this.shakeOut.y);
+        this.resetWorld();
+        continue;
+      }
       traceElement(ctx, p.el);
       ctx.strokeStyle = p.color;
       ctx.lineWidth = p.lineWidth;
