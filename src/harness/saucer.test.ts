@@ -150,13 +150,27 @@ function flips(bat: 0 | 1, up: number, places: readonly number[]): Pass[] {
   return passes;
 }
 
-/** The passes of each kind of flip, flown once for all tests. */
-const flown = new Map<(typeof FLIPS)[number], readonly Pass[]>();
-function passesOf(kind: (typeof FLIPS)[number]): readonly Pass[] {
-  let passes = flown.get(kind);
-  if (!passes) flown.set(kind, (passes = flips(kind.bat, kind.up, FLIP_PLACES)));
+/** The flips in slices of `SLICE_PLACES` places, one test each, as in orbit-shots.test.ts. */
+const SLICE_PLACES = 12;
+const SLICES = FLIPS.flatMap((kind) =>
+  Array.from({ length: Math.ceil(FLIP_PLACES.length / SLICE_PLACES) }, (_, n) => ({
+    kind,
+    name: `${kind.name}, places ${n * SLICE_PLACES} to ${(n + 1) * SLICE_PLACES - 1}`,
+    places: FLIP_PLACES.slice(n * SLICE_PLACES, (n + 1) * SLICE_PLACES),
+  })),
+);
+const flown = new Map<(typeof SLICES)[number], readonly Pass[]>();
+/** The passes of one slice, flown once for all tests. */
+function passesOfSlice(slice: (typeof SLICES)[number]): readonly Pass[] {
+  let passes = flown.get(slice);
+  if (!passes) {
+    flown.set(slice, (passes = flips(slice.kind.bat, slice.kind.up, slice.places)));
+  }
   return passes;
 }
+/** The passes of a kind of flip from all its starts. */
+const passesOf = (kind: (typeof FLIPS)[number]): readonly Pass[] =>
+  SLICES.filter((slice) => slice.kind === kind).flatMap(passesOfSlice);
 
 const BALLS_FROM_ABOVE = 60;
 /** Most balls thrown to get that many on line. */
@@ -220,6 +234,10 @@ const describeTally = (name: string, t: Tally): string =>
   `${t.slowest.toFixed(1)} to ${t.fastest.toFixed(1)} m/s`;
 
 describe("what the cup catches (D-14)", () => {
+  it.each(SLICES)("$name: flown", (slice) => {
+    expect(passesOfSlice(slice).length).toBeGreaterThan(0);
+  });
+
   it.each(FLIPS)("$name: at least 90% of the on-line shots", (kind) => {
     const t = tally(passesOf(kind));
     console.info(describeTally(kind.name, t));
