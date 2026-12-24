@@ -164,7 +164,7 @@ Contrast is against the background beside the part. "Nearest" is the closest col
 | Rising, 12 steps (100 ms) | All fallen targets together: x multiplied by `1 - (1 - age/12)^2`. Starts on the step the targets become solid again. No overshoot |
 | Bank cleared | One star glint and 3 motes in `TARGET_FACE` at x 0.12 in front of each slot. No extra shake |
 | Reset waiting for a ball | Slots stay dark, nothing blinks |
-| Hit that does not count (tilted, or on the upper edge) | The target stays dark and silent, like bumpers and slings on a tilted table (R1-IN-06; the user is asked at session 2) |
+| Hit that does not count (tilted, or on the upper edge) | The target stays dark and silent, like bumpers and slings on a tilted table (R1-IN-06; asked at session 2, no comment, and the table that has it is approved) |
 
 - "Down into the slot" [CTX D-22] is drawn as a slide into the wall. A view from above has no down, and this way the front travels the full 9 px.
 - Up or down never depends on color: a standing target is filled and has a bright front, a fallen one is a black gap.
@@ -222,7 +222,7 @@ Four new lamps, so `LAMP_COUNT` goes from 9 to 13. All use the existing lens loo
 - **While the saucer holds a ball**, its ring falls from its level (1.0, or 0 after a tilt) to 0.3 at the normal fade speed, stays there, then swells as above. A tilt during the hold changes nothing about the ring, because the eject still comes [CTX D-19]. After the eject of a tilted ball it goes dark.
 - **Held ball and lit spinner.** The lit time stands still [CTX D-10]. A steady bolt stays steady, a blinking one keeps blinking.
 - **Lit again while blinking:** steady at once for the new time.
-- **Skill shot.** The new lamps do not touch the chevrons. Arrows and bolt are dark during a launch, so the chevron is the only blinking lamp then. *One exception (R1-IN-07):* the light of the bolt runs on through a ball save, because it is the same ball, so the bolt can be lit on the plunger and during that launch. The user has not confirmed this and is asked at session 2.
+- **Skill shot.** The new lamps do not touch the chevrons. Arrows and bolt are dark during a launch, so the chevron is the only blinking lamp then. *One exception (R1-IN-07):* the light of the bolt runs on through a ball save, because it is the same ball, so the bolt can be lit on the plunger and during that launch. The user was asked about this by name at session 2, did not comment on it, and approved the table that has it.
 - **Existing exception.** The skill-shot chevron stays steady while it rotates and blinks when frozen [CODE]. D-23 covers new lamps only.
 
 **Attract mode.** The chase becomes one lap around the table, so the station's lights come on in turn: inlane 500, left orbit, 400, 401, 402, spinner, right orbit, inlane 501, saucer, and again. 18 steps each as today, so each lamp lights once in 162 steps (1.35 s). Chevrons and save bar stay dark. Targets stand, the plate rests. This replaces today's back-and-forth order.

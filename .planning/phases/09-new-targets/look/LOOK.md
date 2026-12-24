@@ -9,7 +9,7 @@ node .planning/phases/09-new-targets/look/shots.mjs --ref WORK --tag after --out
 
 ## Fixes from the Phase 8 look review (UI contract, acceptance 23)
 
-Answered from the pictures by the executor of 09-03. **The user approved the old look and has not judged the new one.** That happens at the last play session (09-25).
+Answered from the pictures by the executor of 09-03. The user approved the old look before, and at session 2 (09-25) kept all five fixes: "approved 60 and 144, look ok".
 
 Each name below stands for four pictures: `before-` and `after-`, at `1440x900` and `345x700`. `ui-05` also has `812x375`.
 
@@ -39,7 +39,7 @@ By hand in the code of the day, not by reverting a commit: later plans changed t
 
 ## New parts (UI contract, acceptance 1 to 6)
 
-Filled by 09-10, 09-15, 09-19 and 09-20. Answered by the executor of each plan, from the pictures. The user judges them at the last play session (09-25).
+Filled by 09-10, 09-15, 09-19 and 09-20. Answered by the executor of each plan, from the pictures. The user played with them at session 2 (09-25), did not comment on a single one, and approved the table: "approved 60 and 144, look ok".
 
 ```
 node .planning/phases/09-new-targets/look/shots.mjs --ref WORK --tag after --scenes spinner,lamps-orbits --out .planning/phases/09-new-targets/look
@@ -67,7 +67,7 @@ node .planning/phases/09-new-targets/look/shots.mjs --ref WORK --tag after --sce
 
 ## What a frame costs (UI contract, acceptance 25)
 
-Measured in 09-20 in headless Chrome 159 on this computer: Intel Core i7-1260P, Intel Iris Xe Graphics (driver 32.0.101.7026), 32 GB, Windows 11 Pro, plugged in, power plan "Balanced". The limit is 6.9 ms at the 99th percentile, one frame at 144 Hz. **Whether the game runs smoothly at 60 and 144 Hz is for the user to say at the last session (09-25).** The screen of this computer runs at 60 Hz.
+Measured in 09-20 in headless Chrome 159 on this computer: Intel Core i7-1260P, Intel Iris Xe Graphics (driver 32.0.101.7026), 32 GB, Windows 11 Pro, plugged in, power plan "Balanced". The limit is 6.9 ms at the 99th percentile, one frame at 144 Hz. The user approved both rates at session 2 (09-25) and did not comment on the question about stutter. The screen of this computer runs at 60 Hz.
 
 ```
 node .planning/phases/09-new-targets/look/shots.mjs --ref WORK --bench together
