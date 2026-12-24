@@ -59,8 +59,9 @@
  *   then the charge; then the start edge (a started game resets the lights);
  *   then the nudge edges (`session.onNudge`); then `session.tick()`.
  * - `onPostStep` (after `world.step()`): `router.dispatch()`, then
- *   `reactive.service()` (kicks), then `session.service()` (drain and serve),
- *   then `observer.observe()` (game-event cues), then `lamps.update()` (the
+ *   `reactive.service()` (kicks), then `targets.service()` (drop targets, orbits,
+ *   spinner, saucer), then `session.service()` (takes a drained ball off and serves the
+ *   next one), then `observer.observe()` (game-event cues), then `lamps.update()` (the
  *   insert lamp levels, PLSH-04) and `movingParts.update()` (plate, targets, held ball),
  *   then `effects.tick()` (the screen shake, PLSH-01), then `flash.tick()` (the flash
  *   clock, RND-03).

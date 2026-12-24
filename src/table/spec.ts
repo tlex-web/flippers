@@ -570,8 +570,8 @@ export const SAUCER_RADIUS_M = 0.08;
  * TABLE_SPEC; the parts themselves are in TARGET_ELEMENTS. pads.test.ts checks that no
  * other solid of the table lies in it, and that flips from the bats reach every part of it.
  *
- * The user chose the place of the saucer from measurements. The first play session of Phase 9
- * can still change it (09 D-13).
+ * The user chose the place of the saucer from measurements (09 D-13) and confirmed it in the
+ * first play session of Phase 9, against a build with the cup at y 4.35 ("A").
  */
 export const RESERVED_SPACE = {
   /**

@@ -75,7 +75,7 @@ A guard counts only when its control fails.
 | `setSensor(true)` instead of the collision filter | A sleeping ball stays in the air for 200 steps |
 | End-of-step test instead of the swept test, radius 0.08 | Misses on-line shots |
 | Eject (-1.0, 0) from (1.45, 4.35) | Some variations never touch a bat |
-| Orbit rule without the bumper condition | A launch with hold 58 or 63 scores |
+| Orbit rule without the bumper condition | A launch with hold 58 or 63 scores once a bat touch is assumed at the serve. A real launch has none, so in the game it pays nothing either way. There the near lanes show it: they pay 3 and 8 instead of 0 and 0 |
 | Saucer countdown gated by `isLive()` | A tilt with a held ball never ends |
 | Bank raised without the clear test | A ball at x 0.105 jumps 0.07 m in one step |
 | Soak that keeps the walls of fallen targets | Reports an escape that is none |

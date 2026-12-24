@@ -23,9 +23,10 @@
  * - status: one message at a time, resolved by the 06-UI-SPEC priority table
  *   (TILT, then TILT · NO BONUS for a forfeit hold, then BONUS <total> for the
  *   whole tally, then NEW HIGH SCORE for `NEW_BEST_STATUS_STEPS` after a game
- *   over that set a new best, then SKILL SHOT <value> or BALL SAVED for `STATUS_TRANSIENT_STEPS`
- *   fixed steps after an award or a save (the newer of the two wins), then, each for as long,
- *   BANK CLEARED 12,000 and SWEEP 5,000 (09-15) and ORBIT 5,000 (09-10), then the attract and game-over prompts, then WARNING, else empty;
+ *   over that set a new best, then SKILL SHOT <value> or BALL SAVED for
+ *   `STATUS_TRANSIENT_STEPS` fixed steps after an award or a save (the newer of the two
+ *   wins), then, each for as long, BANK CLEARED 12,000 and SWEEP 5,000 (09-15) and
+ *   ORBIT 5,000 (09-10), then the attract and game-over prompts, then WARNING, else empty;
  *   `StatusCode`, `statusText`). It is the only HUD line announced to assistive tech;
  *   the score changes too often to announce. The mute announcer (`MuteView`'s
  *   second sink, a visually hidden live region) is the page's other one.
@@ -183,9 +184,9 @@ export const NEW_BEST_STATUS_STEPS = 360;
 /**
  * The status line text for a resolved code. `value` is used only by codes that
  * carry a number (`skillShot`: the points just paid, 5,000 to 25,000; `bankCleared`,
- * `sweep` and `orbit`: what that award paid, without the others; `bonus`: the tally total, known at the drain); built from
- * fixed strings and `formatScore` only (T-6-06). The longest text is the
- * 23-character game-over prompt; SKILL SHOT 25,000 is 17 and
+ * `sweep` and `orbit`: what that award paid, without the others; `bonus`: the tally
+ * total, known at the drain); built from fixed strings and `formatScore` only (T-6-06).
+ * The longest text is the 23-character game-over prompt; SKILL SHOT 25,000 is 17 and
  * BANK CLEARED 12,000 is 19.
  */
 export function statusText(code: StatusCode, value: number): string {

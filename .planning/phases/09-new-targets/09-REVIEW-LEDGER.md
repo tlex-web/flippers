@@ -18,3 +18,8 @@ Reviewed on `8c70267`. 17 findings: none critical, 1 warning, 16 notes.
 | R1-IN-09 | info | fixed | `fix(09-24): R1-IN-09`. Every soak prints its aim point, `aim=0.035,2.150` on the table. The launches of a seed are the same, and so is the recorded `soak-cases` |
 | R1-IN-16 | info | fixed | `fix(09-24): R1-IN-16`. The sweep stays and plays seed 4, which no other test plays: 150 new balls in the same time, 0 stuck at 0.10, 0.12 and 0.09 m |
 | R1-IN-15 | info | fixed | `test(09-24): R1-IN-15`. New `root-shot-down.test.ts` plays the probe with all three targets down under the same cap: 17 contacts, 0 knocked down, as with the bank standing. `npm run check` asks for `root-shot/down` |
+| R1-IN-04 | info | fixed | `fix(09-24): R1-IN-04, 05, 08, 10, 11`, comment only: the user confirmed the place in play session 1 |
+| R1-IN-05 | info | fixed | The same commit wraps `skill-shot.ts`; `table-targets.ts` went with R1-WR-01 |
+| R1-IN-08 | info | fixed | The same commit, comments only. The header of `main.ts` names `targets.service()` between the kicks and the session |
+| R1-IN-10 | info | fixed | The same commit: the row in 09-VALIDATION.md and the "Teeth" of the test say that the control assumes a bat touch, and that the near lanes show the condition in play |
+| R1-IN-11 | info | fixed | The same commit: 19 and 12, room for 4 and 3 shots, and 3 and 8 without the condition. The limits of 15 and 9 are the same |

@@ -17,8 +17,8 @@
  *
  * `MovingParts` holds what a frame cannot read from the rules, on the fixed-step clock like
  * `LampTracker`: call `update()` once per step, after the rules' part of it. That is how long
- * ago each target fell or rose, how far the held ball has sunk, and the outline that stands for the spinner's motion under
- * `prefers-reduced-motion`.
+ * ago each target fell or rose, how far the held ball has sunk, and the outline that stands
+ * for the spinner's motion under `prefers-reduced-motion`.
  *
  * Presentation only: it reads the rules and never writes them. Allocation-free after
  * construction, DOM-free and engine-free.

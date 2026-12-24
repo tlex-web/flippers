@@ -27,8 +27,11 @@ vi.setConfig({ testTimeout: 60_000 });
  * orbit lane, no flip may pay twice, and no launch may pay before a bat touches the ball.
  *
  * Teeth: launches held 58, 59, 63 and 65 steps go up through a lane off a bumper. The same
- * launches with the bumper and sling hits kept from the rule must pay. An empty run fails,
- * because every count that a limit rests on is named as required activity.
+ * launches with the bumper and sling hits kept from the rule must pay once a bat touch is
+ * assumed at the serve. In the game a launch has none, so there it pays nothing either way;
+ * what shows the condition in play is the near lanes of the bat shots, which would pay
+ * (R1-IN-10). An empty run fails, because every count that a limit rests on is named as
+ * required activity.
  */
 
 /** The measured numbers below hold for the ball that ships (m). Another size takes other ways. */
@@ -55,9 +58,10 @@ const FLIPS = FLIP_PLACES.length * FLIP_ROLLS.length;
 /**
  * Least number of paid shots of the 144 starts. The research paid 109 of 549 up the right
  * lane and 64 of 549 up the left one (09-RESEARCH, "4. Orbits"), and half of that share is
- * 14.3 and 8.4. Measured here at 0.10 m: 21 and 15 (17 before the guide stood in the left
- * lane, 09-11). Measured without the guide: the 0.12 m ball gives 13 and 11, the
- * 0.09 m ball 19 and 19, and those need half of 13 and 11.
+ * 14.3 and 8.4. Measured here at 0.10 m: 19 and 12, so the room is 4 and 3 shots. Before
+ * the cup it was 21 and 15: it catches 2 and 3 of these shots (D-13). Without guide and cup
+ * the 0.12 m ball gives 13 and 11, the 0.09 m ball 19 and 19, and those need half of 13 and
+ * 11. With both they give 12 and 10, and 15 and 14 (09-16).
  */
 const LEAST_PAID = IS_SHIPPED_BALL
   ? { rightFromLeftBat: 15, leftFromRightBat: 9 }
@@ -184,7 +188,7 @@ describe("orbit shots from the bats", () => {
     expect(left.right).toBeGreaterThanOrEqual(LEAST_PAID.rightFromLeftBat);
     expect(right.left).toBeGreaterThanOrEqual(LEAST_PAID.leftFromRightBat);
     // The near lane is reached off a bumper or a sling only, so it pays nothing. Without
-    // that condition in the rule it is 4 for the left bat and 9 for the right one.
+    // that condition in the rule it is 3 for the left bat and 8 for the right one.
     expect([left.left, right.right]).toEqual([0, 0]);
     expect(left.mostPerFlip).toBe(1);
     expect(right.mostPerFlip).toBe(1);

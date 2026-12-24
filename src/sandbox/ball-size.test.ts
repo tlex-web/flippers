@@ -1,7 +1,8 @@
 /**
  * One ball played headless at the configured radius (plan 07-08): it is served
  * and rests on the plunger, a full plunge takes it out of the chute, and it
- * drains. A ball that falls back into the chute is launched again, as a player would. `npm run check -- --sizes` runs this file once per candidate size with
+ * drains. A ball that falls back into the chute is launched again, as a player would.
+ * `npm run check -- --sizes` runs this file once per candidate size with
  * `VITE_BALL_RADIUS_M` set; the ordinary suite runs it at the default size.
  *
  * It asserts limits, not exact steps, so a small shift in the physics does not
