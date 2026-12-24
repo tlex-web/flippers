@@ -221,3 +221,47 @@ Paid orbit shots of 144 starts per bat, from a one-off run of the probe in `orbi
 | 4.60, 0.08 m (shipped) | 19 | 12 |
 | 4.35, 0.08 m | 21 | 15 |
 | 4.35, 0.10 m | 21 | 15 |
+
+## Session 1
+
+2026-12-24, plan 09-21. Played commit: `d58091f`, whose game is that of `1c16a9c`: everything after it touches only `.planning`. Three production builds side by side: A with the cup at (1.45, 4.60), B with the cup at (1.45, 4.35) and an eject of 0.70 instead of 0.85 m/s, and the approved table, `3d5e29a`.
+
+The question: "Does the saucer stay at the place you chose by its numbers, A, or is B better now that you can play both? And are the changed full plunge and the new wall above the targets fine?"
+
+The user's reply, word for word:
+
+> A, plunge ok, wall ok
+
+Before it, when the start page had said how to switch the motion on: "animation effects are on, send me the links". The Windows setting was read right after that and was on, so the spinner, the targets and the shake could be seen moving.
+
+The message before the reply showed, for A and B, how much longer the bot's ball lasts, the catches per ball, the share straight from a bat and the orbit shots. It said that A had been chosen from numbers alone and was still open. For the plunge it named 3.6 instead of 2.9 m/s, up to 3.4 s just below full power, and the 19 of 8,465 launches that miss the left bat, 6 of them drained. The reply does not say how long each build was played or how many balls were caught in it.
+
+| Question | Answer | What follows |
+|---|---|---|
+| Place of the saucer, A or B | "A" | Stays at (1.45, 4.60) with radius 0.08 m and an eject of 0.85 m/s. Nothing changes |
+| The changed full plunge (D-03) | "plunge ok" | The guide keeps its slope of 0.21 |
+| The wall above the targets (D-01) | "wall ok" | Stays as it is |
+| Catch: too hard to hit, or too often without aiming? | Not commented | Asked again in session 2 |
+| Balls that roll over the hole without a catch, about one in three of those that cross it: does it look wrong? | Not commented | Asked again in session 2 |
+| Hold of one second, and the eject to the left bat | Not commented | Asked again in session 2 |
+| The three sounds of the cup: catch, warning, eject. Is the warning heard rising from its start? | Not commented | Asked again in session 2 |
+| Loudness of the fanfare when the bank is cleared | Not commented | Asked again in session 2 |
+| The shake of a hit target or a catch, which is too small to be seen (09-20) | Not commented. The user had been asked to say so if they miss it | Asked again in session 2 |
+
+"Not commented" is not an approval.
+
+**For session 2 (09-25).** Open are the catch, the balls that roll over the hole, the hold, the eject, the three sounds of the cup with the warning tone, the loudness of the fanfare, and the shake that cannot be seen.
+
+### Decisions of session 1
+
+Saucer place: A (1.45, 4.60)
+
+Catch and eject: not commented
+
+Full plunge: fine
+
+Guide wall: fine
+
+Other changes: none
+
+Session 1 verdict: go on, "A, plunge ok, wall ok"
