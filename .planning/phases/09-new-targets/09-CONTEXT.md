@@ -3,7 +3,7 @@
 **Gathered:** 2026-12-24
 **Status:** Ready for planning
 **Mode:** `--auto`. Claude picked the recommended option for every question. The user has not confirmed any decision below that does not name an earlier source.
-**Amended:** 2026-12-24, after `09-RESEARCH.md` measured the defaults. D-01, D-03, D-10, D-11, D-13 and D-19 changed; each says what and why. Also Claude's choice, not confirmed by the user.
+**Amended:** 2026-12-24, after `09-RESEARCH.md` measured the defaults. D-01, D-03, D-10, D-11, D-13 and D-19 changed; each says what and why. `09-UI-SPEC.md` then clarified D-22 and D-24. Also Claude's choice, not confirmed by the user.
 
 <domain>
 ## Phase Boundary
@@ -49,9 +49,9 @@ All points, times and counts are starting values in `src/game/tuning.ts`, to be 
 
 ### Look, sound and messages
 - **D-21:** Each new element has its own color. Red stays with the drain alone, and no color already in use gets a second meaning. The one exception is on purpose: the lit spinner uses the inlane teal, so cause and effect share a color.
-- **D-22:** Moving parts move: a target slides down into a dark slot that stays visible, the bank rises with a short travel, the spinner plate turns with the angle the rules use, and the held ball is seen sitting in the cup.
+- **D-22:** Moving parts move: a target slides down into a dark slot that stays visible, the bank rises with a short travel, the spinner plate turns with the angle the rules use, and the held ball is seen sitting in the cup. *Clarified:* the table is seen from above, so "down" is drawn as a slide into the wall.
 - **D-23:** Lamp language for all new lamps: off means nothing to gain, blinking means shoot it now or it is about to end, steady means on.
-- **D-24:** The status line shows only `BANK CLEARED 12,000`, `SWEEP 5,000` or `SWEEP 10,000`, and `ORBIT 5,000`. All fit the 23 characters. If a sweep also clears the bank, the bank message wins and both awards pay. Single targets, spins and catches have light and sound only.
+- **D-24:** The status line shows only `BANK CLEARED 12,000`, `SWEEP 5,000` or `SWEEP 10,000`, and `ORBIT 5,000`. All fit the 23 characters. If a sweep also clears the bank, the bank message wins and both awards pay. *Clarified:* three targets in one shot always clear a three-target bank, so `SWEEP 10,000` is paid but never shown. Single targets, spins and catches have light and sound only.
 - **D-25:** The voice pool gets priorities before any new sound. When it is full, the least important voice goes first, then the oldest. Tilt, drain, game over, high score, skill shot and bank clear rank highest; bumper, sling and spinner tick lowest. The spinner tick may hold at most 2 voices, and its pitch follows the spin speed.
 - **D-26:** The five look findings of Phase 8 are fixed here, in drawing code only, along the lines of `08-UI-REVIEW.md`: the save's kick is no longer drawn in the bats' color (UI-01), the unlit bar becomes visible (UI-02), its glow ends short of the bats (UI-03), the white streak goes (UI-04), and the stars inside the cabinet are dimmed (UI-05). The user approved the old look, so show before and after at the last play session.
 
