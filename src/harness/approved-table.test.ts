@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import * as TUNING from "../game/tuning";
 import { BALL_RADIUS_M } from "../physics/constants";
-import { TABLE_SPEC, type ElementSpec, type TableSpec } from "../table/spec";
+import { TABLE_SPEC, V11_TABLE_SPEC, type ElementSpec, type TableSpec } from "../table/spec";
 import { reportActivity } from "./activity";
 import {
   changedParts,
@@ -11,6 +11,7 @@ import {
   tableParts,
 } from "./approved-table";
 import approvedText from "./recordings/v1.1/approved-table.jsonl?raw";
+import { withoutElements } from "./table-variants";
 
 /**
  * Every element of the table the user approved on 2026-12-24, and every value of
@@ -21,9 +22,13 @@ import approvedText from "./recordings/v1.1/approved-table.jsonl?raw";
  * New elements and new values are allowed. One that is changed or missing fails and is
  * named. The stored file is never written over to make this pass.
  *
- * Not covered: what only a run shows, such as the order of the elements, the material
- * of a wall, or the numbers in `src/physics/constants.ts`. The replays cover those as
- * far as a recorded ball meets them.
+ * The table the replays play, V11_TABLE_SPEC, must hold just the approved elements in
+ * their stored order (09 D-27). Otherwise a replay could be made to pass by taking an
+ * element out of it.
+ *
+ * Not covered: what only a run shows, such as the material of a wall, or the numbers in
+ * `src/physics/constants.ts`. The replays cover those as far as a recorded ball meets
+ * them.
  */
 
 const APPROVED = decodeApprovedTable(approvedText);
@@ -49,6 +54,45 @@ describe.skipIf(otherRadius)(
     });
   },
 );
+
+/** The first id of `table` that is missing, extra or misplaced against `stored`, or null. */
+function firstIdDifference(stored: readonly number[], table: TableSpec): string | null {
+  const now = table.map((el) => el.id);
+  for (let i = 0; i < Math.max(stored.length, now.length); i++) {
+    const was = stored[i];
+    const is = now[i];
+    if (was === is) continue;
+    if (was !== undefined && !now.includes(was)) return `element ${was} is missing`;
+    if (is !== undefined && !stored.includes(is)) return `element ${is} is extra`;
+    return `element ${is ?? was} is misplaced`;
+  }
+  return null;
+}
+
+describe("the table the replays play (D-27)", () => {
+  /** The ids of the stored elements, in stored order. They hold at every ball radius. */
+  const stored = [...APPROVED.parts.keys()]
+    .filter((name) => name.startsWith("element "))
+    .map((name) => Number(name.slice("element ".length)));
+
+  it("holds just the approved elements, in the stored order", () => {
+    expect(stored.length).toBeGreaterThan(0);
+    expect(firstIdDifference(stored, V11_TABLE_SPEC)).toBeNull();
+  });
+
+  it("the check names an element that is missing, extra or misplaced", () => {
+    const [first, second, ...rest] = V11_TABLE_SPEC;
+    if (!first || !second) throw new Error("the approved table is empty");
+    const extra: ElementSpec = { id: 99_999, kind: "bumper", center: { x: 1, y: 1 }, radius: 0.1 };
+    const named = (table: TableSpec): string | null => firstIdDifference(stored, table);
+    expect(named(withoutElements(V11_TABLE_SPEC, [200]))).toBe("element 200 is missing");
+    expect(named(withoutElements(V11_TABLE_SPEC, [1]))).toBe("element 1 is missing");
+    expect(named([first, extra, second, ...rest])).toBe("element 99999 is extra");
+    expect(named([...V11_TABLE_SPEC, extra])).toBe("element 99999 is extra");
+    expect(named([second, first, ...rest])).toBe(`element ${second.id} is misplaced`);
+    expect(named([...V11_TABLE_SPEC, first])).toBe(`element ${first.id} is misplaced`);
+  });
+});
 
 /** The table with one element replaced, or removed when `edit` returns null. */
 function withElement(id: number, edit: (el: ElementSpec) => ElementSpec | null): TableSpec {

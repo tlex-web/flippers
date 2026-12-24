@@ -1,9 +1,11 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { BALL_RADIUS_M } from "../physics/constants";
+import { V11_TABLE_SPEC, type TableSpec } from "../table/spec";
 import { reportActivity } from "./activity";
 import { V11_META, compareRecording, decodeRecording, describeDifference } from "./replay-record";
-import { REPLAY_SCENARIOS } from "./replay-scenarios";
+import { REPLAY_SCENARIOS, type ReplayScenario } from "./replay-scenarios";
+import { withoutNewSolids } from "./table-variants";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load.
 vi.setConfig({ testTimeout: 30_000 });
@@ -16,14 +18,18 @@ vi.setConfig({ testTimeout: 30_000 });
  * the doubles that the approved table produced: the 0.10 m ball, on Planck 1.5.1
  * and Vite 8.4.5, recorded from a clean checkout of the build the user played.
  *
+ * The first block plays the approved list, `V11_TABLE_SPEC`, at every render rate
+ * (09 D-27). The second one plays the table that ships without its new solid parts, at
+ * one rate.
+ *
  * A pass proves that the recorded balls still take the same paths, and nothing about
  * the places they do not reach. With the upper-left bumper 5 cm further right, or the
  * right orbit guide moved by 3 cm, every replay still passes. That is why
- * `approved-table.test.ts` compares every part and rule value. A new target shows here
- * only when a recorded ball reaches it.
+ * `approved-table.test.ts` compares every part and rule value. A new solid part never
+ * shows here, because neither block has it on its table.
  *
- * A failure here means that the game no longer plays like that table. From Phase 9
- * on such a difference has to be explained. Never record over it to make it pass.
+ * A failure here means that the game no longer plays like that table. Never record over
+ * it and never edit `V11_TABLE_SPEC` to make it pass.
  */
 
 const RECORDINGS = import.meta.glob<string>("./recordings/v1.1/*.txt", {
@@ -75,21 +81,37 @@ describe.skipIf(otherRadius)(
     // The printed ball is the table's. Some scenarios play others (`balls`).
     afterAll(() => reportActivity("replay-v11", compared, ["replays", "rows"]));
 
-    for (const scenario of REPLAY_SCENARIOS) {
-      for (const hz of scenario.cadences) {
-        it(`${scenario.name} at ${hz} Hz`, () => {
-          const text = RECORDINGS[fileOf(scenario.name)];
-          if (text === undefined) throw new Error(`no v1.1 recording of ${scenario.name}`);
-          const recording = decodeRecording(text);
-          const diff = compareRecording(recording, {
-            columns: scenario.columns,
-            rows: scenario.run(1000 / hz),
-          });
-          compared.replays++;
-          compared.rows += recording.rows.length;
-          if (diff) expect.fail(describeDifference(scenario.name, hz, diff));
-        });
-      }
+    /** Play `scenario` at `hz` on `table` and compare it with its recording. */
+    function replay(scenario: ReplayScenario, hz: number, table: TableSpec): void {
+      const text = RECORDINGS[fileOf(scenario.name)];
+      if (text === undefined) throw new Error(`no v1.1 recording of ${scenario.name}`);
+      const recording = decodeRecording(text);
+      const diff = compareRecording(recording, {
+        columns: scenario.columns,
+        rows: scenario.run(1000 / hz, table),
+      });
+      compared.replays++;
+      compared.rows += recording.rows.length;
+      if (diff) expect.fail(describeDifference(scenario.name, hz, diff));
     }
+
+    describe("the approved table", () => {
+      for (const scenario of REPLAY_SCENARIOS) {
+        for (const hz of scenario.cadences) {
+          it(`${scenario.name} at ${hz} Hz`, () => replay(scenario, hz, V11_TABLE_SPEC));
+        }
+      }
+    });
+
+    // Proves that a new part without a body changes the path of no recorded ball. It is
+    // only worth something once TABLE_SPEC holds new sensors, which 09-05 asserts. One
+    // rate is enough, because the block above compares the rates.
+    describe("the shipped table without its new solid parts", () => {
+      for (const scenario of REPLAY_SCENARIOS) {
+        const [hz] = scenario.cadences;
+        if (hz === undefined) throw new Error(`${scenario.name} has no cadence`);
+        it(`${scenario.name} at ${hz} Hz`, () => replay(scenario, hz, withoutNewSolids()));
+      }
+    });
   },
 );
