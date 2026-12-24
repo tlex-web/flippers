@@ -141,6 +141,7 @@ const CHECKS = {
       "plunge-guide",
       "saucer",
       "replay-v11",
+      "full-table",
       "approved-table",
     ],
     goals: GOALS,

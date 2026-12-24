@@ -126,7 +126,7 @@ interface Hand {
 const LIVE: RulesGate = { isLive: () => true, award: () => undefined };
 
 /** Whether the bot wants to flip `bat` now, for a ball that is on it or about to be. */
-function wantsFlip(ball: BallState, bat: FlipperState, aim: number): boolean {
+export function wantsFlip(ball: BallState, bat: FlipperState, aim: number): boolean {
   // `u` runs along the resting bat from the hinge, `n` points up from it.
   const ux = Math.cos(bat.restLimitAngle);
   const uy = Math.sin(bat.restLimitAngle);

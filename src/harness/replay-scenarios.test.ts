@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GameSession } from "../game/game-session";
 import { TableTargets } from "../game/table-targets";
+import { BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import { V11_TABLE_SPEC } from "../table/spec";
-import { REPLAY_SCENARIOS } from "./replay-scenarios";
+import { V11_META } from "./replay-record";
+import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
 
 // Nine replays, the longest of them 40 simulated seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -80,3 +82,28 @@ describe("the replay scenarios", () => {
     },
   );
 });
+
+// A seed holds for one ball radius only, so another ball need not do all twelve things.
+describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
+  "the scenarios of the full table (09-22)",
+  () => {
+    it("have names of their own, so that no v1.1 recording is expected for them", () => {
+      const v11 = REPLAY_SCENARIOS.map((s) => s.name);
+      expect(TARGET_SCENARIOS.map((s) => s.name)).toEqual(["full-table"]);
+      expect(v11).not.toContain("full-table");
+    });
+
+    it.each(TARGET_SCENARIOS)("$name plays, with one cell per column", (scenario) => {
+      const rows = scenario.run(1000 / 60);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect(row).toHaveLength(scenario.columns.length);
+      expect(scenario.balls).toEqual([BALL_RADIUS_M]);
+    });
+
+    it.each(TARGET_SCENARIOS)("$name throws on a table without the new parts", (scenario) => {
+      expect(() => scenario.run(1000 / 60, V11_TABLE_SPEC)).toThrow(
+        /no drops, clears, raises, .*catches, ejects, .*so the game proves nothing/,
+      );
+    });
+  },
+);

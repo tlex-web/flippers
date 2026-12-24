@@ -13,12 +13,15 @@
  * `recordings/v1.0/` holds the same nine scenarios of v1.0: its 0.2 m ball on its
  * own table, four of them with a hidden world step in `addBall`. This file no longer
  * plays them; commits ec3f8e2 and 5f8650f do. Never edit or re-record one.
+ *
+ * `TARGET_SCENARIOS` holds what only the shipped table with its new parts can play (09
+ * D-28). It is a list of its own, because `recordings/v1.1/` has no recording for it.
  */
 
 import { CollisionRouter } from "../app/collision-router";
 import { FlipperController } from "../control/flipper-controller";
 import { PlungerController } from "../control/plunger-controller";
-import type { GameSession, GameSessionOptions, GameState } from "../game/game-session";
+import type { GameSession, GameSessionOptions } from "../game/game-session";
 import { ReactiveElements, deriveKickFace } from "../game/reactive-elements";
 import { NUDGE_COOLDOWN_STEPS, SLING_MIN_IMPULSE, type NudgeDir } from "../game/tuning";
 import type { GameEdges } from "../input/game-input";
@@ -26,13 +29,13 @@ import { BALL_RADIUS_M, V1_BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, BallState, CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
 import { ContactFlash } from "../render/contact-flash";
-import { FixedStepLoop } from "../sim/loop";
 import { resolve } from "../table/resolve";
 import {
   OPEN_FIELD_REGION,
   PLAYFIELD_CENTER_X,
   PLUNGER_REST,
   PROOF_BOX_WORLD,
+  TABLE_SPEC,
   V11_TABLE_SPEC,
   type TableSpec,
 } from "../table/spec";
@@ -43,6 +46,13 @@ import {
   NO_PLUNGER_EDGES,
   type RulesWorld,
 } from "./compose-game";
+import {
+  FULL_TABLE_COLUMNS,
+  FULL_TABLE_SEED,
+  playFullTable,
+  requireEveryPart,
+} from "./full-table-game";
+import { drive, stateIndex } from "./replay-drive";
 import { playScriptedGame } from "./scripted-game";
 import { runSoak, type EscapeKind, type LaunchMode, type SoakConfig } from "./soak";
 import { withV1LowerTable } from "./v1-layout";
@@ -56,7 +66,8 @@ export interface ReplayScenario {
   readonly cadences: readonly number[];
   /**
    * Play it with render frames of `frameMs` and return one row per recorded step.
-   * `table` is V11_TABLE_SPEC unless given; a proof-box scenario ignores it.
+   * `table` is V11_TABLE_SPEC unless given (TABLE_SPEC in `TARGET_SCENARIOS`); a proof-box
+   * scenario ignores it.
    * `targetRules` is true unless given: whether the rules of the new targets run
    * (`ComposeOptions.targetRules`). A scenario without a whole game ignores it.
    */
@@ -66,15 +77,6 @@ export interface ReplayScenario {
 /** The three render rates every loop-driven replay must match at. */
 const RENDER_RATES: readonly number[] = [60, 120, 144];
 
-/** The `state` column holds an index in this list. Append only: the order is stored. */
-const GAME_STATES: readonly GameState[] = ["game-over", "playing", "tilted", "bonus"];
-
-function stateIndex(state: GameState): number {
-  const i = GAME_STATES.indexOf(state);
-  if (i < 0) throw new Error(`no recorded index for game state "${state}"`);
-  return i;
-}
-
 /** Throw when `count` is zero: a replay in which nothing happened proves nothing. */
 function requireActivity(scenario: string, what: string, count: number): void {
   if (!(count > 0)) throw new Error(`${scenario}: no ${what}, so the replay proves nothing`);
@@ -82,40 +84,6 @@ function requireActivity(scenario: string, what: string, count: number): void {
 
 /** The rate named for replays that never touch the render loop. */
 const RUN_ONCE: readonly number[] = [120];
-
-/** Give up on a replay that has not finished after this many fixed steps. */
-const STEP_CAP = 20_000;
-
-/**
- * Drive `world` through the real `FixedStepLoop` in render frames of `frameMs`.
- * `before` and `after` get the 0-based fixed-step index; `after` returns false
- * after the last step it wants. A frame may hold more fixed steps than are left:
- * the hooks are not called for those, so the rows do not depend on the rate.
- */
-function drive(
-  world: PhysicsWorld,
-  frameMs: number,
-  before: (step: number) => void,
-  after: (step: number) => boolean,
-): void {
-  const loop = new FixedStepLoop(world);
-  let step = 0;
-  let running = true;
-  while (running) {
-    if (step > STEP_CAP) throw new Error(`replay did not finish within ${STEP_CAP} fixed steps`);
-    loop.advance(
-      frameMs,
-      () => {
-        if (running) before(step);
-      },
-      () => {
-        if (!running) return;
-        running = after(step);
-        step++;
-      },
-    );
-  }
-}
 
 /** `world`, forwarding every call and reporting each applied impulse first. */
 function watchImpulses(
@@ -873,3 +841,23 @@ export const REPLAY_SCENARIOS: readonly ReplayScenario[] = [
   proofBoxFlippers,
   soakCases,
 ];
+
+/**
+ * One whole game in which every part of Phase 9 happens (09-22). It plays the table that
+ * ships unless given another one, always with the rules of the new targets, and throws on a
+ * table without them.
+ */
+const fullTable: ReplayScenario = {
+  name: "full-table",
+  balls: [BALL_RADIUS_M],
+  columns: FULL_TABLE_COLUMNS,
+  cadences: RENDER_RATES,
+  run(frameMs, table = TABLE_SPEC) {
+    const played = playFullTable(frameMs, FULL_TABLE_SEED, table);
+    requireEveryPart(played);
+    return played.rows;
+  },
+};
+
+/** The scenarios of the full table. `recordings/v1.1/` has none of them. */
+export const TARGET_SCENARIOS: readonly ReplayScenario[] = [fullTable];

@@ -1,0 +1,322 @@
+/**
+ * THE FULL TABLE (09-22, D-28): one whole game on the shipped table with every rule, played
+ * by a seeded hand, in which every part of Phase 9 has to happen.
+ *
+ * The replays of v1.1 play the approved table, so they say nothing about the new parts
+ * (09-RESEARCH, Pitfall 4). This game counts twelve things (`FULL_TABLE_PARTS`), and
+ * `requireEveryPart` throws when one of them never happened.
+ *
+ * The hand uses the keys of a player: Enter, the two bats, the plunger and the nudge. It
+ * decides at the top of a fixed step from the state alone and draws from the seed, so the
+ * render rate cannot change what it does. It flips when the drain bot would (`wantsFlip`),
+ * with a timing error of its own. It does not aim: a seed is chosen by what happens in it.
+ *
+ * One thing is scripted. On the third catch the hand nudges four times while the ball lies
+ * in the cup, which tilts the table before the eject (D-19).
+ */
+
+import { isRestingInZone } from "../control/plunger-controller";
+import { NUDGE_COOLDOWN_STEPS } from "../game/tuning";
+import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
+import { GameInput } from "../input/game-input";
+import { PlungerInput } from "../input/plunger-input";
+import { PlanckWorld } from "../physics/planck-world";
+import type { BallId, BallState, FlipperState } from "../physics/types";
+import { PLAYFIELD_CENTER_X, PLUNGER_ZONE, TABLE_SPEC, type TableSpec } from "../table/spec";
+import { composeGame } from "./compose-game";
+import { wantsFlip } from "./drain-bot";
+import { mulberry32 } from "./prng";
+import { drive, stateIndex } from "./replay-drive";
+
+/** What has to happen in the game, in the order of the columns and the activity line. */
+export const FULL_TABLE_PARTS = [
+  /** Drop targets that fell. */
+  "drops",
+  /** Times the whole bank was down. */
+  "clears",
+  /** Times the bank rose again by its own timer after a clear, not for a new ball. */
+  "raises",
+  "sweeps",
+  /** Paid turns of the spinner, without and with its light. */
+  "turnsUnlit",
+  "turnsLit",
+  "orbitsLeft",
+  "orbitsRight",
+  "catches",
+  "ejects",
+  /** Balls the ball save brought back, by the post or to the plunger. */
+  "saves",
+  /** Tilts while a ball lay in the cup. */
+  "tiltsWithHeldBall",
+] as const;
+
+export type FullTablePart = (typeof FULL_TABLE_PARTS)[number];
+export type FullTableCounts = Readonly<Record<FullTablePart, number>>;
+
+/** One row per fixed step, taken after `afterStep()`. */
+export const FULL_TABLE_COLUMNS: readonly string[] = [
+  "ballId",
+  "x",
+  "y",
+  "vx",
+  "vy",
+  "angle",
+  "leftAngle",
+  "rightAngle",
+  "score",
+  "state",
+  "ballNumber",
+  "plateAngle",
+  // Bit 0 is the target with the lowest id.
+  "targetsUp",
+  "holdLeft",
+  // A sweep that grows from two to three targets does not raise the count of sweeps.
+  "sweepValue",
+  "sweepAge",
+  ...FULL_TABLE_PARTS,
+];
+
+export interface FullTableGame {
+  readonly seed: number;
+  readonly rows: number[][];
+  readonly counts: FullTableCounts;
+}
+
+/**
+ * The seed of the recorded game: 8,206 steps, the shortest of the 8 games in which every
+ * part happened, among the seeds 1 to 1080 (09-22). It holds for the table, the ball and the
+ * rules of today. After a change to one of them another seed may be needed.
+ */
+export const FULL_TABLE_SEED = 287;
+
+/** Steps from the decision to flip to the press: 0 to 5, the hand's timing error. */
+const DELAY_STEPS = 6;
+/** Steps a bat stays up: 18 to 27, as the drain bot's. */
+const UP_STEPS = 18;
+const UP_STEPS_RANGE = 10;
+/** Steps the plunger is held: 52 to 90. 52 is 8.9 m/s, enough for the field; 80 is full power. */
+const PLUNGE_STEPS = 52;
+const PLUNGE_STEPS_RANGE = 39;
+/** The catch on which the hand tilts the table, and how: the fourth nudge in a row tilts. */
+const TILT_ON_CATCH = 3;
+const TILT_NUDGES = 4;
+/** Rows after the end of the game, so that the bank is seen standing in the attract mode. */
+const STEPS_AFTER_GAME = 30;
+
+/** What the hand is doing with one bat key. */
+interface BatHand {
+  readonly code: string;
+  readonly bat: FlipperState;
+  /** How far along the bat (m) the ball may roll before the hand flips. */
+  aim: number;
+  /** The step of the next press or release, or -1. */
+  pressAt: number;
+  releaseAt: number;
+}
+
+function key(code: string): KeyEventLike {
+  return { code, repeat: false, preventDefault: () => {} };
+}
+
+/**
+ * Play the game of `seed` in render frames of `frameMs`, from the start key to
+ * `STEPS_AFTER_GAME` steps after its end.
+ *
+ * Throws when the session's balls are not the balls on the table after a step (09 D-20),
+ * or when the game does not end. Whether every part happened is for the caller to ask:
+ * see `requireEveryPart`.
+ */
+export function playFullTable(
+  frameMs: number,
+  seed: number,
+  table: TableSpec = TABLE_SPEC,
+): FullTableGame {
+  const rng = mulberry32(seed);
+  const world = new PlanckWorld({ table });
+  const batKeys = new FlipperInput();
+  const plungerKey = new PlungerInput();
+  const gameKeys = new GameInput();
+
+  const counts: Record<FullTablePart, number> = {
+    drops: 0,
+    clears: 0,
+    raises: 0,
+    sweeps: 0,
+    turnsUnlit: 0,
+    turnsLit: 0,
+    orbitsLeft: 0,
+    orbitsRight: 0,
+    catches: 0,
+    ejects: 0,
+    saves: 0,
+    tiltsWithHeldBall: 0,
+  };
+  const targetIds = idsOf("target");
+  const leftOrbits = table.flatMap((el) =>
+    el.kind === "orbit" && el.path.every((p) => "x" in p && p.x < PLAYFIELD_CENTER_X)
+      ? [el.id]
+      : [],
+  );
+
+  const { plunger, session, targets, beforeStep, afterStep, leftFlipperId, rightFlipperId } =
+    composeGame(world, {
+      isHeld: (side) => batKeys.isHeld(side),
+      targetFeedback: {
+        onSpin: (_id, _rate, lit) => {
+          counts[lit ? "turnsLit" : "turnsUnlit"]++;
+        },
+        onOrbit: (id) => {
+          counts[leftOrbits.includes(id) ? "orbitsLeft" : "orbitsRight"]++;
+        },
+      },
+    });
+
+  function idsOf(kind: string): readonly number[] {
+    return table.filter((el) => el.kind === kind).map((el) => el.id);
+  }
+  function batHand(code: string, id: number): BatHand {
+    const bat = world.getFlippers().find((f) => f.id === id);
+    if (!bat) throw new Error(`full-table: no bat ${id}`);
+    return { code, bat, aim: 0.2 + 0.25 * rng(), pressAt: -1, releaseAt: -1 };
+  }
+  const hands = [batHand("KeyZ", leftFlipperId), batHand("Slash", rightFlipperId)];
+  let plungeUntil = -1;
+  let firstNudge = -1;
+
+  function useBat(hand: BatHand, step: number, ball: BallState | undefined): void {
+    if (step === hand.releaseAt) {
+      batKeys.handleKeyUp(key(hand.code));
+      hand.releaseAt = -1;
+      hand.aim = 0.1 + 0.35 * rng();
+    }
+    if (hand.releaseAt >= 0) return;
+    if (hand.pressAt < 0 && ball && session.isLive() && wantsFlip(ball, hand.bat, hand.aim)) {
+      hand.pressAt = step + Math.floor(DELAY_STEPS * rng());
+    }
+    if (step !== hand.pressAt) return;
+    batKeys.handleKeyDown(key(hand.code));
+    hand.pressAt = -1;
+    hand.releaseAt = step + UP_STEPS + Math.floor(UP_STEPS_RANGE * rng());
+  }
+
+  function usePlunger(step: number, ball: BallState | undefined): void {
+    if (step === plungeUntil) {
+      plungerKey.handleKeyUp(key("Space"));
+      plungeUntil = -1;
+    } else if (
+      plungeUntil < 0 &&
+      ball &&
+      session.isLive() &&
+      plunger.getPhase() === "idle" &&
+      isRestingInZone(ball, PLUNGER_ZONE)
+    ) {
+      plungerKey.handleKeyDown(key("Space"));
+      plungeUntil = step + PLUNGE_STEPS + Math.floor(PLUNGE_STEPS_RANGE * rng());
+    }
+  }
+
+  function useNudge(step: number): void {
+    if (firstNudge < 0 && targets.isHolding() && targets.getCatchCount() === TILT_ON_CATCH) {
+      firstNudge = step;
+    }
+    if (firstNudge < 0) return;
+    const since = step - firstNudge;
+    if (since >= TILT_NUDGES * NUDGE_COOLDOWN_STEPS) return;
+    if (since % NUDGE_COOLDOWN_STEPS === 0) gameKeys.handleKeyDown(key("KeyX"));
+    if (since % NUDGE_COOLDOWN_STEPS === 1) gameKeys.handleKeyUp(key("KeyX"));
+  }
+
+  let raisesSeen = targets.getRaiseCount();
+  let clearedOnBall = -1;
+  let wasTilted = false;
+  function count(): void {
+    if (targets.getClearCount() > counts.clears) clearedOnBall = session.getBall();
+    if (targets.getRaiseCount() > raisesSeen) {
+      // A serve raises the bank too, but it counts the ball up in the same step.
+      if (clearedOnBall === session.getBall() && session.getState() !== "game-over") {
+        counts.raises++;
+      }
+      clearedOnBall = -1;
+      raisesSeen = targets.getRaiseCount();
+    }
+    counts.drops = targets.getDropCount();
+    counts.clears = targets.getClearCount();
+    counts.sweeps = targets.getSweepCount();
+    counts.catches = targets.getCatchCount();
+    counts.ejects = targets.getEjectCount();
+    counts.saves = session.getSaveCount();
+    const tilted = session.getState() === "tilted";
+    if (tilted && !wasTilted && targets.isHolding()) counts.tiltsWithHeldBall++;
+    wasTilted = tilted;
+  }
+
+  function checkLedger(step: number, balls: readonly BallState[]): void {
+    const state = session.getState();
+    const expected = state === "bonus" || state === "game-over" ? 0 : 1;
+    const held: BallId = targets.getHeldBallId();
+    const known = balls.every((b) => {
+      const role = session.getBallRole(b.id);
+      return role !== null && (role === "held") === (b.id === held);
+    });
+    if (known && balls.length === expected && session.getBallCount() === expected) return;
+    throw new Error(
+      `full-table seed ${seed}, step ${step}: ${balls.length} balls on the table, ` +
+        `${session.getBallCount()} in the session, state ${state}, held ${held}`,
+    );
+  }
+
+  const [left, right] = hands as [BatHand, BatHand];
+  const rows: number[][] = [];
+  let stepsLeft = STEPS_AFTER_GAME;
+  drive(
+    world,
+    frameMs,
+    (step) => {
+      const ball = world.getBalls()[0];
+      if (step === 0) gameKeys.handleKeyDown(key("Enter"));
+      if (step === 1) gameKeys.handleKeyUp(key("Enter"));
+      useBat(left, step, ball);
+      useBat(right, step, ball);
+      usePlunger(step, ball);
+      useNudge(step);
+      const batEdges = batKeys.drainEdges();
+      const plungerEdges = plungerKey.drainEdges();
+      beforeStep(batEdges, plungerEdges, plungerKey.isHeld(), gameKeys.drainEdges());
+    },
+    (step) => {
+      afterStep();
+      const balls = world.getBalls();
+      checkLedger(step, balls);
+      count();
+      const ball = balls[0];
+      rows.push([
+        ball?.id ?? -1,
+        ball?.x ?? NaN,
+        ball?.y ?? NaN,
+        ball?.vx ?? NaN,
+        ball?.vy ?? NaN,
+        ball?.angle ?? NaN,
+        left.bat.angle,
+        right.bat.angle,
+        session.getScore(),
+        stateIndex(session.getState()),
+        session.getBall(),
+        targets.getSpinnerAngle(),
+        targetIds.reduce((bits, id, i) => bits + (targets.isTargetUp(id) ? 2 ** i : 0), 0),
+        targets.getHoldLeft(),
+        targets.getLastSweepValue(),
+        targets.getSweepAge(),
+        ...FULL_TABLE_PARTS.map((part) => counts[part]),
+      ]);
+      return session.getState() !== "game-over" || stepsLeft-- > 0;
+    },
+  );
+  return { seed, rows, counts };
+}
+
+/** Throw, and name what is missing, unless every part happened at least once. */
+export function requireEveryPart({ seed, counts }: FullTableGame): void {
+  const missing = FULL_TABLE_PARTS.filter((part) => !(counts[part] > 0));
+  if (missing.length === 0) return;
+  throw new Error(`full-table seed ${seed}: no ${missing.join(", ")}, so the game proves nothing`);
+}
