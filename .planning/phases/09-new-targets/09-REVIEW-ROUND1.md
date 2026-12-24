@@ -5,9 +5,18 @@ reviewed: 2026-12-24T21:00:00Z
 depth: deep
 diff_base: 8e5cced
 reviewed_commit: 8c70267
-groups_done: rules
-files_reviewed: 36
+groups_done: rules, presentation
+files_reviewed: 82
 files_reviewed_list:
+  - scripts/check.mjs
+  - src/app/cue-queue.test.ts
+  - src/app/cue-queue.ts
+  - src/audio/audio-engine.test.ts
+  - src/audio/audio-engine.ts
+  - src/audio/recipes.test.ts
+  - src/audio/recipes.ts
+  - src/audio/voice-pool.test.ts
+  - src/audio/voice-pool.ts
   - src/game/ball-ledger.test.ts
   - src/game/ball-ledger.ts
   - src/game/ball-paths.test.ts
@@ -34,21 +43,58 @@ files_reviewed_list:
   - src/game/table-targets.test.ts
   - src/game/table-targets.ts
   - src/game/tuning.ts
+  - src/harness/aimed-flip.ts
+  - src/harness/compose-game.test.ts
+  - src/harness/compose-game.ts
+  - src/harness/drain-bot.ts
   - src/physics/element-switch.test.ts
   - src/physics/fixture-free.test.ts
   - src/physics/hold-release.test.ts
   - src/physics/planck-world.ts
   - src/physics/types.ts
+  - src/render/effects.ts
+  - src/render/flash.test.ts
+  - src/render/flash.ts
+  - src/render/lamps.test.ts
+  - src/render/lamps.ts
+  - src/render/moving-parts.test.ts
+  - src/render/moving-parts.ts
+  - src/render/palette.test.ts
+  - src/render/palette.ts
+  - src/render/particles.test.ts
+  - src/render/particles.ts
+  - src/render/save-post.test.ts
+  - src/render/shake.test.ts
+  - src/render/shake.ts
+  - src/render/static-layer.test.ts
+  - src/render/static-layer.ts
+  - src/render/table-renderer.test.ts
+  - src/render/table-renderer.ts
+  - src/render/test/contrast.ts
+  - src/sandbox/ball-size.test.ts
+  - src/sandbox/debug-draw.test.ts
+  - src/sandbox/debug-draw.ts
+  - src/sandbox/game-e2e.test.ts
+  - src/sandbox/game.determinism.test.ts
+  - src/sandbox/launch-and-route.test.ts
+  - src/sandbox/main.ts
+  - src/sandbox/presentation-observer.test.ts
+  - src/sandbox/presentation-observer.ts
+  - src/sandbox/presentation.determinism.test.ts
+  - src/sandbox/skill-shot-e2e.test.ts
   - src/sim/loop.flippers.test.ts
   - src/table/resolve.test.ts
   - src/table/resolve.ts
   - src/table/spec.ts
   - src/table/table-world.test.ts
+  - src/ui/hud-layout.test.ts
+  - src/ui/hud.test.ts
+  - src/ui/hud.ts
 findings:
   critical: 0
   warning: 1
-  info: 5
-  total: 6
+  info: 8
+  total: 9
   necessity: 1
 status: in_progress
 ---
@@ -123,6 +169,44 @@ No call to the world comes from a listener. Ages and not step numbers go from th
 **Severity:** information. **Proven** (lines over 120 characters).
 **Issue:** single lines run far past the width of the block around them. Prettier does not wrap comments.
 **Fix:** wrap them again, together with R1-IN-08.
+
+## Presentation, compared with the UI contract
+
+Read against 09-UI-SPEC.md, row by row. "Same" means that code and row agree, by reading.
+
+| Part of the contract | Compared | Result |
+|---|---|---|
+| Sound Contract | ten new recipes: shape, length, peak, cap, priority; the ranks of all 28 kinds; +0, +2, +4 and the lit +5 | same |
+| Lamp Contract | bolt, two arrows, ring: off, blink, steady, the 60-step hold, the levels of a hold, the attract lap | same but for the bolt on the plunger after a save, R1-IN-07 |
+| Motion Contract | drop 8, rise 12, settle 30, outline 15, ball 6, warning 60, reduced motion | same |
+| Colors | twelve new constants, `SAVE_UNLIT`, debug view | same |
+| Status line | ranks 5 to 10, texts, 180 steps | same |
+| UI-01 to UI-05 | drawing code | same; UI-01 has a dark base under the body that the row does not name, with its reason in the code |
+| Draw order | lamps, flashes, targets, plate, post, bats, plunger, shadows, balls, particles | same |
+
+The first frame after a catch, a hit, a rise and an eject was followed by hand through `LampTracker`, `MovingParts` and `TableRenderer.draw()`: none shows a wrong pose. Each cue is pushed from one place, by a counter that only grows, or from the feedback of the rules.
+
+### R1-IN-06: A hard hit on a target that does not count is neither seen nor heard
+
+**File:** `src/render/contact-flash.ts:36-38` (not changed in this phase), `src/game/table-targets.ts:270-273`
+**Severity:** information. **Proven.**
+**Issue:** `ContactFlash` lets only walls, chute and bats flash. A target flashes through its feedback alone, and that comes only for a hit that drops it. After a tilt, or on the upper edge, a standing target is a wall, but a silent and dark one. In the proof, on a tilted table, a ball at 8 m/s against the cabinet flashed element 100 at 0.35, and the same ball against target 721 flashed nothing.
+**Why it matters:** the ball bounces off something that does not react. The contract has no row for it.
+**Fix:** let `"target"` through in `ContactFlash` while the feedback did not flash it, or write into the contract that it stays dark. A question of look, so for session 2.
+
+### R1-IN-07: The bolt is lit on the plunger after a ball save, which the contract excludes
+
+**File:** `src/game/table-targets.ts:297-305`, `src/render/lamps.test.ts` (row "the same ball, back after a save")
+**Severity:** information. **Read only.**
+**Issue:** the lit time runs on through a re-serve, because it is the same ball. D-10 says that a drain ends it, and the Lamp Contract says "Arrows and bolt are dark during a launch". The test names it as the one exception; decision and contract do not.
+**Fix:** write the exception into both, or put the spinner out in `onReServe()`. Which of the two is for the user, because it changes points.
+
+### R1-IN-08: Comments of the presentation that are behind the code
+
+**File:** `src/sandbox/main.ts:61-66`, `src/render/moving-parts.ts:20`, `src/ui/hud.ts:28` and `186`, `src/sandbox/ball-size.test.ts:4`
+**Severity:** information. **Proven** for the long lines, read only for the order.
+**Issue:** the header of `main.ts` lists the order after a step as contacts, kicks, session. `targets.service()` between the last two is missing, and that order is what keeps a drained ball from being judged. The other lines run past 120 characters.
+**Fix:** add the targets to the list and wrap the lines.
 
 ---
 
