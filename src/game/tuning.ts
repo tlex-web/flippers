@@ -422,6 +422,19 @@ export const TARGET_MIN_IMPULSE = TARGET_MIN_SPEED * ballMass(BALL_RADIUS_M);
  */
 export const TARGET_MAX_UP = 0.3;
 
+/** Points for the drop that clears the bank, on top of the target's. Every clear pays it (D-04). */
+export const BANK_CLEAR_POINTS = 12000;
+
+/** Fixed steps from the clear until the three targets rise together (90 = 0.75 s, D-05). */
+export const BANK_RESET_STEPS = 90;
+
+/**
+ * Free space (m) between a ball's edge and the box around the three targets that the bank
+ * needs to rise (D-05). A target that rises inside a ball throws it 0.07 m aside in one
+ * step (09-RESEARCH, "Pattern 3").
+ */
+export const BANK_CLEARANCE_M = 0.02;
+
 // ---------------------------------------------------------------------------
 // Bar hint (06.4.1.1)
 // ---------------------------------------------------------------------------

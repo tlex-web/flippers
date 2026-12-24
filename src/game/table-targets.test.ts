@@ -22,6 +22,7 @@ import {
 import type { SessionTargets } from "./game-session";
 import { TableTargets } from "./table-targets";
 import {
+  BANK_CLEARANCE_M,
   ORBIT_POINTS,
   SPINNER_LIT_POINTS,
   SPINNER_LIT_STEPS,
@@ -819,6 +820,155 @@ describe("TableTargets: a hit drops a target (09-09, TARG-01, D-01, D-02)", () =
   });
 });
 
+describe("TableTargets: clearing the bank (09-09, TARG-02, D-04, D-05)", () => {
+  const upNow = (targets: TableTargets) => IDS.map((id) => targets.isTargetUp(id));
+  const RAISED = IDS.map((id) => ["enabled", id, true]);
+
+  /** A rig whose bank has just been cleared, one target per step, with an empty log. */
+  function cleared() {
+    const rig = makeRig(WITH_BANK);
+    for (const id of IDS) {
+      rig.send(hitOn(id));
+      rig.run(1);
+    }
+    expect(upNow(rig.targets)).toEqual([false, false, false]);
+    rig.log.length = 0;
+    return rig;
+  }
+
+  it.each([[[720, 721, 722]], [[722, 720, 721]]])(
+    "the third drop of %j pays 1,500 and then 12,000 in the same step",
+    (order) => {
+      const rig = makeRig(WITH_BANK);
+      for (const id of order) {
+        rig.log.length = 0;
+        rig.run(200); // far apart, so that nothing but the bank pays
+        rig.send(hitOn(id));
+        rig.run(1);
+      }
+      const last = order[2] ?? -1;
+      expect(rig.log).toEqual([
+        ["enabled", last, false],
+        ["award", 1500],
+        ["award", 12000],
+        ["switch", "target", last, false],
+      ]);
+      expect(rig.targets.getClearCount()).toBe(1);
+      expect(rig.targets.getClearAge()).toBe(0);
+    },
+  );
+
+  it("raises all three in one service(), 90 step ends later, in ascending id", () => {
+    const rig = cleared();
+    rig.run(89);
+    expect(rig.log).toEqual([]);
+    rig.run(1);
+    expect(rig.log).toEqual(RAISED);
+    expect(upNow(rig.targets)).toEqual([true, true, true]);
+    expect(rig.targets.getRaiseCount()).toBe(1);
+    rig.run(1);
+    expect(rig.log).toEqual(RAISED);
+  });
+
+  it("the timer runs on while the game is not live", () => {
+    const rig = cleared();
+    rig.gate.live = false;
+    rig.session.onTilt();
+    rig.run(90);
+    expect(rig.log).toEqual(RAISED);
+  });
+
+  it("a ball-save re-serve leaves the bank down and the timer running", () => {
+    const rig = cleared();
+    rig.run(40);
+    rig.session.onReServe();
+    rig.run(49);
+    expect(rig.log).toEqual([]);
+    rig.run(1);
+    expect(rig.log).toEqual(RAISED);
+  });
+
+  it.each(["onServe", "onGameOver"] as const)("%s raises it at once, and only once", (call) => {
+    const rig = cleared();
+    rig.run(40);
+    rig.session[call]();
+    expect(rig.log).toEqual(RAISED);
+    expect(rig.targets.getRaiseCount()).toBe(1);
+    rig.run(200);
+    rig.session[call]();
+    expect(rig.log).toEqual(RAISED);
+    expect(rig.targets.getRaiseCount()).toBe(1);
+  });
+
+  it.each(["onServe", "onGameOver"] as const)(
+    "%s with three standing targets makes no call to the world",
+    (call) => {
+      const rig = makeRig(WITH_BANK);
+      rig.session[call]();
+      rig.run(5);
+      expect(rig.log).toEqual([]);
+      expect(rig.targets.getRaiseCount()).toBe(0);
+    },
+  );
+
+  /** Radius of a ball of the rig plus the clearance of 0.02 m. */
+  const FREE = 0.12;
+  it.each([
+    ["right of the front", 0.07, 2.51, 1, 0],
+    ["above the top target", 0.035, 2.18, 0, -1],
+    ["below the last one", 0.035, 2.84, 0, 1],
+    ["off the corner", 0.07, 2.84, Math.SQRT1_2, Math.SQRT1_2],
+  ])("waits for a ball %s that is nearer than its radius plus 0.02 m", (_name, x, y, dx, dy) => {
+    expect(BANK_CLEARANCE_M).toBe(0.02);
+    const at = (distance: number) => [x + dx * distance, y + dy * distance, 0, 0] as const;
+    const rig = cleared();
+    rig.place(...at(FREE - 0.001));
+    rig.run(500);
+    expect(rig.log).toEqual([]);
+    rig.place(...at(FREE + 0.001));
+    rig.run(1);
+    expect(rig.log).toEqual(RAISED);
+  });
+
+  it("waits for a ball between the targets and for the second of two balls", () => {
+    const rig = cleared();
+    rig.place(0.1, 2.5, 0, 0, 0);
+    rig.run(200);
+    rig.place(1.5, 4, 0, 0, 0);
+    rig.place(0.1, 2.5, 0, 0, 1);
+    rig.run(200);
+    expect(rig.log).toEqual([]);
+    rig.place(1.5, 3, 0, 0, 1);
+    rig.run(1);
+    expect(rig.log).toEqual(RAISED);
+  });
+
+  it.each(["onServe", "onGameOver"] as const)(
+    "%s with a ball in the way leaves the bank waiting, and it rises when the ball has gone",
+    (call) => {
+      const rig = cleared();
+      rig.place(0.17, 2.5, 0, 0);
+      rig.session[call]();
+      rig.run(10);
+      expect(rig.log).toEqual([]);
+      rig.place(1.5, 4, 0, 0);
+      rig.run(1);
+      expect(rig.log).toEqual(RAISED);
+    },
+  );
+
+  it("tells the age of the clear of the ball in play", () => {
+    const rig = cleared();
+    expect(rig.targets.getClearAge()).toBe(0);
+    rig.run(120);
+    expect(rig.targets.getClearAge()).toBe(120);
+    rig.session.onBallLost();
+    expect(rig.targets.getClearAge()).toBe(-1);
+    rig.run(1);
+    expect([rig.targets.getClearAge(), rig.targets.getClearCount()]).toEqual([-1, 1]);
+  });
+});
+
 describe("the drop bank in a real game (09-09, TARG-01)", () => {
   /**
    * Serve a ball at `at`, give it `velocity` (m/s) and play `steps` steps, or until the ball
@@ -943,6 +1093,31 @@ describe("the drop bank in a real game (09-09, TARG-01)", () => {
     expect(pairs).toBeGreaterThan(0);
   });
 
+  it("a cleared bank rises and can be cleared again, for the same 16,500 points (TARG-02)", () => {
+    const { game, world } = play({ x: 1.45, y: 3.6 }, { x: 0, y: 0 }, 1);
+    const step = (): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+      world.step(FIXED_DT);
+      game.afterStep();
+    };
+    world.removeBall(game.session.activeBallId);
+    const walls = world.getBoundarySegments().length;
+    for (let round = 1; round <= 2; round++) {
+      const before = game.session.getScore();
+      for (const y of [2.28, 2.51, 2.74]) {
+        const id = world.addBall({ x: 0.5, y, vx: -8 });
+        for (let i = 0; i < 12; i++) step();
+        world.removeBall(id);
+        for (let i = 0; i < 70; i++) if (y < 2.7) step(); // farther apart than a sweep
+      }
+      expect(game.session.getScore() - before, `round ${round}`).toBe(3 * 1500 + 12000);
+      expect(world.getBoundarySegments()).toHaveLength(walls - 9);
+      for (let i = 0; i < 90; i++) step();
+      expect(world.getBoundarySegments()).toHaveLength(walls);
+      expect(game.targets.getClearCount()).toBe(round);
+    }
+  });
+
   it("with targetRules: false a hit does nothing", () => {
     const world = new PlanckWorld({ table: WITH_BANK });
     const game = composeGame(world, { spawn: { x: 0.5, y: 2.51 }, targetRules: false });
@@ -1000,6 +1175,9 @@ describe("TableTargets: a table without the new parts", () => {
     expect(rig.log).toEqual([]);
     for (const id of IDS) expect(rig.targets.isTargetUp(id)).toBe(false);
     expect(rig.targets.getDropCount()).toBe(0);
+    expect(rig.targets.getClearCount()).toBe(0);
+    expect(rig.targets.getClearAge()).toBe(-1);
+    expect(rig.targets.getRaiseCount()).toBe(0);
     expect(rig.targets.getSpinnerLampPhase()).toBe("off");
     expect(rig.targets.getSpinnerAngle()).toBe(0.5);
     expect(rig.targets.getPreviousSpinnerAngle()).toBe(0.5);

@@ -34,8 +34,12 @@
  * Drop bank (plan 09-09, TARG-01, D-01, D-02): a real hit on the front of a standing target
  * drops it. The bus listener only records the hit. `service()` then handles the hits of the
  * step in ascending element id: it switches the target off in the engine, pays its points
- * and tells the rule hook. The target stays down until the next ball is served (D-05). The
- * rules themselves are `DropBank`'s.
+ * and tells the rule hook. The rules themselves are `DropBank`'s.
+ *
+ * The bank rises (TARG-02, D-05) 90 steps after its last target fell, for each new ball and
+ * at the end of the game, so the attract mode shows it standing. Never into a ball: any
+ * ball nearer than its radius plus `BANK_CLEARANCE_M` holds it back, whatever the reason to
+ * rise. The timer runs in every state, tilted or not. It is mechanics and pays nothing.
  *
  * What the session knows reaches this class as `SessionTargets`: `composeGame` attaches
  * it, and the session calls it in the step it happens.
@@ -59,7 +63,7 @@ import type { SessionTargets } from "./game-session";
 import { Orbits } from "./orbits";
 import type { RuleHooks, RulesGate, SwitchKind } from "./reactive-elements";
 import { Spinner } from "./spinner";
-import { ORBIT_POINTS, SPINNER_LIT_POINTS, SPINNER_POINTS } from "./tuning";
+import { BANK_CLEARANCE_M, ORBIT_POINTS, SPINNER_LIT_POINTS, SPINNER_POINTS } from "./tuning";
 
 /**
  * The world slice these rules need. `setElementEnabled` may be missing only while the
@@ -116,6 +120,8 @@ interface OrbitRule {
 /** One drop target of the table. Its place in the list is its index in the `DropBank`. */
 interface TargetRule {
   readonly id: number;
+  /** Whether the engine has it switched on. */
+  solid: boolean;
   /** Whether a real hit of this step waits for `service()`, and what it was. */
   hit: boolean;
   /** Normal impulse of that hit (kg·m/s), and where it was (m). */
@@ -150,6 +156,8 @@ export class TableTargets implements SessionTargets {
   /** The drop targets in ascending element id, the order in which a step's hits count. */
   private readonly targets: TargetRule[] = [];
   private readonly bank: DropBank;
+  /** The box around all drop targets (m), empty without one. */
+  private readonly bankBox = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
   /** Whether the ball in play came out of the chute and is not yet clear of it. */
   private launching = false;
   /** Step ends since the latest orbit award of the ball in play, or -1. */
@@ -183,7 +191,13 @@ export class TableTargets implements SessionTargets {
       } else if (el.kind === "orbit") {
         this.orbitLanes.push({ id: el.id, line: lineOf(el) });
       } else if (el.kind === "target") {
-        this.targets.push({ id: el.id, hit: false, impulse: 0, x: 0, y: 0 });
+        this.targets.push({ id: el.id, solid: true, hit: false, impulse: 0, x: 0, y: 0 });
+        for (const v of el.vertices) {
+          this.bankBox.minX = Math.min(this.bankBox.minX, v.x);
+          this.bankBox.maxX = Math.max(this.bankBox.maxX, v.x);
+          this.bankBox.minY = Math.min(this.bankBox.minY, v.y);
+          this.bankBox.maxY = Math.max(this.bankBox.maxY, v.y);
+        }
       }
     }
     if (this.targets.length > 0 && !world.setElementEnabled) {
@@ -242,6 +256,7 @@ export class TableTargets implements SessionTargets {
   onBallLost(): void {
     this.unlightSpinners();
     this.orbitAge = -1;
+    this.bank.endAges();
   }
 
   /** The table tilted: the spinner goes dark (D-10), and no orbit pays (D-11). */
@@ -250,8 +265,10 @@ export class TableTargets implements SessionTargets {
     this.orbits.reset();
   }
 
-  /** The game is over. Nothing to do yet: the last ball was lost before. */
-  onGameOver(): void {}
+  /** The game is over: the attract mode shows three standing targets (09-UI-SPEC). */
+  onGameOver(): void {
+    this.raiseBank();
+  }
 
   /**
    * A scored switch, passed on by the session. Hits score only while the game is live, so
@@ -301,36 +318,60 @@ export class TableTargets implements SessionTargets {
     }
   }
 
-  /** Drop the targets that were hit in this step, in ascending element id. */
-  private serviceBank(): void {
+  /**
+   * Raise the bank when it is due and no ball is in the way, then drop the targets that were
+   * hit in this step, in ascending element id: target points, then those for the clear.
+   */
+  private serviceBank(balls: readonly BallState[]): void {
+    if (this.bank.tick(this.isBankClear(balls))) this.switchTargets();
     for (let i = 0; i < this.targets.length; i++) {
       const target = this.targets[i];
       if (!target?.hit) continue;
       target.hit = false;
       const points = this.bank.drop(i);
-      this.world.setElementEnabled?.(target.id, false);
-      this.gate.award(points);
+      this.switchTargets();
+      this.gate.award(points.target);
+      if (points.clear > 0) this.gate.award(points.clear);
       this.hooks.onSwitch("target", target.id, false);
     }
   }
 
-  /** Raise every fallen target, in ascending element id. */
+  /** Raise every fallen target at once, or as soon as no ball is in the way (D-05). */
   private raiseBank(): void {
+    if (this.bank.raise(this.isBankClear(this.world.getBalls()))) this.switchTargets();
+  }
+
+  /** Bring the engine in line with the bank, in ascending element id. */
+  private switchTargets(): void {
     for (let i = 0; i < this.targets.length; i++) {
       const target = this.targets[i];
-      if (target && !this.bank.isUp(i)) this.world.setElementEnabled?.(target.id, true);
+      if (!target || target.solid === this.bank.isUp(i)) continue;
+      target.solid = !target.solid;
+      this.world.setElementEnabled?.(target.id, target.solid);
     }
-    this.bank.raise();
+  }
+
+  /** Whether every ball is far enough from the bank for it to rise. A NaN place is not. */
+  private isBankClear(balls: readonly BallState[]): boolean {
+    const { minX, maxX, minY, maxY } = this.bankBox;
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i];
+      if (!b) continue;
+      const dx = Math.max(minX - b.x, 0, b.x - maxX);
+      const dy = Math.max(minY - b.y, 0, b.y - maxY);
+      if (!(Math.hypot(dx, dy) > b.radius + BANK_CLEARANCE_M)) return false;
+    }
+    return true;
   }
 
   /**
-   * One fixed step: see where a launch stands, drop the targets that were hit, find the
-   * crossings, pay the orbits, turn the plates, pay the turns.
+   * One fixed step: see where a launch stands, raise or drop targets, find the crossings,
+   * pay the orbits, turn the plates, pay the turns.
    */
   service(): void {
     const balls = this.world.getBalls();
     this.followLaunch(balls);
-    this.serviceBank();
+    this.serviceBank(balls);
     if (this.orbitAge >= 0) this.orbitAge++;
     for (let i = 0; i < this.orbitLanes.length; i++) {
       const lane = this.orbitLanes[i];
@@ -420,6 +461,24 @@ export class TableTargets implements SessionTargets {
   /** Targets dropped since construction. */
   getDropCount(): number {
     return this.bank.getDropCount();
+  }
+
+  /** Times the whole bank was cleared since construction. */
+  getClearCount(): number {
+    return this.bank.getClearCount();
+  }
+
+  /**
+   * Step ends since the latest clear of the ball in play, as `getOrbitAge()` counts: 0 at the
+   * end of its own step, -1 before any and once that ball is lost.
+   */
+  getClearAge(): number {
+    return this.bank.getClearAge();
+  }
+
+  /** Times fallen targets rose since construction, whatever the reason. */
+  getRaiseCount(): number {
+    return this.bank.getRaiseCount();
   }
 
   /** Whether a ball that goes up through an orbit lane now would pay (D-11). */
