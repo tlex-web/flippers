@@ -22,7 +22,7 @@ provides:
   - "Particle kinds GLINT_TARGET 14, MOTE_TARGET 15 and RING_BALL 16; emitRing() takes the kind first"
   - "Status codes bankCleared and sweep; HudTargets has four getters"
   - "Look questions 1 to 3 answered; scenes bank-middle-down, bank-middle-down-gray, bank-clear, ball-lost"
-affects: [09-16 saucer, 09-18 saucer sounds, 09-19 saucer look, 09-20 look answers, 09-21 play session 1, 09-24 review ledger, 09-25 last play session]
+affects: [09-16 saucer, 09-19 saucer look and sounds, 09-20 look answers, 09-21 play session 1, 09-24 review ledger, 09-25 last play session]
 
 # chars/4 over the text diff of the two commits; the 8 PNG files are not counted
 actuals:
@@ -233,7 +233,7 @@ None.
 ## Next Phase Readiness
 
 - **New cues:** `CUE_KINDS` and its test say 25. The caps of all high kinds together are 6 and must stay below 16, which `recipes.test.ts` now checks.
-- **Saucer (09-18, 09-19):** its ring in `SAUCER_LIT` is one more kind for `emitRing(kind, ...)` and one more `drawRings` call. `saucerWarn` has a peak of 0.25, so `ballLost` stays the quietest cue, which a test asks for.
+- **Saucer (09-19):** its ring in `SAUCER_LIT` is one more kind for `emitRing(kind, ...)` and one more `drawRings` call. `saucerWarn` has a peak of 0.25, so `ballLost` stays the quietest cue, which a test asks for.
 - **The give-up order:** `ballLost` comes on the step the ball is taken away, before the bonus of that turn.
 - **Play sessions:** listen to the fanfare against the bumpers first, then to the reset, which is also heard when a new ball or the end of the game raises fallen targets.
 

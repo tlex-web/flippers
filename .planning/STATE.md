@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-14-PLAN.md
-last_updated: "2026-12-24T10:16:21.566Z"
+stopped_at: Completed 09-15-PLAN.md
+last_updated: "2026-12-24T10:48:52.949Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 8af3a6a3fd1da08c4cec587c0ddbdb42f1de208a
+state_head: 2ee6b3e1159b6a9882b320034488b23d2cd5e285
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 40
+  completed_plans: 41
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 15 of 25
+Plan: 16 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -196,6 +196,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P12 | 41min | 3 tasks | 7 files |
 | Phase 09 P13 | 48min | 3 tasks | 16 files |
 | Phase 09 P14 | 27min | 2 tasks | 24 files |
+| Phase 09 P15 | 25min | 2 tasks | 19 files |
 
 ## Accumulated Context
 
@@ -311,6 +312,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-14: onTarget is optional in TargetFeedback, because test files in src/harness build a feedback without it
 - [Phase 09]: 09-14: the rim of a slot lies inside the target's outline, so nothing is drawn beyond x 0.07
 - [Phase 09]: 09-14: a target hit while it still rises slides back from where it is drawn, not from its full depth
+- [Phase 09]: 09-15: a sweep is heard when its count or its value rises, never on a step on which the bank was cleared; clear, sweep, reset and give-up come from counters in the observer
+- [Phase 09]: 09-15: the notes of the bank's fanfare are 3 dB down, because a square wave overshoots in the low-pass (D-25)
+- [Phase 09]: 09-15: the three motes in front of a cleared slot start 0.07 m apart, because in one place they add up to a yellow spot
 
 ### Pending Todos
 
@@ -363,8 +367,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T10:16:19.727Z
-Stopped at: Completed 09-14-PLAN.md
+Last session: 2026-12-24T10:48:52.209Z
+Stopped at: Completed 09-15-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
