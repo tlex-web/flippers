@@ -107,7 +107,7 @@ describe("recipes are distinct data over exactly the cue kinds (AUD-01, D-03)", 
     expect(Object.keys(RECIPES)).not.toContain("chute");
   });
 
-  it("the 13 oscillator/noise/filter signatures are pairwise distinct", () => {
+  it("the oscillator/noise/filter signatures of all kinds are pairwise distinct", () => {
     const signatures = CUE_KINDS.map((k) =>
       JSON.stringify(
         RECIPES[k].layers.map((l) => [
@@ -153,6 +153,20 @@ describe("recipes are distinct data over exactly the cue kinds (AUD-01, D-03)", 
     const layers = RECIPES.warning.layers;
     expect(layers.length).toBe(2);
     expect((layers[1]?.offset ?? 0) - (layers[0]?.offset ?? 0)).toBeCloseTo(0.15, 12);
+  });
+});
+
+describe("every cue kind has a rank for a full voice pool (phase 9, D-25)", () => {
+  /** The two lists of D-25 by name, so a changed rank is a visible change. */
+  const HIGH: readonly CueKind[] = ["tilt", "drain", "gameOver", "highScore", "skillShot"];
+  const LOW: readonly CueKind[] = ["bumper", "slingshot"];
+
+  it("the high and low ranks are exactly the lists of D-25, and everything else is middle", () => {
+    const ranks = Object.fromEntries(CUE_KINDS.map((k) => [k, RECIPES[k].priority]));
+    const expected = Object.fromEntries(
+      CUE_KINDS.map((k) => [k, HIGH.includes(k) ? "high" : LOW.includes(k) ? "low" : "middle"]),
+    );
+    expect(ranks).toEqual(expected);
   });
 });
 

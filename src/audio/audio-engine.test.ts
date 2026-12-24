@@ -11,7 +11,7 @@ import {
 } from "./audio-engine";
 import { semitoneRatio } from "./mapping";
 import { RECIPES } from "./recipes";
-import { FakeAudioContext, FakeGain, FakeOscillator } from "./test/fake-audio-context";
+import { FakeAudioContext, FakeGain, FakeOscillator, FakeSource } from "./test/fake-audio-context";
 import { MAX_VOICES } from "./voice-pool";
 
 /** An unlocked engine over a fresh fake context. */
@@ -125,6 +125,111 @@ describe("a refused sound creates no node (phase 9, D-25)", () => {
     q.push("nudge", 0, 1);
     expect(engine.flush(q)).toBe(1);
   });
+});
+
+describe("a high sound survives a bumper storm (phase 9, D-25, UI-SPEC acceptance 19)", () => {
+  /** The frequent hits, by name: the test must not follow a changed rank. */
+  const LOW_KINDS: readonly CueKind[] = ["bumper", "slingshot"];
+  /** Storm density: 60 cues in half a second, two per 60 Hz frame. */
+  const STORM_CUES = 60;
+  const STORM_CUES_PER_S = 120;
+
+  /** One started voice, read back from the fake audio graph. */
+  interface Voice {
+    readonly kind: CueKind;
+    readonly gains: readonly FakeGain[];
+    /** When its last source stops as built, before any steal (audio clock, s). */
+    readonly endsAt: number;
+  }
+
+  /** The pool faded this voice out early. */
+  function stolen(v: Voice): boolean {
+    return v.gains.some((g) => g.gain.events.some((e) => e.type === "cancelAndHold"));
+  }
+
+  /**
+   * The protected sound starts first, so it is the oldest voice of all, then
+   * every kind fills up to its cap at the same instant (32 voices for 16
+   * places today), then bumpers and slings follow until at least STORM_CUES
+   * have been pushed and the protected sound has ended. One cue per flush, so
+   * each voice's nodes and each steal can be attributed. `victims` lists the
+   * stolen voices in the order they went.
+   */
+  function bumperStorm(protectedKind: CueKind): {
+    protectedVoice: Voice;
+    fill: Voice[];
+    fillVictims: Voice[];
+    storm: Voice[];
+    stormVictims: Voice[];
+    refused: number;
+  } {
+    const { fake, engine } = rig(mulberry32(0x0902));
+    const q = new CueQueue();
+    const live: Voice[] = [];
+    const play = (kind: CueKind, elementId: number, victims: Voice[]): Voice | null => {
+      const before = fake.nodes.length;
+      q.push(kind, elementId, 0.8);
+      const started = engine.flush(q);
+      const nodes = fake.nodes.slice(before);
+      expect(nodes.length > 0).toBe(started === 1);
+      for (let i = live.length - 1; i >= 0; i--) {
+        const v = live[i];
+        if (v && stolen(v)) victims.push(...live.splice(i, 1));
+      }
+      expect(engine.activeVoices()).toBeLessThanOrEqual(MAX_VOICES);
+      if (started === 0) return null;
+      let endsAt = -Infinity;
+      for (const n of nodes) {
+        if (n instanceof FakeSource) endsAt = Math.max(endsAt, n.stopTime ?? -Infinity);
+      }
+      const gains = nodes.filter((n): n is FakeGain => n instanceof FakeGain);
+      const voice: Voice = { kind, gains, endsAt };
+      live.push(voice);
+      return voice;
+    };
+
+    const fillVictims: Voice[] = [];
+    const protectedVoice = play(protectedKind, 0, fillVictims);
+    if (!protectedVoice) throw new Error(`${protectedKind} did not start in an empty pool`);
+    const fill: Voice[] = [protectedVoice];
+    for (const kind of CUE_KINDS) {
+      for (let i = kind === protectedKind ? 1 : 0; i < RECIPES[kind].cap; i++) {
+        const v = play(kind, 0, fillVictims);
+        if (v) fill.push(v);
+      }
+    }
+    expect(engine.activeVoices()).toBe(MAX_VOICES);
+
+    const storm: Voice[] = [];
+    const stormVictims: Voice[] = [];
+    let refused = 0;
+    for (let i = 0; i < STORM_CUES || fake.currentTime < protectedVoice.endsAt; i++) {
+      // Two cues per frame: the clock steps every second cue.
+      fake.currentTime = Math.floor(i / 2) * (2 / STORM_CUES_PER_S);
+      const kind: CueKind = i % 2 === 0 ? "bumper" : "slingshot";
+      const v = play(kind, kind === "bumper" ? 200 + (i % 3) : 300, stormVictims);
+      if (v) storm.push(v);
+      else refused++;
+    }
+    return { protectedVoice, fill, fillVictims, storm, stormVictims, refused };
+  }
+
+  for (const kind of ["skillShot", "tilt", "drain", "gameOver", "highScore"] as const) {
+    it(`${kind} plays to its last source while every kind and a bumper storm want its place`, () => {
+      const r = bumperStorm(kind);
+      expect(stolen(r.protectedVoice)).toBe(false);
+      // The first voice to go is the oldest low one: the first bumper.
+      expect(r.fillVictims[0]?.kind).toBe("bumper");
+      expect(r.fillVictims[0]).toBe(r.fill.find((v) => v.kind === "bumper"));
+      // The storm itself only ever replaces bumpers and slings.
+      expect(r.stormVictims.filter((v) => !LOW_KINDS.includes(v.kind))).toEqual([]);
+      // Both answers of the pool occurred: refused while the higher sounds
+      // held every place, started once some of them had ended.
+      expect(r.refused).toBeGreaterThan(0);
+      expect(r.storm.length).toBeGreaterThan(0);
+      expect(r.storm.length + r.refused).toBeGreaterThanOrEqual(STORM_CUES);
+    });
+  }
 });
 
 describe("master mute (D-02 engine side)", () => {

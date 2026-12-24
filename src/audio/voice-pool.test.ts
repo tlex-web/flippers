@@ -78,7 +78,7 @@ describe("VoicePool caps (Pitfall 7, T-05-10)", () => {
     expect(pool.activeCount("bumper")).toBe(4);
   });
 
-  it("200 admissions cycling all 13 kinds never exceed 16 total or any kind's cap", () => {
+  it("200 admissions cycling every cue kind never exceed 16 total or any kind's cap", () => {
     const pool = new VoicePool();
     for (let i = 0; i < 200; i++) {
       const kind = CUE_KINDS[i % CUE_KINDS.length] as CueKind;
