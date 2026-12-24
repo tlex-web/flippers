@@ -282,3 +282,9 @@ Session 1 verdict: go on, "A, plunge ok, wall ok"
 No limit changed either: the clearance around the cup and the share of direct catches are those the gates had in session 1.
 
 `npm run check -- --build --sizes` on `ba6da4e`: exit 0, all ten checks. `src`, `scripts` and `index.html` are the same there as in the played commit `d58091f`.
+
+## Changes since session 1
+
+Everything since the build of session 1 (`d58091f`) that the user could notice, from plan 09-24 (2026-12-24).
+
+- **Fewer points in a rare case (R1-WR-01).** If a ball drains within about two seconds of turning the spinner and you skip the bonus count, the spinner is still turning when the next ball is served. Those last turns used to pay the new ball 100 points each, with a tick. Now they pay nothing and make no sound. The spinner itself runs down as before. How a ball rolls has not changed: six whole games of the seeded player are the same on every step.

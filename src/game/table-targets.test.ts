@@ -302,6 +302,62 @@ describe("TableTargets: the spinner of the shipped table (SPIN-01)", () => {
   });
 });
 
+describe("TableTargets: turns left over from a lost ball (R1-WR-01)", () => {
+  it("a serve ends their pay, and the next crossing pays again", () => {
+    const rig = makeRig();
+    rig.pass(13);
+    rig.run(30);
+    rig.session.onBallLost();
+    rig.gate.live = false;
+    rig.run(3);
+    rig.gate.live = true;
+    rig.session.onServe();
+    rig.log.length = 0;
+    const turns = rig.targets.getSpinCount();
+    rig.run(TO_REST);
+    expect(rig.log).toEqual([]);
+    // The plate itself went on turning, so there was something not to pay.
+    expect(rig.targets.getSpinCount()).toBeGreaterThan(turns);
+    rig.pass(7);
+    rig.run(TO_REST);
+    expect(rig.paid()).toBe(6);
+  });
+
+  it("in a real game: spin, drain, tally skipped, and ball 2 starts without points", () => {
+    const world = new PlanckWorld({ table: TABLE_SPEC });
+    const game = composeGame(world, { session: { ballSaveSteps: 0 } });
+    const { session, targets } = game;
+    const step = (start = false, leftPress = false): void => {
+      const flips = { ...NO_FLIPPER_EDGES, leftPress };
+      game.beforeStep(flips, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, start });
+      world.step(FIXED_DT);
+      game.afterStep();
+    };
+    step(true);
+    const id = session.activeBallId;
+    const put = (x: number, y: number, vy: number): void => {
+      world.holdBall(id, x, y);
+      world.releaseBall(id, 0, vy);
+    };
+    put(LANE_X, LINE_Y - 0.15, 13);
+    for (let i = 0; i < 6; i++) step();
+    put(1.45, 5.75, 0); // right above the drain
+    for (let i = 0; session.getState() === "playing"; i++) {
+      if (i >= 120) throw new Error("the ball did not drain");
+      step();
+    }
+    expect(session.getScore()).toBeGreaterThan(0);
+    expect(targets.isSpinnerMoving()).toBe(true);
+    step(false, true);
+    expect([session.getState(), session.getBall()]).toEqual(["playing", 2]);
+    const score = session.getScore();
+    const turns = targets.getSpinCount();
+    for (let i = 0; i < TO_REST; i++) step();
+    expect(targets.getSpinCount()).toBeGreaterThan(turns);
+    expect(session.getScore()).toBe(score);
+  });
+});
+
 describe("TableTargets: an inlane lights the spinner (09-06, COMBO-01, D-09, D-10)", () => {
   it("either inlane lights it, and no other switch does", () => {
     for (const id of [500, 501]) {
@@ -647,6 +703,17 @@ describe("TableTargets: the launch chute (09-07)", () => {
     rig.run(TO_REST);
     expect(rig.targets.getSpinCount()).toBe(2);
     expect(rig.log).toEqual([...PAID, ...PAID]);
+  });
+
+  it("turns kept for a ball that is replaced on the way are dropped by the serve (R1-WR-01)", () => {
+    const rig = launched();
+    rig.run(60);
+    expect(rig.targets.getSpinCount()).toBe(1);
+    rig.session.onServe();
+    rig.place(2.7, 2.0, 0, 2.8);
+    rig.run(TO_REST);
+    expect(rig.targets.getSpinCount()).toBe(2);
+    expect(rig.log).toEqual([]);
   });
 
   it("a launch that tilts before it is clear of the chute pays nothing", () => {

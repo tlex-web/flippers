@@ -127,7 +127,7 @@ const NO_TARGET_FEEDBACK: TargetFeedback = Object.freeze({
 
 /**
  * What happens to the turns of a plate: paid as they come, kept until the launched ball is
- * in the field, or lost because that ball fell back into the chute.
+ * in the field, or lost because that ball fell back into the chute or another ball was served.
  */
 type TurnsAre = "paid" | "kept" | "lost";
 
@@ -286,10 +286,18 @@ export class TableTargets implements SessionTargets {
 
   /**
    * A new ball, which no bat has touched. The lit time ended with the ball before it. It
-   * finds all targets standing (D-05), and its drops are no part of an earlier sweep.
+   * finds all targets standing (D-05), and its drops are no part of an earlier sweep. A
+   * plate that still turns goes on, but its turns belong to the ball before and pay nothing
+   * (R1-WR-01). The next crossing makes it pay again.
    */
   onServe(): void {
     this.orbits.reset();
+    for (let i = 0; i < this.spinners.length; i++) {
+      const rule = this.spinners[i];
+      if (!rule) continue;
+      rule.turnsAre = "lost";
+      rule.keptTurns = 0;
+    }
     this.bank.newShot();
     this.raiseBank();
   }
@@ -421,8 +429,9 @@ export class TableTargets implements SessionTargets {
 
   /**
    * One step of the saucer: count down and send the held ball off, or catch one that passed
-   * over the cup: the world, then the list of balls, then points and the rule hook. Comes after everything else that looks at the balls' ways, because it puts
-   * a ball somewhere else.
+   * over the cup: the world, then the list of balls, then points and the rule hook. Comes
+   * after everything else that looks at the balls' ways, because it puts a ball somewhere
+   * else.
    */
   private serviceSaucer(cup: Cup, balls: readonly BallState[]): void {
     const held = this.saucer.getHeldBallId();
