@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-03-PLAN.md
-last_updated: "2026-12-24T04:24:37.023Z"
+stopped_at: Completed 09-04-PLAN.md
+last_updated: "2026-12-24T04:35:59.834Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: aea16687120a82adbece3df4736719dd8ff875f0
+state_head: bebacafefb6fde7068cfac1037f6abee8010d97f
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 29
+  completed_plans: 30
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 4 of 25
+Plan: 5 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -185,6 +185,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P01 | 10min | 3 tasks | 10 files |
 | Phase 09 P02 | 9min | 2 tasks | 6 files |
 | Phase 09 P03 | 14min | 3 tasks | 11 files |
+| Phase 09 P04 | 7min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -267,6 +268,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: Every cue kind gives its rank in its RECIPES row or it does not compile; high and low lists are tested by name in recipes.test.ts
 - [Phase 09]: The save's kick has a dark base (BG_BOTTOM) under SAVE_LIT at 0.35, because the save lamp stays lit through a kick's grace and its glow kept the bar as bright as the bats (UI-01, D-26)
 - [Phase 09]: Closed ring lenses have no white line, live or baked; stars are dimmed only inside the cabinet's own box, without the margins for meter and plunger (UI-04, UI-05)
+- [Phase 09]: The nine recordings play on V11_TABLE_SPEC, the approved list, which is never edited; TABLE_SPEC is that list with TARGET_ELEMENTS put in before the two flipper mounts (D-27, 09-04)
+- [Phase 09]: The replays do not notice a missing bumper 200, and when it is moved to TARGET_ELEMENTS only the id test in approved-table.test.ts does, so that test must stay (09-04)
 
 ### Pending Todos
 
@@ -319,8 +322,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T04:24:35.830Z
-Stopped at: Completed 09-03-PLAN.md
+Last session: 2026-12-24T04:35:58.499Z
+Stopped at: Completed 09-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

@@ -46,7 +46,7 @@ key-files:
 
 key-decisions:
   - "The recordings play on V11_TABLE_SPEC, the approved list; TABLE_SPEC is that list with TARGET_ELEMENTS before the two mounts (D-27)"
-  - "The id test in approved-table.test.ts is the only guard against a shortened approved list: without bumper 200 all 32 replays still pass"
+  - "The replays do not notice a missing bumper 200, and when it is moved to TARGET_ELEMENTS only the id test in approved-table.test.ts does, so that test must stay"
 
 patterns-established:
   - "Two replay blocks: the approved table at every rate, and the shipped table without its new solids at one rate"
@@ -84,7 +84,7 @@ coverage:
         status: pass
     human_judgment: false
 
-duration: 8min
+duration: 7min
 completed: 2026-12-24
 status: complete
 ---
@@ -95,9 +95,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** 8 min
+- **Duration:** 7 min
 - **Started:** 2026-12-24T04:28Z
-- **Completed:** 2026-12-24T04:36Z
+- **Completed:** 2026-12-24T04:35Z
 - **Tasks:** 2
 - **Files:** 9 (2 new)
 
