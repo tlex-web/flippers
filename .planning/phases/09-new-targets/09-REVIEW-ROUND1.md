@@ -105,7 +105,7 @@ The change is `git diff 8e5cced..8c70267` with the paths of plan 09-23. The revi
 
 "Proven" means that a throwaway test showed it on commit `8c70267`. It was run with `npx vitest run --reporter=default src/zz-r1.test.ts` and deleted. "Read only" means that nothing was run.
 
-**Not finished.** The group "harness" and the ten controls are open. The next agent goes on there.
+**Not finished.** The group "harness" is open; its ten controls have run. The next agent goes on there.
 
 ## The way of one ball
 
@@ -207,6 +207,29 @@ The first frame after a catch, a hit, a rise and an eject was followed by hand t
 **Severity:** information. **Proven** for the long lines, read only for the order.
 **Issue:** the header of `main.ts` lists the order after a step as contacts, kicks, session. `targets.service()` between the last two is missing, and that order is what keeps a drained ball from being judged. The other lines run past 120 characters.
 **Fix:** add the targets to the list and wrap the lines.
+
+## Controls
+
+All ten of 09-VALIDATION.md, run on 2026-12-24 on the code of `8c70267`: `npx vitest run --reporter=verbose --maxWorkers=1 <file>`, eight files side by side, every one with exit 0 and no skipped test.
+
+| # | Control | File | Number of this run | Fails for the reason it names |
+|---|---|---|---|---|
+| 1 | Guide with slope 0.40 | `src/harness/plunge-guide.test.ts` | 6 of 6 holds (76 to 81) drain after 2.47 to 2.63 s, no bat among the contacts | yes |
+| 2 | No guide | same | 6 of 6 holds hit the bank. The test passed; its speed was not printed in the lines looked at | yes |
+| 3 | `setSensor(true)` instead of the filter | `src/physics/element-switch.test.ts` | 200 steps in the air, height unchanged | yes |
+| 4 | Test at the end of the step | `src/harness/saucer.test.ts` | 9 of 562 on-line shots missed | yes |
+| 5 | Eject at 1.0 m/s from (1.45, 4.35) | same | 4 of 121 drain without a bat, 117 reach the left one | yes |
+| 6 | Orbit rule without the bumper condition | `src/harness/orbit-shots.test.ts:320` | 4 launches go up over a line (58, 59, 63, 65), and all 4 pay | yes, but only with a bat touch that the test adds. A launch has none, so the condition on the bat alone already keeps it from paying. The row in 09-VALIDATION.md does not say that |
+| 7 | Countdown gated by `isLive()` | `src/game/saucer.table.test.ts` | still tilted and held after 5,000 steps | yes |
+| 8 | Bank raised without the clear test | `src/game/drop-bank.table.test.ts` | 0.070 m in one step at each of the three targets | yes |
+| 9 | Soak with the walls of fallen targets | `src/harness/reactive-soak.test.ts` | 8 escapes that are none, x 0.097 to 0.116 | yes |
+| 10 | Replay table with one approved element left out | `src/harness/approved-table.test.ts:84-93` | names "element 200 is missing" and "element 1 is missing" | yes |
+
+## Open: the group "harness"
+
+Only five of its files were read and are in the list above. Not read, and so not in the list: the other changed files in `src/harness`, among them `full-table-game.ts`, of which only the first two thirds were seen. This command names them all:
+
+`git diff --name-only 8e5cced..8c70267 -- src scripts ':!src/harness/recordings' | while read -r p; do grep -qxF -- "  - $p" 09-REVIEW-ROUND1.md || echo "$p"; done`
 
 ---
 
