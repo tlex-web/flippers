@@ -292,3 +292,37 @@ Everything since the build of session 1 (`d58091f`) that the user could notice, 
 **There is nothing else to notice.** The table, the speeds, the look and the sounds are those of session 1. The other changes to the shipped code are comments, two functions that were never called, and a stricter type. Everything else of 09-24 is in tests, in the recorder and in the check.
 
 Probes run again after the rule change, all in `npm run check`: plunge guide, orbit shots, soaks and bots with the bank up and down, and saucer. The soaks and bots print the same counts as right before it, and the orbit shots are still 19 and 12.
+
+## Session 2
+
+2026-12-24, plan 09-25. Played commit: `d969553`, script `index-BvVotPyO.js`. Its game is that of `6e9b56c`: everything after it touches only `.planning`. Beside it stood the table approved before, `3d5e29a`. Rates: 60 and 144 Hz, both named in the reply. The Windows animation effects were on when the links were sent (read True), so motion could be judged.
+
+The question: "Do you approve this table at 60 and at 144 Hz, and do the five look corrections stay?"
+
+The user's reply, word for word (the message ended with a stray quotation mark):
+
+> approved 60 and 144, look ok
+
+The message before it said that this computer's display ends at 60 Hz, that 144 Hz is played on the user's 240 Hz screen set to 144, what had changed since session 1, and that anything not mentioned is recorded as "not commented". It asked twelve things:
+
+| Question | Answer | What follows |
+|---|---|---|
+| The table at 60 Hz and at 144 Hz | "approved 60 and 144" | Approved at both rates. Nothing is waived |
+| The five look corrections, before and after | "look ok" | All five stay |
+| Bats, plunger and drains: still the game approved before? | Not commented on its own | Stays |
+| Targets: does a hit feel solid? Is a visible shake missed? | Not commented | Stays |
+| Spinner at 60 Hz: turning or flickering? | Not commented | Stays |
+| Green arrows and blue ring | Not commented | Stays |
+| Cup: too hard to hit, or too often? Balls that roll over the hole | Not commented | Stays |
+| Hold of one second, and the eject to the left bat | Not commented | Stays |
+| Ticks, the three sounds of the cup, the warning from its start, loudness of the fanfare | Not commented | Stays |
+| The spinner stays lit after a ball save (R1-IN-07) | Not commented. The proposal was to keep it | Stays |
+| Orange targets do not react after a tilt (R1-IN-06) | Not commented. The proposal was to keep it | Stays |
+| The lamps before a game run once around the table | Not commented | Stays |
+| Did a ball stop or pass through something, did the picture stutter? | Not commented | No report of either |
+
+"Not commented" is not an approval of that one point. The user approved the table that has all of them in it, after they had been named one by one, and asked for no change.
+
+Look fixes: all stay
+
+Final verdict: approved at 60 and 144 Hz, "approved 60 and 144, look ok"
