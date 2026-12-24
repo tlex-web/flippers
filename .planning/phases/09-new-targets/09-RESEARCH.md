@@ -538,12 +538,14 @@ What the v1.1 research files say and what is true today:
 | A5 | File names and element ids are proposals | Patterns | None |
 | A6 | The lit time keeps running while the saucer holds the ball (1 of 6 s) | COMBO-01 | CONTEXT.md does not say. Pausing it is one line |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Does the user accept the saucer at y 4.65?** Known: the numbers above. Open: how often a catch interrupts play (about 0.9 per ball for the bot). Settle it at the first play session with a build of each place, before missions build on it.
-2. **Is the changed full plunge fine?** It ends on the same bat at the same time. The user should play it, not read about it.
-3. **Does the wall above the bank look right?** It is a new visible part of the approved table. For the UI contract.
-4. **Point balance.** In 400 bot balls, with the saucer at y 4.65, orbits gave 15% of all points (counted with a looser rule than the one proposed here), the lit spinner 6% and the bumpers 30%. Good enough to start; Phase 10 sets the scale.
+None blocks planning. Each has an owner; the first three wait for the user's own words and are answered by nobody else.
+
+1. **Does the user accept the saucer at y 4.65?** Known: the numbers above. Open: how often a catch interrupts play (about 0.9 per ball for the bot). Settle it at the first play session with a build of each place, before missions build on it. **RESOLVED for planning:** built at y 4.65 (D-13), the user decides at play session 1 (09-21).
+2. **Is the changed full plunge fine?** It ends on the same bat at the same time. The user should play it, not read about it. **RESOLVED for planning:** built with slope 0.21, fallback 0.32 (D-03), the user decides at play session 1 (09-21).
+3. **Does the wall above the bank look right?** It is a new visible part of the approved table. For the UI contract. **RESOLVED for planning:** drawn as cabinet wall (`09-UI-SPEC.md`, section 1), the user decides at play session 1 (09-21).
+4. **Point balance.** In 400 bot balls, with the saucer at y 4.65, orbits gave 15% of all points (counted with a looser rule than the one proposed here), the lit spinner 6% and the bumpers 30%. Good enough to start; Phase 10 sets the scale. **RESOLVED:** deferred to Phase 10.
 
 **What only the user can judge:** the place of the saucer, how a catch and the eject feel, the full plunge, whether a target hit feels solid, and the look of guide, slots and cup. At 60 and 144 Hz at the end (D-31).
 

@@ -39,26 +39,26 @@ created: "2026-12-24"
 
 ## Per-Task Verification Map
 
-Task IDs, plans and waves are filled in from the PLAN.md files.
+Task IDs (phase-plan-task), plans and waves come from the PLAN.md files.
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| from plan | | | D-27: replays bit-identical on `V11_TABLE_SPEC` and on the full table without guide and bank; replay table holds exactly the approved ids | — | N/A | integration | `npx vitest run src/harness/replay-v11.test.ts src/harness/approved-table.test.ts` | ✅ extend | ⬜ pending |
-| from plan | | | TARG-01 | — | `setElementEnabled` rejects unknown ids | unit, real table | `npx vitest run src/game/drop-bank.test.ts src/game/drop-bank.table.test.ts` | ❌ W0 | ⬜ pending |
-| from plan | | | TARG-01, D-03: holds 76 to 81 touch no target and reach the left bat first | — | N/A | integration | `npx vitest run src/harness/plunge-guide.test.ts` | ❌ W0 | ⬜ pending |
-| from plan | | | TARG-02 | — | The waiting reset never pushes a ball and always ends once the space is clear | unit, real table | `npx vitest run src/game/drop-bank.test.ts src/game/drop-bank.table.test.ts` | ❌ W0 | ⬜ pending |
-| from plan | | | COMBO-02 | — | N/A | unit | `npx vitest run src/game/drop-bank.test.ts` | ❌ W0 | ⬜ pending |
-| from plan | | | SPIN-01 | — | At most 12 turns per crossing | unit, integration | `npx vitest run src/game/spinner.test.ts` | ❌ W0 | ⬜ pending |
-| from plan | | | COMBO-01 | — | N/A | unit | `npx vitest run src/game/spinner.test.ts` | ❌ W0 | ⬜ pending |
-| from plan | | | SPIN-02 | — | N/A | integration | `npx vitest run src/sandbox/skill-shot-e2e.test.ts` | ✅ extend | ⬜ pending |
-| from plan | | | ORB-01 | — | One award per bat touch | unit, integration | `npx vitest run src/game/orbits.test.ts src/harness/pads.test.ts` | ❌ W0, ✅ extend | ⬜ pending |
-| from plan | | | SCOOP-01: capture and eject | — | `holdBall` and `releaseBall` reject non-finite values | integration | `npx vitest run src/harness/saucer.test.ts` | ❌ W0 | ⬜ pending |
-| from plan | | | SCOOP-01: held ball × tilt, nudge, start key, bats, save timer, grace | — | Every hold ends within a fixed number of steps | unit, integration | `npx vitest run src/game/saucer.test.ts src/sandbox/game-e2e.test.ts` | ❌ W0, ✅ extend | ⬜ pending |
-| from plan | | | D-20: ledger size equals balls on the table on every step | — | Fixed-size drain list | unit | `npx vitest run src/game/ball-ledger.test.ts src/sandbox/game.determinism.test.ts` | ❌ W0, ✅ extend | ⬜ pending |
-| from plan | | | Criterion 5: gaps, resting spots, traps in all 8 target states | — | N/A | integration | `npx vitest run src/harness/table-gaps.test.ts src/harness/trap-sweep.test.ts` | ✅ extend | ⬜ pending |
-| from plan | | | Criterion 5: soaks, drain bot, save post with targets up, down and switching; drain rate and direct share with the saucer | — | N/A | gate | `npm run soak` | ✅ extend | ⬜ pending |
-| from plan | | | D-25 | — | N/A | unit | `npx vitest run src/audio/voice-pool.test.ts` | ✅ extend | ⬜ pending |
-| from plan | | | D-24 | — | `textContent` only | unit | `npx vitest run src/ui/hud.test.ts` | ✅ extend | ⬜ pending |
+| 09-04-01, 09-04-02 | 04 | 4 | D-27: replays bit-identical on `V11_TABLE_SPEC` and on the full table without guide and bank; replay table holds exactly the approved ids | T-09-06, T-09-07 | N/A | integration | `npx vitest run src/harness/replay-v11.test.ts src/harness/approved-table.test.ts` | ✅ extend | ⬜ pending |
+| 09-09-01, 09-11-02 | 09, 11 | 9, 11 | TARG-01 | T-09-12, T-09-19 | `setElementEnabled` rejects unknown ids | unit, real table | `npx vitest run src/game/drop-bank.test.ts src/game/drop-bank.table.test.ts` | ❌ W0 | ⬜ pending |
+| 09-11-01 | 11 | 11 | TARG-01, D-03: holds 76 to 81 touch no target and reach the left bat first | T-09-14 | N/A | integration | `npx vitest run src/harness/plunge-guide.test.ts` | ❌ W0 | ⬜ pending |
+| 09-09-02, 09-11-02 | 09, 11 | 9, 11 | TARG-02 | T-09-18, T-09-19 | The waiting reset never pushes a ball and always ends once the space is clear | unit, real table | `npx vitest run src/game/drop-bank.test.ts src/game/drop-bank.table.test.ts` | ❌ W0 | ⬜ pending |
+| 09-09-03 | 09 | 9 | COMBO-02 | — | N/A | unit | `npx vitest run src/game/drop-bank.test.ts` | ❌ W0 | ⬜ pending |
+| 09-05-01, 09-07-02 | 05, 07 | 5, 7 | SPIN-01 | T-09-09 | At most 12 turns per crossing | unit, integration | `npx vitest run src/game/spinner.test.ts` | ❌ W0 | ⬜ pending |
+| 09-06-01, 09-17-01 | 06, 17 | 6, 17 | COMBO-01 | T-09-47 | N/A | unit | `npx vitest run src/game/spinner.test.ts` | ❌ W0 | ⬜ pending |
+| 09-05-02, 09-07-02 | 05, 07 | 5, 7 | SPIN-02 | — | N/A | integration | `npx vitest run src/sandbox/skill-shot-e2e.test.ts` | ✅ extend | ⬜ pending |
+| 09-06-02, 09-07-01 | 06, 07 | 6, 7 | ORB-01 | T-09-11, T-09-48 | One award per bat touch | unit, integration | `npx vitest run src/game/orbits.test.ts src/harness/orbit-shots.test.ts src/harness/pads.test.ts` | ❌ W0, ✅ extend | ⬜ pending |
+| 09-16-01, 09-18-01 | 16, 18 | 16, 18 | SCOOP-01: capture and eject | T-09-28, T-09-30 | `holdBall` and `releaseBall` reject non-finite values | integration | `npx vitest run src/harness/saucer.test.ts` | ❌ W0 | ⬜ pending |
+| 09-17-01, 09-17-02 | 17 | 17 | SCOOP-01: held ball × tilt, nudge, start key, bats, save timer, grace | T-09-27, T-09-53 | Every hold ends within a fixed number of steps | unit, integration | `npx vitest run src/game/saucer.test.ts src/game/saucer.table.test.ts src/sandbox/game-e2e.test.ts` | ❌ W0, ✅ extend | ⬜ pending |
+| 09-12-01 | 12 | 12 | D-20: ledger size equals balls on the table on every step | T-09-20, T-09-21 | Fixed-size drain list | unit | `npx vitest run src/game/ball-ledger.test.ts src/sandbox/game.determinism.test.ts` | ❌ W0, ✅ extend | ⬜ pending |
+| 09-13-02 | 13 | 13 | Criterion 5: gaps, resting spots, traps in all 8 target states | T-09-23 | N/A | integration | `npx vitest run src/harness/table-gaps.test.ts src/harness/trap-sweep.test.ts` | ✅ extend | ⬜ pending |
+| 09-13-01, 09-13-03, 09-18-02 | 13, 18 | 13, 18 | Criterion 5: soaks, drain bot, save post with targets up, down and switching; drain rate and direct share with the saucer | T-09-24, T-09-31 | N/A | gate | `npm run soak` | ✅ extend | ⬜ pending |
+| 09-02-01 | 02 | 2 | D-25 | T-09-03 | N/A | unit | `npx vitest run src/audio/voice-pool.test.ts` | ✅ extend | ⬜ pending |
+| 09-10-02, 09-15-01 | 10, 15 | 10, 15 | D-24 | T-09-17, T-09-25 | `textContent` only | unit | `npx vitest run src/ui/hud.test.ts` | ✅ extend | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 

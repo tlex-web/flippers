@@ -212,7 +212,86 @@ Plans:
     - UI-04: the highlight on the lit bar looks like a white streak along half its top edge. New in Phase 8 (older code, new shape).
     - UI-05: the white stars compete with the smaller ball, most of all in small windows. Older than Phase 8 (the stars); the smaller ball made it worse.
 
-**Plans**: TBD
+**Plans**: 25 plans in 25 waves
+
+They run one after the other: each is checked on the whole tree, so a half-finished file of a second plan would turn the check of the first one red.
+
+Plans:
+**Wave 1**
+- [ ] 09-01-PLAN.md — One shared composition for the game and all harnesses (07 IN-10) [wave 1]
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 09-02-PLAN.md — Sounds get a rank in the voice pool, so bumpers cannot cut off a fanfare [wave 2]
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 09-03-PLAN.md — Look findings UI-01 to UI-05, and a tool that takes before and after pictures [wave 3]
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 09-04-PLAN.md — The approved table gets a list of its own; the replays run on it and on the shipped table [wave 4]
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 09-05-PLAN.md — Spinner from the table to the score, unseen by the skill shot [wave 5]
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 09-06-PLAN.md — Inlanes light the spinner; orbit shots pay on both sides [wave 6]
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 09-07-PLAN.md — Spinner and orbits proven with aimed shots, 82 launches and the drain bot [wave 7]
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 09-08-PLAN.md — Look, tick and lamp of the spinner [wave 8]
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 09-09-PLAN.md — Rules of the drop bank: hit, clear, reset and sweep [wave 9]
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 09-10-PLAN.md — Look, sound and message of the orbit shots [wave 10]
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 09-11-PLAN.md — The bank and its guide wall on the shipped table, with a permanent plunge test [wave 11]
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 09-12-PLAN.md — The one-ball ledger, and 06.2 WR-01, WR-03 and IN-02 [wave 12]
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 09-13-PLAN.md — All whole-table checks and soaks with the targets up, down and switching [wave 13]
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 09-14-PLAN.md — A target is seen, heard and felt, and slides into the wall [wave 14]
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 09-15-PLAN.md — Sounds and messages for clear, sweep and reset; a cue for a lost ball [wave 15]
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 09-16-PLAN.md — The saucer catches, holds, ejects and pays [wave 16]
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [ ] 09-17-PLAN.md — What the game does while a ball is held; no event can hang it [wave 17]
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [ ] 09-18-PLAN.md — What the saucer catches, where it ejects, and what it does to the length of a ball [wave 18]
+
+**Wave 19** *(blocked on Wave 18 completion)*
+- [ ] 09-19-PLAN.md — Look, sounds and lamp of the saucer [wave 19]
+
+**Wave 20** *(blocked on Wave 19 completion)*
+- [ ] 09-20-PLAN.md — All new parts in one picture: reduced motion, missing parts, frame cost [wave 20]
+
+**Wave 21** *(blocked on Wave 20 completion)*
+- [ ] 09-21-PLAN.md — Play session 1: place of the saucer, full plunge and guide wall (the user decides) [wave 21]
+
+**Wave 22** *(blocked on Wave 21 completion)*
+- [ ] 09-22-PLAN.md — What session 1 decided; a whole game with every new part; the recorder gets named sets [wave 22]
+
+**Wave 23** *(blocked on Wave 22 completion)*
+- [ ] 09-23-PLAN.md — Code review of the whole phase, and all ten failing controls once more [wave 23]
+
+**Wave 24** *(blocked on Wave 23 completion)*
+- [ ] 09-24-PLAN.md — Fixes for the review, every finding and handed-over row with an owner [wave 24]
+
+**Wave 25** *(blocked on Wave 24 completion)*
+- [ ] 09-25-PLAN.md — Play session 2 at 60 and 144 Hz (the user approves), recordings and close [wave 25]
+
 **UI hint**: yes
 
 ### Phase 10: Missions & Ranks
