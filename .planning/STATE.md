@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-20-PLAN.md
-last_updated: "2026-12-24T16:32:53.557Z"
+stopped_at: Completed 09-21-PLAN.md
+last_updated: "2026-12-24T20:20:32.080Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: f045663a8683b88e62696d238722e3b4c06bbc2e
+state_head: 60c9c2e63c72c8bfc0e136f363799534a725a5d6
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 46
+  completed_plans: 47
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 21 of 25
+Plan: 22 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -202,6 +202,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P18 | 62min | 3 tasks | 10 files |
 | Phase 09 P19 | 40min | 2 tasks | 34 files |
 | Phase 09 P20 | 95min | 2 tasks | 26 files |
+| Phase 09 P21 | 40min | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -333,6 +334,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-20: the cabinet's flash is baked at resize and no longer stroked in the frame, because it was the dearest mark of a frame (about 2 ms at pixel ratio 2)
 - [Phase 09]: 09-20: the saucer's warning has an attack of 0.12 s instead of 0.25 s, so it is at most 12 dB below its peak from 0.1 s on; the user judges it by ear in 09-21
 - [Phase 09]: 09-20: the limit of 6.9 ms at the 99th percentile is met at pixel ratio 1 (6.4 ms) and missed at 2 (8.0 ms), by the approved build as well (7.9 ms); the limit was not changed, the user judges 60 and 144 Hz in 09-25
+- [Phase 09]: 09-21: user decision, play session 1 ("A, plunge ok, wall ok"): the saucer stays at A (1.45, 4.60) with radius 0.08 m and an eject of 0.85 m/s; the changed full plunge (D-03) and the guide wall (D-01) are fine
+- [Phase 09]: 09-21: not commented in session 1, so not approved, and to be asked in session 2 (09-25): the catch, balls that roll over the hole, the hold, the eject, the three sounds of the cup with the warning tone, the loudness of the fanfare, the shake that cannot be seen
 
 ### Pending Todos
 
@@ -385,8 +388,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T16:32:52.007Z
-Stopped at: Completed 09-20-PLAN.md
+Last session: 2026-12-24T20:20:28.379Z
+Stopped at: Completed 09-21-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
