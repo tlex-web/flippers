@@ -1,0 +1,86 @@
+// The scenes that shots.mjs photographs. The file runs in the page of a copied commit,
+// so its imports are paths in that copy.
+//
+// It uses only names that exist at 3d5e29a, the build the user approved on 2026-12-24.
+// A scene that needs a later name says "from Phase 9 on" in a comment, sets
+// `later: true` and imports the name inside its own `frame`; it is drawn only when asked for.
+
+import { BALL_RADIUS_M } from "/src/physics/constants.ts";
+import { PlanckWorld } from "/src/physics/planck-world.ts";
+import { LAMP_SAVE } from "/src/render/lamps.ts";
+import { TableRenderer } from "/src/render/table-renderer.ts";
+import { computeView, tableBounds } from "/src/render/view-transform.ts";
+import { PLUNGER_REST } from "/src/table/spec.ts";
+
+const WIDE = [1440, 900];
+const NARROW = [345, 700];
+
+/** Named places for a ball (m). */
+const PLACES = {
+  /** On the plunger, out of the way of everything else. */
+  plunger: PLUNGER_REST,
+};
+
+/**
+ * One scene: the windows it is drawn for (CSS px), where the balls lie, which lamps are
+ * lit, and the age of the save's kick in fixed steps (-1 for none).
+ */
+const SCENES = {
+  "ui-01": { sizes: [WIDE, NARROW], balls: ["plunger"], lit: [LAMP_SAVE], postAge: 20 },
+};
+
+const layers = {
+  create(width, height) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    return { canvas, ctx: canvas.getContext("2d") };
+  },
+};
+
+/** Draw one frame of `scene` for a window of `width` x `height` on a canvas of its own. */
+async function draw(scene, width, height) {
+  const world = new PlanckWorld();
+  const canvas = document.createElement("canvas");
+  const renderer = new TableRenderer(canvas, canvas.getContext("2d"), layers, world);
+  renderer.resize(computeView(tableBounds(world.getElements()), width, height, 1));
+  renderer.draw({
+    balls: scene.balls.map((name, id) => {
+      const place = PLACES[name];
+      if (!place) throw new Error(`no place "${name}"`);
+      return { id, ...place, vx: 0, vy: 0, radius: BALL_RADIUS_M, angle: 0 };
+    }),
+    flipperAngles: world.getFlippers().map((f) => f.angle),
+    plungerCharge: 0,
+    lamps: {
+      level: (lamp) => (scene.lit.includes(lamp) ? 1 : 0),
+      postAge: () => scene.postAge ?? -1,
+    },
+    flash: null,
+    alpha: 0,
+    ...(await scene.frame?.(world)),
+  });
+  return new Promise((done) => canvas.toBlob(done, "image/png"));
+}
+
+const query = new URLSearchParams(location.search);
+const to = query.get("to");
+const asked = query.get("scenes").split(",").filter(Boolean);
+const names = [];
+const problems = [];
+for (const name of asked.length > 0
+  ? asked
+  : Object.keys(SCENES).filter((n) => !SCENES[n].later)) {
+  try {
+    const scene = SCENES[name];
+    if (!scene) throw new Error("there is no such scene");
+    for (const [width, height] of scene.sizes) {
+      const picture = `${name}-${width}x${height}`;
+      names.push(picture);
+      await fetch(to + picture, { method: "POST", body: await draw(scene, width, height) });
+    }
+  } catch (error) {
+    problems.push(`${name}: ${error.message}`);
+  }
+}
+await fetch(`${to}report`, { method: "POST", body: JSON.stringify({ names, problems }) });
