@@ -14,11 +14,14 @@ import { PLUNGER_REST } from "/src/table/spec.ts";
 
 const WIDE = [1440, 900];
 const NARROW = [345, 700];
+const LOW = [812, 375];
 
 /** Named places for a ball (m). */
 const PLACES = {
   /** On the plunger, out of the way of everything else. */
   plunger: PLUNGER_REST,
+  /** In the open field between the slings, with nothing but stars around it. */
+  field: { x: 1.45, y: 4.45 },
 };
 
 /**
@@ -27,6 +30,10 @@ const PLACES = {
  */
 const SCENES = {
   "ui-01": { sizes: [WIDE, NARROW], balls: ["plunger"], lit: [LAMP_SAVE], postAge: 20 },
+  "ui-02": { sizes: [WIDE, NARROW], balls: ["plunger"], lit: [] },
+  "ui-03": { sizes: [WIDE, NARROW], balls: ["plunger"], lit: [LAMP_SAVE] },
+  "ui-04": { sizes: [WIDE, NARROW], balls: ["plunger"], lit: [LAMP_SAVE] },
+  "ui-05": { sizes: [WIDE, NARROW, LOW], balls: ["field"], lit: [] },
 };
 
 const layers = {
