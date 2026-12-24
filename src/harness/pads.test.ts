@@ -323,7 +323,8 @@ describe("the standing bank and its guide", () => {
       expect(held, `resting spots on bank or guide, bats ${pose}`).toEqual([]);
     }
 
-    const seed = 1;
+    // A seed of its own: trap-sweep.test.ts plays 1 to 3 over the same region (R1-IN-16).
+    const seed = 4;
     const r = trapSweep({
       table: TABLE_SPEC,
       ballRadius: BALL_RADIUS_M,
