@@ -253,8 +253,10 @@ describe("the recording sets", () => {
     expect(() => openRecordingSet("v1.1")).toThrow(/"v1\.1" is closed.*Open sets: /);
   });
 
-  it("v1.1-targets plays the table that ships, with the full-table game", () => {
-    const { folder, table, scenarios } = set("v1.1-targets");
+  it("v1.1-targets is closed and holds the seven replays of the full table", () => {
+    const { closed, folder, table, scenarios } = set("v1.1-targets");
+    expect(closed).toBe(true);
+    expect(() => openRecordingSet("v1.1-targets")).toThrow(/"v1\.1-targets" is closed/);
     expect(folder).toBe("src/harness/recordings/v1.1-targets");
     expect(table).toBe(TABLE_SPEC);
     expect(scenarios).toEqual([
@@ -266,6 +268,11 @@ describe("the recording sets", () => {
       "soak-cases",
       "full-table",
     ]);
+  });
+
+  it("none is open: what is stored was approved by the user", () => {
+    expect(RECORDING_SETS.filter((s) => !s.closed)).toEqual([]);
+    expect(() => openRecordingSet(undefined)).toThrow(/Open sets: none/);
   });
 
   it("each has a name and a folder of its own, and names only scenarios that exist", () => {

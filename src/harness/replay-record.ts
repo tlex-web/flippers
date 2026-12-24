@@ -59,12 +59,15 @@ export interface RecordingSet {
 /**
  * Every set the recorder knows (09 D-28).
  *
- * `v1.1` is the table the user approved on 2026-12-24, before the new targets. It is closed
- * in code, so that no later run can write there by mistake (T-09-38).
+ * Both are closed in code, so that no later run can write there by mistake (T-09-38). A new
+ * set is added open, recorded once after the user has approved its table, and closed with
+ * the commit that stores it.
  *
- * `v1.1-targets` is the table that ships, with every part and rule of Phase 9. It leaves
- * out the proof box and the v1.0 pocket (`ball-search`), which do not depend on them. Record
- * it once, after the user has approved the full table, and close it with that commit.
+ * `v1.1` is the table the user approved on 2026-12-24, before the new targets.
+ *
+ * `v1.1-targets` is the full table the user approved the same day (session 2 of Phase 9),
+ * with every part and rule of Phase 9. It leaves out the proof box and the v1.0 pocket
+ * (`ball-search`), which do not depend on them. `replay-targets.test.ts` plays it.
  */
 export const RECORDING_SETS: readonly RecordingSet[] = [
   {
@@ -87,7 +90,7 @@ export const RECORDING_SETS: readonly RecordingSet[] = [
   {
     name: "v1.1-targets",
     folder: "src/harness/recordings/v1.1-targets",
-    closed: false,
+    closed: true,
     table: TABLE_SPEC,
     scenarios: [
       "game",

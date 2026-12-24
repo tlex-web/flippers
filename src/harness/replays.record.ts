@@ -40,7 +40,7 @@ import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
  * folder must lie outside the repo, so a trial can never leave a recording here. Links are
  * followed before that is checked. A trial may play a changed tree, and its files say so:
  *
- *   REPLAY_SET=v1.1-targets REPLAY_TRIAL_FOLDER=<folder> npm run record:replays
+ *   REPLAY_SET=<set> REPLAY_TRIAL_FOLDER=<folder> npm run record:replays
  *
  * The v1.0 set in `recordings/v1.0` is never written by this file. To replay it,
  * check out commit ec3f8e2 with its own packages (`npm ci`) and run its
