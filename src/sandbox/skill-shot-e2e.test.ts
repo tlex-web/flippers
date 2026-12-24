@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { isRestingInZone, type PlungerController } from "../control/plunger-controller";
 import type { GameSession } from "../game/game-session";
 import type { ReactiveElements, RuleHooks } from "../game/reactive-elements";
+import type { TableTargets } from "../game/table-targets";
 import {
   PLUNGER_HINT_SETTLE_STEPS,
   ROLLOVER_POINTS,
@@ -18,13 +19,17 @@ import { PlungerInput } from "../input/plunger-input";
 import {
   BALL_RADIUS_M,
   FIXED_DT,
+  PLUNGER_AXIS,
   PLUNGER_CHARGE_RATE,
   PLUNGER_MAX_CHARGE,
+  PLUNGER_MAX_SPEED,
+  PLUNGER_MIN_SPEED,
+  ballMass,
 } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState, CollisionEvent } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { PLUNGER_ZONE, TABLE_SPEC, V11_TABLE_SPEC, type TableSpec } from "../table/spec";
+import { CHUTE_X, PLUNGER_ZONE, TABLE_SPEC, V11_TABLE_SPEC, type TableSpec } from "../table/spec";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
 // this file alone gets 30 s (05-REVIEW IN-07; the fast suites keep the default).
@@ -92,6 +97,7 @@ interface Game {
   readonly world: PlanckWorld;
   readonly session: GameSession;
   readonly reactive: ReactiveElements;
+  readonly targets: TableTargets;
   readonly plunger: PlungerController;
   readonly plungerInput: PlungerInput;
   readonly gameInput: GameInput;
@@ -120,10 +126,13 @@ function makeGame({ table = TABLE_SPEC, hooksFor }: GameSetup = {}): Game {
   const input = new FlipperInput();
   const plungerInput = new PlungerInput();
   const gameInput = new GameInput();
-  const { plunger, router, session, reactive, beforeStep, afterStep } = composeGame(world, {
-    isHeld: (side) => input.isHeld(side),
-    ...(hooksFor && { hooksFor }),
-  });
+  const { plunger, router, session, reactive, targets, beforeStep, afterStep } = composeGame(
+    world,
+    {
+      isHeld: (side) => input.isHeld(side),
+      ...(hooksFor && { hooksFor }),
+    },
+  );
 
   const loop = new FixedStepLoop(world);
 
@@ -148,6 +157,7 @@ function makeGame({ table = TABLE_SPEC, hooksFor }: GameSetup = {}): Game {
     world,
     session,
     reactive,
+    targets,
     plunger,
     plungerInput,
     gameInput,
@@ -375,6 +385,79 @@ describe("the skill shot does not see the spinner and the orbit lines (SPIN-02, 
     expect(LONGEST_HOLD_STEPS).toBe(81);
     expect(decided).toBeGreaterThan(0);
     expect(spun.length).toBeGreaterThan(0);
+  });
+});
+
+/** One launch, followed until its ball is back on the plunger or meets a scoring switch. */
+interface SpinRun {
+  readonly charge: number;
+  /** Whether the whole ball was ever left of the chute wall (the ball save's test). */
+  readonly cleared: boolean;
+  readonly back: boolean;
+  /** Full turns of the plate, and how many of them scored. */
+  readonly turns: number;
+  readonly paid: number;
+  readonly score: number;
+}
+
+/** Launch at `charge` (0 to 1), as the plunger would, but at any strength in between too. */
+function launchAt(charge: number): SpinRun {
+  let paid = 0;
+  const g = makeGame({
+    hooksFor: (session) => ({
+      onSwitch: (kind, id, bank) => {
+        if (kind === "spinner") paid++;
+        session.onSwitch(kind, id, bank);
+      },
+      trySave: (via) => session.trySave(via),
+    }),
+  });
+  pressEnter(g);
+  runSteps(g, ANCHOR_SETTLE_STEPS);
+  const ball = g.ball();
+  const speed = PLUNGER_MIN_SPEED + (PLUNGER_MAX_SPEED - PLUNGER_MIN_SPEED) * charge;
+  g.world.applyImpulse(ball.id, 0, PLUNGER_AXIS.y * speed * ballMass(ball.radius));
+  g.watchSwitches();
+  let cleared = false;
+  let back = false;
+  for (let i = 0; i < SWITCH_CAP_STEPS && !back && g.firstSwitch() === null; i++) {
+    runSteps(g, 1);
+    if (ball.x + ball.radius < CHUTE_X) cleared = true;
+    back = isRestingInZone(ball, PLUNGER_ZONE);
+  }
+  const score = g.session.getScore();
+  // The plate may still turn when the ball meets its first switch: 2.1 s at the most.
+  for (let i = 0; i < SWITCH_CAP_STEPS && g.targets.isSpinnerMoving(); i++) runSteps(g, 1);
+  return { charge, cleared, back, turns: g.targets.getSpinCount(), paid, score };
+}
+
+describe("a launch earns spinner points only in the field (09-07)", () => {
+  /** Charge per step of holding the plunger. */
+  const CHARGE_STEP = PLUNGER_CHARGE_RATE * FIXED_DT;
+  const STRENGTHS = [
+    // What a player can do: 0 to 80 steps, and longer is the same as 80.
+    ...Array.from({ length: LONGEST_HOLD_STEPS + 1 }, (_, n) => Math.min(1, n * CHARGE_STEP)),
+    // 321 strengths over the whole range.
+    ...Array.from({ length: 321 }, (_, i) => i / 320),
+    // 81 more between 50 and 52 steps, where the ball just gets over the chute wall or not.
+    ...Array.from({ length: 81 }, (_, i) => (50 + i / 40) * CHARGE_STEP),
+  ];
+
+  it("one that comes back to the plunger earns nothing, and one into the field every turn", () => {
+    const runs = STRENGTHS.map(launchAt);
+    const fellBack = runs.filter((r) => r.back && !r.cleared);
+    const turnedAndFellBack = fellBack.filter((r) => r.turns > 0);
+    const spunIntoField = runs.filter((r) => r.cleared && r.turns > 0);
+    console.log(
+      `[lanes] ball=${BALL_RADIUS_M}: ${runs.length} launches, ${fellBack.length} fell back, ` +
+        `${turnedAndFellBack.length} of them turned the spinner, ` +
+        `${spunIntoField.length} turned it on the way into the field`,
+    );
+    // Not empty: both kinds are there.
+    expect(turnedAndFellBack.length).toBeGreaterThan(0);
+    expect(spunIntoField.length).toBeGreaterThan(0);
+    expect(fellBack.filter((r) => r.paid > 0 || r.score > 0)).toEqual([]);
+    expect(spunIntoField.filter((r) => r.paid !== r.turns)).toEqual([]);
   });
 });
 

@@ -527,6 +527,103 @@ describe("TableTargets: orbit shots (09-06, ORB-01, D-11)", () => {
   });
 });
 
+describe("TableTargets: the launch chute (09-07)", () => {
+  /** On the plunger. */
+  const PLUNGER = [3.05, 6.3] as const;
+  /** Over the open top of the chute, right of its wall and above it. */
+  const OVER_THE_TOP = [3.0, 1.8] as const;
+
+  /** A ball that comes up from the plunger and goes down over the line at x 2.94, 2.8 m/s. */
+  function launched() {
+    const rig = makeRig();
+    for (const [x, y] of [PLUNGER, [3.05, 2.5], [3.05, 1.0], [2.94, 1.55], [2.94, 1.65]] as const) {
+      rig.place(x, y, 0, 2.8);
+      rig.targets.service();
+    }
+    rig.place(...OVER_THE_TOP, 0, 2.8);
+    return rig;
+  }
+
+  it("a launch that falls back into the chute pays none of its turns, then or later", () => {
+    const rig = launched();
+    rig.run(60); // long enough for a turn before the ball falls back
+    expect(rig.targets.getSpinCount()).toBeGreaterThan(0);
+    expect(rig.log).toEqual([]);
+    rig.place(...PLUNGER, 0, 0);
+    rig.run(TO_REST);
+    expect(rig.targets.getSpinCount()).toBe(2);
+    rig.place(2.5, 2.5, 0, 2.8);
+    rig.run(TO_REST);
+    expect(rig.log).toEqual([]);
+  });
+
+  it("a launch into the field pays every turn, those from before it was clear of the chute too", () => {
+    const rig = launched();
+    rig.run(60);
+    expect(rig.targets.getSpinCount()).toBe(1);
+    expect(rig.log).toEqual([]);
+    rig.place(2.7, 2.0, 0, 2.8);
+    rig.run(1);
+    const PAID = [
+      ["award", SPINNER_POINTS],
+      ["switch", "spinner", 730, false],
+      ["spin", 730, expect.any(Number), false],
+    ];
+    expect(rig.log).toEqual(PAID);
+    expect(rig.log[2]?.[2]).toBeGreaterThan(0);
+    rig.run(TO_REST);
+    expect(rig.targets.getSpinCount()).toBe(2);
+    expect(rig.log).toEqual([...PAID, ...PAID]);
+  });
+
+  it("a launch that tilts before it is clear of the chute pays nothing", () => {
+    const rig = launched();
+    rig.run(60);
+    rig.gate.live = false;
+    rig.session.onTilt();
+    rig.place(2.7, 2.0, 0, 2.8);
+    rig.run(TO_REST);
+    expect(rig.log).toEqual([]);
+  });
+
+  it("a shot from the field keeps its turns when the ball then falls into the chute", () => {
+    const rig = makeRig();
+    rig.pass(7, true);
+    // Over the chute wall and down, without passing the line again.
+    rig.place(3.05, 1.55, 1, 0);
+    rig.run(1);
+    rig.place(...PLUNGER, 0, 0);
+    rig.run(TO_REST);
+    expect(rig.paid()).toBe(6);
+  });
+
+  it("no orbit would pay with the ball in the chute, nor after it, until a bat touches it", () => {
+    const rig = makeRig();
+    rig.touch("flipper");
+    rig.place(3.0, 2.0, 0, 3);
+    rig.run(1);
+    expect(rig.targets.isOrbitLit()).toBe(false);
+    rig.place(...PLUNGER, 0, 0);
+    rig.run(1);
+    expect(rig.targets.isOrbitLit()).toBe(false);
+    rig.orbit(LANE_X);
+    expect(rig.log).toEqual([]);
+    rig.touch("flipper");
+    rig.orbit(LANE_X);
+    expect(rig.log[0]).toEqual(["award", ORBIT_POINTS]);
+  });
+
+  it("a shot that drifts over the open top of the chute and comes back still pays", () => {
+    const rig = makeRig();
+    rig.touch("flipper");
+    rig.place(...OVER_THE_TOP, 0, -5);
+    rig.run(1);
+    expect(rig.targets.isOrbitLit()).toBe(true);
+    rig.orbit(2.85);
+    expect(rig.log[0]).toEqual(["award", ORBIT_POINTS]);
+  });
+});
+
 describe("TableTargets: while the game is not live", () => {
   it("a crossing does nothing, and none is made up when the game is live again", () => {
     const rig = makeRig();

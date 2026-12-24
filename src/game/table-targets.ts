@@ -14,6 +14,11 @@
  * plate that still turns when the table tilts goes on turning, but without points, switch
  * or feedback.
  *
+ * Launches (plan 09-07): the right lane is open above the chute wall, so a launch just too
+ * weak for the field crosses the spinner's line and falls back onto the plunger. Its turns
+ * wait until the whole ball is left of the chute wall, the test that starts the ball save,
+ * and are then paid at once. A ball that falls back into the chute gets none of them.
+ *
  * Lit spinner (plan 09-06, COMBO-01, D-10): either inlane lights it for
  * `SPINNER_LIT_STEPS`, and a turn then pays `SPINNER_LIT_POINTS`. A lost ball or a tilt
  * ends that at once. A ball that the ball save brings back is the same ball and keeps it.
@@ -21,7 +26,8 @@
  * Orbits (plan 09-06, ORB-01, D-11): a ball that goes up over the line of either orbit
  * lane pays `ORBIT_POINTS`, in the same order as a turn, if `Orbits` says so: after a bat
  * touch with no bumper or sling hit since, once per touch. The bats come from the
- * collision bus, the hits from the session. `isOrbitLit()` is the test the rule itself
+ * collision bus, the hits from the session. A ball in the chute has no bat touch any more
+ * (plan 09-07). `isOrbitLit()` is the test the rule itself
  * makes, so a lamp that reads it never lies.
  *
  * What the session knows reaches this class as `SessionTargets`: `composeGame` attaches
@@ -35,8 +41,9 @@
  */
 
 import type { CollisionRouter } from "../app/collision-router";
-import type { CollisionEvent, PhysicsWorld } from "../physics/types";
+import type { BallState, CollisionEvent, PhysicsWorld } from "../physics/types";
 import type { ResolvedElement } from "../table/resolve";
+import { CHUTE_TOP_Y, CHUTE_X } from "../table/spec";
 import { BallPaths, type LevelLine } from "./ball-paths";
 import type { SaveLampPhase } from "./ball-save";
 import type { SessionTargets } from "./game-session";
@@ -69,17 +76,33 @@ const NO_TARGET_FEEDBACK: TargetFeedback = Object.freeze({
   onOrbit(): void {},
 });
 
-/** One spinner of the table: its line and its plate. */
+/**
+ * What happens to the turns of a plate: paid as they come, kept until the launched ball is
+ * in the field, or lost because that ball fell back into the chute.
+ */
+type TurnsAre = "paid" | "kept" | "lost";
+
+/** One spinner of the table: its line, its plate, and whether its turns pay. */
 interface SpinnerRule {
   readonly id: number;
   readonly line: LevelLine;
   readonly plate: Spinner;
+  /** Set by the latest crossing, and by where that ball goes then. */
+  turnsAre: TurnsAre;
+  /** Turns kept so far, and the rate of the latest one (turns per second). */
+  keptTurns: number;
+  keptRate: number;
 }
 
 /** One orbit lane of the table: the line a shot has to pass going up. */
 interface OrbitRule {
   readonly id: number;
   readonly line: LevelLine;
+}
+
+/** Whether the ball is in the launch chute: right of its wall and below the wall's top. */
+function isInChute(ball: BallState): boolean {
+  return ball.x > CHUTE_X && ball.y > CHUTE_TOP_Y;
 }
 
 /** The level line of a spinner or orbit element. `resolve()` made sure that it is one. */
@@ -100,6 +123,8 @@ export class TableTargets implements SessionTargets {
   private readonly shownPlate: Spinner;
   private readonly orbitLanes: OrbitRule[] = [];
   private readonly orbits = new Orbits();
+  /** Whether the ball in play came out of the chute and is not yet clear of it. */
+  private launching = false;
   /** Step ends since the latest orbit award of the ball in play, or -1. */
   private orbitAge = -1;
 
@@ -120,7 +145,14 @@ export class TableTargets implements SessionTargets {
     this.feedback = feedback;
     for (const el of world.getElements()) {
       if (el.kind === "spinner") {
-        this.spinners.push({ id: el.id, line: lineOf(el), plate: new Spinner() });
+        this.spinners.push({
+          id: el.id,
+          line: lineOf(el),
+          plate: new Spinner(),
+          turnsAre: "paid",
+          keptTurns: 0,
+          keptRate: 0,
+        });
       } else if (el.kind === "orbit") {
         this.orbitLanes.push({ id: el.id, line: lineOf(el) });
       }
@@ -178,9 +210,46 @@ export class TableTargets implements SessionTargets {
     for (let i = 0; i < this.spinners.length; i++) this.spinners[i]?.plate.unlight();
   }
 
-  /** One fixed step: find the crossings, pay the orbits, turn the plates, pay the turns. */
+  /**
+   * Where a launch stands (plan 09-07). In the chute the bat touch is forgotten and kept
+   * turns are lost. Once the whole ball is left of the chute wall, kept turns are paid.
+   * Between the two, over the open top of the chute, nothing changes. Written for the one
+   * ball in play.
+   */
+  private followLaunch(balls: readonly BallState[]): void {
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i];
+      if (!b) continue;
+      if (isInChute(b)) {
+        this.launching = true;
+        this.orbits.reset();
+        this.settleKeptTurns("lost");
+      } else if (this.launching && b.x + b.radius < CHUTE_X) {
+        this.launching = false;
+        this.settleKeptTurns("paid");
+      }
+    }
+  }
+
+  /** Pay or drop the kept turns of every plate, and do the same with those still to come. */
+  private settleKeptTurns(as: "paid" | "lost"): void {
+    for (let i = 0; i < this.spinners.length; i++) {
+      const rule = this.spinners[i];
+      if (rule?.turnsAre !== "kept") continue;
+      const kept = as === "paid" ? rule.keptTurns : 0;
+      rule.turnsAre = as;
+      rule.keptTurns = 0;
+      for (let t = 0; t < kept; t++) this.paySpin(rule.id, rule.keptRate, rule.plate.isLit());
+    }
+  }
+
+  /**
+   * One fixed step: see where a launch stands, find the crossings, pay the orbits, turn the
+   * plates, pay the turns.
+   */
   service(): void {
     const balls = this.world.getBalls();
+    this.followLaunch(balls);
     if (this.orbitAge >= 0) this.orbitAge++;
     for (let i = 0; i < this.orbitLanes.length; i++) {
       const lane = this.orbitLanes[i];
@@ -198,13 +267,19 @@ export class TableTargets implements SessionTargets {
           const b = balls[j];
           if (!b || this.paths.crossed(b, rule.line) === "none") continue;
           rule.plate.cross(Math.hypot(b.vx, b.vy));
+          rule.turnsAre = this.launching ? "kept" : "paid";
         }
       }
       // Read before the step: the plate may stop in the same step as its last turn.
       const rate = rule.plate.getRate();
       const turns = rule.plate.step();
-      const lit = rule.plate.isLit();
-      for (let t = 0; t < turns; t++) this.paySpin(rule.id, rate, lit);
+      if (rule.turnsAre === "paid") {
+        const lit = rule.plate.isLit();
+        for (let t = 0; t < turns; t++) this.paySpin(rule.id, rate, lit);
+      } else if (rule.turnsAre === "kept" && turns > 0) {
+        rule.keptTurns += turns;
+        rule.keptRate = rate;
+      }
     }
     this.paths.update(balls);
   }
@@ -251,7 +326,7 @@ export class TableTargets implements SessionTargets {
     return this.shownPlate.lampPhase();
   }
 
-  /** Full turns of the plate so far, those after a tilt included. */
+  /** Full turns of the plate so far, those that did not pay included. */
   getSpinCount(): number {
     return this.shownPlate.getTurns();
   }

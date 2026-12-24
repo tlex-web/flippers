@@ -5,9 +5,9 @@
  * A pure module: no world, no clock, no random source. One flag for both lanes says "a bat
  * has touched the ball, and nothing after it ended that":
  * - `onBat()` sets it, however often the bats touch the ball;
- * - `onKick()` clears it: a registered bumper or sling hit. Launches held 58, 59, 63 and
- *   65 steps go up through the right lane off a bumper, and those are no shots;
- * - `reset()` clears it: a new ball, a re-serve, a tilt;
+ * - `onKick()` clears it: a registered bumper or sling hit. Launches held 58, 59 and 63
+ *   steps go up through a lane off a bumper, and those are no shots;
+ * - `reset()` clears it: a new ball, a re-serve, a tilt, a ball in the launch chute;
  * - `pass(id)`: the ball went up over the line of lane `id`. Returns whether that pays,
  *   and then clears the flag, so one bat touch pays at most once.
  *

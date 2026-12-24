@@ -476,9 +476,13 @@ describe.skipIf(BALL_RADIUS_M !== LAUNCH_BALL_RADIUS_M)(
     }
 
     // The launches that reach the line before any switch (09-RESEARCH, "1. Launches"). Hold
-    // 51 meets it at x 2.948, 2 mm inside its end, and drops back into the chute from there.
+    // 51 meets it at x 2.948 and drops back into the chute from there, so its turns do not
+    // pay (09-07).
+    it("hold 51: back to the plunger without a point, and the shot opens again", () => {
+      expect(launch(51)).toEqual({ spins: [], then: "plunger", endPhase: "rotating" });
+    });
+
     it.each([
-      [51, "plunger", "rotating"],
       [52, "lane", "off"],
       [53, "lane", "off"],
       [54, "slingshot", "off"],
@@ -490,7 +494,7 @@ describe.skipIf(BALL_RADIUS_M !== LAUNCH_BALL_RADIUS_M)(
       expect(run.spins).toEqual(
         run.spins.map((_, n) => ({ score: SPINNER_POINTS * (n + 1), skillPhase: "frozen" })),
       );
-      // The first real switch still ends the shot, and a ball that falls back reopens it.
+      // The first real switch still ends the shot.
       expect(run.then).toBe(then);
       expect(run.endPhase).toBe(endPhase);
     });

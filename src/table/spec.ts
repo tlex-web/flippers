@@ -315,7 +315,7 @@ const CHUTE_LANE_M = 2 * BALL_RADIUS_M + 0.1;
 export const WIDTH_M = CHUTE_X + CHUTE_LANE_M;
 
 /** Top of the chute's inner wall (y): where a launched ball enters the field. */
-const CHUTE_TOP_Y = 1.9;
+export const CHUTE_TOP_Y = 1.9;
 
 /**
  * Drain line (y). The drain sensor (id 600) lies on this line between the
@@ -677,6 +677,10 @@ export const V11_TABLE_SPEC: TableSpec = [
  * Right end (x) of the line across the right orbit lane. It runs 0.05 m past the chute
  * wall, because the lane is open there and shots drift over it. A ball in the chute runs
  * at x 3.05 and never meets the line (09-RESEARCH, "Numbers to plan with").
+ *
+ * A launch that is just too weak meets the spinner's line on its way back to the plunger, at
+ * x 2.917 and up. No shorter line helps: shots that complete the orbit cross there up to
+ * x 2.930. So the line stays, and `TableTargets` does not pay such a launch (09-07).
  */
 const RIGHT_LANE_LINE_END_X = 2.95;
 
