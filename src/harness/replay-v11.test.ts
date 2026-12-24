@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { BALL_RADIUS_M } from "../physics/constants";
+import { reportActivity } from "./activity";
 import { V11_META, compareRecording, decodeRecording, describeDifference } from "./replay-record";
 import { REPLAY_SCENARIOS } from "./replay-scenarios";
 
@@ -63,15 +64,23 @@ if (otherRadius) {
 describe.skipIf(otherRadius)(
   `replays equal the approved table bit for bit (skipped unless the ball radius is ${RECORDED_RADIUS_M} m)`,
   () => {
+    const compared = { replays: 0, rows: 0 };
+
+    // The printed ball is the table's. Some scenarios play others (`balls`).
+    afterAll(() => reportActivity("replay-v11", compared, ["replays", "rows"]));
+
     for (const scenario of REPLAY_SCENARIOS) {
       for (const hz of scenario.cadences) {
         it(`${scenario.name} at ${hz} Hz`, () => {
           const text = RECORDINGS[fileOf(scenario.name)];
           if (text === undefined) throw new Error(`no v1.1 recording of ${scenario.name}`);
-          const diff = compareRecording(decodeRecording(text), {
+          const recording = decodeRecording(text);
+          const diff = compareRecording(recording, {
             columns: scenario.columns,
             rows: scenario.run(1000 / hz),
           });
+          compared.replays++;
+          compared.rows += recording.rows.length;
           if (diff) expect.fail(describeDifference(scenario.name, hz, diff));
         });
       }

@@ -132,6 +132,7 @@ const CHECKS = {
       "table-gaps",
       "trap-sweep",
       "pads",
+      "replay-v11",
     ],
     goals: GOALS,
   },
