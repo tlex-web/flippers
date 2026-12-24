@@ -198,7 +198,8 @@ export function playScriptedGame(
       const role = session.getBallRole(b.id);
       if (role === "plunger") sawPlungerBall = true;
       else if (role === "inPlay") sawBallInPlay = true;
-      else countMismatches++;
+      // A ball in the cup is tracked too. Today's script catches none with the 0.10 m ball.
+      else if (role === null) countMismatches++;
     }
   }
 
