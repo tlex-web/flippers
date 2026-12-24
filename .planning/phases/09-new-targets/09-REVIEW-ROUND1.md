@@ -215,7 +215,7 @@ All ten of 09-VALIDATION.md, run on 2026-12-24 on the code of `8c70267`: `npx vi
 | # | Control | File | Number of this run | Fails for the reason it names |
 |---|---|---|---|---|
 | 1 | Guide with slope 0.40 | `src/harness/plunge-guide.test.ts` | 6 of 6 holds (76 to 81) drain after 2.47 to 2.63 s, no bat among the contacts | yes |
-| 2 | No guide | same | 6 of 6 holds hit the bank. The test passed; its speed was not printed in the lines looked at | yes |
+| 2 | No guide | same | 6 of 6 holds hit target 720 first, at 4.24 m/s or more (limit 4) | yes |
 | 3 | `setSensor(true)` instead of the filter | `src/physics/element-switch.test.ts` | 200 steps in the air, height unchanged | yes |
 | 4 | Test at the end of the step | `src/harness/saucer.test.ts` | 9 of 562 on-line shots missed | yes |
 | 5 | Eject at 1.0 m/s from (1.45, 4.35) | same | 4 of 121 drain without a bat, 117 reach the left one | yes |
