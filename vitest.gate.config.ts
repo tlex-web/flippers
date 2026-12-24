@@ -9,6 +9,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.gate.test.ts"],
+    // Three quarters of the cores: 12 of 16, so that the computer stays usable (09-24). The
+    // slowest gates are split over more files than that, by balls and by table.
+    maxWorkers: "75%",
     // The agent reporter hides what passing tests print, and each gate prints
     // how much it checked ([activity], src/harness/activity.ts).
     reporters: ["default"],

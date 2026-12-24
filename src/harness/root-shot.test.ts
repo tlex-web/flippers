@@ -2,16 +2,16 @@ import { describe, it, expect, vi } from "vitest";
 
 import { DEFAULT_BALL_RADIUS_M } from "../physics/ball-radius";
 import { BALL_RADIUS_M } from "../physics/constants";
-import type { Vec2 } from "../physics/types";
-import { TABLE_SPEC, mirrorPath } from "../table/spec";
+import { TABLE_SPEC } from "../table/spec";
 import type { TableSpec } from "../table/spec";
 import { reportActivity } from "./activity";
 import {
-  BLIND_SPEC,
   CLEAR_Y,
   D_MAX,
   D_MIN,
+  MIN_KEPT_INLANE,
   WINDOW_STEPS,
+  keptCounts,
   probeRootShots,
   rootShares,
   share,
@@ -53,7 +53,8 @@ vi.setConfig({ testTimeout: 60_000 });
  * the gate can see a deflection at all. A liveness floor (MIN_KEPT_INLANE kept
  * inlane flips per bat) stops the gate passing blind: the no-sling control must
  * clear every kept flip and meet the floor, and a walled-off inlane must fall
- * below it, so a probe whose drop never reaches the bat is seen.
+ * below it, so a probe whose drop never reaches the bat is seen. The pre-trim sling and the
+ * walled-off inlane are in `root-shot-controls.test.ts`, which runs beside this file (09-24).
  */
 
 /** The share of root flips that must clear their slingshot (BALL-02). Exactly half passes. */
@@ -61,31 +62,6 @@ const MIN_ROOT_SHARE = 0.5;
 /** The measured cross-shot ceiling at t = 0.28 (06.3-RESEARCH); exceeding it is a regression (D-13). */
 const MAX_OPP_CONTACTS = 30;
 const MAX_OPP_DOWN = 2;
-/**
- * Kept inlane flips per bat below which the probe counts as blind. The refit
- * tables measured in 08-07 keep 10 to 13, depending on the feel, and a walled-off
- * inlane keeps 0. The floor only has to tell those two apart. At 11 it would fail
- * for a steeper table, not for a blind probe.
- */
-const MIN_KEPT_INLANE = 6;
-
-/**
- * HEAD 96ef60c's left sling, before the 06.3 trim, kept so the RED control
- * never loses its teeth.
- */
-const PRE_TRIM_LEFT_SLING: readonly Vec2[] = [
-  { x: 0.86, y: 3.85 },
-  { x: 0.86, y: 4.6 },
-  { x: 1.16, y: 4.75 },
-];
-
-/** TABLE_SPEC with slings 300/301 put back on the pre-trim geometry (kickFace 2 inherited). */
-const PRE_TRIM_SPEC: TableSpec = TABLE_SPEC.map((e) => {
-  if (e.kind !== "slingshot") return e;
-  if (e.id === 300) return { ...e, path: PRE_TRIM_LEFT_SLING };
-  if (e.id === 301) return { ...e, path: mirrorPath(PRE_TRIM_LEFT_SLING) };
-  return e;
-});
 
 /** Run the probe on `table` with the build's ball, on the first call only. */
 function once(table: TableSpec, opts?: { readonly rest: boolean }): () => RootShotReport {
@@ -123,15 +99,10 @@ function expectGoal(
   expect(ok, line + note).toBe(true);
 }
 
-/** Kept inlane flips per bat, for `reportActivity`. */
-function keptCounts(r: RootShotReport): { keptLeft: number; keptRight: number } {
-  return { keptLeft: r.kept[0], keptRight: r.kept[1] };
-}
-
 describe(`mid-bat-to-tip shots (d in [${D_MIN}, ${D_MAX}]) never meet their own sling first (06.3 D-04/D-13; FLIP-02, ELEM-02, TBL-01)`, () => {
   it(`no kept flip off either bat (d in [${D_MIN}, ${D_MAX}]) has its own sling as its first sling contact, and an uncontacted flip reaches y <= ${CLEAR_Y} going up within ${WINDOW_STEPS} steps`, () => {
     const r = onTable();
-    console.info(`[root-shot] TABLE_SPEC ${tableShares()}; ${r.summary}`);
+    console.info(`[root-shot] TABLE_SPEC ${rootShares(r)}; ${r.summary}`);
     expect(r.failures, `${r.summary}\n${r.failures.join("\n")}`).toEqual([]);
     expect(r.gated).toBeGreaterThan(0);
     expect(r.kept[0], r.summary).toBeGreaterThanOrEqual(MIN_KEPT_INLANE);
@@ -149,13 +120,6 @@ describe(`mid-bat-to-tip shots (d in [${D_MIN}, ${D_MAX}]) never meet their own 
     );
   });
 
-  it("RED control: the pre-trim sling (corner (1.16, 4.75)) fails the own-sling gate", () => {
-    const r = probeRootShots(PRE_TRIM_SPEC, BALL_RADIUS_M);
-    console.info(`[root-shot] PRE_TRIM_SPEC ${rootShares(r)}; ${r.summary}`);
-    expect(r.own, r.summary).toBeGreaterThan(0);
-    reportActivity("root-shot/pre-trim", { ...keptCounts(r), failures: r.own }, ["failures"]);
-  });
-
   it(`control: with no slings every kept flip clears and the inlane sweep keeps at least ${MIN_KEPT_INLANE} flips per bat`, () => {
     const r = onNoSlings();
     console.info(`[root-shot] NO_SLING_SPEC ${rootShares(r)}; ${r.summary}`);
@@ -165,17 +129,6 @@ describe(`mid-bat-to-tip shots (d in [${D_MIN}, ${D_MAX}]) never meet their own 
     expect(r.kept[0], r.summary).toBeGreaterThanOrEqual(MIN_KEPT_INLANE);
     expect(r.kept[1], r.summary).toBeGreaterThanOrEqual(MIN_KEPT_INLANE);
     reportActivity("root-shot/no-sling", keptCounts(r), ["keptLeft", "keptRight"]);
-  });
-
-  it(`RED control: a walled-off inlane keeps fewer than ${MIN_KEPT_INLANE} inlane flips per bat, so liveness fails`, () => {
-    const r = probeRootShots(BLIND_SPEC, BALL_RADIUS_M, { rest: false });
-    console.info(`[root-shot] BLIND_SPEC ${rootShares(r)}; ${r.summary}`);
-    expect(r.kept[0], r.summary).toBeLessThan(MIN_KEPT_INLANE);
-    expect(r.kept[1], r.summary).toBeLessThan(MIN_KEPT_INLANE);
-    // Inlane flips tried that missed the band: with none tried, liveness would
-    // "fail" without testing anything.
-    const missed = r.offTip[0] + r.offTip[1] + r.rootTotal;
-    reportActivity("root-shot/blind", { ...keptCounts(r), failures: missed }, ["failures"]);
   });
 });
 

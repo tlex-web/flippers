@@ -152,6 +152,14 @@ export const D_MAX = 0.45;
  * sling would count as clear.
  */
 export const CLEAR_Y = 3.85;
+/**
+ * Kept inlane flips per bat below which the probe counts as blind. The refit
+ * tables measured in 08-07 keep 10 to 13, depending on the feel, and a walled-off
+ * inlane keeps 0. The floor only has to tell those two apart. At 11 it would fail
+ * for a steeper table, not for a blind probe.
+ */
+export const MIN_KEPT_INLANE = 6;
+
 /** Steps a raised flip has to reach CLEAR_Y. */
 export const WINDOW_STEPS = 60;
 /** Rest-grid contact points along the bat (D-04). */
@@ -314,6 +322,11 @@ export interface RootShotReport {
 /** "10/142 = 7%", or "0/0" when there is nothing to divide. */
 export function share(part: number, total: number): string {
   return total > 0 ? `${part}/${total} = ${Math.round((100 * part) / total)}%` : `${part}/${total}`;
+}
+
+/** Kept inlane flips per bat, for `reportActivity`. */
+export function keptCounts(r: RootShotReport): { keptLeft: number; keptRight: number } {
+  return { keptLeft: r.kept[0], keptRight: r.kept[1] };
 }
 
 /** The root flips of `r`: the share as BALL-02 defines it, and the one with the ball on the bat. */

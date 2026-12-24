@@ -52,9 +52,18 @@ const SIZE_FILES = [
   "src/harness/table-gaps.test.ts",
   "src/harness/trap-sweep.test.ts",
   "src/harness/root-shot.test.ts",
+  "src/harness/root-shot-controls.test.ts",
   "src/harness/sling-pinch.test.ts",
   "src/harness/pads.test.ts",
   "src/table/table-world.test.ts",
+];
+
+/** The parts of the root-shot probe, which are played in two files (09-24). */
+const ROOT_SHOT_PARTS = [
+  "root-shot/table",
+  "root-shot/no-sling",
+  "root-shot/pre-trim",
+  "root-shot/blind",
 ];
 
 /** The goals that the root-shot probe judges, one `[target]` line each. */
@@ -64,7 +73,8 @@ const GOALS = ["root-share", "cross-shots"];
  * Each check is Node running the tool's own entry file, with no shell, so it
  * behaves the same in Git Bash and PowerShell. `vitest: true` applies the two
  * extra rules of `vitestProblems`; `activity` names who must report activity, and
- * `goals` which goals must be judged.
+ * `goals` which goals must be judged. A name with a `/` is a full label. The gates that are
+ * played in parts name each part, so one that is missing is noticed (09-24).
  * `mode` is the Vite mode the tool runs in, which decides the env files it reads.
  * `optional` is the switch that adds the check; `ballRadius` is the ball it plays.
  */
@@ -84,11 +94,18 @@ const CHECKS = {
       "flipper-tunnel",
       "reactive-table-soak",
       "reactive-table-soak-down",
-      "drain-bot",
-      "save-post",
-      "bank-down",
-      "saucer-bot",
-      "saucer-bot-down",
+      "drain-bot/a",
+      "drain-bot/b",
+      "save-post/a",
+      "save-post/b",
+      "bank-down/a-drain-bot",
+      "bank-down/b-drain-bot",
+      "bank-down/a-save-post",
+      "bank-down/b-save-post",
+      "saucer-bot/a",
+      "saucer-bot/b",
+      "saucer-bot-down/a",
+      "saucer-bot-down/b",
     ],
   },
   build: {
@@ -112,7 +129,14 @@ const CHECKS = {
         vitest: true,
         mode: "test",
         args: [...VITEST, "--maxWorkers=4", ...SIZE_FILES],
-        activity: ["ball-size", "table-gaps", "trap-sweep", "root-shot", "sling-pinch", "pads"],
+        activity: [
+          "ball-size",
+          "table-gaps",
+          "trap-sweep",
+          ...ROOT_SHOT_PARTS,
+          "sling-pinch",
+          "pads",
+        ],
         goals: GOALS,
         ballRadius,
       },
@@ -129,7 +153,7 @@ const CHECKS = {
       "reactive-soak",
       "flipper-tunnel",
       "stability",
-      "root-shot",
+      ...ROOT_SHOT_PARTS,
       "root-shot-v1",
       "sling-pinch",
       "ball-search",
@@ -220,9 +244,9 @@ function activityLines(output) {
   return output.match(/^\[activity\] .*$/gm) ?? [];
 }
 
-/** One problem per expected gate or probe that printed no `[activity]` line. */
+/** One problem per expected gate, probe or full label that printed no `[activity]` line. */
 function activityProblems(lines, expected) {
-  const seen = new Set(lines.map(reporterOf));
+  const seen = new Set(lines.flatMap((line) => [reporterOf(line), line.split(" ")[1]]));
   return expected
     .filter((name) => !seen.has(name))
     .map((name) => `no [activity] line from ${name}`);

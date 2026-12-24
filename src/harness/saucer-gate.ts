@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { reportActivity } from "./activity";
 import {
@@ -11,9 +11,11 @@ import {
 import { ALL_DOWN, withTargetsDown } from "./table-variants";
 
 /**
- * SAUCER GATE, first half (09-18, SCOOP-01, D-15, D-29): the drain bot plays 400 balls with
- * the cup, once with the drop bank standing at the start and falling by its rules, and once
- * with all three targets down. `saucer-b` plays the other half beside it.
+ * SAUCER GATE (09-18, SCOOP-01, D-15, D-29): the drain bot plays 800 balls with the cup, once
+ * with the drop bank standing at the start and falling by its rules, and once with all three
+ * targets down. Four files play it side by side, each 400 balls on one of the two tables:
+ * `saucer-a-up`, `saucer-a-down`, `saucer-b-up` and `saucer-b-down`. Part b plays the seeds
+ * after those of part a, also in a larger run by hand, so no ball is played twice.
  *
  * At least half of the catches must come straight from a bat, and no eject may come back
  * into the cup before a bat touched the ball. 09-16 measured 63% and 0 on this table.
@@ -32,21 +34,21 @@ const env =
 const { balls, table, ...eject } = saucerGateSettings(env);
 const FIRST_SEED = 1000;
 
-const RUNS = [
-  { name: "saucer-bot", bank: "up", table },
-  { name: "saucer-bot-down", bank: "down", table: withTargetsDown(ALL_DOWN, table) },
-];
+/** Define the one test of a gate file: `part` picks the balls, `bank` the table. */
+export function saucerGate(part: "a" | "b", bank: "up" | "down"): void {
+  const firstSeed = part === "a" ? FIRST_SEED : FIRST_SEED + balls;
+  const tested = bank === "up" ? table : withTargetsDown(ALL_DOWN, table);
+  const name = bank === "up" ? "saucer-bot" : "saucer-bot-down";
 
-describe(`${balls} balls from seed ${FIRST_SEED} with every rule live`, () => {
-  it.each(RUNS)("targets $bank: at least half of the catches come straight from a bat", (run) => {
-    const setup: SaucerBotSetup = { table: run.table, firstSeed: FIRST_SEED, balls, ...eject };
-    const cup = cupNumbers(run.table, eject);
+  it(`${balls} balls from seed ${firstSeed} with every rule live, targets ${bank}: at least half of the catches come straight from a bat`, () => {
+    const setup: SaucerBotSetup = { table: tested, firstSeed, balls, ...eject };
+    const cup = cupNumbers(tested, eject);
     const r = runSaucerBot(setup);
-    console.log(describeSaucerBot(`a, bank ${run.bank}`, setup, r));
+    console.log(describeSaucerBot(`${part}, bank ${bank}`, setup, r));
     const { batHits, flips, catches, direct, returns, straightDrains, heldSteps } = r;
     const hasCup = "cupY" in cup;
     reportActivity(
-      `${run.name}/a`,
+      `${name}/${part}`,
       {
         ...cup,
         balls: r.balls,
@@ -65,4 +67,4 @@ describe(`${balls} balls from seed ${FIRST_SEED} with every rule live`, () => {
     expect(r.shareDirect).toBeGreaterThanOrEqual(LEAST_DIRECT);
     expect(returns, "ejects that came back before a bat").toBe(0);
   });
-});
+}
