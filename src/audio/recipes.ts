@@ -808,7 +808,9 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
 
   /**
    * The ball leaves the saucer in 60 steps (phase 9, D-16): one soft sine that rises an octave
-   * from 262 to 523 Hz and stops with the pop of the eject, 0.5 s later.
+   * from 262 to 523 Hz and stops with the pop of the eject, 0.5 s later. The attack is a
+   * straight line in dB up from 68 dB below the peak: with 0.12 s the tone is 11 dB down after
+   * 0.1 s, with the 0.25 s of the first version it was 41 dB down and not heard (09-20).
    */
   saucerWarn: {
     peak: 0.25,
@@ -821,7 +823,7 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
         sweep: 0.5,
         gainDb: 0,
         offset: 0,
-        envelope: { attack: 0.25, hold: 0.2, decay: 0.05 },
+        envelope: { attack: 0.12, hold: 0.33, decay: 0.05 },
       },
     ],
     maxSemitones: 0,

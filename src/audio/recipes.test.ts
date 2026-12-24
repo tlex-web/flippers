@@ -5,6 +5,7 @@ import { SAUCER_WARN_STEPS } from "../game/tuning";
 import { FIXED_DT } from "../physics/constants";
 import { TABLE_SPEC } from "../table/spec";
 import { AudioEngine } from "./audio-engine";
+import { ENV_FLOOR, envelopePoints, envelopeValueAt } from "./envelope";
 import { semitoneRatio } from "./mapping";
 import { RECIPES, type LayerSpec } from "./recipes";
 import {
@@ -468,10 +469,28 @@ describe('the three sounds of the saucer (09-19, SCOOP-01, 09-UI-SPEC "Sound Con
     expect(more).toEqual([]);
     if (!tone) throw new Error("no tone");
     expect([tone.source, tone.wave, tone.f0, tone.f1]).toEqual(["osc", "sine", 262, 523]);
-    expect(tone.envelope.attack).toBe(0.25);
     expect(tone.offset + lengthOf(tone)).toBeCloseTo(SAUCER_WARN_STEPS * FIXED_DT, 12);
     expect(tone.sweep).toBeCloseTo(0.5, 12);
     expect(rest("saucerWarn")).toEqual({ ...common, peak: 0.25, jitterCents: 0 });
+  });
+
+  it("the warning is heard from 0.1 s on, at most 12 dB below its peak until it ends, and starts without a click (D-16)", () => {
+    const { peak, layers } = RECIPES.saucerWarn;
+    const [tone] = layers;
+    if (!tone) throw new Error("no tone");
+    // The level the engine puts on the gain node: the attack is a straight line in dB, up from
+    // a floor 68 dB down. That is why an attack of 0.25 s was silent for its first half.
+    const points = envelopePoints(0, tone.envelope, peak);
+    const down = (t: number): number => 20 * Math.log10(envelopeValueAt(points, t) / peak);
+    const fall = lengthOf(tone) - tone.envelope.decay;
+    for (let ms = 100; ms <= Math.round(fall * 1000); ms += 5) {
+      expect(down(ms / 1000), `${ms} ms`).toBeGreaterThanOrEqual(-12);
+      expect(down(ms / 1000), `${ms} ms`).toBeLessThanOrEqual(1e-9);
+    }
+    expect(fall).toBeCloseTo(0.45, 12);
+    // No click: it comes out of the floor and is still 60 dB down after 10 ms.
+    expect(envelopeValueAt(points, 0)).toBe(ENV_FLOOR);
+    expect(down(0.01)).toBeLessThan(-60);
   });
 
   it("the eject is a pop: a sine from 180 to 360 Hz over 50 ms, with noise at 900 Hz, 0.12 s", () => {

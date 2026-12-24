@@ -258,7 +258,7 @@ Ten new cues, 28 in all. Every one is a new row in `RECIPES`. The numbers are st
 | `spin` | Each full turn | Dry tick: triangle 1180 to 1040 Hz, 25 ms, with a 6 ms high-passed click at -8 dB | 0.03 s | C 0.40, falls with speed | **2** | **low** |
 | `orbit` | An orbit pays | Two sawtooths 220 to 330 Hz, 1% apart, through a low-pass that opens from 400 to 2600 Hz: a hum waking up, the reverse of the drain | 0.45 s | A 0.45 | 1 | middle |
 | `saucerCatch` | Ball caught | Hollow clonk: sine 392 to 262 Hz plus sine 587 Hz at -8 dB. No noise, so it is not mistaken for a bat | 0.25 s | B 0.50 | 1 | middle |
-| `saucerWarn` | First step of the last 60 | One soft sine rising from 262 to 523 Hz, attack 0.25 s, ending with the eject | 0.50 s | C 0.25 | 1 | middle |
+| `saucerWarn` | First step of the last 60 | One soft sine rising from 262 to 523 Hz, attack 0.12 s, ending with the eject. It was 0.25 s until 09-20: our attacks rise evenly in dB, so that tone was still 41 dB below its peak after 0.1 s and only its last 0.3 s could be heard, while D-16 asks for 0.5 s | 0.50 s | C 0.25 | 1 | middle |
 | `saucerEject` | Eject | Pop: sine 180 to 360 Hz over 50 ms plus noise at 900 Hz | 0.12 s | B 0.55 | 1 | middle |
 | `ballLost` | Ball search gives a ball up | One soft falling sine, 330 to 220 Hz | 0.30 s | C 0.20 | 1 | middle |
 
