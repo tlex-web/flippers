@@ -43,9 +43,9 @@ import { computeView, tableBounds } from "./view-transform";
  * the same for the saucer's ring and its glow (09-19), and for the glow of every new lamp (09-20).
  */
 
-/** The bar follows the size of the ball, so other sizes have other gaps (m). */
-const IS_SHIPPED_BALL = BALL_RADIUS_M === 0.1;
-if (!IS_SHIPPED_BALL) {
+/** The bar follows the size of the ball, so a ball smaller than the shipped 0.1 m has other gaps. */
+const IS_SMALL_BALL = BALL_RADIUS_M < 0.1;
+if (IS_SMALL_BALL) {
   console.log(`save post: the glow's gap to the bats is skipped at a ball of ${BALL_RADIUS_M} m`);
 }
 
@@ -190,8 +190,8 @@ describe("the ball save's bar", () => {
     expect(toBat - FLIPPER_TIP_RADIUS_M - edge).toBeGreaterThan(0.02);
   });
 
-  // 0.0012 m at 0.09 m, a size that does not ship.
-  it.runIf(IS_SHIPPED_BALL)(
+  // 0.0012 m at 0.09 m, a size that does not ship. It holds at 0.12 m (R2-IN-06).
+  it.skipIf(IS_SMALL_BALL)(
     "has a glow that ends at least 0.01 m below the tips of the resting bats (phase 9, D-26, UI-03)",
     () => {
       const ring = buildLampShapes(elements).find((s) => s.lamp === LAMP_SAVE);

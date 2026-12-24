@@ -1728,8 +1728,8 @@ describe("bolt, arrows and saucer ring in every state of a real game (09-UI-SPEC
   interface Row {
     readonly state: string;
     readonly options?: ComposeOptions;
-    /** The row holds for the ball that ships, and is left out at another size. */
-    readonly shippedBallOnly?: boolean;
+    /** The row is left out at a ball smaller than the one that ships. */
+    readonly notForSmallBalls?: boolean;
     /** Play until the lamps show the state. */
     readonly play: (g: Game) => void;
     readonly bolt: 0 | 1;
@@ -1854,8 +1854,9 @@ describe("bolt, arrows and saucer ring in every state of a real game (09-UI-SPEC
       // The one exception to "off on the plunger" (09-08): the ball save brings the same ball
       // back, a turn still pays 1,000 (D-10), and the bolt says so. The bat touch is gone.
       state: "the same ball, back after a save",
-      // A 0.09 m ball takes longer to drain, so its light blinks by then.
-      shippedBallOnly: true,
+      // A 0.09 m ball takes longer to drain, so its light blinks by then. It holds at 0.12 m
+      // (R2-IN-06).
+      notForSmallBalls: true,
       options: { spawn: ABOVE_INLANE },
       play: (g) => {
         g.until(() => g.session.getReserveCount() > 0);
@@ -1912,7 +1913,7 @@ describe("bolt, arrows and saucer ring in every state of a real game (09-UI-SPEC
     },
   ];
 
-  const rows = ROWS.filter((row) => BALL_RADIUS_M === 0.1 || !row.shippedBallOnly);
+  const rows = ROWS.filter((row) => BALL_RADIUS_M >= 0.1 || !row.notForSmallBalls);
   if (rows.length < ROWS.length) {
     console.log(`lamps: the row after a save is left out at a ball of ${BALL_RADIUS_M} m`);
   }
