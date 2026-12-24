@@ -13,6 +13,13 @@
  *
  * One thing is scripted. On the third catch the hand nudges four times while the ball lies
  * in the cup, which tilts the table before the eject (D-19).
+ *
+ * The game is played twice in the tests. `full-table-game.test.ts` plays it on the table that
+ * ships, with `FULL_TABLE_SEED` and `FULL_TABLE_PARTS`, and both may change with that table.
+ * `recordings/v1.1-targets/full-table.txt` is closed and has `V11_TARGETS_SEED` and
+ * `V11_TARGETS_PARTS` of its own, which never change (09-REVIEW WR-01). The rest of this file
+ * is shared: the fixed columns, the numbers of the hand and its draws decide that recording
+ * too.
  */
 
 import { isRestingInZone } from "../control/plunger-controller";
@@ -28,8 +35,12 @@ import { wantsFlip } from "./drain-bot";
 import { mulberry32 } from "./prng";
 import { drive, stateIndex } from "./replay-drive";
 
-/** What has to happen in the game, in the order of the columns and the activity line. */
-export const FULL_TABLE_PARTS = [
+/**
+ * The twelve parts of `recordings/v1.1-targets/full-table.txt`, in the order of its columns.
+ * That recording is closed: never add, remove or move one. A new part goes into
+ * `FULL_TABLE_PARTS`.
+ */
+export const V11_TARGETS_PARTS = [
   /** Drop targets that fell. */
   "drops",
   /** Times the whole bank was down. */
@@ -50,11 +61,20 @@ export const FULL_TABLE_PARTS = [
   "tiltsWithHeldBall",
 ] as const;
 
+/**
+ * What has to happen in the game on the table that ships, in the order of the columns and the
+ * activity line. A later phase adds its parts behind the twelve; no recording reads this list.
+ */
+export const FULL_TABLE_PARTS = [...V11_TARGETS_PARTS] as const;
+
 export type FullTablePart = (typeof FULL_TABLE_PARTS)[number];
 export type FullTableCounts = Readonly<Record<FullTablePart, number>>;
 
-/** One row per fixed step, taken after `afterStep()`. */
-export const FULL_TABLE_COLUMNS: readonly string[] = [
+/**
+ * The columns before those of the parts. The closed recording has them too, so a new one
+ * would have to be a part.
+ */
+const FIXED_COLUMNS: readonly string[] = [
   "ballId",
   "x",
   "y",
@@ -73,8 +93,12 @@ export const FULL_TABLE_COLUMNS: readonly string[] = [
   // A sweep that grows from two to three targets does not raise the count of sweeps.
   "sweepValue",
   "sweepAge",
-  ...FULL_TABLE_PARTS,
 ];
+
+/** The columns of a game that counts `parts`: one row per fixed step, after `afterStep()`. */
+export function fullTableColumns(parts: readonly FullTablePart[] = FULL_TABLE_PARTS): string[] {
+  return [...FIXED_COLUMNS, ...parts];
+}
 
 export interface FullTableGame {
   readonly seed: number;
@@ -83,9 +107,16 @@ export interface FullTableGame {
 }
 
 /**
- * The seed of the recorded game: 8,206 steps, the shortest of the 8 games in which every
- * part happened, among the seeds 1 to 1080 (09-22). It holds for the table, the ball and the
- * rules of today. After a change to one of them another seed may be needed.
+ * The seed of the closed recording `recordings/v1.1-targets/full-table.txt`: 8,206 steps, the
+ * shortest of the 8 games in which every part happened, among the seeds 1 to 1080 (09-22).
+ * Never change it.
+ */
+export const V11_TARGETS_SEED = 287;
+
+/**
+ * The seed of the game on the table that ships, today the same one. It holds for the table,
+ * the ball, the rules and the parts of today. After a change to one of them another seed may
+ * be needed. It is free to change, because no recording reads it.
  */
 export const FULL_TABLE_SEED = 287;
 
@@ -124,12 +155,13 @@ function key(code: string): KeyEventLike {
  *
  * Throws when the session's balls are not the balls on the table after a step (09 D-20),
  * or when the game does not end. Whether every part happened is for the caller to ask:
- * see `requireEveryPart`.
+ * see `requireEveryPart`. The rows have the columns `fullTableColumns(parts)`.
  */
 export function playFullTable(
   frameMs: number,
   seed: number,
   table: TableSpec = TABLE_SPEC,
+  parts: readonly FullTablePart[] = FULL_TABLE_PARTS,
 ): FullTableGame {
   const rng = mulberry32(seed);
   const world = new PlanckWorld({ table });
@@ -306,7 +338,7 @@ export function playFullTable(
         targets.getHoldLeft(),
         targets.getLastSweepValue(),
         targets.getSweepAge(),
-        ...FULL_TABLE_PARTS.map((part) => counts[part]),
+        ...parts.map((part) => counts[part]),
       ]);
       return session.getState() !== "game-over" || stepsLeft-- > 0;
     },
@@ -314,9 +346,12 @@ export function playFullTable(
   return { seed, rows, counts };
 }
 
-/** Throw, and name what is missing, unless every part happened at least once. */
-export function requireEveryPart({ seed, counts }: FullTableGame): void {
-  const missing = FULL_TABLE_PARTS.filter((part) => !(counts[part] > 0));
+/** Throw, and name what is missing, unless each of `parts` happened at least once. */
+export function requireEveryPart(
+  { seed, counts }: FullTableGame,
+  parts: readonly FullTablePart[] = FULL_TABLE_PARTS,
+): void {
+  const missing = parts.filter((part) => !(counts[part] > 0));
   if (missing.length === 0) return;
   throw new Error(`full-table seed ${seed}: no ${missing.join(", ")}, so the game proves nothing`);
 }

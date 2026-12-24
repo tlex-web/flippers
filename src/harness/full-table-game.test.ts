@@ -4,9 +4,9 @@ import { GameSession } from "../game/game-session";
 import { BALL_RADIUS_M } from "../physics/constants";
 import { reportActivity } from "./activity";
 import {
-  FULL_TABLE_COLUMNS,
   FULL_TABLE_PARTS,
   FULL_TABLE_SEED,
+  fullTableColumns,
   playFullTable,
   requireEveryPart,
   type FullTableGame,
@@ -56,7 +56,7 @@ describe.skipIf(otherRadius)(
       });
       expect(() => requireEveryPart(played)).not.toThrow();
       const cell = (row: number, column: string): number | undefined =>
-        played.rows.at(row)?.[FULL_TABLE_COLUMNS.indexOf(column)];
+        played.rows.at(row)?.[fullTableColumns().indexOf(column)];
       // State 1 is "playing", 0 is "game-over" (`stateIndex`).
       expect([cell(0, "state"), cell(0, "ballNumber")]).toEqual([1, 1]);
       expect([cell(-1, "state"), cell(-1, "ballNumber")]).toEqual([0, 3]);
@@ -65,7 +65,7 @@ describe.skipIf(otherRadius)(
     });
 
     it.each([120, 144])("is the same game at %d Hz as at 60 Hz, on every step", (hz) => {
-      const columns = FULL_TABLE_COLUMNS;
+      const columns = fullTableColumns();
       const played = playFullTable(1000 / hz, FULL_TABLE_SEED);
       const diff = compareRecording({ columns, rows: at60().rows }, { columns, rows: played.rows });
       if (diff) expect.fail(describeDifference("full-table", hz, diff));

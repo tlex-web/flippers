@@ -33,9 +33,16 @@ export const EXPECTED_STEPS = 4800;
 const TOTAL_MS = (EXPECTED_STEPS + 0.5) * STEP_MS;
 
 /**
- * D-05: the anchor hold, in charging steps (06-01). 61 is the middle of the 60 to
- * 62 that reach the middle top lane on the refits (08-10). v1.0's recording of the
- * scripted game holds for 62.
+ * The anchor hold of the `game` recordings in the closed sets `v1.1` and `v1.1-targets`, in
+ * charging steps. Never change it (09-REVIEW WR-01). v1.0's recording holds for 62.
+ */
+export const RECORDED_ANCHOR_HOLD_STEPS = 61;
+
+/**
+ * D-05: the anchor hold on the table that ships, in charging steps (06-01). 61 is the middle
+ * of the 60 to 62 that reach the middle top lane on the refits (08-10). It may change with
+ * the table, because no recording reads it. The other numbers of the script decide the two
+ * recordings as well.
  */
 const ANCHOR_HOLD_STEPS = 61;
 /**
@@ -44,7 +51,6 @@ const ANCHOR_HOLD_STEPS = 61;
  * step after the last charging update.
  */
 const ANCHOR_PRESS_STEP = 121;
-const ANCHOR_RELEASE_STEP = ANCHOR_PRESS_STEP + ANCHOR_HOLD_STEPS;
 /** The release charge the anchor must produce (exact: an integer step count times constants). */
 export const ANCHOR_CHARGE = ANCHOR_HOLD_STEPS * PLUNGER_CHARGE_RATE * FIXED_DT;
 
@@ -79,16 +85,17 @@ function press(device: Device, code: string, downAt: number, upAt: number): Scri
 }
 
 /**
- * The fixed part of the timeline (fixed-step indices, 0-based). Both bats are
- * tapped while ball 1 settles in the shooter lane, clear of the playfield, so
- * the flipper relay and both coils run without touching the anchor.
+ * The fixed part of the timeline (fixed-step indices, 0-based), with the anchor released on
+ * step `anchorRelease`. Both bats are tapped while ball 1 settles in the shooter lane, clear
+ * of the playfield, so the flipper relay and both coils run without touching the anchor.
  */
-const SCRIPT: readonly ScriptedKey[] = [
-  ...press("game", "Enter", 0, 2),
-  ...press("flipper", "KeyZ", 20, 40),
-  ...press("flipper", "Slash", 50, 70),
-  ...press("plunger", "Space", ANCHOR_PRESS_STEP, ANCHOR_RELEASE_STEP),
-].sort((a, b) => a.step - b.step);
+const scriptFor = (anchorRelease: number): readonly ScriptedKey[] =>
+  [
+    ...press("game", "Enter", 0, 2),
+    ...press("flipper", "KeyZ", 20, 40),
+    ...press("flipper", "Slash", 50, 70),
+    ...press("plunger", "Space", ANCHOR_PRESS_STEP, anchorRelease),
+  ].sort((a, b) => a.step - b.step);
 
 function key(code: string): KeyEventLike {
   return { code, repeat: false, preventDefault: () => {} };
@@ -150,7 +157,7 @@ export interface ScriptedGameView {
  * before the first step, so a bus listener misses no event.
  *
  * It plays the table that ships, with the rules of the new targets on. The `game`
- * replay names its own (09 D-27).
+ * replay names its own (09 D-27), and its own anchor hold.
  */
 export function playScriptedGame(
   frameMs: number,
@@ -158,7 +165,10 @@ export function playScriptedGame(
   onSetup?: (view: ScriptedGameView) => void,
   table: TableSpec = TABLE_SPEC,
   targetRules = true,
+  anchorHoldSteps = ANCHOR_HOLD_STEPS,
 ): Outcome {
+  const anchorRelease = ANCHOR_PRESS_STEP + anchorHoldSteps;
+  const script = scriptFor(anchorRelease);
   const world = new PlanckWorld({ table });
 
   const input = new FlipperInput();
@@ -258,11 +268,11 @@ export function playScriptedGame(
       sawSkip = true;
     }
 
-    if (stepIndex === ANCHOR_RELEASE_STEP + 1) anchorCharge = plunger.getLastReleaseCharge();
+    if (stepIndex === anchorRelease + 1) anchorCharge = plunger.getLastReleaseCharge();
 
     // Launch any ball resting on the plunger after the anchor, at full charge;
     // ball 2's launch also schedules its tilt.
-    if (state === "playing" && stepIndex > ANCHOR_RELEASE_STEP && stepIndex >= launchBusyUntil) {
+    if (state === "playing" && stepIndex > anchorRelease && stepIndex >= launchBusyUntil) {
       const b = activeBall();
       if (b && plunger.getPhase() === "idle" && isRestingInZone(b, PLUNGER_ZONE)) {
         const at = stepIndex + 1;
@@ -297,8 +307,8 @@ export function playScriptedGame(
   // the composition's step body.
   function scriptedStep(): void {
     react();
-    while (next < SCRIPT.length) {
-      const k = SCRIPT[next];
+    while (next < script.length) {
+      const k = script[next];
       if (!k || k.step !== stepIndex) break;
       deliver(k);
       next++;

@@ -47,13 +47,14 @@ import {
   type RulesWorld,
 } from "./compose-game";
 import {
-  FULL_TABLE_COLUMNS,
-  FULL_TABLE_SEED,
+  V11_TARGETS_PARTS,
+  V11_TARGETS_SEED,
+  fullTableColumns,
   playFullTable,
   requireEveryPart,
 } from "./full-table-game";
 import { drive, stateIndex } from "./replay-drive";
-import { playScriptedGame } from "./scripted-game";
+import { RECORDED_ANCHOR_HOLD_STEPS, playScriptedGame } from "./scripted-game";
 import { runSoak, type EscapeKind, type LaunchMode, type SoakConfig } from "./soak";
 import { withV1LowerTable } from "./v1-layout";
 
@@ -222,6 +223,7 @@ const game: ReplayScenario = {
       },
       table,
       targetRules,
+      RECORDED_ANCHOR_HOLD_STEPS,
     );
     requireActivity("game", "collision events", events);
     requireActivity("game", "contact flashes", flashes);
@@ -846,15 +848,18 @@ export const REPLAY_SCENARIOS: readonly ReplayScenario[] = [
  * One whole game in which every part of Phase 9 happens (09-22). It plays the table that
  * ships unless given another one, always with the rules of the new targets, and throws on a
  * table without them.
+ *
+ * It is the game of the closed set `v1.1-targets`, with the seed and the parts stored for it
+ * (09-REVIEW WR-01). A later set with a whole game needs a scenario of its own.
  */
 const fullTable: ReplayScenario = {
   name: "full-table",
   balls: [BALL_RADIUS_M],
-  columns: FULL_TABLE_COLUMNS,
+  columns: fullTableColumns(V11_TARGETS_PARTS),
   cadences: RENDER_RATES,
   run(frameMs, table = TABLE_SPEC) {
-    const played = playFullTable(frameMs, FULL_TABLE_SEED, table);
-    requireEveryPart(played);
+    const played = playFullTable(frameMs, V11_TARGETS_SEED, table, V11_TARGETS_PARTS);
+    requireEveryPart(played, V11_TARGETS_PARTS);
     return played.rows;
   },
 };
