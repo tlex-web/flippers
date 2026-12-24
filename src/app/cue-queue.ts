@@ -2,7 +2,7 @@
  * Presentation cues (Phase 5, AUD-01/RND-03): the vocabulary of things the
  * player should hear or see, a fixed ring that carries them from the 120 Hz
  * step path to the render frame, and the adapter that turns the rules'
- * registered hits (`ReactiveFeedback`) into cues and flashes.
+ * registered hits (`ReactiveFeedback`, `TargetFeedback`) into cues and flashes.
  *
  * Step-path writes, render-frame reads (the collision-router contract):
  * - producers call `push()` on the fixed step; it writes scalars into one of
@@ -17,12 +17,14 @@
  * There is no wall or chute cue kind: walls flash but stay silent by
  * construction (D-03).
  *
- * Engine-agnostic and DOM-free: the only imports from the rules are types.
+ * Engine-agnostic and DOM-free: the only imports from the rules are types and two
+ * tuning values.
  */
 
 import type { SaveKind } from "../game/game-session";
 import type { ReactiveFeedback } from "../game/reactive-elements";
-import type { NudgeDir } from "../game/tuning";
+import type { TargetFeedback } from "../game/table-targets";
+import { SPINNER_MAX_SPEED, SPINNER_RATE_PER_SPEED, type NudgeDir } from "../game/tuning";
 import { BALL_RADIUS_M, ballMass } from "../physics/constants";
 
 /** Every presentation cue the game can emit. */
@@ -44,9 +46,10 @@ export type CueKind =
   | "skillShot"
   | "ballSave"
   | "highScore"
-  | "bonusTick";
+  | "bonusTick"
+  | "spin";
 
-/** All 18 cue kinds, for exhaustive tests. */
+/** All 19 cue kinds, for exhaustive tests. */
 export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "bumper",
   "slingshot",
@@ -66,6 +69,7 @@ export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "ballSave",
   "highScore",
   "bonusTick",
+  "spin",
 ]);
 
 /** One recorded cue, as the render frame reads it. */
@@ -81,6 +85,15 @@ export const CUE_QUEUE_CAPACITY = 64;
 
 /** Ball speed change (m/s) that counts as a full-strength kick (research A4). */
 export const KICK_REF_SPEED = 8;
+
+/** The fastest a spinner plate can turn (17.55 turns/s): a tick of full strength (09 D-25). */
+const SPIN_REF_RATE = SPINNER_RATE_PER_SPEED * SPINNER_MAX_SPEED;
+
+/**
+ * Element id of the tick of a lit turn. No table element has it. The `spin` recipe gives it
+ * a higher pitch, so a cue needs no field for "lit" (09-UI-SPEC, "Sound Contract").
+ */
+export const LIT_SPIN_CUE_ID = 731;
 
 /** A soft registered kick still flashes at least this strong. */
 export const KICK_FLASH_FLOOR = 0.5;
@@ -212,7 +225,7 @@ const BALL_MASS = ballMass(BALL_RADIUS_M);
  * `FxSink`, forwarded after the cue and flash writes). Total: scalar writes
  * only, no allocation, no world or rules handle (T-05-03).
  */
-export class CueFeedback implements ReactiveFeedback {
+export class CueFeedback implements ReactiveFeedback, TargetFeedback {
   private readonly cues: CueQueue;
   private readonly flash: FlashSink | null;
   private readonly fx: FxSink | null;
@@ -241,4 +254,15 @@ export class CueFeedback implements ReactiveFeedback {
     if (this.flash) this.flash.record(elementId, 1);
     if (this.fx) this.fx.onSensor(kind, elementId, bank);
   }
+
+  /**
+   * One tick per paid turn, higher and louder the faster the plate turns. No flash: up to
+   * 17 of them a second would strobe (09-UI-SPEC, "3. Spinner").
+   */
+  onSpin(elementId: number, rate: number, lit: boolean): void {
+    this.cues.push("spin", lit ? LIT_SPIN_CUE_ID : elementId, rate / SPIN_REF_RATE);
+  }
+
+  /** A paid orbit. It gets its sound and light in 09-10. */
+  onOrbit(): void {}
 }

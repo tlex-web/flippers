@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { CUE_KINDS, CueQueue, type CueKind } from "../app/cue-queue";
+import { CUE_KINDS, CueQueue, LIT_SPIN_CUE_ID, type CueKind } from "../app/cue-queue";
 import { mulberry32 } from "../harness/prng";
 import { AudioEngine } from "./audio-engine";
 import { applyEnvelope, envelopePoints, envelopeValueAt, type EnvelopeSpec } from "./envelope";
@@ -435,6 +435,45 @@ describe("engine voice pool (AUD-01 edges)", () => {
       .map((o) => o.type);
     expect(waves.slice(0, 3)).toEqual(["square", "triangle", "sine"]);
     expect(a.fake.log()).toEqual(run().fake.log());
+  });
+
+  it("never more than 2 spinner ticks sound, lit and unlit together (phase 9, D-25, acceptance 20)", () => {
+    const { fake, engine } = rig(mulberry32(0x0908));
+    const q = new CueQueue();
+    // 40 ticks: 8 ms apart, faster than any plate turns, then the rest in a single frame.
+    for (let i = 0; i < 40; i++) {
+      q.push("spin", i % 3 === 0 ? LIT_SPIN_CUE_ID : 730, 1 - i / 60);
+      if (i >= 20) continue;
+      fake.currentTime = i * 0.008;
+      expect(engine.flush(q)).toBe(1);
+      expect(engine.activeVoices("spin")).toBeLessThanOrEqual(2);
+    }
+    expect(engine.flush(q)).toBe(20);
+    expect(engine.activeVoices("spin")).toBe(2);
+  });
+
+  it("12 turns paid in one step are no louder than one hard bumper hit (phase 9, 09-07)", () => {
+    // 12 is the most one crossing can give. `TableTargets` pays the turns of a launch
+    // together once the ball is in the field.
+    const { fake, engine } = rig();
+    const chain = fake.nodes.length;
+    const q = new CueQueue();
+    for (let i = 0; i < 12; i++) q.push("spin", 730, 1);
+    engine.flush(q);
+    const voices = voiceGains(fake, chain, RECIPES.spin.layers.length);
+    expect(voices).toHaveLength(12);
+    // A voice stolen in the moment it starts fades from its first, silent level.
+    const heard = voices.filter((v) => !faded(v));
+    expect(heard).toHaveLength(2);
+    for (const gain of voices.filter(faded).flat()) {
+      const held = gain.gain.events.findIndex((e) => e.type === "cancelAndHold");
+      expect(gain.gain.events[held + 1]?.value).toBeLessThan(0.001);
+    }
+    const peak = (v: readonly FakeGain[]): number =>
+      Math.max(...(v[0]?.gain.events.map((e) => e.value).filter(Number.isFinite) ?? []));
+    const sum = heard.reduce((all, v) => all + peak(v), 0);
+    expect(sum).toBeGreaterThan(0);
+    expect(sum).toBeLessThanOrEqual(RECIPES.bumper.peak);
   });
 
   it("after every voice ends the pool is empty", () => {

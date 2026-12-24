@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 
+import { Spinner } from "../game/spinner";
 import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState } from "../physics/types";
@@ -55,6 +56,8 @@ import {
   SAVE_LIT,
   SKILL_LIT,
   SLING_RUBBER,
+  SPINNER_COIL,
+  SPINNER_PLATE,
 } from "./palette";
 import {
   HALO_SCALE,
@@ -1157,6 +1160,181 @@ describe("TableRenderer screen shake (PLSH-01, D-17, D-18, Pitfall 8)", () => {
         expect(f).toBe(rig.view.offY);
       }
     }
+  });
+});
+
+/** Middle of element 730, the spinner's line (m). */
+const PLATE_AT = { x: 2.575, y: 1.6 };
+
+/** What the frame reads of the spinner, with the plate between two angles (turns). */
+function spinnerAt(now: number, before = now): NonNullable<RenderFrame["targets"]> {
+  return { getSpinnerAngle: () => now, getPreviousSpinnerAngle: () => before };
+}
+
+/** Half the height of the plate filled (or outlined) at log index `at`. */
+function plateHalfHeightAt(rec: Recorder, at: number): number {
+  const begin = lastCallIndexBefore(rec, at, "beginPath");
+  const ys = rec.log
+    .slice(begin, at)
+    .filter((e): e is CallEntry => e.kind === "call")
+    .flatMap((c) => c.args.filter((_, i) => i < 4 && i % 2 === 1) as number[]);
+  expect((Math.max(...ys) + Math.min(...ys)) / 2).toBeCloseTo(PLATE_AT.y, 12);
+  return (Math.max(...ys) - Math.min(...ys)) / 2;
+}
+
+/** The coil lines of the last frame: x of the middle, width, top and height of each. */
+function coilLines(rec: Recorder): number[][] {
+  return rec.log.flatMap((e, i) =>
+    e.kind === "call" &&
+    e.name === "fillRect" &&
+    stateAt(rec, i, "fillStyle", null) === SPINNER_COIL
+      ? [e.args as number[]]
+      : [],
+  );
+}
+
+describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
+  it("at rest: a plate 0.57 x 0.14 on the middle of element 730, with five coil lines", () => {
+    const rig = makeRig();
+    rig.renderer.draw(frameOf(rig.world, { targets: spinnerAt(0.5) }));
+    expect(styledCalls(rig.rec, "fillStyle", SPINNER_PLATE, "fill")).toBe(1);
+    const fill = callAfterSet(rig.rec, "fillStyle", SPINNER_PLATE, "fill");
+    expect(plateHalfHeightAt(rig.rec, fill)).toBeCloseTo(0.07, 12);
+    expect(stateAt(rig.rec, fill, "globalAlpha", 1)).toBe(1);
+    const corners = rig.rec.calls("arcTo");
+    expect(corners).toHaveLength(4);
+    for (const c of corners) {
+      expect(Math.abs((c.args[0] as number) - PLATE_AT.x)).toBeCloseTo(0.285, 12);
+      expect(c.args[4]).toBe(0.02);
+    }
+    const coil = coilLines(rig.rec);
+    expect(coil).toHaveLength(5);
+    const middles = coil.map(([x, , w]) => (x ?? 0) + (w ?? 0) / 2 - PLATE_AT.x);
+    [-0.19, -0.095, 0, 0.095, 0.19].forEach((x, i) => expect(middles[i]).toBeCloseTo(x, 12));
+    for (const [, y, w, h] of coil) {
+      expect(w).toBe(0.014);
+      expect(h).toBeCloseTo(0.14, 12);
+      expect(y).toBeCloseTo(PLATE_AT.y - 0.07, 12);
+    }
+  });
+
+  it("turning: the height follows the rules' angle at alpha 0, 0.5 and 1 for 300 steps, and the lines show only on the front (acceptance 15)", () => {
+    const rig = makeRig();
+    const spinner = new Spinner();
+    const targets = {
+      getSpinnerAngle: () => spinner.getAngle(),
+      getPreviousSpinnerAngle: () => spinner.getPreviousAngle(),
+    };
+    spinner.cross(13);
+    const seen = { front: 0, back: 0, edge: 0 };
+    for (let i = 0; i < 300; i++) {
+      spinner.step();
+      const [before, now] = [spinner.getPreviousAngle(), spinner.getAngle()];
+      for (const [alpha, turns] of [
+        [0, before],
+        [0.5, (before + now) / 2],
+        [1, now],
+      ] as const) {
+        rig.rec.clear();
+        rig.renderer.draw(frameOf(rig.world, { targets, alpha }));
+        const cos = Math.cos(2 * Math.PI * turns);
+        const fill = callAfterSet(rig.rec, "fillStyle", SPINNER_PLATE, "fill");
+        const half = plateHalfHeightAt(rig.rec, fill);
+        expect(half).toBeCloseTo(Math.max(0.012, 0.07 * Math.abs(cos)), 9);
+        expect(coilLines(rig.rec)).toHaveLength(cos < 0 ? 5 : 0);
+        seen[cos < 0 ? "front" : "back"]++;
+        if (half < 0.0121) seen.edge++;
+      }
+    }
+    for (const n of Object.values(seen)) expect(n).toBeGreaterThan(20);
+    expect(spinner.isMoving()).toBe(false);
+  });
+
+  it("is drawn after the flashes and before the bats, the ball and the particles", () => {
+    const rig = makeRig();
+    const flash = trackerFor(rig.world);
+    flash.record(202, 1);
+    rig.renderer.draw(frameOf(rig.world, { targets: spinnerAt(0.5), flash }));
+    const plate = callAfterSet(rig.rec, "fillStyle", SPINNER_PLATE, "fill");
+    const halo = haloDraws(rig)[0];
+    expect(halo && rig.rec.log.indexOf(halo)).toBeLessThan(plate);
+    const firstBat = rig.rec.log.findIndex((e) => e.kind === "call" && e.name === "rotate");
+    expect(plate).toBeLessThan(firstBat);
+  });
+
+  it("with reduced motion it stays flat at any angle and shows the steady outline while it spins", () => {
+    const rig = makeRig();
+    for (const [level, turns] of [
+      [1, 0.75],
+      [0.4, 1],
+      [0, 0.6],
+    ] as const) {
+      rig.rec.clear();
+      rig.renderer.draw(
+        frameOf(rig.world, {
+          targets: spinnerAt(turns),
+          movingParts: { spinnerOutline: () => level },
+          reducedMotion: true,
+        }),
+      );
+      const fill = callAfterSet(rig.rec, "fillStyle", SPINNER_PLATE, "fill");
+      expect(plateHalfHeightAt(rig.rec, fill)).toBeCloseTo(0.07, 12);
+      expect(coilLines(rig.rec)).toHaveLength(5);
+      const strokes = styledCalls(rig.rec, "strokeStyle", SPINNER_PLATE, "stroke");
+      expect(strokes).toBe(level > 0 ? 1 : 0);
+      if (level === 0) continue;
+      const outline = callAfterSet(rig.rec, "strokeStyle", SPINNER_PLATE, "stroke");
+      expect(stateAt(rig.rec, outline, "globalAlpha", 1)).toBe(level);
+      expect(stateAt(rig.rec, outline, "lineWidth", 0)).toBe(0.016);
+      expect(stateAt(rig.rec, outline, "globalCompositeOperation", "")).toBe("lighter");
+      expect(plateHalfHeightAt(rig.rec, outline)).toBeCloseTo(0.07, 12);
+    }
+  });
+
+  it("without reduced motion there is no such outline, and without `targets` no plate", () => {
+    const rig = makeRig();
+    const movingParts = { spinnerOutline: () => 1 };
+    rig.renderer.draw(frameOf(rig.world, { targets: spinnerAt(0.8), movingParts }));
+    expect(styledCalls(rig.rec, "strokeStyle", SPINNER_PLATE, "stroke")).toBe(0);
+    rig.rec.clear();
+    rig.renderer.draw(frameOf(rig.world, { movingParts }));
+    expect(styledCalls(rig.rec, "fillStyle", SPINNER_PLATE, "fill")).toBe(0);
+  });
+
+  it("keeps the frame contract while it turns: no gradient, blur, filter, save or new layer; ends clean", () => {
+    const rig = makeRig();
+    const atResize = rig.layers.createCount;
+    for (const reducedMotion of [false, true]) {
+      for (let i = 0; i < 20; i++) {
+        rig.rec.clear();
+        rig.rec.ctx.globalAlpha = 0.3;
+        rig.rec.ctx.globalCompositeOperation = "lighter";
+        rig.renderer.draw(
+          frameOf(rig.world, {
+            targets: spinnerAt(0.5 + 0.1 * (i + 1), 0.5 + 0.1 * i),
+            movingParts: { spinnerOutline: () => 0.5 },
+            lamps: allLampsAt(0.7),
+            alpha: 0.5,
+            reducedMotion,
+          }),
+        );
+        const names = new Set(callsOf(rig.rec).map((c) => c.name));
+        for (const banned of [
+          "createLinearGradient",
+          "createRadialGradient",
+          "createConicGradient",
+          "save",
+          "restore",
+        ]) {
+          expect(names.has(banned), banned).toBe(false);
+        }
+        expect(rig.rec.sets("shadowBlur")).toHaveLength(0);
+        expect(rig.rec.sets("filter")).toHaveLength(0);
+        expect(rig.rec.ctx.globalAlpha).toBe(1);
+        expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
+      }
+    }
+    expect(rig.layers.createCount).toBe(atResize);
   });
 });
 

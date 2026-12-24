@@ -13,13 +13,19 @@ import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
 import { FIXED_DT, PLUNGER_CHARGE_RATE, PLUNGER_MAX_CHARGE } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { BallState } from "../physics/types";
+import type { BallState, Vec2 } from "../physics/types";
 import { ContactFlash } from "../render/contact-flash";
 import { EffectsTracker, type EffectsReader } from "../render/effects";
 import { FlashTracker, maxElementId } from "../render/flash";
 import { interpolateAngles, interpolateBalls, type MutableBall } from "../render/interpolate";
 import { LAMP_COUNT, LampTracker, type LampReader } from "../render/lamps";
-import { TableRenderer, type CanvasTarget, type FlashReader } from "../render/table-renderer";
+import { MovingParts, type MovingPartsReader } from "../render/moving-parts";
+import {
+  TableRenderer,
+  type CanvasTarget,
+  type FlashReader,
+  type TargetsView,
+} from "../render/table-renderer";
 import { createRecordingContext, RecordingLayerFactory } from "../render/test/recording-context";
 import { computeView, tableBounds } from "../render/view-transform";
 import { FixedStepLoop } from "../sim/loop";
@@ -44,13 +50,13 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * (09 D-34); with `presented` it also builds, in `main.ts` order, the CueQueue, the
  * FlashTracker, the EffectsTracker, CueFeedback (with the effects) as the feedback of the
  * composition, ContactFlash, the PresentationObserver (with the effects as its
- * fx), the LampTracker over the reactive elements and the session, an
+ * fx), the LampTracker over the reactive elements and the session, the MovingParts, an
  * AudioEngine over a FakeAudioContext (unlocked before the first frame), a
  * TableRenderer over a recording context, and HudView (score, ball, status,
  * best, best attribute, hint attribute) and BonusView over counting text and
  * attribute sinks.
  * `onPostStep` runs main.ts's order (the game's `afterStep`, observer.observe,
- * lamps.update, effects.tick, flash.tick).
+ * lamps.update, movingParts.update, effects.tick, flash.tick).
  * Every frame then tallies the queued cue kinds, flushes them to audio,
  * interpolates balls and bats, draws a frame carrying the lamps, effects and
  * reducedMotion, and updates the HUD (dt = steps * FIXED_DT) and the bonus
@@ -216,8 +222,11 @@ function emptyTally(): Record<CueKind, number> {
   return t;
 }
 
-/** Build the game of `main.ts` (`composeGame`), play the script at `frameMs`, sample the end. */
-function play(frameMs: number, presented: boolean, reducedMotion = false): Outcome {
+/**
+ * Build the game of `main.ts` (`composeGame`), play the script at `frameMs`, sample the end.
+ * `spawn` replaces the plunger as the place of every serve.
+ */
+function play(frameMs: number, presented: boolean, reducedMotion = false, spawn?: Vec2): Outcome {
   const world = new PlanckWorld();
 
   const input = new FlipperInput();
@@ -237,13 +246,15 @@ function play(frameMs: number, presented: boolean, reducedMotion = false): Outco
     router,
     session,
     reactive,
+    targets,
     leftFlipperId,
     rightFlipperId,
     beforeStep,
     afterStep,
   } = composeGame(world, {
     isHeld: (side) => input.isHeld(side),
-    ...(cueFeedback && { feedback: cueFeedback }),
+    ...(spawn && { spawn }),
+    ...(cueFeedback && { feedback: cueFeedback, targetFeedback: cueFeedback }),
   });
   if (flash) new ContactFlash(router, flash);
   const drainId = world.getElements().find((e) => e.kind === "drain")?.id ?? -1;
@@ -261,6 +272,7 @@ function play(frameMs: number, presented: boolean, reducedMotion = false): Outco
         )
       : null;
   const lamps = presented ? new LampTracker(reactive, session) : null;
+  const movingParts = presented ? new MovingParts(targets) : null;
   const fake = presented ? new FakeAudioContext() : null;
   const audio = fake ? new AudioEngine(() => fake, mulberry32(0x0506)) : null;
   // The first trusted gesture, before the first frame.
@@ -309,6 +321,7 @@ function play(frameMs: number, presented: boolean, reducedMotion = false): Outco
     afterStep();
     if (observer) observer.observe();
     if (lamps) lamps.update();
+    if (movingParts) movingParts.update();
     if (effects) effects.tick();
     if (flash) flash.tick();
   }
@@ -423,6 +436,8 @@ function play(frameMs: number, presented: boolean, reducedMotion = false): Outco
     flash: FlashReader | null;
     alpha: number;
     effects: EffectsReader | null;
+    targets: TargetsView | null;
+    movingParts: MovingPartsReader | null;
     reducedMotion: boolean;
   } = {
     balls: interpolated,
@@ -432,6 +447,8 @@ function play(frameMs: number, presented: boolean, reducedMotion = false): Outco
     flash,
     alpha: 0,
     effects,
+    targets,
+    movingParts,
     reducedMotion,
   };
   let frames = 0;
@@ -636,5 +653,28 @@ describe("the presentation layer is read-only (RND-02, T-05-18, D-23)", () => {
     expect(p.shakenFrames).toBe(0);
     expect(p.cues).toEqual(q.cues);
     expect(p.hint).toEqual(q.hint);
+  });
+});
+
+/**
+ * No ball of the script above meets the spinner. Here every ball is served in the right
+ * orbit lane and falls through it (09-08, SPIN-01).
+ */
+describe("a spinner that turns, with its picture and its ticks attached", () => {
+  const ABOVE_SPINNER: Vec2 = { x: 2.55, y: 0.9 };
+
+  it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
+    const bare = play(FRAME_144_HZ, false, false, ABOVE_SPINNER);
+    expect(bare.drainCount).toBeGreaterThan(0);
+    const runs = [
+      play(FRAME_144_HZ, true, false, ABOVE_SPINNER),
+      play(FRAME_60_HZ, true, false, ABOVE_SPINNER),
+      play(FRAME_144_HZ, true, true, ABOVE_SPINNER),
+    ];
+    const ticks = runs.map((run) => run.presentation?.cues.spin ?? 0);
+    console.log(`[presentation] spin ticks heard: ${ticks.join(", ")}`);
+    expect(ticks[0]).toBeGreaterThan(3);
+    expect(ticks).toEqual([ticks[0], ticks[0], ticks[0]]);
+    for (const run of runs) expect({ ...run, presentation: null }).toEqual(bare);
   });
 });

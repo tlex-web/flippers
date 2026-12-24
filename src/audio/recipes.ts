@@ -27,7 +27,7 @@
  * - `priority` decides which voice stops first when all 16 are in use (D-25).
  */
 
-import type { CueKind } from "../app/cue-queue";
+import { LIT_SPIN_CUE_ID, type CueKind } from "../app/cue-queue";
 import type { EnvelopeSpec } from "./envelope";
 import type { VoicePriority } from "./voice-pool";
 
@@ -555,5 +555,42 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     cap: 2,
     priority: "middle",
     levelFromStrength: false,
+  },
+
+  /**
+   * One turn of the spinner (phase 9, D-25): a dry triangle tick 1180 -> 1040 Hz with a
+   * high-passed click. Strength is the turning rate, so pitch and level fall as the plate
+   * runs down. A lit turn comes with an id of its own and is 5 semitones higher.
+   */
+  spin: {
+    peak: 0.4,
+    layers: [
+      {
+        source: "osc",
+        wave: "triangle",
+        f0: 1180,
+        f1: 1040,
+        sweep: 0.025,
+        gainDb: 0,
+        offset: 0,
+        envelope: { attack: 0.001, hold: 0, decay: 0.024 },
+      },
+      {
+        source: "noise",
+        f0: 0,
+        f1: 0,
+        sweep: 0,
+        filter: { type: "highpass", f0: 3000, q: 0.7 },
+        gainDb: -8,
+        offset: 0,
+        envelope: { attack: 0.001, hold: 0, decay: 0.005 },
+      },
+    ],
+    maxSemitones: 7,
+    jitterCents: 20,
+    cap: 2,
+    priority: "low",
+    levelFromStrength: true,
+    idSemitones: Object.freeze({ [LIT_SPIN_CUE_ID]: 5 }),
   },
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { CUE_KINDS, CueQueue, type CueKind } from "../app/cue-queue";
+import { CUE_KINDS, CueQueue, LIT_SPIN_CUE_ID, type CueKind } from "../app/cue-queue";
 import { TABLE_SPEC } from "../table/spec";
 import { AudioEngine } from "./audio-engine";
 import { semitoneRatio } from "./mapping";
@@ -33,6 +33,7 @@ const ELEMENT_ID: Readonly<Record<CueKind, number>> = {
   ballSave: -1,
   highScore: -1,
   bonusTick: -1,
+  spin: 730,
 };
 
 interface Voiced {
@@ -159,7 +160,7 @@ describe("recipes are distinct data over exactly the cue kinds (AUD-01, D-03)", 
 describe("every cue kind has a rank for a full voice pool (phase 9, D-25)", () => {
   /** The two lists of D-25 by name, so a changed rank is a visible change. */
   const HIGH: readonly CueKind[] = ["tilt", "drain", "gameOver", "highScore", "skillShot"];
-  const LOW: readonly CueKind[] = ["bumper", "slingshot"];
+  const LOW: readonly CueKind[] = ["bumper", "slingshot", "spin"];
 
   it("the high and low ranks are exactly the lists of D-25, and everything else is middle", () => {
     const ranks = Object.fromEntries(CUE_KINDS.map((k) => [k, RECIPES[k].priority]));
@@ -203,6 +204,29 @@ describe("strength and element shape the voice", () => {
     const left = firstFreq(oscillators(voice("flipperUp", 0.7, 0))[0]);
     const right = firstFreq(oscillators(voice("flipperUp", 0.7, 1))[0]);
     expect(right / left).toBeCloseTo(semitoneRatio(1), 9);
+  });
+});
+
+describe('the spinner\'s tick (09 D-25, 09-UI-SPEC "Sound Contract")', () => {
+  it("falls from 1180 to 1040 Hz in 25 ms, with a click of 6 ms in front", () => {
+    const [tone, click] = RECIPES.spin.layers;
+    expect([tone?.wave, tone?.f0, tone?.f1]).toEqual(["triangle", 1180, 1040]);
+    expect([click?.source, click?.filter?.type, click?.gainDb]).toEqual(["noise", "highpass", -8]);
+    const length = (e = tone?.envelope): number => (e ? e.attack + e.hold + e.decay : NaN);
+    expect(length()).toBeCloseTo(0.025, 12);
+    expect(length(click?.envelope)).toBeCloseTo(0.006, 12);
+  });
+
+  it("rises 7 semitones from the slowest to the fastest turn, and gets louder", () => {
+    const pitch = (strength: number): number => firstFreq(oscillators(voice("spin", strength))[0]);
+    expect(pitch(1) / pitch(0)).toBeCloseTo(semitoneRatio(7), 9);
+    expect(RECIPES.spin.levelFromStrength).toBe(true);
+    expect([RECIPES.spin.peak, RECIPES.spin.cap, RECIPES.spin.jitterCents]).toEqual([0.4, 2, 20]);
+  });
+
+  it("is 5 semitones higher when the spinner is lit", () => {
+    const pitch = (id: number): number => firstFreq(oscillators(voice("spin", 0.5, id))[0]);
+    expect(pitch(LIT_SPIN_CUE_ID) / pitch(730)).toBeCloseTo(semitoneRatio(5), 9);
   });
 });
 

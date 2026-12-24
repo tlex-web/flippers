@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+
+import * as palette from "./palette";
+import { contrast } from "./test/contrast";
+
+/**
+ * The colors Phase 9 adds (09 D-21, 09-UI-SPEC acceptance 7 and 8): no new color has a
+ * second meaning, the lit ones can be seen, and red stays with the drain. 09-10, 09-14 and
+ * 09-19 add their colors to the two lists.
+ */
+
+/** The lightest background on the playfield, measured in the baked layer beside a new part. */
+const LIGHTEST = "#151f43";
+
+/** Every constant this phase adds. */
+const NEW = ["SPINNER_PLATE", "SPINNER_COIL"] as const;
+
+/** What a player has to find at a glance. The lit spinner shares the inlanes' teal on purpose. */
+const LIT = ["SPINNER_PLATE", "INLANE_LIT"] as const;
+
+/** Every source file of the game, without the tests. */
+const SOURCES = import.meta.glob<string>(["/src/**/*.ts", "!/src/**/*.test.ts"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+describe("the colors of the new targets (09 D-21)", () => {
+  it.each(NEW)("%s has a value no other palette constant has", (name) => {
+    const value = palette[name].toLowerCase();
+    const same = Object.entries<unknown>(palette)
+      .filter(([, v]) => typeof v === "string" && v.toLowerCase() === value)
+      .map(([k]) => k);
+    expect(same).toEqual([name]);
+  });
+
+  it.each(LIT)("%s has a contrast of at least 3 against the lightest background", (name) => {
+    expect(contrast(palette[name], LIGHTEST)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("control: the coil lines on the plate would fail that limit against the background", () => {
+    expect(contrast(palette.SPINNER_COIL, LIGHTEST)).toBeLessThan(3);
+    expect(contrast(palette.SPINNER_COIL, palette.SPINNER_PLATE)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("red is imported only where the drain is drawn", () => {
+    const importers = (name: string): string[] =>
+      Object.entries(SOURCES)
+        .filter(([, text]) =>
+          [...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*"[^"]*\/palette"/g)].some(([, names]) =>
+            (names ?? "").split(",").some((n) => n.trim() === name),
+          ),
+        )
+        .map(([path]) => path);
+    expect(importers("DRAIN")).toEqual(["/src/render/static-layer.ts"]);
+    expect(importers("FLASH_DRAIN")).toEqual(["/src/render/table-renderer.ts"]);
+    // No other way to the two names either.
+    const wildcards = Object.entries(SOURCES).filter(([, text]) =>
+      /import\s*\*[^;]*\/palette"/.test(text),
+    );
+    expect(wildcards.map(([path]) => path)).toEqual([]);
+  });
+});

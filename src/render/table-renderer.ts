@@ -6,10 +6,10 @@
  * layer and rebuilds the cached gradients. `draw(frame)` fills the backing with
  * BG_BOTTOM at identity, blits that layer with one `drawImage` at the shake
  * offset, sets the shaken world transform and draws only what moves, in this
- * order: insert lamps, element flashes, the ball-save post flourish, both bats
- * at their interpolated angles, the plunger and its charge meter, one baked soft shadow
- * per ball (PLSH-03, D-20), every ball at its interpolated position and, last,
- * the impact particles.
+ * order: insert lamps, element flashes, the spinner plate (09-08), the ball-save post
+ * flourish, both bats at their interpolated angles, the plunger and its charge meter, one
+ * baked soft shadow per ball (PLSH-03, D-20), every ball at its interpolated position and,
+ * last, the impact particles.
  *
  * Lamp pass (PLSH-04, D-21): every shape in the lamp table (`buildLampShapes`,
  * built once in the constructor) reads its level from the frame's `LampReader`
@@ -84,7 +84,7 @@
  */
 
 import { BALL_RADIUS_M } from "../physics/constants";
-import type { BallState, FlipperState, PhysicsWorld } from "../physics/types";
+import type { BallState, FlipperState, PhysicsWorld, Vec2 } from "../physics/types";
 import { deriveKickFace } from "../game/reactive-elements";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import { PLUNGER_REST, PLUNGER_ZONE, type Bar, type ElementKind } from "../table/spec";
@@ -98,6 +98,14 @@ import {
   type LampShape,
   type PostPose,
 } from "./lamps";
+import {
+  PLATE_HALF_HEIGHT_M,
+  plateHalfHeight,
+  plateShowsFront,
+  spinnerAngleAt,
+  type MovingPartsReader,
+  type SpinnerView,
+} from "./moving-parts";
 import {
   BALL_CORE,
   BALL_EDGE,
@@ -128,6 +136,8 @@ import {
   SENSOR_LINE_M,
   SKILL_LIT,
   SLING_RUBBER,
+  SPINNER_COIL,
+  SPINNER_PLATE,
 } from "./palette";
 import {
   GLINT_INLANE,
@@ -180,6 +190,9 @@ export interface CanvasTarget {
 /** The read side of the flash clock (a `FlashTracker` in production). */
 export type FlashReader = Pick<FlashTracker, "level">;
 
+/** What a frame reads from the rules of the new targets (a `TableTargets` in production). */
+export type TargetsView = SpinnerView;
+
 /** Everything one frame draws beyond the static layer. */
 export interface RenderFrame {
   /** Balls at their drawn (interpolated) positions. */
@@ -196,7 +209,14 @@ export interface RenderFrame {
   readonly alpha: number;
   /** Presentation effects (the screen shake), or absent / null for no shake (06-09). */
   readonly effects?: EffectsReader | null;
-  /** `prefers-reduced-motion: reduce`: the shake offset is exactly 0 (D-18). */
+  /** The new targets, or absent / null to draw none of their moving parts (09-08). */
+  readonly targets?: TargetsView | null;
+  /** Their state on the step clock, or absent / null for none (09-08). */
+  readonly movingParts?: MovingPartsReader | null;
+  /**
+   * `prefers-reduced-motion: reduce`: the shake offset is exactly 0 (D-18), and the spinner
+   * plate stays flat (09-08).
+   */
   readonly reducedMotion?: boolean;
 }
 
@@ -279,6 +299,15 @@ const POST_RIM_M = 0.02;
 /** Alpha of the post's body, as a share of the pose's: a light one looks like a third bat (UI-01). */
 const POST_BODY_ALPHA = 0.35;
 
+/** Spinner plate (m, 09-UI-SPEC "3. Spinner"): width, corner radius, and its outline's width. */
+const PLATE_HALF_WIDTH_M = 0.285;
+const PLATE_CORNER_M = 0.02;
+const PLATE_OUTLINE_M = 0.016;
+/** Coil lines on the plate's front: how many, evenly spread, and how wide (m). */
+const COIL_LINES = 5;
+const COIL_LINE_M = 0.014;
+const COIL_PITCH_M = (2 * PLATE_HALF_WIDTH_M) / (COIL_LINES + 1);
+
 export class TableRenderer {
   private readonly canvas: CanvasTarget;
   private readonly ctx: CanvasRenderingContext2D;
@@ -302,6 +331,8 @@ export class TableRenderer {
   private readonly postHaloR: number;
   /** Index of SAVE_LIT in `lampColors` / `lampHalos` (-1 without the ring). */
   private readonly postHaloSlot: number;
+  /** Middle of the "spinner" element's line, where its plate is (null without one). */
+  private readonly plateAt: Vec2 | null;
   /** This frame's post pose (renderer-owned, preallocated). */
   private readonly postPose: PostPose = { scale: 0, alpha: 0, flash: 0, visible: false };
 
@@ -364,6 +395,8 @@ export class TableRenderer {
     this.postBar = this.elements.find((e) => e.kind === "post")?.bar ?? null;
     this.postHaloR = this.lampShapes.find((s) => s.lamp === LAMP_SAVE)?.haloRadius ?? 0;
     this.postHaloSlot = colors.indexOf(SAVE_LIT);
+    const spinner = this.elements.find((e) => e.kind === "spinner");
+    this.plateAt = spinner ? pathMidpoint(spinner) : null;
     // The pooled flipper snapshots: geometry is constant, and `angle` is the
     // live fallback when a frame's angle array is short.
     this.flippers = world.getFlippers();
@@ -521,6 +554,7 @@ export class TableRenderer {
 
     if (frame.lamps) this.drawLamps(frame.lamps, frame.alpha);
     if (frame.flash) this.drawFlashes(frame.flash, frame.alpha, frame.flipperAngles);
+    if (frame.targets) this.drawSpinner(frame, frame.targets, reduced);
     if (frame.lamps) this.drawPost(frame.lamps, frame.alpha);
     this.drawFlippers(frame.flipperAngles);
     this.drawPlunger(frame.plungerCharge);
@@ -620,6 +654,60 @@ export class TableRenderer {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
     }
+  }
+
+  /**
+   * The spinner's plate (09-08, D-22): a rounded plate as high as the rules' angle makes it,
+   * with the coil lines while its front is up. No flash per turn: the motion is the mark.
+   * Under reduced motion it stays flat, and a steady brighter edge shows that it spins.
+   * Ends source-over at alpha 1.
+   */
+  private drawSpinner(frame: RenderFrame, spinner: SpinnerView, reduced: boolean): void {
+    const at = this.plateAt;
+    if (!at) return;
+    const ctx = this.ctx;
+    const turns = spinnerAngleAt(spinner, frame.alpha);
+    const half = reduced ? PLATE_HALF_HEIGHT_M : plateHalfHeight(turns);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    this.tracePlate(at, half);
+    ctx.fillStyle = SPINNER_PLATE;
+    ctx.fill();
+    if (reduced || plateShowsFront(turns)) {
+      ctx.fillStyle = SPINNER_COIL;
+      const first = at.x - ((COIL_LINES - 1) / 2) * COIL_PITCH_M - COIL_LINE_M / 2;
+      for (let i = 0; i < COIL_LINES; i++) {
+        ctx.fillRect(first + i * COIL_PITCH_M, at.y - half, COIL_LINE_M, 2 * half);
+      }
+    }
+    const spinning = reduced ? (frame.movingParts?.spinnerOutline(frame.alpha) ?? 0) : 0;
+    if (spinning > FLASH_EPS) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = spinning;
+      this.tracePlate(at, half);
+      ctx.strokeStyle = SPINNER_PLATE;
+      ctx.lineWidth = PLATE_OUTLINE_M;
+      ctx.stroke();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /** Path of the spinner's plate, `half` high to either side of its axle. */
+  private tracePlate(at: Vec2, half: number): void {
+    const ctx = this.ctx;
+    const r = half < PLATE_CORNER_M ? half : PLATE_CORNER_M;
+    const left = at.x - PLATE_HALF_WIDTH_M;
+    const right = at.x + PLATE_HALF_WIDTH_M;
+    const top = at.y - half;
+    const bottom = at.y + half;
+    ctx.beginPath();
+    ctx.moveTo(left + r, top);
+    ctx.arcTo(right, top, right, bottom, r);
+    ctx.arcTo(right, bottom, left, bottom, r);
+    ctx.arcTo(left, bottom, left, top, r);
+    ctx.arcTo(left, top, right, top, r);
+    ctx.closePath();
   }
 
   /**

@@ -117,6 +117,12 @@ export const LIGHT_POOL = "rgba(123, 140, 222, 0.08)";
 /** Baked lower-center light falloff, outer stop (same hue at zero alpha). */
 export const LIGHT_POOL_FADE = "rgba(123, 140, 222, 0)";
 
+/** Colors of the new targets (phase 9, D-21, 09-UI-SPEC "New constants"). */
+/** Spinner plate and its axle, in copper. */
+export const SPINNER_PLATE = "#b98563";
+/** Winding lines on the front of the spinner plate. */
+export const SPINNER_COIL = "#4a2f22";
+
 /** Line widths (meters; drawn after the world transform). */
 /** Bright wall and chute line. */
 export const WALL_LINE_M = 0.014;

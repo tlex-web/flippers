@@ -11,7 +11,8 @@
  * on its passive faces under the amber kick-face rubber (06.4); then every
  * unlit lamp lens from `buildLampShapes` with its faint specular rim (D-21; none on
  * a closed ring); last, back at identity, the vignette over the whole backing.
- * Flipper mounts are skipped: the bats are drawn live.
+ * Flipper mounts are skipped: the bats are drawn live. Of the spinner only the axle is
+ * baked (09-08).
  * `shadowBlur` is used only here (bake time, D-24) and is reset to 0 before
  * returning. Pure geometry and gradients, no assets.
  */
@@ -45,6 +46,7 @@ import {
   SLING_RIM,
   SLING_RIM_LINE_M,
   SLING_RUBBER,
+  SPINNER_PLATE,
   STAR,
   VIGNETTE_CLEAR,
   VIGNETTE_EDGE,
@@ -121,6 +123,15 @@ const LENS_RIM_LINE_M = 0.008;
 
 /** Up-table offset of a rollover's rim line from its sensor stroke (meters). */
 const STROKE_RIM_DY_M = 0.012;
+
+/**
+ * The spinner's axle (09-UI-SPEC, "3. Spinner"): its alpha and line width (m), the dot at
+ * each end (m), and how far inside the ends of the element's line the dots are (m).
+ */
+const AXLE_ALPHA = 0.5;
+const AXLE_LINE_M = 0.012;
+const AXLE_DOT_M = 0.018;
+const AXLE_INSET_M = 0.02;
 
 /** Vignette clear radius as a fraction of the backing half-diagonal. */
 const VIGNETTE_INNER = 0.5;
@@ -337,6 +348,30 @@ function drawSlingshot(ctx: CanvasRenderingContext2D, el: ResolvedElement): void
   ctx.stroke();
 }
 
+/**
+ * The axle the spinner's plate turns on. Balls pass under it, so it is a dim line with a dot
+ * at each end, without a bracket and without a shadow. The plate itself is drawn live.
+ */
+function drawAxle(ctx: CanvasRenderingContext2D, el: ResolvedElement): void {
+  const [a, b] = el.vertices;
+  if (!a || !b) return;
+  const left = Math.min(a.x, b.x) + AXLE_INSET_M;
+  const right = Math.max(a.x, b.x) - AXLE_INSET_M;
+  ctx.globalAlpha = AXLE_ALPHA;
+  ctx.beginPath();
+  ctx.moveTo(left + AXLE_DOT_M, a.y);
+  ctx.lineTo(right - AXLE_DOT_M, a.y);
+  ctx.strokeStyle = SPINNER_PLATE;
+  ctx.lineWidth = AXLE_LINE_M;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(left, a.y, AXLE_DOT_M, 0, TAU);
+  ctx.arc(right, a.y, AXLE_DOT_M, 0, TAU);
+  ctx.fillStyle = SPINNER_PLATE;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
 /** Trace a lens outline as the current path (closed for fill and ring lenses). */
 function traceLens(ctx: CanvasRenderingContext2D, s: LampShape, dy: number): void {
   ctx.beginPath();
@@ -514,10 +549,12 @@ export function bakeStatic(
         neon(ctx, WALL_GLOW, 1, WALL, WALL_LINE_M);
         break;
       case "spinner":
+        drawAxle(ctx, el);
+        break;
       case "orbit":
       case "saucer":
-        // Nothing solid is there. 09-08 and 09-19 give spinner and saucer their look;
-        // the orbit lines are never drawn (09-UI-SPEC).
+        // Nothing solid is there. 09-19 gives the saucer its look; the orbit lines are
+        // never drawn (09-UI-SPEC).
         continue;
       default: {
         const unknown: never = el.kind;

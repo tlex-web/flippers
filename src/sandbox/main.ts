@@ -61,8 +61,9 @@
  * - `onPostStep` (after `world.step()`): `router.dispatch()`, then
  *   `reactive.service()` (kicks), then `session.service()` (drain and serve),
  *   then `observer.observe()` (game-event cues), then `lamps.update()` (the
- *   insert lamp levels, PLSH-04), then `effects.tick()` (the screen shake,
- *   PLSH-01), then `flash.tick()` (the flash clock, RND-03).
+ *   insert lamp levels, PLSH-04) and `movingParts.update()` (the spinner, SPIN-01),
+ *   then `effects.tick()` (the screen shake, PLSH-01), then `flash.tick()` (the flash
+ *   clock, RND-03).
  *
  * Screen shake (PLSH-01, D-17): one `EffectsTracker` receives bumper and sling
  * kicks through `CueFeedback` and nudges, tilts and drains through the observer;
@@ -70,7 +71,8 @@
  * never moves). Under `prefers-reduced-motion` the offset is exactly 0 (D-18).
  *
  * Presentation (Phase 5, AUD-01): the rules report every registered kick and
- * sensor pass through `ReactiveFeedback`; `CueFeedback` records each one as a
+ * sensor pass through `ReactiveFeedback` and every paid turn of the spinner through
+ * `TargetFeedback`; `CueFeedback` records each one as a
  * scalar cue into a fixed `CueQueue` on the step path, and the render frame
  * calls `audio.flush(cues)` right after `loop.advance`, the only place audio
  * nodes are created. The `AudioContext` does not exist until the player's first
@@ -105,8 +107,9 @@ import { ContactFlash } from "../render/contact-flash";
 import { EffectsTracker, type EffectsReader } from "../render/effects";
 import { FlashTracker, maxElementId } from "../render/flash";
 import { LampTracker, type LampReader } from "../render/lamps";
+import { MovingParts, type MovingPartsReader } from "../render/moving-parts";
 import type { LayerFactory } from "../render/static-layer";
-import { TableRenderer, type FlashReader } from "../render/table-renderer";
+import { TableRenderer, type FlashReader, type TargetsView } from "../render/table-renderer";
 import { computeView, heightUnderBar, sideHudClears, tableBounds } from "../render/view-transform";
 import type { BallState } from "../physics/types";
 import { DebugRenderer } from "./debug-draw";
@@ -177,6 +180,7 @@ function main(): void {
     router,
     session,
     reactive,
+    targets,
     leftFlipperId,
     rightFlipperId,
     beforeStep,
@@ -185,6 +189,7 @@ function main(): void {
     session: { highScore },
     isHeld: (side) => input.isHeld(side),
     feedback: cueFeedback,
+    targetFeedback: cueFeedback,
   });
   // Walls, the chute and the bats flash on a real hit straight off the bus,
   // silently (D-03): ContactFlash holds only the flash sink, never the cues.
@@ -210,6 +215,8 @@ function main(): void {
   // session's skill-shot getters once per fixed step and fades each lamp level
   // on the step clock; the renderer reads only those levels. Built once.
   const lamps = new LampTracker(reactive, session);
+  // What the moving parts of the new targets need between the rules' steps (09 D-22).
+  const movingParts = new MovingParts(targets);
 
   // Audio: the factory runs only inside the first trusted gesture (a context
   // built here at boot would start suspended). The DOM factory is handed to a
@@ -250,6 +257,7 @@ function main(): void {
     observer.observe();
     // The lamp levels follow this step's rule state (after the serve landed).
     lamps.update();
+    movingParts.update();
     // The effect clocks (shake trauma decay) advance after this step's inputs.
     effects.tick();
     // Last: advance the flash clock one fixed step (it pauses with the sim).
@@ -396,6 +404,8 @@ function main(): void {
     flash: FlashReader | null;
     alpha: number;
     effects: EffectsReader | null;
+    targets: TargetsView | null;
+    movingParts: MovingPartsReader | null;
     reducedMotion: boolean;
   } = {
     balls: interpolated,
@@ -405,6 +415,8 @@ function main(): void {
     flash,
     alpha: 0,
     effects,
+    targets,
+    movingParts,
     reducedMotion: false,
   };
   const diag: DiagData = { fps: 0, physicsHz: 120, kineticEnergy: 0 };

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { BALL_RADIUS_M, ballMass } from "../physics/constants";
+import { TABLE_SPEC } from "../table/spec";
 import {
   CUE_KINDS,
   CUE_QUEUE_CAPACITY,
@@ -8,6 +9,7 @@ import {
   CueQueue,
   KICK_FLASH_FLOOR,
   KICK_REF_SPEED,
+  LIT_SPIN_CUE_ID,
   impulseStrength,
   type FlashSink,
 } from "./cue-queue";
@@ -162,9 +164,31 @@ describe("CueFeedback (AUD-01/RND-03)", () => {
     expect(q.size).toBe(2);
   });
 
-  it("CUE_KINDS holds 18 distinct kinds and none is wall or chute (D-03)", () => {
-    expect(CUE_KINDS).toHaveLength(18);
-    expect(new Set(CUE_KINDS).size).toBe(18);
+  it("onSpin pushes one spin cue whose strength is the share of the fastest rate, and no flash (09 D-24, D-25)", () => {
+    const q = new CueQueue();
+    const flash = new SpyFlash();
+    const fb = new CueFeedback(q, flash);
+    fb.onSpin(730, 17.55, false);
+    fb.onSpin(730, 17.55 / 2, true);
+    expect(q.size).toBe(2);
+    expect(q.at(0)?.kind).toBe("spin");
+    expect(q.at(0)?.elementId).toBe(730);
+    expect(q.at(0)?.strength).toBeCloseTo(1, 12);
+    // A lit turn has an id of its own, which the recipe turns into a higher tick.
+    expect(q.at(1)?.kind).toBe("spin");
+    expect(q.at(1)?.elementId).toBe(LIT_SPIN_CUE_ID);
+    expect(q.at(1)?.strength).toBeCloseTo(0.5, 12);
+    expect(flash.records).toEqual([]);
+  });
+
+  it("the id of a lit turn is 731, and no table element has it", () => {
+    expect(LIT_SPIN_CUE_ID).toBe(731);
+    expect(TABLE_SPEC.map((el) => el.id)).not.toContain(LIT_SPIN_CUE_ID);
+  });
+
+  it("CUE_KINDS holds 19 distinct kinds and none is wall or chute (D-03)", () => {
+    expect(CUE_KINDS).toHaveLength(19);
+    expect(new Set(CUE_KINDS).size).toBe(19);
     const kinds: readonly string[] = CUE_KINDS;
     expect(kinds).not.toContain("wall");
     expect(kinds).not.toContain("chute");

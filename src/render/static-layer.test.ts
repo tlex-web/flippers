@@ -27,6 +27,7 @@ import {
   SLING_RIM,
   SLING_RIM_LINE_M,
   SLING_RUBBER,
+  SPINNER_PLATE,
   STAR,
   VIGNETTE_CLEAR,
   VIGNETTE_EDGE,
@@ -40,6 +41,7 @@ import {
   STARFIELD_SEED,
   traceElement,
 } from "./static-layer";
+import { contrast } from "./test/contrast";
 import {
   createRecordingContext,
   GradientStub,
@@ -58,10 +60,10 @@ const elements = resolve(TABLE_SPEC);
 
 /**
  * Whether bakeStatic draws `el`: every non-mount element except the virtual
- * center post (PLSH-07), which rises and falls with the save and is drawn live, and the
- * parts of Phase 9 without a body (09-05).
+ * center post (PLSH-07), which rises and falls with the save and is drawn live, the orbit
+ * lines, which are never drawn, and the saucer (09-19).
  */
-const NOT_BAKED: readonly ElementKind[] = ["post", "spinner", "orbit", "saucer"];
+const NOT_BAKED: readonly ElementKind[] = ["post", "orbit", "saucer"];
 function isBaked(el: ResolvedElement): boolean {
   return !el.mount && !NOT_BAKED.includes(el.kind);
 }
@@ -88,8 +90,9 @@ function worldCalls(rec: Recorder): CallEntry[] {
   return all.slice(at + 1);
 }
 
+/** The spinner's axle is shorter than its line, so it has a test of its own. */
 function isPolyline(el: ResolvedElement): boolean {
-  return isBaked(el) && !el.circle && el.vertices.length > 1;
+  return isBaked(el) && el.kind !== "spinner" && !el.circle && el.vertices.length > 1;
 }
 
 describe("bakeStatic (RND-01)", () => {
@@ -357,7 +360,7 @@ describe("bakeStatic depth (PLSH-03)", () => {
     expect(ids).toEqual(elements.filter(isBaked).map((el) => el.id));
   });
 
-  it("draws a target with the wall's line, and nothing for a spinner, an orbit or a saucer (09-05)", () => {
+  it("draws a target with the wall's line, and nothing for an orbit or a saucer (09-05)", () => {
     const line = [
       { x: 1, y: 3 },
       { x: 1.8, y: 3 },
@@ -372,11 +375,38 @@ describe("bakeStatic depth (PLSH-03)", () => {
     expect(wall.strokes).toBeGreaterThan(0);
     expect(bakeOne({ id: 9, kind: "target", path: line })).toEqual(wall);
     const none = { ids: [], strokes: 0 };
-    expect(bakeOne({ id: 9, kind: "spinner", path: line, sensor: true })).toEqual(none);
     expect(bakeOne({ id: 9, kind: "orbit", path: line, sensor: true })).toEqual(none);
     expect(bakeOne({ id: 9, kind: "saucer", center: line[0], radius: 0.1, sensor: true })).toEqual(
       none,
     );
+  });
+
+  it("bakes the spinner's axle with a dot at each end, dim and without a shadow (09-UI-SPEC)", () => {
+    const { rec } = bake();
+    const mine = draws(rec).filter(
+      ({ state: { props } }) =>
+        props.get("fillStyle") === SPINNER_PLATE || props.get("strokeStyle") === SPINNER_PLATE,
+    );
+    const stroke = mine.find((d) => d.call.name === "stroke");
+    const [from, to] = stroke?.state.path ?? [];
+    expect(stroke?.state.props.get("lineWidth")).toBe(0.012);
+    expect([from?.args[1], to?.args[1]]).toEqual([1.6, 1.6]);
+    // The line ends at the dots, so that the two dim colors do not add up.
+    expect(from?.args[0]).toBeCloseTo(2.22 + 0.018, 12);
+    expect(to?.args[0]).toBeCloseTo(2.93 - 0.018, 12);
+    const dots = worldCalls(rec).filter((c) => c.name === "arc" && c.args[2] === 0.018);
+    expect(dots).toHaveLength(2);
+    expect(dots.map((c) => c.args[1])).toEqual([1.6, 1.6]);
+    expect(dots[0]?.args[0]).toBeCloseTo(2.22, 12);
+    expect(dots[1]?.args[0]).toBeCloseTo(2.93, 12);
+    const axle = mine.filter((d) => ["stroke", "fill"].includes(d.call.name)).slice(0, 2);
+    expect(axle.map((d) => d.state.props.get("globalAlpha"))).toEqual([0.5, 0.5]);
+    // Nothing solid is there, so nothing casts a shadow.
+    const spinner = elements.filter((el) => el.kind === "spinner");
+    const alone = createRecordingContext();
+    bakeStatic(alone.ctx, spinner, view, []);
+    expect(alone.sets("strokeStyle").map((e) => e.value)).toEqual([SPINNER_PLATE]);
+    expect(alone.sets("fillStyle").map((e) => e.value)).not.toContain(DROP_SHADOW);
   });
 
   it("never bakes the virtual center post (610), not even an arc at an end of its bar", () => {
@@ -760,28 +790,6 @@ describe("bakeStatic slingshot rim (06.4; ELEM-02, RND-01)", () => {
     }
   });
 });
-
-/** WCAG 2.x sRGB channel linearization of an 8-bit value. */
-function linearChannel(c8: number): number {
-  const c = c8 / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-/** WCAG 2.x relative luminance of a `#rrggbb` color. */
-function relLuminance(hex: string): number {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  expect(m, hex).not.toBeNull();
-  if (!m) return NaN;
-  const [r, g, b] = [m[1], m[2], m[3]].map((h) => linearChannel(parseInt(h ?? "", 16)));
-  return 0.2126 * (r ?? NaN) + 0.7152 * (g ?? NaN) + 0.0722 * (b ?? NaN);
-}
-
-/** WCAG 2.x contrast ratio between two `#rrggbb` colors. */
-function contrast(a: string, b: string): number {
-  const la = relLuminance(a);
-  const lb = relLuminance(b);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
 
 describe("SLING_RIM contrast and meaning (06.4; ELEM-02)", () => {
   it("clears 3:1 against both background gradient stops", () => {

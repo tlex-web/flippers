@@ -440,10 +440,10 @@ describe("the starting window is bounded (05-REVIEW WR-01)", () => {
         // (b) the pool's bound holds for the graph: every stolen voice was
         // disconnected by the pool, since onended never fires here.
         // Refused by rank (D-25): the clock is frozen, so no voice ever ends.
-        // The first frame starts one of each kind and refuses the two extra
-        // bumpers; from then on 16 middle and high voices sound, and the
-        // frame's three bumpers and its slingshot are refused.
-        expect(started).toBe(f === 0 ? CUE_KINDS.length : CUE_KINDS.length - 2);
+        // The first frame starts one of each kind but the spinner's tick, which comes
+        // last, when 16 middle and high voices sound already, and refuses the two extra
+        // bumpers; from then on the frame's three low kinds are refused.
+        expect(started).toBe(f === 0 ? CUE_KINDS.length - 1 : CUE_KINDS.length - 3);
         expect(engine.activeVoices()).toBeLessThanOrEqual(MAX_VOICES);
         expect(connected(fake, chain)).toBeLessThanOrEqual(graphBound);
         builtFrames++;
