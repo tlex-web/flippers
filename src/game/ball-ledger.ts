@@ -75,11 +75,6 @@ export class BallLedger {
     }
   }
 
-  /** Forget every ball and every drain. */
-  clear(): void {
-    this.count = 0;
-  }
-
   /** Whether the ball is tracked. */
   has(id: BallId): boolean {
     return this.placeOf(id) >= 0;

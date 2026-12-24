@@ -46,12 +46,9 @@ describe("BallPaths.distanceTo (09-16, D-14)", () => {
     expect(near([1.45, 4.4], [1.45, 4.3])).toBeCloseTo(0.2, 12);
   });
 
-  it("takes the place itself for a ball that lies still, is new or was forgotten", () => {
+  it("takes the place itself for a ball that lies still or is new", () => {
     expect(near([1.45, 4.5], [1.45, 4.5])).toBeCloseTo(0.1, 12);
     const paths = new BallPaths();
-    expect(paths.distanceTo(ball(1.45, 4.5), POINT)).toBeCloseTo(0.1, 12);
-    paths.update([ball(1.45, 4.7)]);
-    paths.forget(0);
     expect(paths.distanceTo(ball(1.45, 4.5), POINT)).toBeCloseTo(0.1, 12);
   });
 
@@ -153,18 +150,6 @@ describe("BallPaths memory", () => {
     paths.update([ball(2.5, 1.5, 0)]);
     paths.update([]);
     expect(paths.crossed(ball(2.5, 1.7, 0), LINE)).toBe("none");
-  });
-
-  it("forget() drops one ball until the next update, and ignores an unknown id", () => {
-    const paths = new BallPaths();
-    paths.update([ball(2.5, 1.5, 0), ball(2.6, 1.5, 1)]);
-    paths.forget(0);
-    paths.forget(77);
-    paths.forget(-1);
-    expect(paths.crossed(ball(2.5, 1.7, 0), LINE)).toBe("none");
-    expect(paths.crossed(ball(2.6, 1.7, 1), LINE)).toBe("down");
-    paths.update([ball(2.5, 1.7, 0)]);
-    expect(paths.crossed(ball(2.5, 1.5, 0), LINE)).toBe("up");
   });
 
   it("keeps balls apart when their order changes, and follows no more than its limit", () => {

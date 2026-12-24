@@ -90,16 +90,6 @@ describe("BallLedger: ids and roles (D-20)", () => {
     expect(ledger.roleOf(1)).toBe("inPlay");
     expect(ledger.size).toBe(1);
   });
-
-  it("clear() forgets the balls and their drains, and the places can be used again", () => {
-    const ledger = ledgerOf(1, 2, 3, 4);
-    ledger.recordDrain(2);
-    ledger.clear();
-    expect(ledger.size).toBe(0);
-    expect(takeAll(ledger)).toEqual([]);
-    for (const id of [1, 2, 3, 4]) ledger.add(id, "plunger");
-    expect(takeAll(ledger)).toEqual([]);
-  });
 });
 
 describe("BallLedger: drains (D-20)", () => {

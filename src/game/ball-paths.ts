@@ -14,12 +14,13 @@
  *
  * A ball that was not there on the previous step has no earlier place and crosses
  * nothing. So a serve, a re-serve or a removed ball never looks like a jump over a line.
- * `forget(id)` does the same for a ball that the rules put somewhere else.
+ * Rules that put a ball somewhere else do it before `update()`, so that its new place is the
+ * one stored (the saucer, 09-16).
  *
  * Allocation-free after construction.
  */
 
-import type { BallId, BallState, Vec2 } from "../physics/types";
+import type { BallState, Vec2 } from "../physics/types";
 
 /** Most balls followed at once. Today there is one; more than this many are not followed. */
 export const MAX_PATH_BALLS = 4;
@@ -88,11 +89,5 @@ export class BallPaths {
       this.xs[i] = b ? b.x : 0;
       this.ys[i] = b ? b.y : 0;
     }
-  }
-
-  /** Forget ball `id`, so that its next step crosses nothing. No-op for an unknown id. */
-  forget(id: BallId): void {
-    const i = this.ids.indexOf(id);
-    if (i >= 0) this.ids[i] = FREE;
   }
 }
