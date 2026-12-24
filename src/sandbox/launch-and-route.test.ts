@@ -28,6 +28,11 @@ const SPEC_KINDS: readonly ElementKind[] = [
   "lane",
   "rollover",
   "flipper",
+  "post",
+  "target",
+  "spinner",
+  "orbit",
+  "saucer",
 ];
 
 const STEPS_TO_CAP = Math.ceil(PLUNGER_MAX_CHARGE / (PLUNGER_CHARGE_RATE * FIXED_DT));

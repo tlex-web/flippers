@@ -1,7 +1,7 @@
 /**
  * The one composition of the game (09 D-34, 07 IN-10): flipper controller,
- * plunger, collision bus, flipper gate, session and reactive elements, in the
- * order the browser needs, plus the bodies of the two fixed-step hooks.
+ * plunger, collision bus, flipper gate, session, reactive elements and the targets
+ * of Phase 9, in the order the browser needs, plus the bodies of the two fixed-step hooks.
  *
  * `src/sandbox/main.ts` and every test that plays a whole game build it here, so
  * a part that is wired here is in all of them. What needs a device stays with the
@@ -24,6 +24,7 @@ import { FlipperController } from "../control/flipper-controller";
 import { PlungerController } from "../control/plunger-controller";
 import { GameSession, type FlipperGate, type GameSessionOptions } from "../game/game-session";
 import { ReactiveElements, type ReactiveFeedback, type RuleHooks } from "../game/reactive-elements";
+import { TableTargets, type TargetFeedback } from "../game/table-targets";
 import type { FlipperSide, InputEdges } from "../input/flipper-input";
 import type { GameEdges } from "../input/game-input";
 import type { PlungerEdges } from "../input/plunger-input";
@@ -46,7 +47,14 @@ export interface ComposeOptions {
   readonly isHeld?: (side: FlipperSide) => boolean;
   /** Where registered hits are reported for presentation. Default: nowhere. */
   readonly feedback?: ReactiveFeedback;
-  /** The rule hooks of the reactive elements. Default: the session itself. */
+  /** Where the scored hits of the new targets are reported for presentation. Default: nowhere. */
+  readonly targetFeedback?: TargetFeedback;
+  /**
+   * Whether the rules of the new targets run. Default: true. Off only in the second
+   * replay run (`replay-v11.test.ts`): a turning spinner would change the stored score.
+   */
+  readonly targetRules?: boolean;
+  /** The rule hooks of the reactive elements and the targets. Default: the session itself. */
   readonly hooksFor?: (session: GameSession) => RuleHooks;
   /**
    * The world as the plunger, the session and the rules see it, for a caller that
@@ -63,6 +71,8 @@ export interface ComposedGame {
   readonly router: CollisionRouter;
   readonly session: GameSession;
   readonly reactive: ReactiveElements;
+  /** The rules of the new targets. With `targetRules: false` they never run. */
+  readonly targets: TableTargets;
   readonly leftFlipperId: number;
   readonly rightFlipperId: number;
   /**
@@ -76,7 +86,10 @@ export interface ComposedGame {
     plungerHeld: boolean,
     gameEdges: GameEdges,
   ): void;
-  /** The bottom of a fixed step, after `world.step()`: contacts, kicks, drain and serve. */
+  /**
+   * The bottom of a fixed step, after `world.step()`: contacts, kicks, targets, drain
+   * and serve.
+   */
   afterStep(): void;
 }
 
@@ -121,6 +134,7 @@ const BALL_SPAWN: Vec2 = { x: PLUNGER_REST.x, y: PLUNGER_REST.y };
 export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): ComposedGame {
   const rulesWorld = options.rulesWorld ?? world;
   const isHeld = options.isHeld ?? NONE_HELD;
+  const targetRules = options.targetRules ?? true;
 
   // ORDER (idle-symmetry fix): build the controller, whose constructor commands
   // motor 0 on every flipper, BEFORE the first ball, so the controller's
@@ -168,14 +182,15 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   // which resolves the skill shot, and the session reads the plunger phase to
   // freeze the lit lane. Listener registration order is not load-bearing: both
   // listeners and the hooks only record or award (record-then-service), and the
-  // world is mutated only in the two service() calls, in the fixed order of
-  // afterStep.
+  // world is mutated only in the service() calls of the two, in the fixed order
+  // of afterStep. The targets (09-05) only read it.
   const session = new GameSession(rulesWorld, router, options.spawn ?? BALL_SPAWN, flipperGate, {
     plunger,
     ...options.session,
   });
   const hooks = options.hooksFor ? options.hooksFor(session) : session;
   const reactive = new ReactiveElements(rulesWorld, router, session, options.feedback, hooks);
+  const targets = new TableTargets(rulesWorld, router, session, hooks, options.targetFeedback);
 
   return {
     controller,
@@ -183,6 +198,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     router,
     session,
     reactive,
+    targets,
     leftFlipperId,
     rightFlipperId,
 
@@ -230,11 +246,13 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     // Every simulated step's events reach the listeners as exactly one batch, so
     // the event pool stays bounded. After the batch is delivered, at this
     // fixed-step boundary (never in the render frame), the rules apply their
-    // queued kicks, then the session removes a ball the batch reported drained
-    // and serves the next one (or ends the game).
+    // queued kicks, the targets look at the way each ball took in this step, then the
+    // session removes a ball the batch reported drained and serves the next one (or
+    // ends the game).
     afterStep(): void {
       router.dispatch();
       reactive.service();
+      if (targetRules) targets.service();
       session.service();
     },
   };

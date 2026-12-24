@@ -126,19 +126,21 @@ describe("BonusCounters and BonusTally (D-11 itemized rows)", () => {
     expect(t.total).toBe(8000);
   });
 
-  it("bumper and slingshot switches never count", () => {
-    const c = new BonusCounters();
-    c.count("bumper", true);
-    c.count("slingshot", true);
-    c.count("bumper", false);
-    expect(c.rollovers).toBe(0);
-    expect(c.inlanes).toBe(0);
-    expect(c.banks).toBe(0);
-    const t = new BonusTally();
-    t.snapshot(c);
-    expect(t.rows).toBe(0);
-    expect(t.total).toBe(0);
-  });
+  it.each(["bumper", "slingshot", "target", "spinner", "orbit", "saucer"] as const)(
+    "%s switches never count",
+    (kind) => {
+      const c = new BonusCounters();
+      c.count(kind, true);
+      c.count(kind, false);
+      expect(c.rollovers).toBe(0);
+      expect(c.inlanes).toBe(0);
+      expect(c.banks).toBe(0);
+      const t = new BonusTally();
+      t.snapshot(c);
+      expect(t.rows).toBe(0);
+      expect(t.total).toBe(0);
+    },
+  );
 
   it("reset zeroes every counter", () => {
     const c = new BonusCounters();

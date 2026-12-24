@@ -101,6 +101,10 @@ const KIND_STYLE: Readonly<
   flipper: { stroke: COL_FLIPPER, fill: COL_FLIPPER },
   // The virtual center post (a ball-save sensor): the bumper family's colors.
   post: { stroke: "#f4a261", fill: "#7a4a24" },
+  target: { stroke: "#ff6b1a", fill: "#6b2a0a" },
+  spinner: { stroke: "#c08b6b", fill: "#c08b6b" },
+  orbit: { stroke: "#52d17c", fill: "#52d17c" },
+  saucer: { stroke: "#4f7dff", fill: "#16224f" },
 };
 
 /** Dash pattern for sensors (CSS px), and the empty pattern restoring solid. */

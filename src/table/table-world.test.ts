@@ -15,6 +15,7 @@ import {
   PLAYFIELD_CENTER_X,
   PLUNGER_REST,
   PLUNGER_ZONE,
+  RESERVED_SPACE,
   TABLE_SPEC,
   WIDTH_M,
   mirrorPath,
@@ -354,6 +355,15 @@ describe("TABLE_SPEC layout", () => {
     expect(ofKind("drain")[0]?.sensor).toBe(true);
     expect(ofKind("chute").length).toBeGreaterThanOrEqual(1);
     expect(ofKind("flipper")).toHaveLength(2);
+
+    // Phase 9: the spinner across the right orbit lane, at its reserved height (D-07).
+    expect(ofKind("spinner").map((el) => el.id)).toEqual([730]);
+    const [spinner] = ofKind("spinner");
+    expect(spinner?.sensor).toBe(true);
+    expect(spinner?.vertices).toEqual([
+      { x: 2.2, y: RESERVED_SPACE.spinnerY },
+      { x: 2.95, y: RESERVED_SPACE.spinnerY },
+    ]);
 
     const ids = elements.map((el) => el.id);
     expect(new Set(ids).size).toBe(ids.length);

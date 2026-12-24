@@ -57,8 +57,10 @@ export interface ReplayScenario {
   /**
    * Play it with render frames of `frameMs` and return one row per recorded step.
    * `table` is V11_TABLE_SPEC unless given; a proof-box scenario ignores it.
+   * `targetRules` is true unless given: whether the rules of the new targets run
+   * (`ComposeOptions.targetRules`). A scenario without a whole game ignores it.
    */
-  run(frameMs: number, table?: TableSpec): number[][];
+  run(frameMs: number, table?: TableSpec, targetRules?: boolean): number[][];
 }
 
 /** The three render rates every loop-driven replay must match at. */
@@ -164,11 +166,13 @@ function makeRules(
   world: PlanckWorld,
   spawn: Vec2,
   options: GameSessionOptions,
+  targetRules: boolean,
   onImpulse: (ballId: BallId, ix: number, iy: number) => void,
 ): RulesRig {
   const { session, beforeStep, afterStep } = composeGame(world, {
     spawn,
     session: options,
+    targetRules,
     rulesWorld: watchImpulses(world, onImpulse),
   });
   return {
@@ -204,7 +208,7 @@ const game: ReplayScenario = {
     "flashId",
   ],
   cadences: RENDER_RATES,
-  run(frameMs, table = V11_TABLE_SPEC) {
+  run(frameMs, table = V11_TABLE_SPEC, targetRules = true) {
     const rows: number[][] = [];
     let events = 0;
     let impulseSum = 0;
@@ -246,6 +250,7 @@ const game: ReplayScenario = {
         });
       },
       table,
+      targetRules,
     );
     requireActivity("game", "collision events", events);
     requireActivity("game", "contact flashes", flashes);
@@ -427,17 +432,23 @@ const nudge: ReplayScenario = {
     "freeVy",
   ],
   cadences: RENDER_RATES,
-  run(frameMs, table = V11_TABLE_SPEC) {
+  run(frameMs, table = V11_TABLE_SPEC, targetRules = true) {
     const settle = 120;
     const followed = 40;
     const rows: number[][] = [];
     NUDGES.forEach((dir, dirIndex) => {
       let impulses = 0;
       const last = new Map<BallId, readonly [number, number]>();
-      const rig = makeRules(new PlanckWorld({ table }), PLUNGER_REST, {}, (id, ix, iy) => {
-        impulses++;
-        last.set(id, [ix, iy]);
-      });
+      const rig = makeRules(
+        new PlanckWorld({ table }),
+        PLUNGER_REST,
+        {},
+        targetRules,
+        (id, ix, iy) => {
+          impulses++;
+          last.set(id, [ix, iy]);
+        },
+      );
       if (!rig.session.onStart()) throw new Error("nudge: the game did not start");
       const served = rig.session.activeBallId;
       let free: BallId = -1;
@@ -505,7 +516,7 @@ const ballSearch: ReplayScenario = {
     "ballNumber",
   ],
   cadences: RENDER_RATES,
-  run(frameMs, table = V11_TABLE_SPEC) {
+  run(frameMs, table = V11_TABLE_SPEC, targetRules = true) {
     const settle = 300;
     const nudges = 4;
     const afterServe = 30;
@@ -522,7 +533,7 @@ const ballSearch: ReplayScenario = {
         ballRadius: V1_BALL_RADIUS_M,
       });
       const spawn = { x, y: POCKET_SPAWN.y };
-      const rig = makeRules(world, spawn, { ballSaveSteps: 0 }, (_id, jx, jy) => {
+      const rig = makeRules(world, spawn, { ballSaveSteps: 0 }, targetRules, (_id, jx, jy) => {
         impulses++;
         ix = jx;
         iy = jy;

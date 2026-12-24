@@ -53,7 +53,7 @@ const OLD_LEFT_SLING: readonly Vec2[] = [
 
 /** TABLE_SPEC with slings 300/301 put back on the pre-fix geometry. */
 const OLD_SLING_SPEC: TableSpec = TABLE_SPEC.map((e) => {
-  if (!("path" in e)) return e;
+  if (e.kind !== "slingshot") return e;
   if (e.id === 300) return { ...e, path: OLD_LEFT_SLING };
   if (e.id === 301) return { ...e, path: mirrorPath(OLD_LEFT_SLING) };
   return e;

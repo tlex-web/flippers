@@ -70,6 +70,16 @@ const WALL_FRICTION = 0.1;
 //     the capsule shape lives here. ---
 const FLIPPER_DENSITY = 1;
 
+/**
+ * Whether the world makes no fixture for an element of this kind (09 D-07). The rules
+ * compare the ball's path with it instead. Even a sensor fixture would change the order
+ * in which the solver takes the contacts, and with it the path of a ball: 12 of 150 bot
+ * balls took another one (09-RESEARCH, "6. Proof method").
+ */
+function hasNoFixture(kind: ElementKind): boolean {
+  return kind === "spinner" || kind === "orbit" || kind === "saucer";
+}
+
 // --- Capsule bat geometry (local body frame, meters; D-07). The pivot is at
 //     local x=0 and the bat extends +x; the mirrored flipper is rotated to point
 //     the other way via its body angle, NOT by changing these fixtures. A Box
@@ -441,10 +451,11 @@ export class PlanckWorld implements PhysicsWorld {
 
   /**
    * Build the table from the resolved spec. ONE static body receives, in spec
-   * order, one fixture per non-mount element: a two-vertex open polyline becomes
-   * an Edge, any longer or looped polyline a Chain of its vertices, a circle a
-   * Circle offset to its center, a post's bar an Edge as thick as the bar. Each
-   * fixture is tagged with its spec `{ kind, id }` and takes `isSensor` from the
+   * order, one fixture per element that is no mount and has a body (`hasNoFixture`):
+   * a two-vertex open polyline becomes an Edge, any longer or looped polyline a Chain
+   * of its vertices, a circle a Circle offset to its center, a post's bar an Edge as
+   * thick as the bar. Each fixture is tagged with its spec `{ kind, id }` and takes
+   * `isSensor` from the
    * element. Flipper mounts are built after every static fixture, in spec order, so the
    * body/fixture creation order for a given spec is fixed (the calibrated proofs depend
    * on it). Returns the solid boundary segments: the concatenated `segments` of
@@ -454,7 +465,7 @@ export class PlanckWorld implements PhysicsWorld {
     const walls = this.world.createBody(); // static by default
     const solid: Segment[] = [];
     for (const el of elements) {
-      if (el.mount) continue;
+      if (el.mount || hasNoFixture(el.kind)) continue;
       const fixtureOpts = {
         friction: WALL_FRICTION,
         isSensor: el.sensor,

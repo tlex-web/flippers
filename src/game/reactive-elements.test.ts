@@ -395,7 +395,7 @@ const TRIMMED_LEFT_SLING: readonly Vec2[] = [
 /** Resolve a TABLE_SPEC slingshot with its path swapped for `path`. */
 function slingWithPath(id: number, path: readonly Vec2[]): ResolvedElement {
   const el = TABLE_SPEC.find((x) => x.id === id);
-  if (!el || !("path" in el)) throw new Error(`polyline element ${id} missing`);
+  if (el?.kind !== "slingshot") throw new Error(`slingshot ${id} missing`);
   const resolved = resolve([{ ...el, path }])[0];
   if (!resolved) throw new Error(`element ${id} did not resolve`);
   return resolved;

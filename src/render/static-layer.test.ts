@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { mulberry32 } from "../harness/prng";
 import { BALL_RADIUS_M } from "../physics/constants";
 import { resolve, type ResolvedElement } from "../table/resolve";
-import { HEIGHT_M, TABLE_SPEC, WIDTH_M } from "../table/spec";
+import { HEIGHT_M, TABLE_SPEC, WIDTH_M, type ElementKind, type ElementSpec } from "../table/spec";
 import { buildLampShapes, type LampShape } from "./lamps";
 import {
   BALL_CORE,
@@ -58,10 +58,12 @@ const elements = resolve(TABLE_SPEC);
 
 /**
  * Whether bakeStatic draws `el`: every non-mount element except the virtual
- * center post (PLSH-07), which rises and falls with the save and is drawn live.
+ * center post (PLSH-07), which rises and falls with the save and is drawn live, and the
+ * parts of Phase 9 without a body (09-05).
  */
+const NOT_BAKED: readonly ElementKind[] = ["post", "spinner", "orbit", "saucer"];
 function isBaked(el: ResolvedElement): boolean {
-  return !el.mount && el.kind !== "post";
+  return !el.mount && !NOT_BAKED.includes(el.kind);
 }
 const view = computeView(tableBounds(elements), 1280, 684, 1.5);
 
@@ -87,7 +89,7 @@ function worldCalls(rec: Recorder): CallEntry[] {
 }
 
 function isPolyline(el: ResolvedElement): boolean {
-  return !el.mount && !el.circle && el.vertices.length > 1;
+  return isBaked(el) && !el.circle && el.vertices.length > 1;
 }
 
 describe("bakeStatic (RND-01)", () => {
@@ -353,6 +355,28 @@ describe("bakeStatic depth (PLSH-03)", () => {
   it("keeps the drawn-id list in element order, mounts excluded", () => {
     const { ids } = bake();
     expect(ids).toEqual(elements.filter(isBaked).map((el) => el.id));
+  });
+
+  it("draws a target with the wall's line, and nothing for a spinner, an orbit or a saucer (09-05)", () => {
+    const line = [
+      { x: 1, y: 3 },
+      { x: 1.8, y: 3 },
+    ] as const;
+    const bakeOne = (el: ElementSpec): { ids: readonly number[]; strokes: number } => {
+      const rec = createRecordingContext();
+      const ids = bakeStatic(rec.ctx, resolve([el]), view, []);
+      const colors = draws(rec).filter((d) => d.state.props.get("strokeStyle") === WALL);
+      return { ids, strokes: colors.length };
+    };
+    const wall = bakeOne({ id: 9, kind: "wall", path: line });
+    expect(wall.strokes).toBeGreaterThan(0);
+    expect(bakeOne({ id: 9, kind: "target", path: line })).toEqual(wall);
+    const none = { ids: [], strokes: 0 };
+    expect(bakeOne({ id: 9, kind: "spinner", path: line, sensor: true })).toEqual(none);
+    expect(bakeOne({ id: 9, kind: "orbit", path: line, sensor: true })).toEqual(none);
+    expect(bakeOne({ id: 9, kind: "saucer", center: line[0], radius: 0.1, sensor: true })).toEqual(
+      none,
+    );
   });
 
   it("never bakes the virtual center post (610), not even an arc at an end of its bar", () => {

@@ -20,7 +20,7 @@ vi.setConfig({ testTimeout: 30_000 });
  *
  * The first block plays the approved list, `V11_TABLE_SPEC`, at every render rate
  * (09 D-27). The second one plays the table that ships without its new solid parts, at
- * one rate.
+ * one rate and with the rules of the new parts off.
  *
  * A pass proves that the recorded balls still take the same paths, and nothing about
  * the places they do not reach. With the upper-left bumper 5 cm further right, or the
@@ -82,13 +82,18 @@ describe.skipIf(otherRadius)(
     afterAll(() => reportActivity("replay-v11", compared, ["replays", "rows"]));
 
     /** Play `scenario` at `hz` on `table` and compare it with its recording. */
-    function replay(scenario: ReplayScenario, hz: number, table: TableSpec): void {
+    function replay(
+      scenario: ReplayScenario,
+      hz: number,
+      table: TableSpec,
+      targetRules: boolean,
+    ): void {
       const text = RECORDINGS[fileOf(scenario.name)];
       if (text === undefined) throw new Error(`no v1.1 recording of ${scenario.name}`);
       const recording = decodeRecording(text);
       const diff = compareRecording(recording, {
         columns: scenario.columns,
-        rows: scenario.run(1000 / hz, table),
+        rows: scenario.run(1000 / hz, table, targetRules),
       });
       compared.replays++;
       compared.rows += recording.rows.length;
@@ -98,19 +103,25 @@ describe.skipIf(otherRadius)(
     describe("the approved table", () => {
       for (const scenario of REPLAY_SCENARIOS) {
         for (const hz of scenario.cadences) {
-          it(`${scenario.name} at ${hz} Hz`, () => replay(scenario, hz, V11_TABLE_SPEC));
+          it(`${scenario.name} at ${hz} Hz`, () => replay(scenario, hz, V11_TABLE_SPEC, true));
         }
       }
     });
 
-    // Proves that a new part without a body changes the path of no recorded ball. It is
-    // only worth something once TABLE_SPEC holds new sensors, which 09-05 asserts. One
-    // rate is enough, because the block above compares the rates.
+    // Proves that a new part without a body changes the path of no recorded ball. The
+    // rules of the new parts are off, because the points of a turning spinner would change
+    // the score column (no recorded ball turns it today). One rate is enough, because the block above compares the rates.
     describe("the shipped table without its new solid parts", () => {
+      const table = withoutNewSolids();
+
+      it("holds the new parts without a body", () => {
+        expect(table.map((el) => el.id)).toContain(730);
+      });
+
       for (const scenario of REPLAY_SCENARIOS) {
         const [hz] = scenario.cadences;
         if (hz === undefined) throw new Error(`${scenario.name} has no cadence`);
-        it(`${scenario.name} at ${hz} Hz`, () => replay(scenario, hz, withoutNewSolids()));
+        it(`${scenario.name} at ${hz} Hz`, () => replay(scenario, hz, table, false));
       }
     });
   },

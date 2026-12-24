@@ -81,7 +81,7 @@ const PRE_TRIM_LEFT_SLING: readonly Vec2[] = [
 
 /** TABLE_SPEC with slings 300/301 put back on the pre-trim geometry (kickFace 2 inherited). */
 const PRE_TRIM_SPEC: TableSpec = TABLE_SPEC.map((e) => {
-  if (!("path" in e)) return e;
+  if (e.kind !== "slingshot") return e;
   if (e.id === 300) return { ...e, path: PRE_TRIM_LEFT_SLING };
   if (e.id === 301) return { ...e, path: mirrorPath(PRE_TRIM_LEFT_SLING) };
   return e;

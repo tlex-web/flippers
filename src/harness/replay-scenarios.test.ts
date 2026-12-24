@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { TableTargets } from "../game/table-targets";
 import { PlanckWorld } from "../physics/planck-world";
 import { V11_TABLE_SPEC } from "../table/spec";
 import { REPLAY_SCENARIOS } from "./replay-scenarios";
@@ -25,6 +26,9 @@ const NO_WORLD = "sling-threshold";
 
 /** The scenarios in the proof box, which ignore the table. */
 const PROOF_BOX_ONLY: readonly string[] = ["proof-box-loop", "proof-box-flippers"];
+
+/** The scenarios that play a whole game, so the only ones with the rules of the new targets. */
+const WHOLE_GAME: readonly string[] = ["game", "nudge", "ball-search"];
 
 describe("the replay scenarios", () => {
   it.each(REPLAY_SCENARIOS)(
@@ -56,6 +60,19 @@ describe("the replay scenarios", () => {
       for (const row of rows) expect(row).toHaveLength(scenario.columns.length);
       if (scenario.name === NO_WORLD) expect(added.size).toBe(0);
       else expect([...added].sort()).toEqual([...scenario.balls].sort());
+    },
+  );
+
+  // No recorded ball turns the spinner, so a scenario that lost `targetRules` on the way
+  // would still pass replay-v11.test.ts (09-05).
+  it.each(REPLAY_SCENARIOS)(
+    "$name runs the rules of the new targets only when told to",
+    (scenario) => {
+      const service = vi.spyOn(TableTargets.prototype, "service");
+      scenario.run(1000 / 60, V11_TABLE_SPEC, false);
+      expect(service).not.toHaveBeenCalled();
+      scenario.run(1000 / 60, V11_TABLE_SPEC);
+      expect(service.mock.calls.length > 0).toBe(WHOLE_GAME.includes(scenario.name));
     },
   );
 });

@@ -135,8 +135,17 @@ describe("FlashTracker", () => {
   });
 });
 
+describe("FLASH_TIMING for the parts of Phase 9 (09-05)", () => {
+  it("a target holds 2 steps and decays over 8; the lines and the saucer flash like a lane", () => {
+    expect(FLASH_TIMING.target).toEqual({ holdSteps: 2, decaySteps: 8 });
+    for (const kind of ["spinner", "orbit", "saucer"] as const) {
+      expect(FLASH_TIMING[kind]).toBe(FLASH_TIMING.lane);
+    }
+  });
+});
+
 describe("maxElementId", () => {
-  it("is 610 (the virtual center post) for TABLE_SPEC", () => {
-    expect(maxElementId(resolve(TABLE_SPEC))).toBe(610);
+  it("is 730 (the spinner) for TABLE_SPEC", () => {
+    expect(maxElementId(resolve(TABLE_SPEC))).toBe(730);
   });
 });

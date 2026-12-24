@@ -32,9 +32,28 @@ import type { Vec2 } from "../physics/types";
  * bar SENSOR across the mirror axis above the drain. It deflects nothing by itself;
  * while the save is armed the rules kick an overlapping ball back up through the gap
  * between the bats. It was a round post until the user chose the bar in Phase 8.
+ *
+ * The kinds of Phase 9: a `"target"` is solid. A `"spinner"`, `"orbit"` or `"saucer"`
+ * has no body at all (D-07): the world makes no fixture for it, and the rules in
+ * `src/game/table-targets.ts` compare the ball's path with it.
  */
 export type ElementKind =
-  "wall" | "chute" | "drain" | "bumper" | "slingshot" | "lane" | "rollover" | "flipper" | "post";
+  | "wall"
+  | "chute"
+  | "drain"
+  | "bumper"
+  | "slingshot"
+  | "lane"
+  | "rollover"
+  | "flipper"
+  | "post"
+  | "target"
+  | "spinner"
+  | "orbit"
+  | "saucer";
+
+/** The kinds with a descriptor type of their own. The two general types refuse them. */
+type OwnTypeKind = "flipper" | "slingshot" | "post" | "target" | "spinner" | "orbit" | "saucer";
 
 /** Every descriptor carries a stable numeric id plus its semantic kind. */
 interface ElementBase {
@@ -65,7 +84,7 @@ export type PathNode = Vec2 | ArcNode;
  * line, lane, rollover) that reports contact but never deflects the ball.
  */
 export interface PolylineSpec extends ElementBase {
-  readonly kind: Exclude<ElementKind, "flipper" | "slingshot" | "post">;
+  readonly kind: Exclude<ElementKind, OwnTypeKind>;
   readonly path: readonly PathNode[];
   readonly loop?: boolean;
   readonly sensor?: boolean;
@@ -89,7 +108,7 @@ export interface SlingshotSpec extends ElementBase {
 
 /** A circle collider (bumper) or circular sensor (rollover button). */
 export interface CircleSpec extends ElementBase {
-  readonly kind: Exclude<ElementKind, "flipper" | "slingshot" | "post">;
+  readonly kind: Exclude<ElementKind, OwnTypeKind>;
   readonly center: Vec2;
   readonly radius: number;
   readonly sensor?: boolean;
@@ -113,6 +132,27 @@ export interface PostSpec extends ElementBase {
   readonly sensor: true;
 }
 
+/** A level line without a body that the ball's center crosses: spinner or orbit (09 D-07, D-11). */
+export interface LineSensorSpec extends ElementBase {
+  readonly kind: "spinner" | "orbit";
+  readonly path: readonly [Vec2, Vec2];
+  readonly sensor: true;
+}
+
+/** A drop target: an open solid path with straight sides that starts and ends on a wall. */
+export interface TargetSpec extends ElementBase {
+  readonly kind: "target";
+  readonly path: readonly Vec2[];
+}
+
+/** A capture saucer without a body: it catches a ball whose center passes within `radius`. */
+export interface SaucerSpec extends ElementBase {
+  readonly kind: "saucer";
+  readonly center: Vec2;
+  readonly radius: number;
+  readonly sensor: true;
+}
+
 /**
  * A flipper mount: where a bat's hinge sits and whether it is the mirrored
  * (right-hand, pointing −x) bat. The bat itself is built by the adapter from
@@ -133,7 +173,15 @@ export interface MountSpec extends ElementBase {
 }
 
 /** One table element descriptor. */
-export type ElementSpec = PolylineSpec | SlingshotSpec | CircleSpec | PostSpec | MountSpec;
+export type ElementSpec =
+  | PolylineSpec
+  | SlingshotSpec
+  | CircleSpec
+  | PostSpec
+  | LineSensorSpec
+  | TargetSpec
+  | SaucerSpec
+  | MountSpec;
 
 /** A whole table: an ordered descriptor list. Order is fixture-creation order. */
 export type TableSpec = readonly ElementSpec[];
@@ -504,8 +552,8 @@ const LEFT_DRAIN_END: Vec2 = { x: LOWER.drainX, y: DRAIN_Y };
 
 /**
  * Space kept free for the targets of Phase 9 (08-09). Plain data and no part of
- * TABLE_SPEC: nothing here is solid yet. pads.test.ts checks that no solid of the
- * table lies in it, and that flips from the bats reach every part of it.
+ * TABLE_SPEC; the parts themselves are in TARGET_ELEMENTS. pads.test.ts checks that no
+ * solid of the table lies in it, and that flips from the bats reach every part of it.
  *
  * The place of the saucer is our default. 08-11 asked the user about it and got no
  * comment.
@@ -625,8 +673,26 @@ export const V11_TABLE_SPEC: TableSpec = [
   { id: 1, kind: "flipper", pivot: mirrorX(LEFT_PIVOT), mirror: true, restPose: true },
 ];
 
-/** The parts Phase 9 adds to the approved table. None yet. */
-export const TARGET_ELEMENTS: readonly ElementSpec[] = [];
+/**
+ * Right end (x) of the line across the right orbit lane. It runs 0.05 m past the chute
+ * wall, because the lane is open there and shots drift over it. A ball in the chute runs
+ * at x 3.05 and never meets the line (09-RESEARCH, "Numbers to plan with").
+ */
+const RIGHT_LANE_LINE_END_X = 2.95;
+
+/** The parts Phase 9 adds to the approved table. */
+export const TARGET_ELEMENTS: readonly ElementSpec[] = [
+  // The spinner across the right orbit lane (D-07).
+  {
+    id: 730,
+    kind: "spinner",
+    path: [
+      { x: RESERVED_SPACE.rightOrbit.minX, y: RESERVED_SPACE.spinnerY },
+      { x: RIGHT_LANE_LINE_END_X, y: RESERVED_SPACE.spinnerY },
+    ],
+    sensor: true,
+  },
+];
 
 /**
  * Our original table (D-03). Outer cabinet with rounded top corners, a
@@ -634,7 +700,8 @@ export const TARGET_ELEMENTS: readonly ElementSpec[] = [];
  * in a classic inverted-V whose droop-limit tip gap is 1.7 ball widths. Right-hand
  * elements are derived from their left twins with `mirrorX` / `mirrorPath`. Ids:
  * 0/1 flipper mounts, 1xx static walls, 2xx bumpers, 3xx slingshots, 4xx rollover
- * sensors, 5xx lane sensors, 600 drain, 610 the ball save's bar (a sensor).
+ * sensors, 5xx lane sensors, 600 drain, 610 the ball save's bar (a sensor), 730 the
+ * spinner (no body).
  *
  * Wedge rule: a gap between one ball width and one ball width + 0.05 m can catch
  * a ball. A closed gap is not safe either, because a ball can lie on top of it. So

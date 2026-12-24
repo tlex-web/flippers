@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ROLLOVER_POINTS } from "../game/tuning";
+import { ROLLOVER_POINTS, SPINNER_POINTS } from "../game/tuning";
 import type { FlipperSide } from "../input/flipper-input";
+import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { CollisionEvent, PhysicsWorld } from "../physics/types";
 import { PLUNGER_REST } from "../table/spec";
@@ -43,6 +44,7 @@ function recordCalls(game: ComposedGame): string[] {
   watch("plunger", game.plunger, ["applyEdges", "update"]);
   watch("session", game.session, ["onFlipperPress", "onStart", "onNudge", "tick", "service"]);
   watch("reactive", game.reactive, ["resetLights", "service"]);
+  watch("targets", game.targets, ["service"]);
   watch("router", game.router, ["dispatch"]);
   return calls;
 }
@@ -53,7 +55,7 @@ function start(game: ComposedGame): void {
 }
 
 describe("composeGame: the order of one fixed step", () => {
-  it("runs flippers, plunger, start, nudges and the clock, then contacts, kicks and the drain", () => {
+  it("runs flippers, plunger, start, nudges and the clock, then contacts, kicks, targets and the drain", () => {
     const game = composeGame(new PlanckWorld());
     const { leftFlipperId: left, rightFlipperId: right } = game;
     const calls = recordCalls(game);
@@ -83,6 +85,18 @@ describe("composeGame: the order of one fixed step", () => {
     ]);
 
     calls.length = 0;
+    game.afterStep();
+    expect(calls).toEqual([
+      "router.dispatch()",
+      "reactive.service()",
+      "targets.service()",
+      "session.service()",
+    ]);
+  });
+
+  it("leaves the rules of the targets out with targetRules: false, and nothing else", () => {
+    const game = composeGame(new PlanckWorld(), { targetRules: false });
+    const calls = recordCalls(game);
     game.afterStep();
     expect(calls).toEqual(["router.dispatch()", "reactive.service()", "session.service()"]);
   });
@@ -210,5 +224,33 @@ describe("composeGame: the bus and the world", () => {
     game.beforeStep(NO_FLIPPER_EDGES, { ...NO_PLUNGER_EDGES, press: true }, true, NO_GAME_EDGES);
     // The session sees the charge, so it still has the plunger.
     expect(game.session.getSkillPhase()).toBe("frozen");
+  });
+});
+
+describe("composeGame: the targets", () => {
+  it("pays the turns of a ball that crosses the spinner, then tells the hooks and the feedback", () => {
+    const world = new PlanckWorld();
+    const heard: string[] = [];
+    const game = composeGame(world, {
+      spawn: { x: 2.55, y: 1.4 }, // in the right orbit lane, above the spinner's line
+      hooksFor: (session) => ({
+        onSwitch(kind, id, bank) {
+          heard.push(`${kind} ${id} at ${session.getScore()}`);
+          session.onSwitch(kind, id, bank);
+        },
+        trySave: (ballId) => session.trySave(ballId),
+      }),
+      targetFeedback: { onSpin: (id, _rate, lit) => heard.push(`spin ${id} lit ${lit}`) },
+    });
+    start(game);
+    game.afterStep();
+    world.applyImpulse(game.session.activeBallId, 0, 3 * ballMass(BALL_RADIUS_M));
+    for (let i = 0; i < 60; i++) {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+      world.step(FIXED_DT);
+      game.afterStep();
+    }
+    expect(game.targets.getSpinCount()).toBeGreaterThan(0);
+    expect(heard.slice(0, 2)).toEqual([`spinner 730 at ${SPINNER_POINTS}`, "spin 730 lit false"]);
   });
 });

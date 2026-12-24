@@ -219,6 +219,33 @@ function resolvePolyline(
   return { vertices, segments };
 }
 
+/**
+ * Check what the kinds of Phase 9 ask of a path (09 T-09-08): a spinner or orbit is one
+ * level line without a body, a target an open solid path with straight sides.
+ */
+function checkTargetPath(
+  el: ElementSpec & { readonly path: readonly PathNode[] },
+  loop: boolean,
+  sensor: boolean,
+): void {
+  const kind: ElementKind = el.kind;
+  if (kind === "saucer") fail(el, "a saucer must be a circle");
+  if (kind === "target") {
+    if (loop) fail(el, "a target must be an open path");
+    if (sensor) fail(el, "a target must be solid");
+    if (el.path.some(isArc)) fail(el, "a target path takes no arc");
+  }
+  if (kind === "spinner" || kind === "orbit") {
+    if (!sensor) fail(el, `a ${kind} must be a sensor: it has no body`);
+    if (loop) fail(el, `a ${kind} must be an open path`);
+    const [a, b] = el.path;
+    if (el.path.length !== 2 || !a || !b || isArc(a) || isArc(b)) {
+      fail(el, `a ${kind} must be a straight line of two points`);
+    }
+    if (a.y !== b.y) fail(el, `a ${kind} must be level, got y ${a.y} and ${b.y}`);
+  }
+}
+
 /** Check a post's bar and copy it. */
 function resolveBar(el: PostSpec): Bar {
   if (el.kind !== "post") fail(el, "only a post can be a bar");
@@ -268,6 +295,7 @@ export function resolve(spec: TableSpec): readonly ResolvedElement[] {
       }
       if (kind === "post") fail(el, "a post must be a bar with an aim point");
       const { vertices, segments } = resolvePolyline(el, loop);
+      checkTargetPath(el, loop, sensor);
       if (kind === "slingshot" && kickFace === undefined) {
         fail(el, "slingshot needs a kickFace (the segment index of its kick face)");
       }
@@ -308,6 +336,12 @@ export function resolve(spec: TableSpec): readonly ResolvedElement[] {
     } else if ("center" in el) {
       if (kind === "slingshot") fail(el, "a slingshot must be a polyline with a kickFace");
       if (kind === "post") fail(el, "a post must be a bar with an aim point");
+      if (kind === "target" || kind === "spinner" || kind === "orbit") {
+        fail(el, `a ${kind} must be a path, not a circle`);
+      }
+      if (kind === "saucer" && el.sensor !== true) {
+        fail(el, "a saucer must be a sensor: it has no body");
+      }
       const center = checkPoint(el, el.center, "center");
       if (!Number.isFinite(el.radius) || el.radius <= 0) {
         fail(el, `radius must be a positive finite number, got ${el.radius}`);
@@ -325,6 +359,7 @@ export function resolve(spec: TableSpec): readonly ResolvedElement[] {
         mount: null,
       });
     } else {
+      if (kind !== "flipper") fail(el, "only a flipper can be a mount");
       const pivot = checkPoint(el, el.pivot, "pivot");
       out.push({
         id: el.id,

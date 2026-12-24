@@ -139,13 +139,15 @@ export interface ScriptedGameView {
  * end of every fixed step, after `session.service()`. `onSetup` runs once
  * before the first step, so a bus listener misses no event.
  *
- * It plays the table that ships. The `game` replay names its own (09 D-27).
+ * It plays the table that ships, with the rules of the new targets on. The `game`
+ * replay names its own (09 D-27).
  */
 export function playScriptedGame(
   frameMs: number,
   onStep?: (view: ScriptedGameView) => void,
   onSetup?: (view: ScriptedGameView) => void,
   table: TableSpec = TABLE_SPEC,
+  targetRules = true,
 ): Outcome {
   const world = new PlanckWorld({ table });
 
@@ -157,6 +159,7 @@ export function playScriptedGame(
   // high score.
   const { plunger, router, session, beforeStep, afterStep } = composeGame(world, {
     isHeld: (side) => input.isHeld(side),
+    targetRules,
   });
 
   const loop = new FixedStepLoop(world);

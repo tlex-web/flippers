@@ -121,6 +121,25 @@ describe("resolve() — shape", () => {
     expect(bumper?.bar).toBeNull();
   });
 
+  it("a spinner and an orbit yield their line, a target its open path, a saucer its circle (09-05)", () => {
+    const [spinner, orbit, target, saucer] = resolve([
+      SPINNER,
+      { ...SPINNER, id: 778, kind: "orbit" },
+      TARGET,
+      SAUCER,
+    ]);
+    for (const line of [spinner, orbit]) {
+      expect(line?.vertices).toEqual(SPINNER.path);
+      expect(line?.segments).toHaveLength(1);
+      expect(line?.sensor).toBe(true);
+    }
+    expect(target?.segments).toHaveLength(3);
+    expect(target?.loop).toBe(false);
+    expect(target?.sensor).toBe(false);
+    expect(saucer?.circle).toEqual({ center: SAUCER.center, radius: SAUCER.radius });
+    expect(saucer?.sensor).toBe(true);
+  });
+
   it("a mount yields mount set and no segments", () => {
     const [el] = resolve([{ id: 0, kind: "flipper", pivot: { x: 0.7, y: 5.4 }, mirror: true }]);
     expect(el?.mount).toEqual({ pivot: { x: 0.7, y: 5.4 }, mirror: true, restPose: false });
@@ -262,6 +281,55 @@ const ROUND_POST: ElementSpec = {
 // @ts-expect-error a post is never solid
 const SOLID_POST: ElementSpec = { ...POST, sensor: false };
 
+/* The kinds of Phase 9 (09-05, T-09-08): one good descriptor each, and what the types refuse. */
+
+const SPINNER = {
+  id: 777,
+  kind: "spinner",
+  path: [
+    { x: 2.2, y: 1.6 },
+    { x: 2.95, y: 1.6 },
+  ],
+  sensor: true,
+} as const satisfies ElementSpec;
+
+const TARGET = {
+  id: 779,
+  kind: "target",
+  path: [
+    { x: 0, y: 2.18 },
+    { x: 0.07, y: 2.2 },
+    { x: 0.07, y: 2.36 },
+    { x: 0, y: 2.38 },
+  ],
+} as const satisfies ElementSpec;
+
+const SAUCER = {
+  id: 780,
+  kind: "saucer",
+  center: { x: 1.45, y: 4.65 },
+  radius: 0.1,
+  sensor: true,
+} as const satisfies ElementSpec;
+
+// @ts-expect-error a spinner is never solid
+const SOLID_SPINNER: ElementSpec = { ...SPINNER, sensor: false };
+
+const THREE_POINT_SPINNER: ElementSpec = {
+  ...SPINNER,
+  // @ts-expect-error a spinner has two points
+  path: [...SPINNER.path, { x: 3.1, y: 1.6 }],
+};
+
+// @ts-expect-error a saucer is never solid
+const SOLID_SAUCER: ElementSpec = { ...SAUCER, sensor: false };
+
+/** A quarter circle that ends level with the spinner's line. */
+const ARC = { center: { x: 2.5, y: 1.2 }, radius: 0.4, a0: 0, a1: 0.5 * Math.PI };
+
+/** What a cast gets past the types: `el` as if it were a good element. */
+const cast = (el: object): ElementSpec => el as ElementSpec;
+
 const WALL_WITH_FACE: ElementSpec = {
   id: 777,
   kind: "wall",
@@ -368,6 +436,31 @@ describe("resolve() — rejection (throws naming the element id)", () => {
     ["a solid bar", [SOLID_POST]],
     ["a bar without length", [{ ...POST, bar: { ...POST.bar, halfSpan: 0 } }]],
     ["a bar without thickness", [{ ...POST, bar: { ...POST.bar, radius: NaN } }]],
+    ["a solid spinner", [SOLID_SPINNER]],
+    ["a spinner of three points", [THREE_POINT_SPINNER]],
+    ["a spinner of one point", [cast({ ...SPINNER, path: [SPINNER.path[0]] })]],
+    [
+      "a spinner that is not level",
+      [{ ...SPINNER, path: [SPINNER.path[0], { x: 2.95, y: 1.61 }] }],
+    ],
+    ["a spinner with an arc", [cast({ ...SPINNER, path: [SPINNER.path[0], ARC] })]],
+    ["a looped spinner", [cast({ ...SPINNER, loop: true })]],
+    ["a round spinner", [cast({ ...SAUCER, id: 777, kind: "spinner" })]],
+    ["a spinner without a shape", [cast({ id: 777, kind: "spinner" })]],
+    ["a solid orbit", [cast({ ...SPINNER, kind: "orbit", sensor: false })]],
+    [
+      "an orbit that is not level",
+      [{ ...SPINNER, kind: "orbit", path: [SPINNER.path[0], { x: 2.95, y: 1.61 }] }],
+    ],
+    ["a round orbit", [cast({ ...SAUCER, id: 777, kind: "orbit" })]],
+    ["a looped target", [cast({ ...TARGET, id: 777, loop: true })]],
+    ["a target that is a sensor", [cast({ ...TARGET, id: 777, sensor: true })]],
+    ["a target with an arc", [cast({ ...TARGET, id: 777, path: [{ x: 0, y: 0 }, ARC] })]],
+    ["a round target", [cast({ ...SAUCER, id: 777, kind: "target" })]],
+    ["a solid saucer", [{ ...SOLID_SAUCER, id: 777 }]],
+    ["a saucer without the sensor flag", [cast({ ...SAUCER, id: 777, sensor: undefined })]],
+    ["a saucer that is a path", [cast({ ...SPINNER, kind: "saucer" })]],
+    ["a saucer without a size", [{ ...SAUCER, id: 777, radius: 0 }]],
     ["a post that aims down", [{ ...POST, bar: { ...POST.bar, aim: { x: 1, y: 5 } } }]],
   ];
   for (const [name, spec] of cases) {
@@ -378,6 +471,22 @@ describe("resolve() — rejection (throws naming the element id)", () => {
 
   it("says why a slingshot path takes no arc: it would move the kick face index", () => {
     expect(() => resolve([SLING_WITH_ARC])).toThrow(/777 \(slingshot\).*arc.*kick face index/);
+  });
+});
+
+describe("resolve() — the kinds of Phase 9 say what is wrong (09-05)", () => {
+  it.each([
+    ["solid", { ...SPINNER, sensor: false }, /must be a sensor/],
+    ["three points", { ...SPINNER, path: [...SPINNER.path, { x: 3.1, y: 1.6 }] }, /two points/],
+    ["an arc", { ...SPINNER, path: [SPINNER.path[0], ARC] }, /two points/],
+    ["not level", { ...SPINNER, path: [SPINNER.path[0], { x: 2.95, y: 1.61 }] }, /level/],
+    ["a looped target", { ...TARGET, loop: true }, /open path/],
+    ["a target sensor", { ...TARGET, sensor: true }, /must be solid/],
+    ["a solid saucer", { ...SAUCER, sensor: false }, /must be a sensor/],
+    ["a saucer path", { ...SPINNER, kind: "saucer" }, /must be a circle/],
+    ["a spinner without a shape", { id: 777, kind: "spinner" }, /mount/],
+  ])("%s", (_name, el, reason) => {
+    expect(() => resolve([cast(el)])).toThrow(reason);
   });
 });
 

@@ -508,6 +508,17 @@ export function bakeStatic(
         // save, so it is drawn live (06-10), never baked, and has no drop
         // shadow here.
         continue;
+      case "target":
+        // The wall's line until the targets get their own look (09-14).
+        traceElement(ctx, el);
+        neon(ctx, WALL_GLOW, 1, WALL, WALL_LINE_M);
+        break;
+      case "spinner":
+      case "orbit":
+      case "saucer":
+        // Nothing solid is there. 09-08 and 09-19 give spinner and saucer their look;
+        // the orbit lines are never drawn (09-UI-SPEC).
+        continue;
       default: {
         const unknown: never = el.kind;
         throw new Error(`bakeStatic: unhandled element kind ${String(unknown)}`);

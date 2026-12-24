@@ -115,8 +115,12 @@ const NO_FEEDBACK: ReactiveFeedback = Object.freeze({
   onSensor(): void {},
 });
 
-/** Every kind of scoring switch reported to the rule hooks. */
-export type SwitchKind = "bumper" | "slingshot" | "rollover" | "lane";
+/**
+ * Every kind of scoring switch reported to the rule hooks. The last four come from
+ * `TableTargets` (`./table-targets`), not from this file.
+ */
+export type SwitchKind =
+  "bumper" | "slingshot" | "rollover" | "lane" | "target" | "spinner" | "orbit" | "saucer";
 
 /**
  * Where registered scoring switches are reported for rules (the skill shot).

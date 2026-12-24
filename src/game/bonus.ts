@@ -65,8 +65,8 @@ export class BonusCounters {
 
   /**
    * Count one live registered switch: a rollover (plus a bank when `bank` is
-   * true, i.e. it completed the 3-lit bank), or a lane. Bumpers and slingshots
-   * add nothing.
+   * true, i.e. it completed the 3-lit bank), or a lane. Bumpers, slingshots and the
+   * parts of Phase 9 add nothing.
    */
   count(kind: SwitchKind, bank: boolean): void {
     switch (kind) {
@@ -79,6 +79,10 @@ export class BonusCounters {
         return;
       case "bumper":
       case "slingshot":
+      case "target":
+      case "spinner":
+      case "orbit":
+      case "saucer":
         return;
     }
   }

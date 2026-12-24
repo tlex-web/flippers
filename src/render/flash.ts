@@ -38,6 +38,8 @@ export const FLASH_BUMPER: FlashTiming = Object.freeze({ holdSteps: 2, decayStep
 export const FLASH_SLING: FlashTiming = Object.freeze({ holdSteps: 1, decaySteps: 7 });
 /** Rollover or inlane pass. */
 export const FLASH_SENSOR: FlashTiming = Object.freeze({ holdSteps: 0, decaySteps: 14 });
+/** Drop target hit: as long a hold as a bumper, a slightly faster fade (09-UI-SPEC). */
+export const FLASH_TARGET: FlashTiming = Object.freeze({ holdSteps: 2, decaySteps: 8 });
 /** Passive contact (wall, chute, flipper): a brief tick. */
 export const FLASH_CONTACT: FlashTiming = Object.freeze({ holdSteps: 0, decaySteps: 5 });
 /** Drain apron (recorded by the 05-05 observer). */
@@ -55,6 +57,10 @@ export const FLASH_TIMING: Readonly<Record<ElementKind, FlashTiming>> = Object.f
   flipper: FLASH_CONTACT,
   // The center-post kickback (PLSH-07) flashes like a pop bumper (UI-SPEC).
   post: FLASH_BUMPER,
+  target: FLASH_TARGET,
+  spinner: FLASH_SENSOR,
+  orbit: FLASH_SENSOR,
+  saucer: FLASH_SENSOR,
 });
 
 /** A flash is cut to 0 this many decay constants after its hold (about e^-4). */

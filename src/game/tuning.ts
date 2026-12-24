@@ -342,6 +342,40 @@ export const KICKBACK_GRACE_STEPS = 240;
 export const KICKBACK_SPEED = 5.5;
 
 // ---------------------------------------------------------------------------
+// Spinner (SPIN-01)
+// ---------------------------------------------------------------------------
+//
+// A ball that crosses the spinner's line turns the plate at a rate that follows its
+// speed and dies away by a fixed factor per step (09 D-08). The plate starts half a turn
+// on, and each whole number it passes is one spin. That gives 2 turns at the 2.8 m/s of a
+// launch, 6 at 7 m/s and 9 at the 9.7 m/s of a clean shot, and never more than 12. The
+// spin lasts at most 256 steps, 2.1 s (09-RESEARCH, "3. Spinner").
+
+/** Points per full turn (D-09). */
+export const SPINNER_POINTS = 100;
+
+/** Turns per second for each m/s of the ball's speed as it crosses the line (D-08). */
+export const SPINNER_RATE_PER_SPEED = 1.35;
+
+/** Speed (m/s) above which the plate turns no faster. It caps one pass at 12 turns (D-08). */
+export const SPINNER_MAX_SPEED = 13;
+
+/**
+ * What is left of the rate after each fixed step. A plain number and not a `Math.exp`,
+ * so that no browser rounds it differently.
+ */
+export const SPINNER_DECAY = 0.988;
+
+/** Turns per second below which the plate stops. */
+export const SPINNER_MIN_RATE = 0.8;
+
+/**
+ * Fixed steps (30 = 0.25 s at 120 Hz) a stopped plate takes to come to rest at half a
+ * turn. It passes no whole number on the way, so no turn is seen that did not score.
+ */
+export const SPINNER_SETTLE_STEPS = 30;
+
+// ---------------------------------------------------------------------------
 // Bar hint (06.4.1.1)
 // ---------------------------------------------------------------------------
 //
