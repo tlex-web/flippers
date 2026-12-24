@@ -58,7 +58,7 @@ const SIZE_FILES = [
   "src/table/table-world.test.ts",
 ];
 
-/** The parts of the root-shot probe, which are played in two files (09-24). */
+/** The parts of the root-shot probe at every size, which are played in two files (09-24). */
 const ROOT_SHOT_PARTS = [
   "root-shot/table",
   "root-shot/no-sling",
@@ -159,6 +159,7 @@ const CHECKS = {
       "flipper-tunnel",
       "stability",
       ...ROOT_SHOT_PARTS,
+      "root-shot/down",
       "root-shot-v1",
       "sling-pinch",
       "ball-search",

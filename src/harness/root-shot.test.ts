@@ -9,6 +9,8 @@ import {
   CLEAR_Y,
   D_MAX,
   D_MIN,
+  MAX_OPP_CONTACTS,
+  MAX_OPP_DOWN,
   MIN_KEPT_INLANE,
   WINDOW_STEPS,
   keptCounts,
@@ -54,15 +56,12 @@ vi.setConfig({ testTimeout: 60_000 });
  * inlane flips per bat) stops the gate passing blind: the no-sling control must
  * clear every kept flip and meet the floor, and a walled-off inlane must fall
  * below it, so a probe whose drop never reaches the bat is seen. The pre-trim sling and the
- * walled-off inlane are in `root-shot-controls.test.ts`, which runs beside this file (09-24).
+ * walled-off inlane are in `root-shot-controls.test.ts`, and the cross shots with the drop
+ * bank down in `root-shot-down.test.ts`. Both run beside this file (09-24).
  */
 
 /** The share of root flips that must clear their slingshot (BALL-02). Exactly half passes. */
 const MIN_ROOT_SHARE = 0.5;
-/** The measured cross-shot ceiling at t = 0.28 (06.3-RESEARCH); exceeding it is a regression (D-13). */
-const MAX_OPP_CONTACTS = 30;
-const MAX_OPP_DOWN = 2;
-
 /** Run the probe on `table` with the build's ball, on the first call only. */
 function once(table: TableSpec, opts?: { readonly rest: boolean }): () => RootShotReport {
   let report: RootShotReport | undefined;

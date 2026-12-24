@@ -17,3 +17,4 @@ Reviewed on `8c70267`. 17 findings: none critical, 1 warning, 16 notes.
 | R1-IN-03 | info | fixed | `fix(09-24): R1-IN-03`. Both are gone with their tests. The notes for Phase 11 in ROADMAP.md need neither: a lock and a second ball enter and leave the ledger one by one, and a moved ball is stored by `update()` |
 | R1-IN-09 | info | fixed | `fix(09-24): R1-IN-09`. Every soak prints its aim point, `aim=0.035,2.150` on the table. The launches of a seed are the same, and so is the recorded `soak-cases` |
 | R1-IN-16 | info | fixed | `fix(09-24): R1-IN-16`. The sweep stays and plays seed 4, which no other test plays: 150 new balls in the same time, 0 stuck at 0.10, 0.12 and 0.09 m |
+| R1-IN-15 | info | fixed | `test(09-24): R1-IN-15`. New `root-shot-down.test.ts` plays the probe with all three targets down under the same cap: 17 contacts, 0 knocked down, as with the bank standing. `npm run check` asks for `root-shot/down` |

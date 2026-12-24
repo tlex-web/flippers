@@ -160,6 +160,13 @@ export const CLEAR_Y = 3.85;
  */
 export const MIN_KEPT_INLANE = 6;
 
+/**
+ * The measured cross-shot ceiling at t = 0.28 (06.3-RESEARCH); exceeding it is a regression
+ * (D-13). It holds with the drop bank standing and down (09 D-29).
+ */
+export const MAX_OPP_CONTACTS = 30;
+export const MAX_OPP_DOWN = 2;
+
 /** Steps a raised flip has to reach CLEAR_Y. */
 export const WINDOW_STEPS = 60;
 /** Rest-grid contact points along the bat (D-04). */
