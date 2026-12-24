@@ -22,6 +22,8 @@ import {
   LIGHT_POOL_FADE,
   ROLLOVER_UNLIT,
   RUBBER_LINE_M,
+  SAUCER_HOLE,
+  SAUCER_UNLIT,
   SAVE_LIT,
   SAVE_UNLIT,
   SLING_BODY,
@@ -64,10 +66,10 @@ const elements = resolve(TABLE_SPEC);
 
 /**
  * Whether bakeStatic draws `el`: every non-mount element except the virtual
- * center post (PLSH-07), which rises and falls with the save and is drawn live, the orbit
- * lines, which are never drawn, and the saucer (09-19).
+ * center post (PLSH-07), which rises and falls with the save and is drawn live, and the orbit
+ * lines, which are never drawn.
  */
-const NOT_BAKED: readonly ElementKind[] = ["post", "orbit", "saucer"];
+const NOT_BAKED: readonly ElementKind[] = ["post", "orbit"];
 function isBaked(el: ResolvedElement): boolean {
   return !el.mount && !NOT_BAKED.includes(el.kind);
 }
@@ -113,7 +115,8 @@ describe("bakeStatic (RND-01)", () => {
   it("draws at least one arc at every circle element's centre and radius", () => {
     const { rec } = bake();
     const arcs = worldCalls(rec).filter((c) => c.name === "arc");
-    const circles = elements.filter((el) => isBaked(el) && el.circle);
+    // The saucer's circle is where it catches. Its hole is as large as the ball needs (09-19).
+    const circles = elements.filter((el) => isBaked(el) && el.kind !== "saucer" && el.circle);
     expect(circles.length).toBeGreaterThan(0);
     for (const el of circles) {
       const c = el.circle;
@@ -417,7 +420,7 @@ describe("bakeStatic depth (PLSH-03)", () => {
     ]);
   });
 
-  it("draws nothing for an orbit or a saucer (09-05)", () => {
+  it("draws nothing for an orbit (09-05)", () => {
     const line = [
       { x: 1, y: 3 },
       { x: 1.8, y: 3 },
@@ -432,9 +435,45 @@ describe("bakeStatic depth (PLSH-03)", () => {
     expect(wall.strokes).toBeGreaterThan(0);
     const none = { ids: [], strokes: 0 };
     expect(bakeOne({ id: 9, kind: "orbit", path: line, sensor: true })).toEqual(none);
-    expect(bakeOne({ id: 9, kind: "saucer", center: line[0], radius: 0.1, sensor: true })).toEqual(
-      none,
+  });
+
+  it("bakes the cup: a dark hole and an unlit ring, sized by the ball and not by the capture radius (09-19)", () => {
+    const cup = elements.find((el) => el.kind === "saucer")?.circle;
+    if (!cup) throw new Error("no saucer");
+    const r = BALL_RADIUS_M;
+    for (const [center, radius] of [
+      [cup.center, cup.radius],
+      [{ x: 1.2, y: 4.35 }, 0.1],
+    ] as const) {
+      const table = TABLE_SPEC.map((el) => (el.kind === "saucer" ? { ...el, center, radius } : el));
+      const rec = createRecordingContext();
+      expect(bakeStatic(rec.ctx, resolve(table), view)).toContain(750);
+      const [hole, ...more] = draws(rec).filter(
+        (d) => d.state.props.get("fillStyle") === SAUCER_HOLE && d.call.name === "fill",
+      );
+      expect(more).toEqual([]);
+      const [arc] = hole?.state.path ?? [];
+      expect(arc?.args.slice(0, 2)).toEqual([center.x, center.y]);
+      expect(arc?.args[2]).toBeCloseTo(1.25 * r, 12);
+      expect(hole?.state.props.get("globalAlpha")).toBe(1);
+
+      const [ring, ...rings] = draws(rec).filter(
+        (d) => d.state.props.get("strokeStyle") === SAUCER_UNLIT && d.call.name === "stroke",
+      );
+      expect(rings).toEqual([]);
+      expect(ring?.state.props.get("lineWidth")).toBeCloseTo(0.3 * r, 12);
+      expect(ring && hole && ring.index > hole.index).toBe(true);
+    }
+    // A flat hole and no solid thing: no shadow, and no lit color.
+    const alone = createRecordingContext();
+    bakeStatic(
+      alone.ctx,
+      elements.filter((el) => el.kind === "saucer"),
+      view,
     );
+    const colors = [...alone.sets("fillStyle"), ...alone.sets("strokeStyle")].map((e) => e.value);
+    expect(colors).not.toContain(DROP_SHADOW);
+    expect(colors).not.toContain(palette.SAUCER_LIT);
   });
 
   it("bakes the spinner's axle with a dot at each end, dim and without a shadow (09-UI-SPEC)", () => {

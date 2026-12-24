@@ -144,7 +144,7 @@ class FakeFlippers implements ObserverFlippers {
   }
 }
 
-/** Settable counters of the drop bank (09-15). */
+/** Settable counters of the drop bank (09-15) and the saucer (09-19). */
 class FakeTargets implements ObserverTargets {
   clears = 0;
   sweeps = 0;
@@ -162,6 +162,18 @@ class FakeTargets implements ObserverTargets {
   getRaiseCount(): number {
     return this.raises;
   }
+  catches = 0;
+  warns = 0;
+  ejects = 0;
+  getCatchCount(): number {
+    return this.catches;
+  }
+  getWarnCount(): number {
+    return this.warns;
+  }
+  getEjectCount(): number {
+    return this.ejects;
+  }
 }
 
 /** Flipper ids the observer watches (left 0, right 1). */
@@ -177,7 +189,7 @@ class SpyFlash implements FlashSink {
 /**
  * Records every effects call as "nudge:<dir>", "tilt" or "drain" (06-09), and
  * "skill:<lane>" or "save:<kind>" (06-13), and "clear" or
- * "lost:<x>,<y>" (09-15).
+ * "lost:<x>,<y>" (09-15), and "catch" or "eject" (09-19).
  */
 class SpyFx implements ObserverFx {
   readonly calls: string[] = [];
@@ -201,6 +213,12 @@ class SpyFx implements ObserverFx {
   }
   onGiveUp(x: number, y: number): void {
     this.calls.push(`lost:${x},${y}`);
+  }
+  onSaucerCatch(): void {
+    this.calls.push("catch");
+  }
+  onSaucerEject(): void {
+    this.calls.push("eject");
   }
 }
 
@@ -1007,9 +1025,10 @@ describe("PresentationObserver: the drop bank (09-15, TARG-02, COMBO-02)", () =>
     }
   });
 
-  it("construction snapshots the counters, and without targets nothing of the bank is heard", () => {
+  it("construction snapshots the counters, and without targets nothing of the bank or the saucer is heard", () => {
     const targets = new FakeTargets();
     Object.assign(targets, { clears: 2, sweeps: 3, sweepValue: 5000, raises: 4 });
+    Object.assign(targets, { catches: 5, warns: 5, ejects: 4 });
     for (const given of [targets, null]) {
       const cues = new CueQueue();
       const observer = new PresentationObserver(
@@ -1026,6 +1045,32 @@ describe("PresentationObserver: the drop bank (09-15, TARG-02, COMBO-02)", () =>
       observer.observe();
       expect(cues.size).toBe(0);
     }
+  });
+});
+
+describe("PresentationObserver: the saucer (09-19, SCOOP-01, D-19, D-24)", () => {
+  it("catch, warning and eject are one cue each, on no element, tilted or not", () => {
+    for (const state of ["playing", "tilted"] as const) {
+      const r = rig(state, 1);
+      const seen: string[][] = [];
+      for (const count of ["catches", "warns", "ejects"] as const) {
+        r.targets[count]++;
+        seen.push(step(r));
+        expect(r.cues.at(0)).toMatchObject({ elementId: -1, strength: 1 });
+        expect(step(r), `${count}, a step later`).toEqual([]);
+      }
+      expect(seen, state).toEqual([["saucerCatch"], ["saucerWarn"], ["saucerEject"]]);
+      // The warning is the lamp's and the tone's: it has no effect of its own.
+      expect(r.fx.calls).toEqual(["catch", "eject"]);
+      expect(r.flash.records).toEqual([]);
+    }
+  });
+
+  it("a ball sent off and another one caught on one step are heard in this order", () => {
+    const r = rig("playing", 1);
+    Object.assign(r.targets, { catches: 1, ejects: 1 });
+    expect(step(r)).toEqual(["saucerEject", "saucerCatch"]);
+    expect(r.fx.calls).toEqual(["eject", "catch"]);
   });
 });
 

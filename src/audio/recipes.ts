@@ -778,4 +778,92 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     priority: "middle",
     levelFromStrength: false,
   },
+
+  /**
+   * The saucer catches a ball (phase 9, SCOOP-01): a hollow clonk, a sine from 392 to 262 Hz
+   * under a short one at 587 Hz. No noise, so that it is not mistaken for a bat. It is heard
+   * about once per ball, so it is short, has no melody, and varies a little.
+   */
+  saucerCatch: {
+    peak: 0.5,
+    layers: [
+      {
+        source: "osc",
+        wave: "sine",
+        f0: 392,
+        f1: 262,
+        sweep: 0.12,
+        gainDb: 0,
+        offset: 0,
+        envelope: { attack: 0.002, hold: 0, decay: 0.248 },
+      },
+      note("sine", 587, 0, { attack: 0.002, hold: 0, decay: 0.1 }, -8),
+    ],
+    maxSemitones: 0,
+    jitterCents: 20,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  },
+
+  /**
+   * The ball leaves the saucer in 60 steps (phase 9, D-16): one soft sine that rises an octave
+   * from 262 to 523 Hz and stops with the pop of the eject, 0.5 s later.
+   */
+  saucerWarn: {
+    peak: 0.25,
+    layers: [
+      {
+        source: "osc",
+        wave: "sine",
+        f0: 262,
+        f1: 523,
+        sweep: 0.5,
+        gainDb: 0,
+        offset: 0,
+        envelope: { attack: 0.25, hold: 0.2, decay: 0.05 },
+      },
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  },
+
+  /**
+   * The saucer sends its ball off (phase 9, D-17): a pop, a sine from 180 to 360 Hz over 50 ms
+   * with a puff of noise. The band-pass leaves about a third of the noise (computed), so it is as
+   * strong as the sine and still only colors it.
+   */
+  saucerEject: {
+    peak: 0.55,
+    layers: [
+      {
+        source: "osc",
+        wave: "sine",
+        f0: 180,
+        f1: 360,
+        sweep: 0.05,
+        gainDb: 0,
+        offset: 0,
+        envelope: { attack: 0.002, hold: 0.01, decay: 0.108 },
+      },
+      {
+        source: "noise",
+        f0: 0,
+        f1: 0,
+        sweep: 0,
+        filter: { type: "bandpass", f0: 900, q: 1.2 },
+        gainDb: 0,
+        offset: 0,
+        envelope: { attack: 0.001, hold: 0, decay: 0.049 },
+      },
+    ],
+    maxSemitones: 0,
+    jitterCents: 20,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  },
 });

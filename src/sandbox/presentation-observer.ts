@@ -29,6 +29,9 @@
  *   not clear the bank, so one drop never has two award sounds. A sweep that grows from two to
  *   three targets raises its value and not its count. `"bankReset"`: fallen targets rose, for
  *   whatever reason; a serve with a standing bank raises nothing;
+ * - the saucer (09-19). `"saucerEject"`, `"saucerCatch"` and `"saucerWarn"`: their counts went
+ *   up. The warning is the first of the last 60 steps of a hold. All three are heard tilted
+ *   or not, because the ball still moves then (D-19);
  * - `"drain"` (on the drain element, plus a drain-apron flash): once per
  *   `getDrainCount()` increment, i.e. on the drain step itself, not when the
  *   next ball is served after the bonus tally (06-06, research Pitfall 2);
@@ -64,7 +67,8 @@
  * cue (06-13, D-19: the reward glint and the kickback sparks). A grace
  * re-serve's sting calls no effect: no save was spent, so no sparks. A cleared bank calls
  * `fx.onBankClear()` after its cue, and a ball given up `fx.onGiveUp(x, y)` with its last
- * place (09-15).
+ * place (09-15). A catch calls `fx.onSaucerCatch()` and an eject `fx.onSaucerEject()`, the
+ * warning nothing: its light is the lamp's (09-19).
  *
  * Read-only by construction (T-05-16): it holds only `Pick<>` getter slices of
  * the session, the plunger, the flipper controller and the targets, never a world handle, and writes only scalars
@@ -109,10 +113,16 @@ export type ObserverPlunger = Pick<PlungerController, "getReleaseCount" | "getLa
 /** The flipper controller's read-only coil counters. */
 export type ObserverFlippers = Pick<FlipperController, "getCoilOnCount" | "getCoilOffCount">;
 
-/** The read-only counters of the drop bank (09-15). */
+/** The read-only counters of the drop bank (09-15) and the saucer (09-19). */
 export type ObserverTargets = Pick<
   TableTargets,
-  "getClearCount" | "getSweepCount" | "getLastSweepValue" | "getRaiseCount"
+  | "getClearCount"
+  | "getSweepCount"
+  | "getLastSweepValue"
+  | "getRaiseCount"
+  | "getCatchCount"
+  | "getWarnCount"
+  | "getEjectCount"
 >;
 
 /** Where the observer's game events reach the effects (defined in app/cue-queue). */
@@ -135,7 +145,7 @@ export class PresentationObserver {
   private readonly flippers: ObserverFlippers;
   private readonly flipperIds: readonly number[];
   private readonly fx: ObserverFx | null;
-  /** The rules of the new targets (optional: without them nothing of the bank is heard). */
+  /** The rules of the new targets (optional: without them nothing of them is heard). */
   private readonly targets: ObserverTargets | null;
 
   private prevState: GameState;
@@ -152,6 +162,9 @@ export class PresentationObserver {
   private prevSweeps = 0;
   private prevSweepValue = 0;
   private prevRaises = 0;
+  private prevCatches = 0;
+  private prevWarns = 0;
+  private prevEjects = 0;
   /** Bonus tally rows revealed at the previous observe (0 outside a tickable tally). */
   private prevRevealed: number;
   /** Per watched flipper (same index as flipperIds), preallocated once. */
@@ -187,7 +200,10 @@ export class PresentationObserver {
     this.prevReserves = session.getReserveCount();
     this.prevNewBests = session.getNewBestCount();
     this.prevRevealed = this.revealedRows(this.prevState);
-    if (targets) this.rememberBank(targets);
+    if (targets) {
+      this.rememberBank(targets);
+      this.rememberSaucer(targets);
+    }
     this.flippers = flippers;
     this.flipperIds = flipperIds;
     this.prevCoilOn = new Array<number>(flipperIds.length);
@@ -261,7 +277,10 @@ export class PresentationObserver {
       }
     }
 
-    if (this.targets) this.observeBank(this.targets);
+    if (this.targets) {
+      this.observeBank(this.targets);
+      this.observeSaucer(this.targets);
+    }
 
     for (let n = this.prevDrains; n < drains; n++) {
       this.cues.push("drain", this.drainElementId, 1);
@@ -325,6 +344,26 @@ export class PresentationObserver {
     this.prevSweeps = targets.getSweepCount();
     this.prevSweepValue = targets.getLastSweepValue();
     this.prevRaises = targets.getRaiseCount();
+  }
+
+  /** The three sounds of the saucer, in the order in which the rules can do them in one step. */
+  private observeSaucer(targets: ObserverTargets): void {
+    if (targets.getEjectCount() > this.prevEjects) {
+      this.cues.push("saucerEject", NO_ELEMENT, 1);
+      if (this.fx) this.fx.onSaucerEject();
+    }
+    if (targets.getCatchCount() > this.prevCatches) {
+      this.cues.push("saucerCatch", NO_ELEMENT, 1);
+      if (this.fx) this.fx.onSaucerCatch();
+    }
+    if (targets.getWarnCount() > this.prevWarns) this.cues.push("saucerWarn", NO_ELEMENT, 1);
+    this.rememberSaucer(targets);
+  }
+
+  private rememberSaucer(targets: ObserverTargets): void {
+    this.prevCatches = targets.getCatchCount();
+    this.prevWarns = targets.getWarnCount();
+    this.prevEjects = targets.getEjectCount();
   }
 
   /**

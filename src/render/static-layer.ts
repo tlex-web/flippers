@@ -12,7 +12,8 @@
  * unlit lamp lens from `buildLampShapes` with its faint specular rim (D-21; none on
  * a closed ring); last, back at identity, the vignette over the whole backing.
  * Flipper mounts are skipped: the bats are drawn live. Of the spinner only the axle is
- * baked (09-08), and of a drop target only the slot it leaves (09-14).
+ * baked (09-08), of a drop target only the slot it leaves (09-14), and of the saucer the cup
+ * without its ball (09-19).
  * `shadowBlur` is used only here (bake time, D-24) and is reset to 0 before
  * returning. Pure geometry and gradients, no assets.
  */
@@ -21,7 +22,13 @@ import { mulberry32 } from "../harness/prng";
 import { deriveKickFace } from "../game/reactive-elements";
 import { BALL_RADIUS_M } from "../physics/constants";
 import type { ResolvedElement } from "../table/resolve";
-import { buildLampShapes, type LampShape } from "./lamps";
+import {
+  buildLampShapes,
+  SAUCER_HOLE_M,
+  SAUCER_RING_M,
+  SAUCER_RING_WIDTH_M,
+  type LampShape,
+} from "./lamps";
 import {
   BG_BOTTOM,
   BG_TOP,
@@ -41,6 +48,8 @@ import {
   NEBULA_VIOLET_FADE,
   ROLLOVER_UNLIT,
   RUBBER_LINE_M,
+  SAUCER_HOLE,
+  SAUCER_UNLIT,
   SENSOR_LINE_M,
   SLING_BODY,
   SLING_RIM,
@@ -400,6 +409,21 @@ function drawSlot(ctx: CanvasRenderingContext2D, el: ResolvedElement): void {
   ctx.restore();
 }
 
+/** The saucer's cup: a flat dark hole, and the ring around it, unlit. */
+function drawCup(ctx: CanvasRenderingContext2D, el: ResolvedElement): void {
+  const at = el.circle?.center;
+  if (!at) return;
+  ctx.beginPath();
+  ctx.arc(at.x, at.y, SAUCER_HOLE_M, 0, TAU);
+  ctx.fillStyle = SAUCER_HOLE;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(at.x, at.y, SAUCER_RING_M, 0, TAU);
+  ctx.strokeStyle = SAUCER_UNLIT;
+  ctx.lineWidth = SAUCER_RING_WIDTH_M;
+  ctx.stroke();
+}
+
 /** Trace a lens outline as the current path (closed for fill and ring lenses). */
 function traceLens(ctx: CanvasRenderingContext2D, s: LampShape, dy: number): void {
   ctx.beginPath();
@@ -582,10 +606,11 @@ export function bakeStatic(
       case "spinner":
         drawAxle(ctx, el);
         break;
-      case "orbit":
       case "saucer":
-        // Nothing solid is there. 09-19 gives the saucer its look; the orbit lines are
-        // never drawn (09-UI-SPEC).
+        drawCup(ctx, el);
+        break;
+      case "orbit":
+        // Nothing solid is there, and the orbit lines are never drawn (09-UI-SPEC).
         continue;
       default: {
         const unknown: never = el.kind;

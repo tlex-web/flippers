@@ -1,6 +1,6 @@
 /**
- * Moving parts of the table, for drawing (D-22): the spinner's plate (09-08, SPIN-01) and the
- * drop targets (09-14, TARG-01).
+ * Moving parts of the table, for drawing (D-22): the spinner's plate (09-08, SPIN-01), the
+ * drop targets (09-14, TARG-01) and the ball in the saucer (09-19, SCOOP-01).
  *
  * The plate has no motion of its own: it is drawn at the angle the rules count turns with,
  * between the last two fixed steps. Rest is half a turn, and a whole number is where a turn
@@ -11,9 +11,13 @@
  * into the wall in `TARGET_DROP_STEPS` and out again in `TARGET_RISE_STEPS`: a view from
  * above has no "down". A pose is how far it stands out, 1 all the way and 0 in the wall.
  *
+ * A ball in the saucer lies deeper than the playfield, so it is drawn a little smaller. It
+ * sinks in within `HELD_BALL_STEPS` and comes up in as many. Where it is drawn is the
+ * renderer's part: at the center of the cup, from the first frame on.
+ *
  * `MovingParts` holds what a frame cannot read from the rules, on the fixed-step clock like
  * `LampTracker`: call `update()` once per step, after the rules' part of it. That is how long
- * ago each target fell or rose, and the outline that stands for the spinner's motion under
+ * ago each target fell or rose, how far the held ball has sunk, and the outline that stands for the spinner's motion under
  * `prefers-reduced-motion`.
  *
  * Presentation only: it reads the rules and never writes them. Allocation-free after
@@ -21,6 +25,7 @@
  */
 
 import type { TableTargets } from "../game/table-targets";
+import type { BallId } from "../physics/types";
 import type { ResolvedElement } from "../table/resolve";
 import { maxElementId } from "./flash";
 
@@ -41,6 +46,11 @@ export const SPIN_OUTLINE_FADE_STEPS = 15;
 export const TARGET_DROP_STEPS = 8;
 /** Fixed steps the bank takes to slide out again (100 ms). */
 export const TARGET_RISE_STEPS = 12;
+
+/** Size of a ball in the saucer, as a share of its own (09-UI-SPEC, "5. Saucer"). */
+export const HELD_BALL_SCALE = 0.94;
+/** Fixed steps it takes to sink in, and to come up again after the eject (50 ms). */
+export const HELD_BALL_STEPS = 6;
 
 const TAU = Math.PI * 2;
 
@@ -81,7 +91,7 @@ export function targetRisePose(age: number): number {
 }
 
 /** The rules a `MovingParts` follows. */
-type MovingRules = Pick<TableTargets, "isSpinnerMoving" | "isTargetUp">;
+type MovingRules = Pick<TableTargets, "isSpinnerMoving" | "isTargetUp" | "getHeldBallId">;
 
 export class MovingParts {
   private readonly parts: MovingRules;
@@ -97,6 +107,12 @@ export class MovingParts {
   private readonly age: Uint8Array;
   /** How far it stood out then: 1 before most drops, less for a target hit while it rises. */
   private readonly from: Float64Array;
+
+  /** The ball that lies in the saucer or left it last, or -1. */
+  private cupBall: BallId = -1;
+  /** Steps it has sunk in: all of `HELD_BALL_STEPS` at the bottom, 0 when it is out. */
+  private sunk = 0;
+  private previousSunk = 0;
 
   /** `elements`: the resolved table, for the ids of its drop targets. */
   constructor(parts: MovingRules, elements: readonly ResolvedElement[]) {
@@ -115,6 +131,25 @@ export class MovingParts {
     if (this.parts.isSpinnerMoving()) this.outlineLeft = SPIN_OUTLINE_FADE_STEPS;
     else if (this.outlineLeft > 0) this.outlineLeft--;
     for (let i = 0; i < this.targetIds.length; i++) this.updateTarget(this.targetIds[i] ?? -1);
+    this.updateCupBall(this.parts.getHeldBallId());
+  }
+
+  /** One step of the ball in the saucer. The next one caught starts at the top. */
+  private updateCupBall(held: BallId): void {
+    if (held >= 0 && held !== this.cupBall) {
+      this.cupBall = held;
+      this.sunk = 0;
+    }
+    this.previousSunk = this.sunk;
+    if (held >= 0) this.sunk = Math.min(this.sunk + 1, HELD_BALL_STEPS);
+    else if (this.sunk > 0) this.sunk--;
+  }
+
+  /** Drawn size of ball `id` at the render point, as a share of its own: 1 for any but the saucer's. */
+  ballScale(id: BallId, alpha: number): number {
+    if (id !== this.cupBall) return 1;
+    const sunk = this.previousSunk + (this.sunk - this.previousSunk) * within(alpha);
+    return 1 - ((1 - HELD_BALL_SCALE) * sunk) / HELD_BALL_STEPS;
   }
 
   /** One step of target `id`. A change starts from the place it was last drawn at. */
@@ -150,4 +185,4 @@ export class MovingParts {
 }
 
 /** The read side of the moving parts (a `MovingParts` in production). */
-export type MovingPartsReader = Pick<MovingParts, "spinnerOutline" | "targetOut">;
+export type MovingPartsReader = Pick<MovingParts, "spinnerOutline" | "targetOut" | "ballScale">;

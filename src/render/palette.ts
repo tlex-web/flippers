@@ -136,6 +136,12 @@ export const TARGET_SLOT = "#02020a";
 export const TARGET_SLOT_RIM = "#8a4a22";
 /** Hit flash on the front of a drop target. */
 export const FLASH_TARGET = "#ffd0b0";
+/** Saucer ring, lit, and the ring and sparks of a catch and an eject: a catch pays now. */
+export const SAUCER_LIT = "#1f6bff";
+/** Saucer ring, unlit lens. */
+export const SAUCER_UNLIT = "#203f8c";
+/** The hole of the saucer, in which a held ball lies. */
+export const SAUCER_HOLE = "#02030c";
 
 /** Line widths (meters; drawn after the world transform). */
 /** Bright wall and chute line. */

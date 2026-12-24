@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 
 import { CUE_KINDS, CueQueue, LIT_SPIN_CUE_ID, type CueKind } from "../app/cue-queue";
+import { SAUCER_WARN_STEPS } from "../game/tuning";
+import { FIXED_DT } from "../physics/constants";
 import { TABLE_SPEC } from "../table/spec";
 import { AudioEngine } from "./audio-engine";
 import { semitoneRatio } from "./mapping";
@@ -41,6 +43,9 @@ const ELEMENT_ID: Readonly<Record<CueKind, number>> = {
   bankClear: -1,
   bankReset: -1,
   ballLost: -1,
+  saucerCatch: -1,
+  saucerWarn: -1,
+  saucerEject: -1,
 };
 
 interface Voiced {
@@ -426,6 +431,63 @@ describe('the sound of a ball given up (09-15, D-33, 09-UI-SPEC "Sound Contract"
     for (const k of CUE_KINDS) {
       if (k !== "ballLost") expect(RECIPES[k].peak, k).toBeGreaterThan(lost.peak);
     }
+  });
+});
+
+describe('the three sounds of the saucer (09-19, SCOOP-01, 09-UI-SPEC "Sound Contract")', () => {
+  const lengthOf = ({ envelope: e }: LayerSpec): number => e.attack + e.hold + e.decay;
+  /** Everything of a recipe but its layers. */
+  const rest = (kind: CueKind) => ({ ...RECIPES[kind], layers: undefined });
+  const common = {
+    layers: undefined,
+    maxSemitones: 0,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  };
+
+  it("a catch is a hollow clonk of two sines, 392 to 262 Hz and 587 Hz at -8 dB, without noise", () => {
+    const [body, over, ...more] = RECIPES.saucerCatch.layers;
+    expect(more).toEqual([]);
+    expect([body?.source, body?.wave, body?.f0, body?.f1]).toEqual(["osc", "sine", 392, 262]);
+    expect([over?.source, over?.wave, over?.f0, over?.f1, over?.gainDb]).toEqual([
+      "osc",
+      "sine",
+      587,
+      587,
+      -8,
+    ]);
+    if (!body) throw new Error("no body");
+    expect(lengthOf(body)).toBeCloseTo(0.25, 12);
+    // Heard about once per ball, so each one is a little different.
+    expect(rest("saucerCatch")).toEqual({ ...common, peak: 0.5, jitterCents: 20 });
+  });
+
+  it("the warning is one soft sine that rises from 262 to 523 Hz and ends with the eject", () => {
+    const [tone, ...more] = RECIPES.saucerWarn.layers;
+    expect(more).toEqual([]);
+    if (!tone) throw new Error("no tone");
+    expect([tone.source, tone.wave, tone.f0, tone.f1]).toEqual(["osc", "sine", 262, 523]);
+    expect(tone.envelope.attack).toBe(0.25);
+    expect(tone.offset + lengthOf(tone)).toBeCloseTo(SAUCER_WARN_STEPS * FIXED_DT, 12);
+    expect(tone.sweep).toBeCloseTo(0.5, 12);
+    expect(rest("saucerWarn")).toEqual({ ...common, peak: 0.25, jitterCents: 0 });
+  });
+
+  it("the eject is a pop: a sine from 180 to 360 Hz over 50 ms, with noise at 900 Hz, 0.12 s", () => {
+    const [body, puff, ...more] = RECIPES.saucerEject.layers;
+    expect(more).toEqual([]);
+    if (!body || !puff) throw new Error("a layer is missing");
+    expect([body.source, body.wave, body.f0, body.f1, body.sweep]).toEqual([
+      "osc",
+      "sine",
+      180,
+      360,
+      0.05,
+    ]);
+    expect([puff.source, puff.filter?.type, puff.filter?.f0]).toEqual(["noise", "bandpass", 900]);
+    expect(Math.max(lengthOf(body), lengthOf(puff))).toBeCloseTo(0.12, 12);
+    expect(rest("saucerEject")).toEqual({ ...common, peak: 0.55, jitterCents: 20 });
   });
 });
 

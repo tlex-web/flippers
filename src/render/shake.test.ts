@@ -11,6 +11,7 @@ import {
   SHAKE_TRAUMA_MAX_CSS_PX,
   ShakeTracker,
   TRAUMA_BUMPER,
+  TRAUMA_SAUCER,
   TRAUMA_TARGET,
   type ShakeOut,
 } from "./shake";
@@ -287,6 +288,26 @@ describe("ShakeTracker under reducedMotion (D-18, T-6-18)", () => {
       movedWithout = Math.max(movedWithout, Math.hypot(out.x, out.y));
     }
     expect(movedWithout).toBeGreaterThan(0);
+  });
+
+  it("a catch in the saucer adds 0.06, the eject nothing, and it moves nothing under reducedMotion (09-19)", () => {
+    expect(TRAUMA_SAUCER).toBe(0.06);
+    const fx = new EffectsTracker(resolve(TABLE_SPEC));
+    const trauma = vi.spyOn(fx.shake, "addTrauma");
+    fx.onSaucerCatch();
+    expect(trauma.mock.calls).toEqual([[0.06]]);
+    const out: ShakeOut = { x: 0, y: 0 };
+    let movedWithout = 0;
+    for (let i = 0; i < 6; i++) {
+      fx.tick();
+      fx.shake.sampleExact(0.5, 1, true, out);
+      expect([out.x, out.y]).toEqual([0, 0]);
+      fx.shake.sampleExact(0.5, 1, false, out);
+      movedWithout = Math.max(movedWithout, Math.hypot(out.x, out.y));
+    }
+    expect(movedWithout).toBeGreaterThan(0);
+    fx.onSaucerEject();
+    expect(trauma).toHaveBeenCalledTimes(1);
   });
 
   it("through the EffectsTracker, a nudge, a bumper, a drain and a tilt all read exactly 0 under reducedMotion (and move the view without it)", () => {

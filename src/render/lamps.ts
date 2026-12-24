@@ -60,6 +60,7 @@ import type { SaveLampPhase } from "../game/ball-save";
 import type { GameSession } from "../game/game-session";
 import type { TableTargets } from "../game/table-targets";
 import { SKILL_SHOT_LANES } from "../game/tuning";
+import { BALL_RADIUS_M } from "../physics/constants";
 import type { Vec2 } from "../physics/types";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import { FLASH_TIMING, flashLevel } from "./flash";
@@ -214,6 +215,16 @@ const HOOK_SPOT_Y_M = -0.1;
 /** Its halo: radius, and how far above the center (m). */
 const HOOK_HALO_M = 0.18;
 const HOOK_HALO_RISE_M = 0.04;
+
+/**
+ * The saucer's cup (09-UI-SPEC, "5. Saucer"), in ball radii: the hole, and the middle and the
+ * width of the ring around it, which so goes from 1.4 to 1.7. It is sized by the ball and not
+ * by the capture radius, which is smaller than the ball (09-16): the ball has to lie in the
+ * hole with a dark gap around it.
+ */
+export const SAUCER_HOLE_M = 1.25 * BALL_RADIUS_M;
+export const SAUCER_RING_M = 1.55 * BALL_RADIUS_M;
+export const SAUCER_RING_WIDTH_M = 0.3 * BALL_RADIUS_M;
 
 /** Post flourish (UI-SPEC): rise, hold and sink lengths in fixed steps. */
 export const POST_RISE_STEPS = 3;

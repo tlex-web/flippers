@@ -13,6 +13,8 @@ import { PlanckWorld } from "../physics/planck-world";
 import { resolve } from "../table/resolve";
 import { TABLE_SPEC } from "../table/spec";
 import {
+  HELD_BALL_SCALE,
+  HELD_BALL_STEPS,
   MovingParts,
   PLATE_HALF_HEIGHT_M,
   PLATE_MIN_HALF_HEIGHT_M,
@@ -90,10 +92,71 @@ describe("the spinner plate's shape", () => {
   });
 });
 
+/** Rules in which nothing moves. */
+const STILL = {
+  isSpinnerMoving: () => false,
+  isTargetUp: () => true,
+  getHeldBallId: () => -1,
+};
+
+describe("MovingParts: the size of a ball in the saucer (09-19, D-22, 09-UI-SPEC, Motion Contract)", () => {
+  function cup() {
+    const rules = { ...STILL, held: -1, getHeldBallId: () => rules.held };
+    return { rules, parts: new MovingParts(rules, []) };
+  }
+  const ALPHAS = [0, 0.5, 1] as const;
+
+  it("sinks from 1.0 to 0.94 over 6 steps, stays, and grows back over 6", () => {
+    const { rules, parts } = cup();
+    parts.update();
+    expect(parts.ballScale(7, 0.5)).toBe(1);
+    rules.held = 7;
+    for (let n = 0; n < 120; n++) {
+      parts.update();
+      for (const a of ALPHAS) {
+        const sunk = Math.min(6, n + a) / 6;
+        expect(parts.ballScale(7, a), `hold step ${n} + ${a}`).toBeCloseTo(1 - 0.06 * sunk, 12);
+      }
+    }
+    rules.held = -1;
+    for (let n = 0; n < 10; n++) {
+      parts.update();
+      for (const a of ALPHAS) {
+        const sunk = Math.max(0, 6 - n - a) / 6;
+        expect(parts.ballScale(7, a), `step ${n} + ${a} after`).toBeCloseTo(1 - 0.06 * sunk, 12);
+      }
+    }
+    expect(parts.ballScale(7, 1)).toBe(1);
+    expect([HELD_BALL_SCALE, HELD_BALL_STEPS]).toEqual([0.94, 6]);
+  });
+
+  it("concerns that ball alone, and the next one caught starts at its full size", () => {
+    const { rules, parts } = cup();
+    rules.held = 7;
+    for (let i = 0; i < 20; i++) parts.update();
+    for (const id of [-1, 0, 6, 8]) expect(parts.ballScale(id, 1)).toBe(1);
+    // Sent off, and another one caught two steps later.
+    rules.held = -1;
+    parts.update();
+    parts.update();
+    rules.held = 8;
+    parts.update();
+    expect([parts.ballScale(8, 0), parts.ballScale(8, 1)]).toEqual([1, 0.99]);
+    expect(parts.ballScale(7, 1)).toBe(1);
+  });
+
+  it("keeps alpha within the step", () => {
+    const { rules, parts } = cup();
+    rules.held = 7;
+    parts.update();
+    expect([-2, NaN, 9].map((a) => parts.ballScale(7, a))).toEqual([1, 1, 0.99]);
+  });
+});
+
 describe("MovingParts: the outline of a spinning plate under reduced motion", () => {
   it("is on in the first step the plate moves, and gone 15 steps after it stops", () => {
     let moving = false;
-    const parts = new MovingParts({ isSpinnerMoving: () => moving, isTargetUp: () => true }, []);
+    const parts = new MovingParts({ ...STILL, isSpinnerMoving: () => moving }, []);
     parts.update();
     expect(parts.spinnerOutline(1)).toBe(0);
     moving = true;
@@ -112,7 +175,7 @@ describe("MovingParts: the outline of a spinning plate under reduced motion", ()
   });
 
   it("is read between the last two steps, with alpha kept within them", () => {
-    const parts = new MovingParts({ isSpinnerMoving: () => true, isTargetUp: () => true }, []);
+    const parts = new MovingParts({ ...STILL, isSpinnerMoving: () => true }, []);
     parts.update();
     expect([0, 0.5, 1, -2, 9].map((a) => parts.spinnerOutline(a))).toEqual([0, 0.5, 1, 0, 1]);
   });
@@ -145,7 +208,7 @@ describe("MovingParts: the drop targets (09-14, D-22, 09-UI-SPEC acceptance 14)"
     const reads: number[] = [];
     const parts = new MovingParts(
       {
-        isSpinnerMoving: () => false,
+        ...STILL,
         isTargetUp: (id) => {
           reads.push(id);
           return up.get(id) === true;

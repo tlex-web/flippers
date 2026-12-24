@@ -1,9 +1,16 @@
 import { describe, it, expect } from "vitest";
 
 import { Spinner } from "../game/spinner";
+import {
+  composeGame,
+  NO_FLIPPER_EDGES,
+  NO_GAME_EDGES,
+  NO_PLUNGER_EDGES,
+} from "../harness/compose-game";
 import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState } from "../physics/types";
+import { FixedStepLoop } from "../sim/loop";
 import { TABLE_SPEC, type Bar, type ElementKind } from "../table/spec";
 import {
   CONTACT_FLASH_PEAK,
@@ -42,7 +49,9 @@ import {
   ParticlePool,
   RING,
   RING_BALL,
+  RING_SAUCER,
   SPARK_BUMPER,
+  SPARK_SAUCER,
   SPARK_SAVE,
   SPARK_SLING,
   SPARK_TARGET,
@@ -67,6 +76,7 @@ import {
   ORBIT_LIT,
   ROLLOVER_LIT,
   RUBBER_LINE_M,
+  SAUCER_LIT,
   SAVE_LIT,
   SKILL_LIT,
   SLING_RUBBER,
@@ -83,7 +93,8 @@ import {
   SHADOW_RADIUS_M,
   STAR_GLINT_M,
 } from "./sprites";
-import { targetDropPose, targetRisePose } from "./moving-parts";
+import { interpolateBalls, type MutableBall } from "./interpolate";
+import { MovingParts, targetDropPose, targetRisePose } from "./moving-parts";
 import { ShakeTracker, type ShakeOut } from "./shake";
 import { TableRenderer, type CanvasTarget, type RenderFrame } from "./table-renderer";
 import {
@@ -1272,6 +1283,8 @@ function spinnerAt(now: number, before = now): NonNullable<RenderFrame["targets"
     getSpinnerAngle: () => now,
     getPreviousSpinnerAngle: () => before,
     isTargetUp: () => true,
+    isHolding: () => false,
+    getHeldBallId: () => -1,
   };
 }
 
@@ -1326,9 +1339,9 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
     const rig = makeRig();
     const spinner = new Spinner();
     const targets = {
+      ...spinnerAt(0),
       getSpinnerAngle: () => spinner.getAngle(),
       getPreviousSpinnerAngle: () => spinner.getPreviousAngle(),
-      isTargetUp: () => true,
     };
     spinner.cross(13);
     const seen = { front: 0, back: 0, edge: 0 };
@@ -1378,7 +1391,7 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
       rig.renderer.draw(
         frameOf(rig.world, {
           targets: spinnerAt(turns),
-          movingParts: { spinnerOutline: () => level, targetOut: () => 1 },
+          movingParts: { ballScale: () => 1, spinnerOutline: () => level, targetOut: () => 1 },
           reducedMotion: true,
         }),
       );
@@ -1430,7 +1443,7 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
       rig.renderer.draw(
         frameOf(rig.world, {
           targets: spinnerAt(0.8),
-          movingParts: { spinnerOutline: () => 1, targetOut: () => 1 },
+          movingParts: { ballScale: () => 1, spinnerOutline: () => 1, targetOut: () => 1 },
           lamps: lampsAt({ [LAMP_SPINNER]: level }),
           reducedMotion: true,
         }),
@@ -1445,7 +1458,7 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
 
   it("without reduced motion there is no copper outline, and without `targets` no plate", () => {
     const rig = makeRig();
-    const movingParts = { spinnerOutline: () => 1, targetOut: () => 1 };
+    const movingParts = { ballScale: () => 1, spinnerOutline: () => 1, targetOut: () => 1 };
     rig.renderer.draw(frameOf(rig.world, { targets: spinnerAt(0.8), movingParts }));
     expect(styledCalls(rig.rec, "strokeStyle", SPINNER_PLATE, "stroke")).toBe(0);
     rig.rec.clear();
@@ -1464,7 +1477,7 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
         rig.renderer.draw(
           frameOf(rig.world, {
             targets: spinnerAt(0.5 + 0.1 * (i + 1), 0.5 + 0.1 * i),
-            movingParts: { spinnerOutline: () => 0.5, targetOut: () => 0.5 },
+            movingParts: { ballScale: () => 1, spinnerOutline: () => 0.5, targetOut: () => 0.5 },
             lamps: allLampsAt(0.7),
             alpha: 0.5,
             reducedMotion,
@@ -1555,6 +1568,7 @@ describe("TableRenderer drop targets (09-14, TARG-01, 09 D-21, D-22)", () => {
   });
   /** A bank at rest: each target fully out or gone. */
   const atRest = (up: readonly number[]) => ({
+    ballScale: () => 1,
     spinnerOutline: () => 0,
     targetOut: (id: number) => (up.includes(id) ? 1 : 0),
   });
@@ -1611,6 +1625,7 @@ describe("TableRenderer drop targets (09-14, TARG-01, 09 D-21, D-22)", () => {
           frameOf(rig.world, {
             targets: bankWith([720, 722]),
             movingParts: {
+              ballScale: () => 1,
               spinnerOutline: () => 0,
               targetOut: (id) => (id === 721 ? out : 1),
             },
@@ -1645,7 +1660,7 @@ describe("TableRenderer drop targets (09-14, TARG-01, 09 D-21, D-22)", () => {
       [[720, 722], 0.9],
     ] as const) {
       rig.rec.clear();
-      const movingParts = { spinnerOutline: () => 0, targetOut: () => out };
+      const movingParts = { ballScale: () => 1, spinnerOutline: () => 0, targetOut: () => out };
       rig.renderer.draw(
         frameOf(rig.world, { targets: bankWith(up), movingParts, reducedMotion: true }),
       );
@@ -1671,6 +1686,7 @@ describe("TableRenderer drop targets (09-14, TARG-01, 09 D-21, D-22)", () => {
     for (const reducedMotion of [false, true]) {
       rig.rec.clear();
       const movingParts = {
+        ballScale: () => 1,
         spinnerOutline: () => 0,
         targetOut: (id: number) => (id === 721 ? 0.4 : 1),
       };
@@ -1712,7 +1728,7 @@ describe("TableRenderer drop targets (09-14, TARG-01, 09 D-21, D-22)", () => {
         rig.renderer.draw(
           frameOf(rig.world, {
             targets: bankWith([720]),
-            movingParts: { spinnerOutline: () => 0, targetOut: () => i / 20 },
+            movingParts: { ballScale: () => 1, spinnerOutline: () => 0, targetOut: () => i / 20 },
             flash,
             alpha: 0.5,
             reducedMotion,
@@ -1818,6 +1834,130 @@ function saveHaloDraws(rig: Rig): CallEntry[] {
   const canvas = lampHaloCanvas(rig, SAVE_LIT);
   return rig.rec.calls("drawImage").filter((c) => c.args[0] === canvas);
 }
+
+describe("TableRenderer ball in the saucer (09-19, SCOOP-01, 09 D-22)", () => {
+  const ALPHAS = [0, 0.5, 1] as const;
+
+  /** The game of main.ts with its loop, one drawn frame at a time. */
+  function play() {
+    const rig = makeRig();
+    const { world } = rig;
+    const cup = world.getElements().find((el) => el.kind === "saucer")?.circle?.center;
+    if (!cup) throw new Error("no saucer");
+    const game = composeGame(world);
+    const parts = new MovingParts(game.targets, world.getElements());
+    const loop = new FixedStepLoop(world);
+    let start = true;
+    const before = (): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, start });
+      start = false;
+    };
+    const after = (): void => {
+      game.afterStep();
+      parts.update();
+    };
+    const step = (): void => void expect(loop.advance(FIXED_DT * 1000, before, after)).toBe(1);
+    /** Draw at `alpha` as main.ts does. Returns each ball's place and size, and the shadows. */
+    const draw = (alpha: number) => {
+      const balls: MutableBall[] = [];
+      interpolateBalls(loop.previous, loop.current, alpha, balls);
+      rig.rec.clear();
+      const { targets } = game;
+      rig.renderer.draw(frameOf(world, { balls, alpha, targets, movingParts: parts }));
+      const calls = callsOf(rig.rec);
+      const drawn = calls.flatMap((c, i) => {
+        const next = calls[i + 1];
+        if (c.name !== "translate" || next?.name === "rotate") return [];
+        const [x, y] = c.args as number[];
+        return [{ x, y, size: next?.name === "scale" ? (next.args[0] as number) : 1 }];
+      });
+      return { balls, drawn, shadows: shadowDraws(rig).length };
+    };
+    return { world, cup, game, loop, step, draw };
+  }
+
+  it("the first frame after a catch draws the ball at the cup's center, for alpha 0, 0.5 and 1 (09-UI-SPEC acceptance 16)", () => {
+    const { world, cup, game, loop, step, draw } = play();
+    step();
+    // As fast as the hardest shot over the cup (14.7 m/s, 09-18) and 0.075 m beside its middle:
+    // just outside its edge in one step, and 0.12 m past it in the next.
+    const id = world.addBall({ x: cup.x + 0.075, y: cup.y + 0.1515, vy: -14.7 });
+    for (let n = 0; !game.targets.isHolding(); n++) {
+      if (n > 3) throw new Error("not caught");
+      step();
+    }
+    expect(game.targets.getHeldBallId()).toBe(id);
+    // The snapshots do not know of the catch: they were taken before the rules ran.
+    const seen = loop.current.find((b) => b.id === id);
+    expect(Math.hypot((seen?.x ?? NaN) - cup.x, (seen?.y ?? NaN) - cup.y)).toBeCloseTo(0.12, 2);
+
+    for (const alpha of ALPHAS) {
+      const { balls, drawn, shadows } = draw(alpha);
+      const other = balls.find((b) => b.id !== id);
+      expect(drawn).toHaveLength(2);
+      // The served ball beside it stays where it is, with its shadow (T-09-54).
+      expect(drawn[0]).toEqual({ x: other?.x, y: other?.y, size: 1 });
+      expect([drawn[1]?.x, drawn[1]?.y]).toEqual([cup.x, cup.y]);
+      expect(drawn[1]?.size).toBeCloseTo(1 - (0.06 * alpha) / 6, 12);
+      expect(shadows).toBe(1);
+    }
+  });
+
+  it("it stays there at 0.94 of its size, without a shadow, and leaves without a jump", () => {
+    const { world, cup, game, step, draw } = play();
+    step();
+    const id = world.addBall({ x: cup.x, y: cup.y - 0.09, vy: 1 });
+    while (!game.targets.isHolding()) step();
+    for (let left = game.targets.getHoldLeft(); left > 1; left--) {
+      step();
+      const { drawn, shadows } = draw(0.5);
+      expect([drawn[1]?.x, drawn[1]?.y, shadows]).toEqual([cup.x, cup.y, 1]);
+      if (left < 110) expect(drawn[1]?.size).toBeCloseTo(0.94, 12);
+    }
+    step();
+    expect(game.targets.isHolding()).toBe(false);
+    // On its way: the shadow is back at once, and each frame goes on from the last one.
+    let last = cup.x;
+    for (let n = 0; n < 8; n++) {
+      if (n > 0) step();
+      for (const alpha of ALPHAS) {
+        const { balls, drawn, shadows } = draw(alpha);
+        const own = balls.findIndex((b) => b.id === id);
+        expect(shadows).toBe(2);
+        expect(drawn[own]?.x).toBe(balls[own]?.x);
+        expect(drawn[own]?.x).toBeLessThanOrEqual(last + 1e-9);
+        expect(drawn[own]?.x).toBeGreaterThan(last - 0.01);
+        expect(drawn[own]?.size).toBeCloseTo(1 - 0.01 * Math.max(0, 6 - n - alpha), 12);
+        last = drawn[own]?.x ?? NaN;
+      }
+    }
+    expect(last).toBeLessThan(cup.x - 0.02);
+  });
+
+  it("without `movingParts` it is drawn in the cup at its full size, and without a saucer where it is", () => {
+    const rig = makeRig();
+    const held = { ...spinnerAt(0.5), isHolding: () => true, getHeldBallId: () => 1 };
+    const at = (r: Rig): unknown[] => {
+      r.rec.clear();
+      r.renderer.draw(frameOf(r.world, { targets: held }));
+      const calls = callsOf(r.rec);
+      const [ball] = calls.filter(
+        (c, i) => c.name === "translate" && calls[i + 1]?.name !== "rotate",
+      );
+      expect(r.rec.calls("scale")).toEqual([]);
+      return [ball?.args, shadowDraws(r).length];
+    };
+    expect(at(rig)).toEqual([[1.45, 4.6], 0]);
+    const world = new PlanckWorld({ table: TABLE_SPEC.filter((el) => el.kind !== "saucer") });
+    const renderer = new TableRenderer(rig.canvas, rig.rec.ctx, rig.layers, world);
+    const first = rig.layers.createCount;
+    renderer.resize(rig.view);
+    const own = { ...rig, world, renderer };
+    expect(at(own)[0]).toEqual([1.2, 3.4]);
+    const shadow = rig.layers.layers[first + SHADOW_LAYER_INDEX]?.canvas;
+    expect(rig.rec.calls("drawImage").filter((c) => c.args[0] === shadow)).toHaveLength(1);
+  });
+});
 
 describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10, D-24)", () => {
   it("the ring at level 1: SAVE_LIT closed lens stroke at 0.035 m, the SAVE_LIT halo under lighter, and no white line (phase 9, D-26, UI-04)", () => {
@@ -2143,6 +2283,32 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
     const both = rings(RING, RING_BALL);
     expect(both.filter(([x]) => x === RING)).toEqual(bumper);
     expect(both.filter(([x]) => x === RING_BALL)).toEqual(lost);
+  });
+
+  it("the ring of a catch grows from 0.13 to 0.26 m and the sparks of an eject fly, both in SAUCER_LIT (09-19)", () => {
+    const rig = makeRig();
+    const pool = new ParticlePool();
+    pool.emitRing(RING_SAUCER, 1.45, 4.6, 0.13, 24 * FIXED_DT);
+    pool.emitSpark(SPARK_SAUCER, 1.3, 4.6, -1, 0, 0, 2, 2, 0.3, 0.3);
+    const radii: number[] = [];
+    for (let t = 0; t < 26; t++) {
+      rig.rec.clear();
+      rig.renderer.draw(frameOf(rig.world, { effects: particleEffects(pool), alpha: 1 }));
+      const { start } = particlePass(rig.rec);
+      const colors: unknown[] = [];
+      rig.rec.log.forEach((e, i) => {
+        if (i <= start || e.kind !== "call") return;
+        if (e.name === "arc") radii.push(e.args[2] as number);
+        if (e.name === "stroke") colors.push(stateAt(rig.rec, i, "strokeStyle", "none"));
+      });
+      expect(colors).toEqual(t < 24 ? [SAUCER_LIT, SAUCER_LIT] : [SAUCER_LIT]);
+      expectCleanPass(rig);
+      pool.tick();
+    }
+    expect(radii).toHaveLength(24);
+    expect(radii[0]).toBeCloseTo(0.13, 6);
+    expect(radii[23]).toBeCloseTo(0.13 * (1 + 23 / 24), 6);
+    for (const [k, r] of radii.entries()) if (k > 0) expect(r).toBeGreaterThan(radii[k - 1] ?? NaN);
   });
 
   it("the particle pass still draws under reducedMotion (D-18)", () => {

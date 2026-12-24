@@ -30,7 +30,7 @@ import { FlashTracker, maxElementId } from "../render/flash";
 import { interpolateAngles, interpolateBalls, type MutableBall } from "../render/interpolate";
 import { LAMP_COUNT, LampTracker, type LampReader } from "../render/lamps";
 import { MovingParts, type MovingPartsReader } from "../render/moving-parts";
-import { RING_BALL } from "../render/particles";
+import { RING_BALL, RING_SAUCER } from "../render/particles";
 import {
   TableRenderer,
   type CanvasTarget,
@@ -677,7 +677,7 @@ describe("a spinner that turns, with its picture and its ticks attached", () => 
   const ABOVE_SPINNER: Vec2 = { x: 2.55, y: 0.9 };
 
   it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
-    expect(playedAlike(ABOVE_SPINNER, "spin")).toBeGreaterThan(3);
+    expect(playedAlike(ABOVE_SPINNER, "spin").spin).toBeGreaterThan(3);
   });
 });
 
@@ -686,9 +686,108 @@ describe("an orbit that pays, with its arrows, hum, glint and text attached", ()
   const ABOVE_RIGHT_BAT: Vec2 = { x: 1.8, y: 4.8 };
 
   it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
-    const orbits = playedAlike(ABOVE_RIGHT_BAT, "orbit");
+    const orbits = playedAlike(ABOVE_RIGHT_BAT, "orbit").orbit;
     // Another ball size takes another way off the bat.
     if (BALL_RADIUS_M === 0.1) expect(orbits).toBe(1);
+  });
+});
+
+/** Here every ball is served above the saucer and falls into it (09-19, SCOOP-01). */
+describe("a ball in the saucer, with its place in the cup, ring, sparks and three sounds attached", () => {
+  const ABOVE_CUP: Vec2 = { x: 1.45, y: 4.3 };
+
+  it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
+    const { saucerCatch, saucerWarn, saucerEject } = playedAlike(ABOVE_CUP, "saucerCatch");
+    expect(saucerCatch).toBeGreaterThan(2);
+    // The script may end while a ball lies in the cup.
+    expect(saucerCatch - saucerEject).toBeLessThanOrEqual(1);
+    expect(saucerWarn - saucerEject).toBeLessThanOrEqual(1);
+  });
+
+  /** One catch, with a tilt on hold step `tiltAt` if given: what is heard and shown, and when. */
+  function hold(tiltAt: number | null) {
+    const world = new PlanckWorld();
+    const cues = new CueQueue();
+    const flash = new FlashTracker(maxElementId(world.getElements()));
+    const effects = new EffectsTracker(world.getElements());
+    const feedback = new CueFeedback(cues, flash, effects);
+    const above = { x: 1.45, y: 4.5 };
+    const game = composeGame(world, { spawn: above, feedback, targetFeedback: feedback });
+    const { session, targets } = game;
+    const observer = new PresentationObserver(
+      cues,
+      flash,
+      session,
+      game.plunger,
+      -1,
+      game.controller,
+      [game.leftFlipperId, game.rightFlipperId],
+      effects,
+      targets,
+    );
+    const heard: [number, CueKind][] = [];
+    let n = -Infinity;
+    const step = (edges: Partial<typeof NO_GAME_EDGES> = {}, before = (): void => {}): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, ...edges });
+      before();
+      world.step(FIXED_DT);
+      game.afterStep();
+      n = targets.getCatchCount() === 0 ? -1 : n + 1;
+      observer.observe();
+      effects.tick();
+      flash.tick();
+      for (let i = 0; i < cues.size; i++) heard.push([n, cues.at(i)?.kind ?? "bumper"]);
+      cues.clear();
+    };
+    // The ball waits above the cup until three nudges are spent. The fourth one tilts.
+    step({ start: true }, () => world.holdBall(session.activeBallId, above.x, above.y));
+    for (let k = 0; k < 3; k++) {
+      step({ nudgeLeft: true });
+      for (let i = 1; i < NUDGE_SPACING_STEPS; i++) step();
+    }
+    heard.length = 0;
+    const trauma = vi.spyOn(effects.shake, "addTrauma");
+    const rings = vi.spyOn(effects.particles, "emitRing");
+    const sparks = vi.spyOn(effects.particles, "emitSpark");
+    step({}, () => world.releaseBall(session.activeBallId, 0, 2));
+    for (let i = 0; targets.getCatchCount() === 0; i++) {
+      if (i > 5) throw new Error("not caught");
+      step();
+    }
+    for (let k = 1; k <= 121; k++) step(k === tiltAt ? { nudgeLeft: true } : {});
+    return {
+      state: session.getState(),
+      heard: heard.filter(([, kind]) => kind.startsWith("saucer") || kind === "tilt"),
+      trauma: trauma.mock.calls.flat(),
+      rings: rings.mock.calls.map(([kind]) => kind),
+      sparks: sparks.mock.calls.length,
+    };
+  }
+
+  it("catch, warning and eject are heard once each, 60 steps apart, also after a tilt (D-19)", () => {
+    expect(hold(null)).toEqual({
+      state: "playing",
+      heard: [
+        [0, "saucerCatch"],
+        [60, "saucerWarn"],
+        [120, "saucerEject"],
+      ],
+      trauma: [0.06],
+      rings: [RING_SAUCER],
+      sparks: 6,
+    });
+    expect(hold(10)).toEqual({
+      state: "tilted",
+      heard: [
+        [0, "saucerCatch"],
+        [10, "tilt"],
+        [60, "saucerWarn"],
+        [120, "saucerEject"],
+      ],
+      trauma: [0.06, 0.7],
+      rings: [RING_SAUCER],
+      sparks: 6,
+    });
   });
 });
 
@@ -697,7 +796,7 @@ describe("a target that drops, with its flash, sparks, clack and shake attached"
   const ABOVE_RIGHT_BAT: Vec2 = { x: 1.57, y: 4.9 };
 
   it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
-    const hits = playedAlike(ABOVE_RIGHT_BAT, "target");
+    const hits = playedAlike(ABOVE_RIGHT_BAT, "target").target;
     // Another ball size takes another way off the bat.
     if (BALL_RADIUS_M === 0.1) expect(hits).toBeGreaterThan(0);
   });
@@ -996,9 +1095,10 @@ describe("a tilted ball that ball search gives up, with its own sound and ring a
 
 /**
  * Play the script with every serve at `spawn`, bare and presented in three ways, and expect
- * the same game each time. Returns how often the presented runs heard `cue`, all alike.
+ * the same game each time. Prints how often the presented runs heard `cue`, and returns every
+ * cue they heard, all alike.
  */
-function playedAlike(spawn: Vec2, cue: CueKind): number {
+function playedAlike(spawn: Vec2, cue: CueKind): Readonly<Record<CueKind, number>> {
   const bare = play(FRAME_144_HZ, false, false, spawn);
   expect(bare.drainCount).toBeGreaterThan(0);
   const runs = [
@@ -1009,6 +1109,9 @@ function playedAlike(spawn: Vec2, cue: CueKind): number {
   const heard = runs.map((run) => run.presentation?.cues[cue] ?? NaN);
   console.log(`[presentation] ${cue} cues heard: ${heard.join(", ")}`);
   for (const run of runs) expect({ ...run, presentation: null }).toEqual(bare);
-  expect(heard).toEqual([heard[0], heard[0], heard[0]]);
-  return heard[0] ?? NaN;
+  const cues = runs.map((run) => run.presentation?.cues);
+  const [first] = cues;
+  if (!first) throw new Error("nothing was presented");
+  expect(cues).toEqual([first, first, first]);
+  return first;
 }

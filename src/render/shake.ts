@@ -53,6 +53,8 @@ export const TRAUMA_BUMPER = 0.12;
 export const TRAUMA_SLING = 0.08;
 /** A dropped target, at full strength (09-14). */
 export const TRAUMA_TARGET = 0.06;
+/** A ball caught in the saucer (09-19). */
+export const TRAUMA_SAUCER = 0.06;
 
 /** Trauma noise sine frequencies (Hz) and fixed phases (rad), per axis. */
 const NOISE_X1_HZ = 13.1;

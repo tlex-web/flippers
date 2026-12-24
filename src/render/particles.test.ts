@@ -37,9 +37,11 @@ import {
   ParticlePool,
   RING,
   RING_BALL,
+  RING_SAUCER,
   SPARK_BUMPER,
   SPARK_SAVE,
   SPARK_SLING,
+  SPARK_SAUCER,
   SPARK_TARGET,
 } from "./particles";
 
@@ -538,6 +540,61 @@ describe("EffectsTracker reward and save emitters (06-13, D-19)", () => {
     fx.onGiveUp(NaN, 4.2);
     fx.onGiveUp(1.45, Infinity);
     expect(fx.particles.aliveCount()).toBe(0);
+  });
+
+  /** The saucer's cup, as resolved. */
+  const CUP = ELEMENTS.find((el) => el.kind === "saucer")?.circle?.center ?? { x: NaN, y: NaN };
+
+  it("a catch in the saucer leaves one ring around the cup, from 0.13 m for 24 steps, and nothing else (09-19)", () => {
+    const fx = new EffectsTracker(ELEMENTS);
+    fx.onSaucerCatch();
+    const p = fx.particles;
+    const [i = -1] = liveOf(p, RING_SAUCER);
+    expect(p.aliveCount()).toBe(1);
+    expect(p.x[i]).toBeCloseTo(CUP.x, 5);
+    expect(p.y[i]).toBeCloseTo(CUP.y, 5);
+    expect(p.size[i]).toBeCloseTo(1.3 * BALL_RADIUS_M, 6);
+    for (let t = 0; t < 23; t++) fx.tick();
+    expect(p.aliveCount()).toBe(1);
+    fx.tick();
+    expect(p.aliveCount()).toBe(0);
+  });
+
+  it("an eject throws 6 sparks of its own kind off the left edge of the hole, within 35 degrees of straight left (09-19)", () => {
+    const fx = new EffectsTracker(ELEMENTS);
+    fx.onSaucerEject();
+    const p = fx.particles;
+    const sparks = liveOf(p, SPARK_SAUCER);
+    expect([sparks.length, p.aliveCount()]).toEqual([6, 6]);
+    for (const i of sparks) {
+      expect(p.x[i]).toBeCloseTo(CUP.x - 1.25 * BALL_RADIUS_M, 5);
+      expect(p.y[i]).toBeCloseTo(CUP.y, 5);
+      const off = Math.atan2(p.vy[i] ?? NaN, -(p.vx[i] ?? NaN));
+      expect(Math.abs(off)).toBeLessThanOrEqual((35 * Math.PI) / 180 + 1e-6);
+    }
+    // They fly: a kind that `tick()` does not know would stand still.
+    fx.tick();
+    for (const i of sparks) expect(p.x[i]).toBeLessThan(CUP.x - 1.25 * BALL_RADIUS_M);
+  });
+
+  it("the ring and the sparks go with the cup, and a table without one shows nothing (09-19)", () => {
+    const moved = resolve(
+      TABLE_SPEC.map((el) => (el.kind === "saucer" ? { ...el, center: { x: 1.2, y: 4.35 } } : el)),
+    );
+    const there = new EffectsTracker(moved);
+    there.onSaucerCatch();
+    there.onSaucerEject();
+    for (const i of [
+      ...liveOf(there.particles, RING_SAUCER),
+      ...liveOf(there.particles, SPARK_SAUCER),
+    ])
+      expect(there.particles.y[i]).toBeCloseTo(4.35, 5);
+    const none = new EffectsTracker(ELEMENTS.filter((el) => el.kind !== "saucer"));
+    const trauma = vi.spyOn(none.shake, "addTrauma");
+    none.onSaucerCatch();
+    none.onSaucerEject();
+    expect(none.particles.aliveCount()).toBe(0);
+    expect(trauma).not.toHaveBeenCalled();
   });
 
   it("each reward has its own kind: no kind falls back to a rollover's (09-10)", () => {

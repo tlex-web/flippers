@@ -10,7 +10,8 @@
  * spinner plate (09-08), the ball-save post
  * flourish, both bats at their interpolated angles, the plunger and its charge meter, one
  * baked soft shadow per ball (PLSH-03, D-20), every ball at its interpolated position and,
- * last, the impact particles.
+ * last, the impact particles. A ball in the saucer is drawn at the center of the cup, a little
+ * smaller and without its shadow (09-19).
  *
  * Lamp pass (PLSH-04, D-21): every shape in the lamp table (`buildLampShapes`,
  * built once in the constructor) reads its level from the frame's `LampReader`
@@ -51,7 +52,8 @@
  * Particle pass (PLSH-02, D-19, 06-12): drawn last, over the balls, under
  * "lighter" from `frame.effects.particles` at `frame.alpha`. One index loop per
  * particle kind with its color assigned once (bumper rings and sparks
- * FLASH_BUMPER, the ring of a ball given up BALL_EDGE, sling sparks SLING_RUBBER); dead slots are skipped. A spark is a
+ * FLASH_BUMPER, the ring of a ball given up BALL_EDGE, sling sparks SLING_RUBBER, the ring and
+ * sparks of the saucer SAUCER_LIT); dead slots are skipped. A spark is a
  * streak of length max(PARTICLE_STREAK_MIN_M, speed * PARTICLE_STREAK_S) back
  * along its velocity from its interpolated position, PARTICLE_STREAK_WIDTH_M
  * wide, at globalAlpha (1 - age/life)^2; a ring is an arc of radius
@@ -87,8 +89,9 @@
  */
 
 import { BALL_RADIUS_M } from "../physics/constants";
-import type { BallState, FlipperState, PhysicsWorld, Vec2 } from "../physics/types";
+import type { BallId, BallState, FlipperState, PhysicsWorld, Vec2 } from "../physics/types";
 import { deriveKickFace } from "../game/reactive-elements";
+import type { TableTargets } from "../game/table-targets";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import { PLUNGER_REST, PLUNGER_ZONE, type Bar, type ElementKind } from "../table/spec";
 import type { EffectsReader } from "./effects";
@@ -139,6 +142,7 @@ import {
   ORBIT_LIT,
   PLUNGER,
   RUBBER_LINE_M,
+  SAUCER_LIT,
   SAVE_LIT,
   SENSOR_LINE_M,
   SKILL_LIT,
@@ -162,7 +166,9 @@ import {
   MOTE_TARGET,
   RING,
   RING_BALL,
+  RING_SAUCER,
   SPARK_BUMPER,
+  SPARK_SAUCER,
   SPARK_SAVE,
   SPARK_SLING,
   SPARK_TARGET,
@@ -205,8 +211,11 @@ export interface CanvasTarget {
 /** The read side of the flash clock (a `FlashTracker` in production). */
 export type FlashReader = Pick<FlashTracker, "level">;
 
+/** What the drawing reads of the saucer: whether a ball lies in it, and which one. */
+type SaucerView = Pick<TableTargets, "isHolding" | "getHeldBallId">;
+
 /** What a frame reads from the rules of the new targets (a `TableTargets` in production). */
-export type TargetsView = SpinnerView & BankView;
+export type TargetsView = SpinnerView & BankView & SaucerView;
 
 /** Everything one frame draws beyond the static layer. */
 export interface RenderFrame {
@@ -277,6 +286,9 @@ interface DrawnTarget {
   readonly top: number;
   readonly bottom: number;
 }
+
+/** Stands for no ball. Ball ids are 0 and up. */
+const NO_BALL: BallId = -1;
 
 const TAU = Math.PI * 2;
 const HALF_PI = Math.PI / 2;
@@ -362,6 +374,8 @@ export class TableRenderer {
   private readonly postHaloSlot: number;
   /** Middle of the "spinner" element's line, where its plate is (null without one). */
   private readonly plateAt: Vec2 | null;
+  /** Center of the saucer, where its ball is drawn (null without one). */
+  private readonly cupAt: Vec2 | null;
   /** This frame's post pose (renderer-owned, preallocated). */
   private readonly postPose: PostPose = { scale: 0, alpha: 0, flash: 0, visible: false };
 
@@ -428,6 +442,7 @@ export class TableRenderer {
     this.postHaloSlot = colors.indexOf(SAVE_LIT);
     const spinner = this.elements.find((e) => e.kind === "spinner");
     this.plateAt = spinner ? pathMidpoint(spinner) : null;
+    this.cupAt = this.elements.find((e) => e.kind === "saucer")?.circle?.center ?? null;
     // The pooled flipper snapshots: geometry is constant, and `angle` is the
     // live fallback when a frame's angle array is short.
     this.flippers = world.getFlippers();
@@ -608,8 +623,10 @@ export class TableRenderer {
     if (frame.lamps) this.drawPost(frame.lamps, frame.alpha);
     this.drawFlippers(frame.flipperAngles);
     this.drawPlunger(frame.plungerCharge);
-    this.drawBallShadows(frame.balls);
-    this.drawBalls(frame.balls);
+    const { targets } = frame;
+    const held = this.cupAt && targets?.isHolding() ? targets.getHeldBallId() : NO_BALL;
+    this.drawBallShadows(frame.balls, held);
+    this.drawBalls(frame, held);
     if (effects) this.drawParticles(effects.particles, frame.alpha);
 
     ctx.globalAlpha = 1;
@@ -1086,9 +1103,10 @@ export class TableRenderer {
   /**
    * One baked soft shadow per ball, source-over at full alpha, down-right of
    * its drawn center (D-20). Its size and offset are fixed shares of
-   * BALL_RADIUS_M. Drawn after the bats and plunger and before the balls.
+   * BALL_RADIUS_M. Drawn after the bats and plunger and before the balls. None for ball `held`,
+   * which lies in the saucer and not on the playfield.
    */
-  private drawBallShadows(balls: readonly BallState[]): void {
+  private drawBallShadows(balls: readonly BallState[], held: BallId): void {
     const shadow = this.ballShadow;
     if (!shadow || balls.length === 0) return;
     const ctx = this.ctx;
@@ -1099,14 +1117,14 @@ export class TableRenderer {
     const dy = SHADOW_OFFSET_Y_M - SHADOW_RADIUS_M;
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
-      if (!b) continue;
+      if (!b || b.id === held) continue;
       ctx.drawImage(shadow.canvas, b.x + dx, b.y + dy, d, d);
     }
   }
 
   /**
-   * The particle pass (D-19): under "lighter", rings then bumper, sling, save and
-   * target sparks, then the reward glints and motes, each kind's color assigned
+   * The particle pass (D-19): under "lighter", rings then bumper, sling, save,
+   * target and saucer sparks, then the reward glints and motes, each kind's color assigned
    * once. Index loops over the pool's typed arrays; no allocation, gradient,
    * blur or text. Ends source-over at alpha 1.
    */
@@ -1125,6 +1143,9 @@ export class TableRenderer {
     this.drawSparks(particles, a, SPARK_SAVE);
     ctx.strokeStyle = TARGET_FACE;
     this.drawSparks(particles, a, SPARK_TARGET);
+    ctx.strokeStyle = SAUCER_LIT;
+    this.drawRings(particles, a, RING_SAUCER);
+    this.drawSparks(particles, a, SPARK_SAUCER);
     this.drawGlints(particles, a, GLINT_ROLLOVER, this.starRollover);
     this.drawGlints(particles, a, GLINT_INLANE, this.starInlane);
     this.drawGlints(particles, a, GLINT_SKILL, this.starSkill);
@@ -1243,9 +1264,12 @@ export class TableRenderer {
 
   /**
    * Each ball at its drawn position: the cached gradient body, the bright rim
-   * inside its radius, the dark line outside it and a fixed glint.
+   * inside its radius, the dark line outside it and a fixed glint. Ball `held` is drawn at the
+   * center of the saucer: the snapshots are taken before the rules catch it, so for one step
+   * it would be up to 0.13 m past the cup (09-RESEARCH, Pitfall 6).
    */
-  private drawBalls(balls: readonly BallState[]): void {
+  private drawBalls(frame: RenderFrame, held: BallId): void {
+    const { balls, movingParts, alpha } = frame;
     const ctx = this.ctx;
     const grad = this.ballGradient;
     if (!grad) return;
@@ -1255,8 +1279,9 @@ export class TableRenderer {
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
       if (!b) continue;
-      ctx.translate(b.x, b.y);
-      const k = b.radius / r;
+      const at = b.id === held && this.cupAt ? this.cupAt : b;
+      ctx.translate(at.x, at.y);
+      const k = (b.radius / r) * (movingParts?.ballScale(b.id, alpha) ?? 1);
       if (k !== 1 && Number.isFinite(k) && k > 0) ctx.scale(k, k);
       ctx.fillStyle = grad;
       ctx.beginPath();

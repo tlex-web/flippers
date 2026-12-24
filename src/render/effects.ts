@@ -22,7 +22,9 @@
  *   within SAVE_SPARK_SPREAD_RAD of straight up (06-13); a backstop save throws
  *   none (it already shakes as a drain). A cleared drop bank shows one glint and 3 motes in
  *   front of each slot, and no shake of its own (09-15). A ball that ball search gives up
- *   leaves one ring where it was, and no shake: it did not drain (D-33).
+ *   leaves one ring where it was, and no shake: it did not drain (D-33). A ball caught in the
+ *   saucer adds TRAUMA_SAUCER and one ring around the cup, and its eject throws
+ *   SAUCER_SPARK_COUNT sparks to the left, without a shake (09-19).
  * `tick()` runs once per fixed step in `onPostStep` (after `lamps.update()`,
  * before `flash.tick()`) and advances every effect clock.
  *
@@ -37,10 +39,11 @@ import { deriveKickFace } from "../game/reactive-elements";
 import type { SaveKind } from "../game/game-session";
 import type { NudgeDir } from "../game/tuning";
 import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
+import type { Vec2 } from "../physics/types";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import type { Bar } from "../table/spec";
 import { maxElementId } from "./flash";
-import { orbitGlowCenter } from "./lamps";
+import { orbitGlowCenter, SAUCER_HOLE_M } from "./lamps";
 import {
   GLINT_INLANE,
   GLINT_ORBIT,
@@ -55,7 +58,9 @@ import {
   ParticlePool,
   RING,
   RING_BALL,
+  RING_SAUCER,
   SPARK_BUMPER,
+  SPARK_SAUCER,
   SPARK_SAVE,
   SPARK_SLING,
   SPARK_TARGET,
@@ -64,6 +69,7 @@ import {
   ShakeTracker,
   TRAUMA_BUMPER,
   TRAUMA_DRAIN,
+  TRAUMA_SAUCER,
   TRAUMA_SLING,
   TRAUMA_TARGET,
   TRAUMA_TILT,
@@ -71,7 +77,7 @@ import {
 
 const DEG = Math.PI / 180;
 
-/** Shockwave ring life, of a bumper and of a ball given up: 24 fixed steps (UI-SPEC). */
+/** Shockwave ring life, of a bumper, a ball given up and a catch: 24 fixed steps (UI-SPEC). */
 export const RING_LIFE_S = 24 * FIXED_DT;
 /** Bumper sparks: count round(BASE + PER_STRENGTH * s), spread, speed and life (D-19). */
 export const BUMPER_SPARK_BASE = 12;
@@ -115,6 +121,14 @@ export const REWARD_MOTES_MIN = 3;
 export const SAVE_SPARK_COUNT = 10;
 export const SAVE_SPARK_SPREAD_RAD = 80 * DEG;
 
+/**
+ * The saucer (09-UI-SPEC, "5. Saucer"). The ring of a catch starts between the hole and the
+ * lamp ring (m) and grows to twice that. The sparks of an eject leave the left edge of the
+ * hole, with the spread, speed and life of the sling's.
+ */
+export const SAUCER_CATCH_RING_M = 1.3 * BALL_RADIUS_M;
+export const SAUCER_SPARK_COUNT = 6;
+
 /** Which award shows at an element, as the codes in `rewardAt`. 0 is none. */
 const AT_ROLLOVER = 1;
 const AT_LANE = 2;
@@ -153,6 +167,8 @@ export class EffectsTracker implements FxSink, ObserverFx {
   private readonly slotY: number[] = [];
   /** The ball-save post's bar (null when the table has none). */
   private postBar: Bar | null = null;
+  /** The center of the saucer (null when the table has none). */
+  private cupAt: Vec2 | null = null;
   private readonly maxId: number;
 
   constructor(elements: readonly ResolvedElement[]) {
@@ -198,6 +214,8 @@ export class EffectsTracker implements FxSink, ObserverFx {
         this.slotY.push((Math.min(...ys) + Math.max(...ys)) / 2);
       } else if (el.kind === "post") {
         this.postBar = el.bar;
+      } else if (el.kind === "saucer") {
+        this.cupAt = el.circle?.center ?? null;
       }
     }
   }
@@ -342,6 +360,20 @@ export class EffectsTracker implements FxSink, ObserverFx {
   onGiveUp(x: number, y: number): void {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     this.particles.emitRing(RING_BALL, x, y, BALL_RADIUS_M, RING_LIFE_S);
+  }
+
+  /** The saucer caught a ball (09-19, D-24): a small shake and one ring around the cup. */
+  onSaucerCatch(): void {
+    const at = this.cupAt;
+    if (!at) return;
+    this.shake.addTrauma(TRAUMA_SAUCER);
+    this.particles.emitRing(RING_SAUCER, at.x, at.y, SAUCER_CATCH_RING_M, RING_LIFE_S);
+  }
+
+  /** The saucer sent its ball off (09-19): sparks to the left, the way the ball goes. */
+  onSaucerEject(): void {
+    const at = this.cupAt;
+    if (at) this.burstFrom(SPARK_SAUCER, SAUCER_SPARK_COUNT, at.x - SAUCER_HOLE_M, at.y, -1, 0);
   }
 
   /**
