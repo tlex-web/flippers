@@ -70,14 +70,17 @@ The ids are the proposals of [RES]. Every drawing is placed from its resolved el
 
 ### Clearances (computed)
 
+Corrected in 09-20 from the values the tests compute out of the resolved table (`save-post.test.ts`). Four of the older numbers belonged to a cup at y 4.65, and the one for the slings was measured to a corner.
+
 | Between | Distance (m) |
 |---|---|
-| Saucer glow at its largest (radius 0.30) and the raised bat tips | 0.29 |
-| Same glow and the save bar's glow below | 0.75 |
-| Same glow and the lower bumper's flash above | 0.52 |
-| Same glow and the slings (nearest corner at (0.644, 4.102)) | 0.67 |
-| Same glow and the inlane arrows' glow | 0.71 |
+| Saucer glow at its largest (radius 0.30) and the bats, in any pose | 0.33 |
+| Same glow and the save bar's glow below | 0.80 |
+| Same glow and the lower bumper's flash above | 0.47 |
+| Same glow and the slings, nearest side | 0.58 |
+| Same glow and the inlane arrows' glow | 0.70 |
 | Plate and bolt; bolt and right orbit arrow | 0.04; 0.05 |
+| The bolt's glow and the right orbit arrow; that arrow's glow and the bolt | 0.013; 0.0025 |
 
 - **Status and bonus.** The status line is in the HUD panel, never on the canvas. At 1440 x 900 the bonus overlay reaches down to about y 4.2, above the cup. In a very low window it can cover the cup, but it shows only while no ball is on the table.
 - **Kept free for Phases 10 and 11.** Nothing is drawn in x 1.05 to 1.85, y 3.87 to 4.33 (inserts above the saucer) or x 0.14 to 0.24, y 2.24 to 2.80 (inserts in front of the bank). This keeps lenses and baked art out. Glows, sparks and glints may pass over it.

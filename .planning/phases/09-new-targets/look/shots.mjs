@@ -2,12 +2,18 @@
 //
 //   node .planning/phases/09-new-targets/look/shots.mjs --ref <commit|WORK> --out <folder>
 //        [--scenes ui-01,ui-02] [--tag before]
+//   node .planning/phases/09-new-targets/look/shots.mjs --ref <commit|WORK> --bench together
 //
 // Copies the commit (or, with WORK, the working tree) into a new temporary folder,
 // serves that copy with Vite's dev server, and lets headless Chrome draw the scenes of
 // scenes.js, the file beside this one. Each picture is the table's canvas alone, without
 // the HUD, written to <out>/<tag>-<scene>-<width>x<height>.png, where width x height is
 // the window. Without --scenes it draws every scene that the commit can draw.
+//
+// With --bench it takes no picture but the time (09-20): the scene is drawn 600 times for a
+// window of 1440 x 900 at pixel ratio 1 and 2, each time to the end, and one line per pixel
+// ratio gives the median and the 99th percentile in ms. Other programs that use the graphics
+// card, another browser above all, can double the times.
 //
 // Exits 1 when a scene threw or a picture is missing or empty. Both servers listen on
 // 127.0.0.1 only. Chrome and the servers are stopped and the folder is deleted at the end.
@@ -49,13 +55,15 @@ const { values: args } = parseArgs({
     out: { type: "string" },
     scenes: { type: "string", default: "" },
     tag: { type: "string", default: "now" },
+    bench: { type: "string", default: "" },
   },
 });
-if (!args.ref || !args.out || !/^[a-z0-9-]+$/.test(args.tag)) {
+if (!args.ref || !(args.out || args.bench) || !/^[a-z0-9-]+$/.test(args.tag)) {
   console.error("usage: shots.mjs --ref <commit|WORK> --out <folder> [--scenes a,b] [--tag name]");
+  console.error("       shots.mjs --ref <commit|WORK> --bench <scene>");
   process.exit(1);
 }
-const out = resolve(args.out);
+const out = resolve(args.out ?? ".");
 
 /** Run a program to its end, or throw with what it said. */
 function run(program, programArgs, cwd) {
@@ -144,12 +152,18 @@ try {
       hmr: false,
       watch: null,
       fs: { allow: [dir, join(REPO, "node_modules")] },
+      // A page that is cut off from others gets a clock of 5 us, any other one of 100 us.
+      headers: {
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "require-corp",
+      },
     },
   });
   await vite.listen();
   const page = new URL("shots.html", `http://127.0.0.1:${vite.httpServer.address().port}/`);
   page.searchParams.set("scenes", args.scenes);
   page.searchParams.set("to", collector.url);
+  page.searchParams.set("bench", args.bench);
 
   chrome = spawn(
     CHROME,
@@ -175,8 +189,9 @@ try {
 
   problems.push(...report.problems);
   if (report.names.length === 0) problems.push("no scene was drawn");
-  mkdirSync(out, { recursive: true });
-  for (const name of report.names) {
+  for (const line of report.lines ?? []) console.log(line);
+  if (!args.bench) mkdirSync(out, { recursive: true });
+  for (const name of args.bench ? [] : report.names) {
     const body = collector.pictures.get(name);
     if (!/^[a-z0-9-]+-\d+x\d+$/.test(name)) {
       problems.push(`not a picture name: ${name}`);

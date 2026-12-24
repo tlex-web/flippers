@@ -194,6 +194,96 @@ function saucer(steps, { calm = false, tilted = false } = {}) {
 }
 
 /**
+ * More than one real frame can hold (09-20), for `--bench`: every lamp lit and every element
+ * flashing at full level, the flourish of a save, two balls, a shaken view and a burst of every
+ * kind of particle. From Phase 9 on also the bank half way out, the plate turning, and a held
+ * ball with the glow of its warning at 0.8. A commit from before draws its own parts of it.
+ */
+const BUSIEST = {
+  sizes: [WIDE],
+  balls: ["plunger", "field"],
+  lit: [],
+  async frame(world) {
+    const { EffectsTracker } = await import("/src/render/effects.ts");
+    const elements = world.getElements();
+    const effects = new EffectsTracker(elements);
+    for (const { id, kind, circle } of elements) {
+      if (kind === "bumper") effects.onKick(kind, id, 1, circle.center.x, circle.center.y + 0.3);
+      if (kind === "slingshot") effects.onKick(kind, id, 1, 0.6, 4.1);
+      if (kind === "rollover" || kind === "lane") effects.onSensor(kind, id);
+      if (kind === "target") effects.onTarget(id, 1, 0.07, 2.28 + (id - 720) * 0.23);
+      if (kind === "orbit") effects.onOrbit(id);
+    }
+    effects.onSkillShot(401);
+    effects.onSave("kickback");
+    effects.onBankClear?.();
+    effects.onGiveUp?.(1.45, 3);
+    effects.onSaucerCatch?.();
+    effects.onSaucerEject?.();
+    effects.shake.kick("left");
+    for (let i = 0; i < 3; i++) effects.tick();
+    return {
+      effects,
+      flash: { level: () => 1 },
+      lamps: { level: () => 1, postAge: () => 1, saucerSwell: () => 0.8 },
+      targets: { ...resting(0.55), isHolding: () => true, getHeldBallId: () => 1 },
+      movingParts: { spinnerOutline: () => 0, targetOut: () => 0.5, ballScale: () => 0.94 },
+      plungerCharge: 1,
+      alpha: 0.5,
+    };
+  },
+};
+
+/**
+ * The moment that acceptance 25 names (09-20), for `--bench`: the bank is cleared, the plate
+ * turns and the cup warns. With it a bumper hit, a hit on the cabinet, both bats, the save ring
+ * and the shake of a nudge. One ball cannot do all of that within half a second, so a real frame
+ * holds less. A commit from before Phase 9 draws what it has of it.
+ */
+const TOGETHER = {
+  sizes: [WIDE],
+  balls: ["plunger", "field"],
+  lit: [],
+  async frame(world) {
+    const { EffectsTracker } = await import("/src/render/effects.ts");
+    const effects = new EffectsTracker(world.getElements());
+    effects.onKick("bumper", 202, 1, 1.5, 3.5);
+    effects.onTarget?.(722, 1, 0.07, 2.74);
+    effects.onBankClear?.();
+    effects.onSaucerCatch?.();
+    effects.shake.kick("left");
+    for (let i = 0; i < 3; i++) effects.tick();
+    const flashing = [0, 1, 100, 202];
+    const lit = [LAMP_SAVE, 9, 10, 11, 12];
+    return {
+      effects,
+      flash: { level: (id) => (flashing.includes(id) ? 1 : 0) },
+      lamps: {
+        level: (lamp) => (lit.includes(lamp) ? 1 : 0),
+        postAge: () => -1,
+        saucerSwell: () => 0.8,
+      },
+      targets: { ...resting(0.55), isHolding: () => true, getHeldBallId: () => 1 },
+      movingParts: { spinnerOutline: () => 0, targetOut: () => 0.5, ballScale: () => 0.94 },
+      alpha: 0.5,
+    };
+  },
+};
+
+/** The four new lamps lit and the glow of the saucer at its largest, with the ball it holds (09-20). */
+const LAMPS_ALL = {
+  ...saucer(119),
+  async frame(world) {
+    const lamps = {
+      level: (lamp) => (lamp >= 9 && lamp <= 12 ? 1 : 0),
+      postAge: () => -1,
+      saucerSwell: () => 1,
+    };
+    return { ...(await saucer(119).frame(world)), lamps };
+  },
+};
+
+/**
  * One scene: the windows it is drawn for (CSS px), where the balls lie, which lamps are
  * lit, and the age of the save's kick in fixed steps (-1 for none). With `gray` the picture
  * has no color (grayscale).
@@ -234,6 +324,8 @@ const SCENES = {
   "saucer-dark": lanes([]),
   "saucer-catch": saucer(8),
   "saucer-held": saucer(40),
+  // The same frame under the name the plan of 09-20 gives it, for look question 6.
+  "held-ball": saucer(40),
   "saucer-half": saucer(90),
   "saucer-warning": saucer(119),
   "saucer-warning-calm": saucer(119, { calm: true }),
@@ -241,6 +333,11 @@ const SCENES = {
   "saucer-tilted": saucer(135, { tilted: true }),
   "saucer-beside": { ...lanes([12]), balls: ["plunger", "beside"] },
   "saucer-above": { ...lanes([12]), balls: ["plunger", "above"] },
+  // From Phase 9 on: look question 5 (09-20).
+  "lamps-all": LAMPS_ALL,
+  // For `--bench`. Any commit can draw them, but they are no pictures of a finding.
+  together: { ...TOGETHER, later: true },
+  busiest: { ...BUSIEST, later: true },
   // From Phase 9 on: the glints of a cleared bank, 0.1 s after its last hit, and the ring where
   // ball search gave a ball up, 0.05 s after it (09-15).
   "bank-clear": bank([720, 721, 722], { steps: 12, clear: true }),
@@ -278,13 +375,17 @@ const layers = {
   },
 };
 
-/** Draw one frame of `scene` for a window of `width` x `height` on a canvas of its own. */
-async function draw(scene, width, height) {
+/**
+ * What draws `scene` for a window of `width` x `height` at pixel ratio `dpr`, on a canvas of
+ * its own with the context `options`.
+ */
+async function stage(scene, width, height, dpr, options) {
   const world = new PlanckWorld();
   const canvas = document.createElement("canvas");
-  const renderer = new TableRenderer(canvas, canvas.getContext("2d"), layers, world);
-  renderer.resize(computeView(tableBounds(world.getElements()), width, height, 1));
-  renderer.draw({
+  const ctx = canvas.getContext("2d", options);
+  const renderer = new TableRenderer(canvas, ctx, layers, world);
+  renderer.resize(computeView(tableBounds(world.getElements()), width, height, dpr));
+  const frame = {
     balls: scene.balls.map((name, id) => {
       const place = PLACES[name];
       if (!place) throw new Error(`no place "${name}"`);
@@ -301,7 +402,14 @@ async function draw(scene, width, height) {
     targets: resting(),
     alpha: 0,
     ...(await scene.frame?.(world)),
-  });
+  };
+  return { canvas, ctx, draw: () => renderer.draw(frame) };
+}
+
+/** A picture of `scene` for a window of `width` x `height`. */
+async function photograph(scene, width, height) {
+  const { canvas, draw } = await stage(scene, width, height, 1);
+  draw();
   return new Promise((done) => (scene.gray ? grayscale(canvas) : canvas).toBlob(done, "image/png"));
 }
 
@@ -316,12 +424,66 @@ function grayscale(canvas) {
   return copy;
 }
 
+const FRAMES = 600;
+/** Frames before the clock runs, while the browser still compiles. */
+const WARM_UP = 120;
+
+/** Time `work` FRAMES times: the median and the 99th percentile (ms). */
+async function time(work) {
+  const took = [];
+  for (let i = -WARM_UP; i < FRAMES; i++) {
+    const start = performance.now();
+    work();
+    if (i >= 0) took.push(performance.now() - start);
+    // The browser gets its turn after each frame, as in the game.
+    await new Promise((done) => setTimeout(done));
+  }
+  took.sort((a, b) => a - b);
+  const at = (share) => took[Math.ceil(share * FRAMES) - 1].toFixed(2);
+  return `median ${at(0.5)} ms, 99th percentile ${at(0.99)} ms`;
+}
+
+/**
+ * What one frame of `scene` costs. Reading one pixel back makes the browser finish the frame
+ * first. A game never reads its canvas, so the number holds a wait that the game does not have;
+ * the last pair of numbers says how long that is. The context is that of main.ts, told to stay
+ * on the graphics card although it is read.
+ */
+async function bench(name, scene) {
+  const gl = document.createElement("canvas").getContext("webgl");
+  const info = gl?.getExtension("WEBGL_debug_renderer_info");
+  const lines = [`drawn by ${info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unknown"}`];
+  for (const dpr of [1, 2]) {
+    const options = { alpha: false, willReadFrequently: false };
+    const { canvas, ctx, draw } = await stage(scene, ...WIDE, dpr, options);
+    const finish = () => ctx.getImageData(0, 0, 1, 1);
+    const both = await time(() => (draw(), finish()));
+    const alone = await time(() => (ctx.fillRect(0, 0, 1, 1), finish()));
+    const where = `${name} at ${WIDE.join(" x ")}, pixel ratio ${dpr} (${canvas.width} x ${canvas.height})`;
+    lines.push(`${where}: ${both}; one pixel and its reading alone: ${alone}`);
+  }
+  return lines;
+}
+
 const query = new URLSearchParams(location.search);
 const to = query.get("to");
 const asked = query.get("scenes").split(",").filter(Boolean);
 const names = [];
 const problems = [];
-for (const name of asked.length > 0
+const lines = [];
+const timed = query.get("bench");
+if (timed) {
+  try {
+    if (!SCENES[timed]) throw new Error("there is no such scene");
+    lines.push(...(await bench(timed, SCENES[timed])));
+    names.push(timed);
+  } catch (error) {
+    problems.push(`${timed}: ${error.message}`);
+  }
+}
+for (const name of timed
+  ? []
+  : asked.length > 0
   ? asked
   : Object.keys(SCENES).filter((n) => !SCENES[n].later)) {
   try {
@@ -330,10 +492,10 @@ for (const name of asked.length > 0
     for (const [width, height] of scene.sizes) {
       const picture = `${name}-${width}x${height}`;
       names.push(picture);
-      await fetch(to + picture, { method: "POST", body: await draw(scene, width, height) });
+      await fetch(to + picture, { method: "POST", body: await photograph(scene, width, height) });
     }
   } catch (error) {
     problems.push(`${name}: ${error.message}`);
   }
 }
-await fetch(`${to}report`, { method: "POST", body: JSON.stringify({ names, problems }) });
+await fetch(`${to}report`, { method: "POST", body: JSON.stringify({ names, problems, lines }) });
