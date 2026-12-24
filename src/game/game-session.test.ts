@@ -11,6 +11,7 @@ import {
   type FlipperGate,
   type GameSessionOptions,
   type GameSessionWorld,
+  type SessionTargets,
 } from "./game-session";
 import { bonusDurationSteps } from "./bonus";
 import {
@@ -1886,5 +1887,133 @@ describe("GameSession isBallOnPlunger settle window (06.4.1.1 D-10, CR-01)", () 
     expect(r.session.isBallOnPlunger()).toBe(false);
     r.tick(1);
     expect(r.session.isBallOnPlunger()).toBe(true);
+  });
+});
+
+/**
+ * The rules of the new targets, told by the session (plan 09-06 Task 1): five direct
+ * calls, each in the step it happens and after the session's own work, so that a rule
+ * never reacts a step late.
+ */
+describe("GameSession tells the rules of the targets (09-06)", () => {
+  /** A collaborator that writes down each call and what it sees of the session. */
+  function listenTo(r: Rig): string[] {
+    const heard: string[] = [];
+    const note = (what: string): void => {
+      const { session } = r;
+      const bats = r.gate.at(-1) ? "on" : "off";
+      heard.push(`${what}: ${session.getState()}, ball ${session.activeBallId}, bats ${bats}`);
+    };
+    const targets: SessionTargets = {
+      onServe: () => note("serve"),
+      onBallLost: () => note("lost"),
+      onTilt: () => note("tilt"),
+      onGameOver: () => note("game over"),
+      onSwitch: (kind, id) => note(`${kind} ${id} at ${r.session.getScore()}`),
+    };
+    r.session.attachTargets(targets);
+    return heard;
+  }
+
+  it("takes one collaborator and throws on a second", () => {
+    const r = makeRig();
+    listenTo(r);
+    expect(() => listenTo(r)).toThrow("already");
+  });
+
+  it("tells a whole game in order, each call after the session's own work", () => {
+    const r = makeRig(NO_SAVE);
+    const heard = listenTo(r);
+    startAndDrain(r, BALLS_PER_GAME);
+    expect(heard).toEqual([
+      "serve: playing, ball 10, bats on",
+      "lost: bonus, ball -1, bats off",
+      "serve: playing, ball 11, bats on",
+      "lost: bonus, ball -1, bats off",
+      "serve: playing, ball 12, bats on",
+      "lost: bonus, ball -1, bats off",
+      "game over: game-over, ball -1, bats off",
+    ]);
+  });
+
+  it("tells a lost ball in the service() of its drain, not in the dispatch before", () => {
+    const r = makeRig(NO_SAVE);
+    const heard = listenTo(r);
+    r.session.onStart();
+    heard.length = 0;
+    r.dispatchOnly(drainOf(FIRST_ID));
+    expect(heard).toEqual([]);
+    r.session.service();
+    expect(heard).toEqual(["lost: bonus, ball -1, bats off"]);
+    r.session.service();
+    expect(heard).toHaveLength(1);
+  });
+
+  it("tells a tilt inside the nudge that tilts, once, and the lost ball at its drain", () => {
+    const r = makeRig(NO_SAVE);
+    const heard = listenTo(r);
+    r.session.onStart();
+    heard.length = 0;
+    for (let i = 0; i < 4; i++) {
+      expect(heard).toEqual([]);
+      r.tick(NUDGE_COOLDOWN_STEPS);
+      r.session.onNudge("left");
+    }
+    expect(heard).toEqual(["tilt: tilted, ball 10, bats off"]);
+    r.tick(NUDGE_COOLDOWN_STEPS);
+    r.session.onNudge("left");
+    r.step(drainOf(FIRST_ID));
+    expect(heard).toEqual(["tilt: tilted, ball 10, bats off", "lost: bonus, ball -1, bats off"]);
+  });
+
+  it("tells no serve and no lost ball when the ball save brings the ball back", () => {
+    const r = makeRig(); // the default save
+    const heard = listenTo(r);
+    r.session.onStart();
+    r.tick(1); // the ball left the chute: the save starts
+    heard.length = 0;
+    r.step(drainOf(FIRST_ID));
+    expect(r.session.getReserveCount()).toBe(1);
+    expect(heard).toEqual([]);
+  });
+
+  it("passes every switch on after the session has scored it", () => {
+    const r = makeRig(NO_SAVE);
+    const heard = listenTo(r);
+    r.session.onStart();
+    heard.length = 0;
+    const lit = r.session.getSkillLitLane();
+    r.session.onSwitch("rollover", lit); // the skill shot pays inside this call
+    r.session.onSwitch("lane", 500);
+    r.session.onSwitch("spinner", 730);
+    expect(heard).toEqual([
+      `rollover ${lit} at 5000: playing, ball 10, bats on`,
+      "lane 500 at 5000: playing, ball 10, bats on",
+      "spinner 730 at 5000: playing, ball 10, bats on",
+    ]);
+  });
+
+  it("does the same to the world, the bats and the score with and without a collaborator", () => {
+    const play = (listen: boolean) => {
+      const r = makeRig();
+      if (listen) listenTo(r);
+      r.session.onStart();
+      r.tick(1);
+      r.step(drainOf(r.session.activeBallId)); // saved
+      r.session.onSwitch("lane", 500);
+      drainAndFinish(r);
+      nudgeTimes(r, 4);
+      expect(r.session.getState()).toBe("tilted");
+      r.tick(BALL_SEARCH_STEPS); // one search kick
+      drainAndFinish(r);
+      r.session.onSwitch("bumper", 200);
+      drainAndFinish(r);
+      expect(r.session.getState()).toBe("game-over");
+      const { calls, impulses, gate } = r;
+      return { calls, impulses, gate, score: r.session.getScore(), step: r.session.getStep() };
+    };
+    const alone = play(false);
+    expect(alone.impulses).toHaveLength(5);
+    expect(play(true)).toEqual(alone);
   });
 });

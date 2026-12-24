@@ -191,6 +191,9 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   const hooks = options.hooksFor ? options.hooksFor(session) : session;
   const reactive = new ReactiveElements(rulesWorld, router, session, options.feedback, hooks);
   const targets = new TableTargets(rulesWorld, router, session, hooks, options.targetFeedback);
+  // The session tells the targets of a serve, a lost ball, a tilt and each switch in the
+  // same step (09-06). Without their rules it tells nobody.
+  if (targetRules) session.attachTargets(targets);
 
   return {
     controller,

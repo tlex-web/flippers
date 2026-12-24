@@ -354,6 +354,18 @@ export const KICKBACK_SPEED = 5.5;
 /** Points per full turn (D-09). */
 export const SPINNER_POINTS = 100;
 
+/** Points per full turn while the spinner is lit (D-09). */
+export const SPINNER_LIT_POINTS = 1000;
+
+/**
+ * Fixed steps an inlane pass lights the spinner for (720 = 6 s at 120 Hz, D-10), the step
+ * of the pass included. Another pass starts them again and does not add to them.
+ */
+export const SPINNER_LIT_STEPS = 720;
+
+/** How many of the last lit steps the lamp blinks for (240 = 2 s at 120 Hz, D-10). */
+export const SPINNER_LIT_BLINK_STEPS = 240;
+
 /** Turns per second for each m/s of the ball's speed as it crosses the line (D-08). */
 export const SPINNER_RATE_PER_SPEED = 1.35;
 

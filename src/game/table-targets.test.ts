@@ -4,8 +4,14 @@ import { CollisionRouter } from "../app/collision-router";
 import type { BallState } from "../physics/types";
 import { resolve } from "../table/resolve";
 import { TABLE_SPEC, V11_TABLE_SPEC, type TableSpec } from "../table/spec";
+import type { SessionTargets } from "./game-session";
 import { TableTargets } from "./table-targets";
-import { SPINNER_POINTS, SPINNER_RATE_PER_SPEED } from "./tuning";
+import {
+  SPINNER_LIT_POINTS,
+  SPINNER_LIT_STEPS,
+  SPINNER_POINTS,
+  SPINNER_RATE_PER_SPEED,
+} from "./tuning";
 
 /**
  * TableTargets contracts (plan 09-05 Task 1, SPIN-01): a ball placed by hand crosses the
@@ -59,7 +65,9 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
     for (let i = 0; i < steps; i++) targets.service();
   };
   const paid = (): number => log.filter(([what]) => what === "award").length;
-  return { targets, balls, log, gate, place, pass, run, paid };
+  /** The same rules, as the session calls them. */
+  const session: SessionTargets = targets;
+  return { targets, session, balls, log, gate, place, pass, run, paid };
 }
 
 /** Longer than any spin and its settling. */
@@ -167,6 +175,84 @@ describe("TableTargets: the spinner of the shipped table (SPIN-01)", () => {
   });
 });
 
+describe("TableTargets: an inlane lights the spinner (09-06, COMBO-01, D-09, D-10)", () => {
+  it("either inlane lights it, and no other switch does", () => {
+    for (const id of [500, 501]) {
+      const rig = makeRig();
+      expect(rig.targets.getSpinnerLampPhase()).toBe("off");
+      rig.session.onSwitch("lane", id);
+      rig.run(1);
+      expect(rig.targets.getSpinnerLampPhase(), `inlane ${id}`).toBe("steady");
+    }
+    const rig = makeRig();
+    const others = [
+      "bumper",
+      "slingshot",
+      "rollover",
+      "target",
+      "spinner",
+      "orbit",
+      "saucer",
+    ] as const;
+    for (const kind of others) rig.session.onSwitch(kind, 1);
+    rig.run(1);
+    expect(rig.targets.getSpinnerLampPhase()).toBe("off");
+  });
+
+  it("a turn while lit pays 1,000 and tells the feedback so", () => {
+    expect(SPINNER_LIT_POINTS).toBe(1000);
+    const rig = makeRig();
+    rig.session.onSwitch("lane", 500);
+    rig.pass(7);
+    rig.run(TO_REST);
+    expect(rig.log).toHaveLength(6 * 3);
+    for (let i = 0; i < rig.log.length; i += 3) {
+      expect(rig.log.slice(i, i + 3)).toEqual([
+        ["award", 1000],
+        ["switch", "spinner", 730, false],
+        ["spin", 730, expect.any(Number), true],
+      ]);
+    }
+  });
+
+  it("a turn on lit step 720 pays 1,000, and one on step 721 pays 100", () => {
+    /** Slow enough for exactly one turn (D-08). */
+    const ONE_TURN = 1.6;
+    // Steps from the one before the crossing to the one of the turn, both included.
+    const probe = makeRig();
+    probe.pass(ONE_TURN);
+    let toTurn = 2;
+    for (; probe.paid() === 0 && toTurn < TO_REST; toTurn++) probe.run(1);
+    expect(probe.paid()).toBe(1);
+
+    for (const [turnOn, points] of [
+      [SPINNER_LIT_STEPS, 1000],
+      [SPINNER_LIT_STEPS + 1, 100],
+    ] as const) {
+      const rig = makeRig();
+      rig.session.onSwitch("lane", 500);
+      rig.run(turnOn - toTurn);
+      rig.pass(ONE_TURN);
+      rig.run(toTurn - 2);
+      expect(rig.log[0], `turn on step ${turnOn}`).toEqual(["award", points]);
+      expect(rig.log).toHaveLength(3);
+      // The lamp at the end of that step says what the turn paid.
+      expect(rig.targets.getSpinnerLampPhase()).toBe(points === 1000 ? "blink" : "off");
+    }
+  });
+
+  it.each(["onBallLost", "onTilt"] as const)("%s puts it out at once", (end) => {
+    const rig = makeRig();
+    rig.session.onSwitch("lane", 501);
+    rig.run(5);
+    rig.session[end]();
+    expect(rig.targets.getSpinnerLampPhase()).toBe("off");
+    rig.pass(7);
+    rig.run(TO_REST);
+    expect(rig.log[0]).toEqual(["award", SPINNER_POINTS]);
+  });
+});
+
 describe("TableTargets: while the game is not live", () => {
   it("a crossing does nothing, and none is made up when the game is live again", () => {
     const rig = makeRig();
@@ -198,9 +284,11 @@ describe("TableTargets: while the game is not live", () => {
 describe("TableTargets: a table without a spinner", () => {
   it("scores nothing, throws nothing and shows a plate at rest", () => {
     const rig = makeRig(V11_TABLE_SPEC);
+    rig.session.onSwitch("lane", 500);
     rig.pass(13);
     rig.run(TO_REST);
     expect(rig.log).toEqual([]);
+    expect(rig.targets.getSpinnerLampPhase()).toBe("off");
     expect(rig.targets.getSpinnerAngle()).toBe(0.5);
     expect(rig.targets.getPreviousSpinnerAngle()).toBe(0.5);
     expect(rig.targets.isSpinnerMoving()).toBe(false);

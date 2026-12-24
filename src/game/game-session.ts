@@ -140,6 +140,12 @@
  * `getNewBestCount()` record a new best, `getGameOverStep()` records when, and
  * `onStart()` clears `isNewBest()`.
  *
+ * Rules of the new targets (plan 09-06): `attachTargets()` takes one optional
+ * `SessionTargets`, and the session calls it for a serve, a lost ball, a tilt, game over
+ * and every scored switch, each after its own work for that event. The calls are direct,
+ * because those rules run before the session in a step and would see a changed counter one
+ * step late. The backstop re-serve is the same ball, so it is no serve.
+ *
  * Engine-agnostic: no engine import, talks to the `PhysicsWorld` interface
  * only. Steady state allocates nothing; remove/add run only on a start or drain.
  */
@@ -205,6 +211,25 @@ export interface FlipperGate {
 
 /** The read-only plunger slice the session reads for the skill shot. */
 export type SessionPlunger = Pick<PlungerController, "getPhase">;
+
+/**
+ * Rules that have to know what the session knows, in the step it happens (plan 09-06).
+ * Each call comes when the session has done its own part, so its getters already show the
+ * new state. Implementations must not allocate per call and must not call the session's
+ * step functions.
+ */
+export interface SessionTargets {
+  /** A new ball is on the plunger: game start and every next ball, not a re-serve. */
+  onServe(): void;
+  /** The ball in play drained for good, tilted or not. The tally runs now. */
+  onBallLost(): void;
+  /** The table tilted. The ball is still on it. */
+  onTilt(): void;
+  /** The last ball's tally has ended. */
+  onGameOver(): void;
+  /** A scored switch, the same call the session got through `RuleHooks`. */
+  onSwitch(kind: SwitchKind, elementId: number): void;
+}
 
 /** Optional collaborators; every field has a default. */
 export interface GameSessionOptions {
@@ -382,6 +407,9 @@ export class GameSession implements RulesGate, RuleHooks {
   /** `step` at the most recent game over, -1 before any. */
   private gameOverStep = -1;
 
+  /** The rules of the new targets (`attachTargets`), or null: then nobody is told. */
+  private targets: SessionTargets | null = null;
+
   constructor(
     world: GameSessionWorld,
     router: CollisionRouter,
@@ -398,6 +426,12 @@ export class GameSession implements RulesGate, RuleHooks {
     this.highScore = options.highScore ?? new HighScore(null);
     router.register(this.onEvent);
     this.flippers.setEnabled(false); // boot into attract: the flippers are dead
+  }
+
+  /** Tell `targets` what happens from now on. Once only: a second call throws. */
+  attachTargets(targets: SessionTargets): void {
+    if (this.targets) throw new Error("the session already has its targets");
+    this.targets = targets;
   }
 
   /**
@@ -477,6 +511,7 @@ export class GameSession implements RulesGate, RuleHooks {
     this.skill.disarm();
     this.state = "bonus";
     this.flippers.setEnabled(false);
+    this.targets?.onBallLost();
   }
 
   /**
@@ -541,6 +576,7 @@ export class GameSession implements RulesGate, RuleHooks {
       this.flippers.setEnabled(false);
       this.skill.disarm();
       this.save.disarm();
+      this.targets?.onGameOver();
     }
   }
 
@@ -586,6 +622,7 @@ export class GameSession implements RulesGate, RuleHooks {
       this.save.disarm();
       this.endGrace();
       this.resetSearch();
+      this.targets?.onTilt();
     }
   }
 
@@ -704,7 +741,8 @@ export class GameSession implements RulesGate, RuleHooks {
    * `ReactiveElements`, after its own award. The first switch after the arm
    * resolves the skill shot; the lit rollover awards its value through
    * `award()`. It also feeds this ball's bonus counters (`bank`: the rollover
-   * completed the 3-lit bank). Only awards and records; never touches the world.
+   * completed the 3-lit bank), and goes on to the attached targets. Only awards and
+   * records; never touches the world.
    */
   onSwitch(kind: SwitchKind, elementId: number, bank = false): void {
     if (kind === "lane" && this.state === "playing" && !this.scoredLanes.includes(elementId)) {
@@ -717,6 +755,7 @@ export class GameSession implements RulesGate, RuleHooks {
       this.lastSkillStep = this.step;
       this.lastSkillValue = v;
     }
+    this.targets?.onSwitch(kind, elementId);
   }
 
   /**
@@ -1000,6 +1039,7 @@ export class GameSession implements RulesGate, RuleHooks {
     this.flippers.setEnabled(true);
     this.skill.arm();
     this.save.arm();
+    this.targets?.onServe();
   }
 
   /**

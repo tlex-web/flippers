@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { Spinner } from "./spinner";
 import {
   SPINNER_DECAY,
+  SPINNER_LIT_BLINK_STEPS,
+  SPINNER_LIT_STEPS,
   SPINNER_MAX_SPEED,
   SPINNER_MIN_RATE,
   SPINNER_RATE_PER_SPEED,
@@ -180,5 +182,91 @@ describe("Spinner angle", () => {
       expect(s.getAngle()).toBe(turn + 0.5);
       expect(s.getTurns()).toBe(turn);
     }
+  });
+});
+
+describe("Spinner lit time (09-06, COMBO-01, D-10)", () => {
+  /** The lamp at the end of each of the next `steps` steps. */
+  const lamps = (s: Spinner, steps: number): string[] =>
+    Array.from({ length: steps }, () => {
+      s.step();
+      return s.lampPhase();
+    });
+
+  it("is dark until it is lit", () => {
+    const s = new Spinner();
+    expect(s.isLit()).toBe(false);
+    expect(lamps(s, 3)).toEqual(["off", "off", "off"]);
+  });
+
+  it("lasts 720 step ends, 480 steady and 240 blinking, the step of the pass included", () => {
+    expect([SPINNER_LIT_STEPS, SPINNER_LIT_BLINK_STEPS]).toEqual([720, 240]);
+    const s = new Spinner();
+    s.light();
+    expect(s.lampPhase()).toBe("steady"); // between the pass and the end of its step
+    const seen = lamps(s, 721);
+    expect(seen.slice(0, 480).every((p) => p === "steady")).toBe(true);
+    expect(seen.slice(480, 720).every((p) => p === "blink")).toBe(true);
+    // Step 480 and 481, 720 and 721, by name.
+    expect([seen[479], seen[480], seen[719], seen[720]]).toEqual([
+      "steady",
+      "blink",
+      "blink",
+      "off",
+    ]);
+    expect(s.isLit()).toBe(false);
+  });
+
+  it("is lit exactly while the lamp is not off", () => {
+    const s = new Spinner();
+    s.light();
+    for (let i = 0; i < 730; i++) {
+      s.step();
+      expect(s.isLit()).toBe(s.lampPhase() !== "off");
+    }
+  });
+
+  it("a second pass on step 700 starts 720 again and does not add to it", () => {
+    const s = new Spinner();
+    s.light();
+    expect(lamps(s, 699).at(-1)).toBe("blink");
+    s.light();
+    const seen = lamps(s, 721);
+    expect([seen[0], seen[479], seen[480], seen[719], seen[720]]).toEqual([
+      "steady",
+      "steady",
+      "blink",
+      "blink",
+      "off",
+    ]);
+  });
+
+  it("two passes in one step count as one", () => {
+    const s = new Spinner();
+    s.light();
+    s.light();
+    expect(lamps(s, 721).slice(-2)).toEqual(["blink", "off"]);
+  });
+
+  it("unlight() ends it at once, and it stays dark", () => {
+    const s = new Spinner();
+    s.light();
+    s.step();
+    s.unlight();
+    expect(s.lampPhase()).toBe("off");
+    expect(lamps(s, 3)).toEqual(["off", "off", "off"]);
+  });
+
+  it("does not change how the plate turns, and a turning plate does not change it", () => {
+    const lit = new Spinner();
+    const dark = new Spinner();
+    lit.light();
+    lit.cross(9.7);
+    dark.cross(9.7);
+    for (let i = 0; i < CAP_STEPS; i++) {
+      expect(lit.step()).toBe(dark.step());
+      expect(lit.getAngle()).toBe(dark.getAngle());
+    }
+    expect(lamps(lit, 721 - CAP_STEPS).slice(-2)).toEqual(["blink", "off"]);
   });
 });

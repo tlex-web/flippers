@@ -18,11 +18,18 @@
  *
  * One pass therefore turns it for at most 256 steps and at most 12 times.
  *
+ * It also holds the lit time (plan 09-06, COMBO-01, D-10): `light()` starts it, `step()`
+ * counts it down and `unlight()` ends it. It covers `SPINNER_LIT_STEPS` step ends, and the
+ * step of the `light()` is the first. Whether the plate turns makes no difference to it.
+ *
  * Allocation-free after construction.
  */
 
+import type { SaveLampPhase } from "./ball-save";
 import {
   SPINNER_DECAY,
+  SPINNER_LIT_BLINK_STEPS,
+  SPINNER_LIT_STEPS,
   SPINNER_MAX_SPEED,
   SPINNER_MIN_RATE,
   SPINNER_RATE_PER_SPEED,
@@ -44,6 +51,8 @@ export class Spinner {
   private settleFrom = REST_ANGLE;
   /** Full turns since construction. */
   private turns = 0;
+  /** Step ends the spinner is still lit for, this one included; 0 when not lit. */
+  private litLeft = 0;
 
   /** A ball passes at `speed` (m/s). A speed that is no number does nothing. */
   cross(speed: number): void {
@@ -59,6 +68,7 @@ export class Spinner {
   /** One fixed step. Returns the full turns completed in it. */
   step(): number {
     this.previousAngle = this.angle;
+    if (this.litLeft > 0) this.litLeft--;
     if (this.rate === 0) {
       this.settle();
       return 0;
@@ -83,6 +93,30 @@ export class Spinner {
     const rest = Math.floor(this.settleFrom) + REST_ANGLE;
     const left = this.settleLeft / SPINNER_SETTLE_STEPS;
     this.angle = rest + (this.settleFrom - rest) * left * left;
+  }
+
+  /**
+   * Light the spinner for the full time, however much of it is left. Call it before the
+   * `step()` of the same fixed step: that one already counts down, hence the one more.
+   */
+  light(): void {
+    this.litLeft = SPINNER_LIT_STEPS + 1;
+  }
+
+  /** End the lit time (a lost ball, a tilt). */
+  unlight(): void {
+    this.litLeft = 0;
+  }
+
+  /** Whether a turn pays the lit points now. */
+  isLit(): boolean {
+    return this.litLeft > 0;
+  }
+
+  /** The lamp, in the words of the ball save: blink for the last lit steps, else steady. */
+  lampPhase(): SaveLampPhase {
+    if (!this.isLit()) return "off";
+    return this.litLeft > SPINNER_LIT_BLINK_STEPS ? "steady" : "blink";
   }
 
   /** The angle after the last step (turns). */

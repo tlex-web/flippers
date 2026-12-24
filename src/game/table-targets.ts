@@ -8,11 +8,18 @@
  * nothing and scores nothing.
  *
  * Spinner: a ball whose center crosses the line, in either direction, turns the plate
- * (`Spinner`). Each full turn pays `SPINNER_POINTS` (D-09), then reaches
+ * (`Spinner`). Each full turn pays its points (D-09), then reaches
  * `RuleHooks.onSwitch`, then the feedback. The line has no body: this class reads the
  * balls and never pushes one (D-07). A crossing counts only while the game is live. A
  * plate that still turns when the table tilts goes on turning, but without points, switch
  * or feedback.
+ *
+ * Lit spinner (plan 09-06, COMBO-01, D-10): either inlane lights it for
+ * `SPINNER_LIT_STEPS`, and a turn then pays `SPINNER_LIT_POINTS`. A lost ball or a tilt
+ * ends that at once. A ball that the ball save brings back is the same ball and keeps it.
+ *
+ * What the session knows reaches this class as `SessionTargets`: `composeGame` attaches
+ * it, and the session calls it in the step it happens.
  *
  * Presentation reads the getters. They answer for the first spinner of the table, and
  * with a plate at rest when there is none.
@@ -25,9 +32,11 @@ import type { CollisionRouter } from "../app/collision-router";
 import type { PhysicsWorld } from "../physics/types";
 import type { ResolvedElement } from "../table/resolve";
 import { BallPaths, type LevelLine } from "./ball-paths";
-import type { RuleHooks, RulesGate } from "./reactive-elements";
+import type { SaveLampPhase } from "./ball-save";
+import type { SessionTargets } from "./game-session";
+import type { RuleHooks, RulesGate, SwitchKind } from "./reactive-elements";
 import { Spinner } from "./spinner";
-import { SPINNER_POINTS } from "./tuning";
+import { SPINNER_LIT_POINTS, SPINNER_POINTS } from "./tuning";
 
 /** The world slice these rules need: they read it and change nothing. */
 export type TargetsWorld = Pick<PhysicsWorld, "getElements" | "getBalls">;
@@ -64,7 +73,7 @@ function lineOf(el: ResolvedElement): LevelLine {
   return { y: a.y, minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x) };
 }
 
-export class TableTargets {
+export class TableTargets implements SessionTargets {
   private readonly world: TargetsWorld;
   private readonly gate: RulesGate;
   private readonly hooks: RuleHooks;
@@ -94,6 +103,35 @@ export class TableTargets {
     this.shownPlate = this.spinners[0]?.plate ?? new Spinner();
   }
 
+  /** A new ball. Nothing to do yet: the lit time ended with the ball before it. */
+  onServe(): void {}
+
+  /** The ball in play is lost, tilted or not: the spinner goes dark (D-10). */
+  onBallLost(): void {
+    this.unlightSpinners();
+  }
+
+  /** The table tilted: the spinner goes dark (D-10). */
+  onTilt(): void {
+    this.unlightSpinners();
+  }
+
+  /** The game is over. Nothing to do yet: the last ball was lost before. */
+  onGameOver(): void {}
+
+  /**
+   * A scored switch, passed on by the session. Hits score only while the game is live, so
+   * this needs no check of its own. Either inlane lights the spinner (COMBO-01).
+   */
+  onSwitch(kind: SwitchKind): void {
+    if (kind !== "lane") return;
+    for (let i = 0; i < this.spinners.length; i++) this.spinners[i]?.plate.light();
+  }
+
+  private unlightSpinners(): void {
+    for (let i = 0; i < this.spinners.length; i++) this.spinners[i]?.plate.unlight();
+  }
+
   /** One fixed step: find the crossings, turn the plates, pay the turns. */
   service(): void {
     const balls = this.world.getBalls();
@@ -110,17 +148,18 @@ export class TableTargets {
       // Read before the step: the plate may stop in the same step as its last turn.
       const rate = rule.plate.getRate();
       const turns = rule.plate.step();
-      for (let t = 0; t < turns; t++) this.paySpin(rule.id, rate);
+      const lit = rule.plate.isLit();
+      for (let t = 0; t < turns; t++) this.paySpin(rule.id, rate, lit);
     }
     this.paths.update(balls);
   }
 
   /** One full turn: points, then the rule hook, then the feedback. Nothing while not live. */
-  private paySpin(id: number, rate: number): void {
+  private paySpin(id: number, rate: number, lit: boolean): void {
     if (!this.gate.isLive()) return;
-    this.gate.award(SPINNER_POINTS);
+    this.gate.award(lit ? SPINNER_LIT_POINTS : SPINNER_POINTS);
     this.hooks.onSwitch("spinner", id, false);
-    this.feedback.onSpin(id, rate, false);
+    this.feedback.onSpin(id, rate, lit);
   }
 
   /** The spinner plate's angle after the last step, in turns. At rest some k + 0.5. */
@@ -141,6 +180,11 @@ export class TableTargets {
   /** The plate's turns per second; 0 when stopped. */
   getSpinnerRate(): number {
     return this.shownPlate.getRate();
+  }
+
+  /** The spinner's lamp: off, steady, or blink for the end of the lit time (D-10). */
+  getSpinnerLampPhase(): SaveLampPhase {
+    return this.shownPlate.lampPhase();
   }
 
   /** Full turns of the plate so far, those after a tilt included. */

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ROLLOVER_POINTS, SPINNER_POINTS } from "../game/tuning";
+import { NUDGE_COOLDOWN_STEPS, ROLLOVER_POINTS, SPINNER_POINTS } from "../game/tuning";
 import type { FlipperSide } from "../input/flipper-input";
 import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
@@ -12,6 +12,7 @@ import {
   NO_GAME_EDGES,
   NO_PLUNGER_EDGES,
   type ComposedGame,
+  type ComposeOptions,
   type RulesWorld,
 } from "./compose-game";
 
@@ -252,6 +253,87 @@ describe("composeGame: the targets", () => {
     }
     expect(game.targets.getSpinCount()).toBeGreaterThan(0);
     expect(heard.slice(0, 2)).toEqual([`spinner 730 at ${SPINNER_POINTS}`, "spin 730 lit false"]);
+  });
+});
+
+describe("composeGame: an inlane lights the spinner (COMBO-01, 09 D-10)", () => {
+  /** In the left inlane, above its sensor at y 4.6. */
+  const ABOVE_INLANE = { x: 0.3, y: 4.3 };
+  /** 20 s, far more than a ball needs from there to the drain. */
+  const CAP_STEPS = 2400;
+
+  /** Drop ball 1 through the left inlane and stop at the end of the step that scores it. */
+  function throughInlane(options: ComposeOptions = {}) {
+    const world = new PlanckWorld();
+    const game = composeGame(world, { spawn: ABOVE_INLANE, ...options });
+    const step = (nudgeLeft = false): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, nudgeLeft });
+      world.step(FIXED_DT);
+      game.afterStep();
+    };
+    /** Step until `done`, and hand each step's end to `each` before that. */
+    const until = (done: () => boolean, each: () => void = () => {}): void => {
+      for (let i = 0; !done(); i++) {
+        if (i >= CAP_STEPS) throw new Error(`not done after ${CAP_STEPS} steps`);
+        each();
+        step();
+      }
+    };
+    start(game);
+    until(() => game.session.isInlaneScored(500));
+    return { game, step, until, lamp: () => game.targets.getSpinnerLampPhase() };
+  }
+
+  it("a ball through the left inlane lights it in the step that scores the inlane", () => {
+    const world = new PlanckWorld();
+    const game = composeGame(world, { spawn: ABOVE_INLANE });
+    start(game);
+    let dark = 0;
+    while (!game.session.isInlaneScored(500) && dark < CAP_STEPS) {
+      expect(game.targets.getSpinnerLampPhase()).toBe("off");
+      dark++;
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+      world.step(FIXED_DT);
+      game.afterStep();
+    }
+    expect(dark).toBeGreaterThan(1);
+    expect(dark).toBeLessThan(CAP_STEPS);
+    expect(game.targets.getSpinnerLampPhase()).toBe("steady");
+  });
+
+  it("a tilt puts it out in the same step", () => {
+    const { game, step, lamp } = throughInlane();
+    for (let nudge = 1; nudge < 4; nudge++) {
+      step(true);
+      for (let i = 1; i < NUDGE_COOLDOWN_STEPS; i++) step();
+    }
+    expect(game.session.getState()).toBe("playing");
+    expect(lamp()).toBe("steady");
+    step(true);
+    expect(game.session.getState()).toBe("tilted");
+    expect(lamp()).toBe("off");
+  });
+
+  it("a lost ball puts it out in the same step", () => {
+    const { game, until, lamp } = throughInlane({ session: { ballSaveSteps: 0 } });
+    until(
+      () => game.session.getState() === "bonus",
+      () => expect(lamp()).not.toBe("off"),
+    );
+    expect(lamp()).toBe("off");
+  });
+
+  it("a ball that the save brings back keeps it lit", () => {
+    const { game, until, lamp } = throughInlane();
+    until(() => game.session.getReserveCount() === 1);
+    expect(lamp()).not.toBe("off");
+  });
+
+  it("does nothing with targetRules: false", () => {
+    const { step, lamp } = throughInlane({ targetRules: false });
+    expect(lamp()).toBe("off");
+    step();
+    expect(lamp()).toBe("off");
   });
 });
 

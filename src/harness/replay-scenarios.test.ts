@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { GameSession } from "../game/game-session";
 import { TableTargets } from "../game/table-targets";
 import { PlanckWorld } from "../physics/planck-world";
 import { V11_TABLE_SPEC } from "../table/spec";
@@ -69,10 +70,13 @@ describe("the replay scenarios", () => {
     "$name runs the rules of the new targets only when told to",
     (scenario) => {
       const service = vi.spyOn(TableTargets.prototype, "service");
+      const attach = vi.spyOn(GameSession.prototype, "attachTargets");
       scenario.run(1000 / 60, V11_TABLE_SPEC, false);
       expect(service).not.toHaveBeenCalled();
+      expect(attach).not.toHaveBeenCalled();
       scenario.run(1000 / 60, V11_TABLE_SPEC);
       expect(service.mock.calls.length > 0).toBe(WHOLE_GAME.includes(scenario.name));
+      expect(attach.mock.calls.length > 0).toBe(WHOLE_GAME.includes(scenario.name));
     },
   );
 });
