@@ -61,7 +61,7 @@
  * - `onPostStep` (after `world.step()`): `router.dispatch()`, then
  *   `reactive.service()` (kicks), then `session.service()` (drain and serve),
  *   then `observer.observe()` (game-event cues), then `lamps.update()` (the
- *   insert lamp levels, PLSH-04) and `movingParts.update()` (the spinner, SPIN-01),
+ *   insert lamp levels, PLSH-04) and `movingParts.update()` (plate, targets, held ball),
  *   then `effects.tick()` (the screen shake, PLSH-01), then `flash.tick()` (the flash
  *   clock, RND-03).
  *
@@ -215,7 +215,7 @@ function main(): void {
   // Insert lamps (PLSH-04, D-21): the tracker reads the rollover lights and the
   // session's skill-shot getters once per fixed step and fades each lamp level
   // on the step clock; the renderer reads only those levels. The targets light the
-  // spinner's bolt (09-08). Built once.
+  // spinner's bolt (09-08), the orbit arrows (09-10) and the saucer's ring (09-19). Built once.
   const lamps = new LampTracker(reactive, session, targets);
   // What the moving parts of the new targets need between the rules' steps (09 D-22).
   const movingParts = new MovingParts(targets, world.getElements());

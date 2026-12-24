@@ -25,17 +25,25 @@ const PLACES = {
   field: { x: 1.45, y: 4.45 },
   /** Against the wall in the place of the middle drop target. */
   bank: { x: 0.1, y: 2.51 },
+  /** Where a fast ball was at the end of the step in which the saucer caught it. */
+  past: { x: 1.525, y: 4.51 },
+  /** Over the hole of the saucer, 0.1 m beside its middle, and so not caught (09-16). */
+  beside: { x: 1.35, y: 4.6 },
+  /** The same just outside its reach, straight above it. */
+  above: { x: 1.45, y: 4.515 },
 };
 
 /**
  * What a frame reads of the new targets when nothing moves: the plate at an angle in turns
- * and a bank that stands. A renderer from before Phase 9 ignores it.
+ * a bank that stands and an empty saucer. A renderer from before Phase 9 ignores it.
  */
 function resting(turns = 0.5) {
   return {
     getSpinnerAngle: () => turns,
     getPreviousSpinnerAngle: () => turns,
     isTargetUp: () => true,
+    isHolding: () => false,
+    getHeldBallId: () => -1,
   };
 }
 
@@ -51,7 +59,7 @@ function plate(turns, lit = false, outline = null) {
     lit: lit ? [9] : [], // LAMP_SPINNER
     frame: () => ({
       targets: resting(turns),
-      movingParts: { spinnerOutline: () => outline ?? 0, targetOut: () => 1 },
+      movingParts: { spinnerOutline: () => outline ?? 0, targetOut: () => 1, ballScale: () => 1 },
       reducedMotion: outline !== null,
     }),
   };
@@ -118,6 +126,74 @@ function bank(
 }
 
 /**
+ * From Phase 9 on (09-19): the saucer through the game's own classes, `steps` fixed steps after
+ * a catch. The ball given to the renderer is the one of the snapshot, past the cup. After 120
+ * steps it is sent off and rolls to the left as in the game. With `tilted` the ring is dark
+ * when the ball comes.
+ */
+function saucer(steps, { calm = false, tilted = false } = {}) {
+  return {
+    ...lanes([]),
+    async frame(world) {
+      const newModule = "/src/render/moving-parts.ts";
+      const { MovingParts } = await import(/* @vite-ignore */ newModule);
+      const { LampTracker } = await import("/src/render/lamps.ts");
+      const { EffectsTracker } = await import("/src/render/effects.ts");
+      const elements = world.getElements();
+      const cup = elements.find((el) => el.kind === "saucer").circle.center;
+      let left = 0;
+      const targets = {
+        ...resting(),
+        isHolding: () => left > 0,
+        getHeldBallId: () => (left > 0 ? 7 : -1),
+        getHoldLeft: () => left,
+        isSpinnerMoving: () => false,
+        getSpinnerLampPhase: () => "off",
+        isOrbitLit: () => false,
+        getOrbitCount: () => 0,
+        getLastOrbitId: () => -1,
+      };
+      const rules = {
+        getState: () => (tilted ? "tilted" : "playing"),
+        getSkillPhase: () => "off",
+        getSkillLitLane: () => -1,
+        getSkillShotCount: () => 0,
+        getLastSkillLane: () => -1,
+        isInlaneScored: () => false,
+        getSaveLampPhase: () => "off",
+        getSaveCount: () => 0,
+        getLastSaveKind: () => "none",
+        isBallOnPlunger: () => false,
+      };
+      const lamps = new LampTracker({ isLit: () => false }, rules, targets);
+      const parts = new MovingParts(targets, elements);
+      const effects = new EffectsTracker(elements);
+      for (let i = 0; i < 30; i++) lamps.update();
+      for (let n = 0; n <= steps; n++) {
+        left = Math.max(0, 120 - n);
+        if (n === 0) effects.onSaucerCatch();
+        if (n === 120) effects.onSaucerEject();
+        lamps.update();
+        parts.update();
+        effects.tick();
+      }
+      const out = Math.max(0, steps - 120) / 120;
+      const at = left > 0 ? PLACES.past : { x: cup.x - 0.85 * out, y: cup.y + 1.4 * out * out };
+      const ball = { id: 7, ...at, vx: 0, vy: 0, radius: BALL_RADIUS_M, angle: 0 };
+      const onPlunger = { ...ball, id: 0, ...PLACES.plunger };
+      return {
+        balls: [onPlunger, ball],
+        targets,
+        movingParts: parts,
+        lamps,
+        effects,
+        reducedMotion: calm,
+      };
+    },
+  };
+}
+
+/**
  * One scene: the windows it is drawn for (CSS px), where the balls lie, which lamps are
  * lit, and the age of the save's kick in fixed steps (-1 for none). With `gray` the picture
  * has no color (grayscale).
@@ -153,6 +229,18 @@ const SCENES = {
   "bank-rising": bank([720, 721, 722], { rise: 3 }),
   "bank-hit-calm": bank([721], { steps: 1, calm: true }),
   "bank-ball": bank([721], { balls: ["bank"] }),
+  // From Phase 9 on: the saucer (09-19). 12 is LAMP_SAUCER.
+  "saucer-empty": lanes([12]),
+  "saucer-dark": lanes([]),
+  "saucer-catch": saucer(8),
+  "saucer-held": saucer(40),
+  "saucer-half": saucer(90),
+  "saucer-warning": saucer(119),
+  "saucer-warning-calm": saucer(119, { calm: true }),
+  "saucer-eject": saucer(126),
+  "saucer-tilted": saucer(135, { tilted: true }),
+  "saucer-beside": { ...lanes([12]), balls: ["plunger", "beside"] },
+  "saucer-above": { ...lanes([12]), balls: ["plunger", "above"] },
   // From Phase 9 on: the glints of a cleared bank, 0.1 s after its last hit, and the ring where
   // ball search gave a ball up, 0.05 s after it (09-15).
   "bank-clear": bank([720, 721, 722], { steps: 12, clear: true }),
@@ -207,6 +295,7 @@ async function draw(scene, width, height) {
     lamps: {
       level: (lamp) => (scene.lit.includes(lamp) ? 1 : 0),
       postAge: () => scene.postAge ?? -1,
+      saucerSwell: () => 0,
     },
     flash: null,
     targets: resting(),

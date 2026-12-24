@@ -22,7 +22,8 @@
  * open stroke lens, a small disc up-left of a fill lens's spot, none on a closed
  * stroke lens such as the ball-save ring). One halo sprite is baked per distinct lit
  * color in the table, after the ball shadow, so a new lamp color needs no renderer
- * edit. Unlit lenses live in the static layer.
+ * edit. Unlit lenses live in the static layer. The glow of the saucer's ring widens with
+ * `saucerSwell`, except under reduced motion (09-19).
  *
  * Flash pass (RND-03): every flashable element reads its level from the frame's
  * `FlashReader` at `frame.alpha` with its kind's timing. A lit element draws only
@@ -98,9 +99,11 @@ import type { EffectsReader } from "./effects";
 import { FLASH_EPS, FLASH_TIMING, type FlashTracker } from "./flash";
 import {
   buildLampShapes,
+  LAMP_SAUCER,
   LAMP_SAVE,
   LAMP_SPINNER,
   postPose,
+  SAUCER_HOLE_M,
   type LampReader,
   type LampShape,
   type PostPose,
@@ -142,6 +145,7 @@ import {
   ORBIT_LIT,
   PLUNGER,
   RUBBER_LINE_M,
+  SAUCER_HOLE,
   SAUCER_LIT,
   SAVE_LIT,
   SENSOR_LINE_M,
@@ -430,7 +434,8 @@ export class TableRenderer {
         colors.push(s.lit);
         colorR.push(0);
       }
-      if (s.haloRadius > (colorR[slot] ?? 0)) colorR[slot] = s.haloRadius;
+      const largest = Math.max(s.haloRadius, s.haloSwellRadius ?? 0);
+      if (largest > (colorR[slot] ?? 0)) colorR[slot] = largest;
       this.lampHaloSlot[i] = slot;
     }
     this.lampColors = colors;
@@ -616,7 +621,7 @@ export class TableRenderer {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    if (frame.lamps) this.drawLamps(frame.lamps, frame.alpha);
+    if (frame.lamps) this.drawLamps(frame.lamps, frame.alpha, reduced);
     if (frame.flash) this.drawFlashes(frame.flash, frame.alpha, frame.flipperAngles);
     this.drawDropTargets(frame, reduced);
     if (frame.targets) this.drawSpinner(frame, frame.targets, reduced);
@@ -650,7 +655,7 @@ export class TableRenderer {
    * Index loops over the precomputed vertex arrays; nothing allocated. Ends source-over
    * at alpha 1.
    */
-  private drawLamps(lamps: LampReader, alpha: number): void {
+  private drawLamps(lamps: LampReader, alpha: number, reduced: boolean): void {
     const ctx = this.ctx;
     const shapes = this.lampShapes;
     let drew = false;
@@ -680,12 +685,15 @@ export class TableRenderer {
       const slot = this.lampHaloSlot[i] ?? -1;
       const halo = this.lampHalos[slot];
       if (halo) {
-        const hr = s.haloRadius;
+        const swell = reduced ? 0 : lamps.saucerSwell(alpha);
+        const hr = s.haloRadius + ((s.haloSwellRadius ?? s.haloRadius) - s.haloRadius) * swell;
         ctx.globalCompositeOperation = "lighter";
         if (s.haloHalfSpan > 0) this.drawBarHalo(slot, s.cx, s.haloCy, s.haloHalfSpan, hr);
         else ctx.drawImage(halo.canvas, s.cx - hr, s.haloCy - hr, 2 * hr, 2 * hr);
         ctx.globalCompositeOperation = "source-over";
       }
+
+      if (s.lamp === LAMP_SAUCER) this.drawHole(s.cx, s.cy);
 
       // 3. The hot-spot. A closed ring has none: along the save's bar it read as a
       // white streak (phase 9, UI-04).
@@ -721,6 +729,19 @@ export class TableRenderer {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
     }
+  }
+
+  /**
+   * The hole of the saucer once more, over the glow of its ring. A glow is brightest in the
+   * middle, so it would fill the dark gap around a held ball (09-UI-SPEC, acceptance 6).
+   */
+  private drawHole(x: number, y: number): void {
+    const ctx = this.ctx;
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, SAUCER_HOLE_M, 0, TAU);
+    ctx.fillStyle = SAUCER_HOLE;
+    ctx.fill();
   }
 
   /**

@@ -22,13 +22,7 @@ import { mulberry32 } from "../harness/prng";
 import { deriveKickFace } from "../game/reactive-elements";
 import { BALL_RADIUS_M } from "../physics/constants";
 import type { ResolvedElement } from "../table/resolve";
-import {
-  buildLampShapes,
-  SAUCER_HOLE_M,
-  SAUCER_RING_M,
-  SAUCER_RING_WIDTH_M,
-  type LampShape,
-} from "./lamps";
+import { buildLampShapes, SAUCER_HOLE_M, type LampShape } from "./lamps";
 import {
   BG_BOTTOM,
   BG_TOP,
@@ -49,7 +43,6 @@ import {
   ROLLOVER_UNLIT,
   RUBBER_LINE_M,
   SAUCER_HOLE,
-  SAUCER_UNLIT,
   SENSOR_LINE_M,
   SLING_BODY,
   SLING_RIM,
@@ -409,7 +402,7 @@ function drawSlot(ctx: CanvasRenderingContext2D, el: ResolvedElement): void {
   ctx.restore();
 }
 
-/** The saucer's cup: a flat dark hole, and the ring around it, unlit. */
+/** The saucer's cup: a flat dark hole. The ring around it is a lamp lens like the others. */
 function drawCup(ctx: CanvasRenderingContext2D, el: ResolvedElement): void {
   const at = el.circle?.center;
   if (!at) return;
@@ -417,11 +410,6 @@ function drawCup(ctx: CanvasRenderingContext2D, el: ResolvedElement): void {
   ctx.arc(at.x, at.y, SAUCER_HOLE_M, 0, TAU);
   ctx.fillStyle = SAUCER_HOLE;
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(at.x, at.y, SAUCER_RING_M, 0, TAU);
-  ctx.strokeStyle = SAUCER_UNLIT;
-  ctx.lineWidth = SAUCER_RING_WIDTH_M;
-  ctx.stroke();
 }
 
 /** Trace a lens outline as the current path (closed for fill and ring lenses). */

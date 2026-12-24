@@ -37,16 +37,19 @@ By hand in the code of the day, not by reverting a commit: later plans changed t
 
 ## New parts (UI contract, acceptance 1 to 6)
 
-Filled by 09-10, 09-15 and 09-20. Answered by the executor of each plan, from the pictures. The user judges them at the last play session (09-25).
+Filled by 09-10, 09-15, 09-19 and 09-20. Answered by the executor of each plan, from the pictures. The user judges them at the last play session (09-25).
 
 ```
 node .planning/phases/09-new-targets/look/shots.mjs --ref WORK --tag after --scenes spinner,lamps-orbits --out .planning/phases/09-new-targets/look
 node .planning/phases/09-new-targets/look/shots.mjs --ref WORK --tag after --scenes bank-up,bank-middle-down,bank-middle-down-gray --out .planning/phases/09-new-targets/look
+node .planning/phases/09-new-targets/look/shots.mjs --ref WORK --tag after --scenes saucer-empty,saucer-dark,saucer-held,saucer-warning --out .planning/phases/09-new-targets/look
 ```
 
 `spinner` is the plate at rest with the bolt and the right orbit arrow lit, `lamps-orbits` has the left arrow lit too. Two more scenes are not in the folder and can be drawn the same way: `lamps-dark` (all three lamps off) and `orbit-award` (glint and motes 0.1 s after an orbit up the left lane).
 
 `bank-up` has all three targets standing, `bank-middle-down` has 721 down between 720 and 722, with no ball near. `bank-middle-down-gray` is the same picture in grayscale. Not in the folder but drawn the same way: `bank-clear` (glints and motes 0.1 s after the bank was cleared) and `ball-lost` (the ring where ball search gave a ball up, after 0.05 s).
+
+`saucer-empty` is the cup in play and `saucer-dark` the same with its lamp off, as after a tilt. `saucer-held` is 40 steps after a catch, with the ring at 0.3, and `saucer-warning` one step before the eject, with the glow at its largest. Of these the folder has 1440 x 900 and 345 x 700; the tool also draws 345 x 375. Not in the folder but drawn the same way: `saucer-catch` (the ring of a catch after 8 steps), `saucer-half` (the middle of the warning), `saucer-warning-calm` (with reduced motion: the glow stays small), `saucer-eject` (the sparks 6 steps after the eject), `saucer-tilted` (the ring gone dark after the eject of a tilted ball), `saucer-beside` and `saucer-above` (a ball over the edge of the hole that is not caught).
 
 | No. | Pictures | Question | Answer | What is seen |
 |---|---|---|---|---|
@@ -55,4 +58,4 @@ node .planning/phases/09-new-targets/look/shots.mjs --ref WORK --tag after --sce
 | 3 | `after-bank-middle-down-gray` at `1440x900` and `345x375` | In a grayscale version of picture 2, can the fallen target still be named? | yes | The middle one is a black gap, the other two are light. Their fronts have a gray value of 144 of 255 and their sides 72, the hole has 3. At 345 x 375 it is 137, 72 and 3. |
 | 4 | `after-spinner`, `after-lamps-orbits`, each at `1440x900`, `345x700` and `345x375` | Do plate, bolt and right orbit arrow not touch each other? | yes, just at 345 x 375 | Dark playfield between plate and bolt and between bolt and arrow: three and five rows of pixels at 1440 x 900, two and three at 345 x 700. At 345 x 375 one row is left between the lit plate and the bolt, with a faint trace of the bolt's tip in it, and two between bolt and arrow. Their glows meet, their shapes do not. |
 | 5 | | With all new lamps lit, does no glow reach a bat, a sling, the save bar or another lamp's lens? | | |
-| 6 | | Does a held ball sit centered in the cup with a dark gap all around it? | | |
+| 6 | `after-saucer-held`, `after-saucer-warning`, each at `1440x900` and `345x700` | Does a held ball sit centered in the cup with a dark gap all around it? | yes | A white ball in the middle of a black hole, with a black ring as wide as a third of its radius around it, then the blue lamp ring. The gap stays black when the ring is at its brightest, because the hole is drawn over the glow. At 345 x 700 and 345 x 375 it is there all the way round too. |

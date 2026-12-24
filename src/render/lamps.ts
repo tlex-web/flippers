@@ -24,7 +24,7 @@
  * - Inlane arrows 500/501 (playing and tilted): `isInlaneScored(id)`, steady
  *   once that inlane scored on this ball; the session clears it on every serve.
  * - Attract (game over): rule light state is ignored and a chase runs one lap around
- *   the table (09-10): 500, left orbit, 400, 401, 402, spinner, right orbit, 501, and
+ *   the table (09-10): 500, left orbit, 400, 401, 402, spinner, right orbit, 501, saucer, and
  *   again, one lamp lit per LAMP_CHASE_DWELL_STEPS, counted from the step game over
  *   began. The chevrons and the save ring stay unlit.
  * - Tilted: the session disarms the skill shot, so the chevrons go out; the
@@ -39,7 +39,12 @@
  * - Orbit arrows 740/741 (09-10, ORB-01): both steady while `isOrbitLit()`, the test the
  *   rule itself makes. After a `getOrbitCount()` increment the `getLastOrbitId()` arrow
  *   stays on for LAMP_AWARD_HOLD_STEPS, then follows the rule again. A lost ball, a tilt or
- *   a ball back on the plunger ends that hold at once.
+ *   a ball back on the plunger or in the saucer ends that hold at once.
+ * - Saucer ring 750 (09-19, SCOOP-01, D-23): steady while playing, because a catch always pays
+ *   then. While a ball lies in the cup, tilted or not (D-19), it goes to LAMP_HELD_LEVEL at the
+ *   normal fade speed. Over the last SAUCER_WARN_STEPS it climbs in one straight line to 1 on
+ *   the step of the eject, without a blink (D-16). `saucerSwell(alpha)` is how far that climb
+ *   has come: the renderer widens the glow with it.
  *
  * Post flourish (06-10, D-07): a `getSaveCount()` increment whose
  * `getLastSaveKind()` is "kickback" starts the flourish clock on the update
@@ -59,7 +64,7 @@
 import type { SaveLampPhase } from "../game/ball-save";
 import type { GameSession } from "../game/game-session";
 import type { TableTargets } from "../game/table-targets";
-import { SKILL_SHOT_LANES } from "../game/tuning";
+import { SAUCER_WARN_STEPS, SKILL_SHOT_LANES } from "../game/tuning";
 import { BALL_RADIUS_M } from "../physics/constants";
 import type { Vec2 } from "../physics/types";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
@@ -72,6 +77,8 @@ import {
   ROLLOVER_LIT,
   ROLLOVER_UNLIT,
   RUBBER_LINE_M,
+  SAUCER_LIT,
+  SAUCER_UNLIT,
   SAVE_LIT,
   SAVE_UNLIT,
   SKILL_LIT,
@@ -99,10 +106,15 @@ export type LampRules = Pick<
   | "isBallOnPlunger"
 >;
 
-/** What the lamps read from the rules of the new targets (09-08, 09-10). */
+/** What the lamps read from the rules of the new targets (09-08, 09-10, 09-19). */
 export type LampTargets = Pick<
   TableTargets,
-  "getSpinnerLampPhase" | "isOrbitLit" | "getOrbitCount" | "getLastOrbitId"
+  | "getSpinnerLampPhase"
+  | "isOrbitLit"
+  | "getOrbitCount"
+  | "getLastOrbitId"
+  | "isHolding"
+  | "getHoldLeft"
 >;
 
 /** Lamp indices into the level arrays. */
@@ -118,8 +130,9 @@ export const LAMP_SAVE = 8;
 export const LAMP_SPINNER = 9;
 export const LAMP_ORBIT_740 = 10;
 export const LAMP_ORBIT_741 = 11;
+export const LAMP_SAUCER = 12;
 /** Number of lamps. */
-export const LAMP_COUNT = 12;
+export const LAMP_COUNT = 13;
 
 /** Fixed steps from unlit to fully lit. */
 export const LAMP_FADE_IN_STEPS = 4;
@@ -131,6 +144,8 @@ export const LAMP_BLINK_PERIOD_STEPS = 60;
 export const LAMP_AWARD_HOLD_STEPS = 60;
 /** Steps each attract-chase lamp stays the lit one (0.15 s at 120 Hz). */
 export const LAMP_CHASE_DWELL_STEPS = 18;
+/** Level of the saucer's ring while a ball lies in the cup, before the warning. */
+export const LAMP_HELD_LEVEL = 0.3;
 
 /** Skill chevron: an upward chevron this wide and tall, with this arm thickness (m). */
 const CHEVRON_W_M = 0.2;
@@ -223,8 +238,13 @@ const HOOK_HALO_RISE_M = 0.04;
  * hole with a dark gap around it.
  */
 export const SAUCER_HOLE_M = 1.25 * BALL_RADIUS_M;
-export const SAUCER_RING_M = 1.55 * BALL_RADIUS_M;
-export const SAUCER_RING_WIDTH_M = 0.3 * BALL_RADIUS_M;
+const SAUCER_RING_M = 1.55 * BALL_RADIUS_M;
+const SAUCER_RING_WIDTH_M = 0.3 * BALL_RADIUS_M;
+/** Its glow, and the same at the end of the warning. */
+const SAUCER_HALO_M = 2.2 * BALL_RADIUS_M;
+const SAUCER_HALO_SWELL_M = 3 * BALL_RADIUS_M;
+/** Points on the ring's closed polyline. */
+const SAUCER_RING_POINTS = 48;
 
 /** Post flourish (UI-SPEC): rise, hold and sink lengths in fixed steps. */
 export const POST_RISE_STEPS = 3;
@@ -257,6 +277,8 @@ export interface LampShape {
   readonly unlit: string;
   /** Halo radius (m), centered on (cx, haloCy). */
   readonly haloRadius: number;
+  /** Halo radius at the full swell of a warning (m). Only the saucer's ring has one. */
+  readonly haloSwellRadius?: number;
   readonly haloCy: number;
   /**
    * A halo as long as a bar: it is stretched this far to either side (m), and its
@@ -308,6 +330,7 @@ const CHASE_ORDER: readonly number[] = [
   LAMP_SPINNER,
   LAMP_ORBIT_741,
   LAMP_INLANE_501,
+  LAMP_SAUCER,
 ];
 
 /** The chevron lamp under a skill lane (by its `SKILL_SHOT_LANES` slot), or -1. */
@@ -568,13 +591,45 @@ function ringShape(el: ResolvedElement): LampShape | null {
   };
 }
 
+/** The saucer's ring around the hole at `at`, a closed polyline. */
+function saucerShape(at: Vec2): LampShape {
+  const xs = new Float64Array(SAUCER_RING_POINTS);
+  const ys = new Float64Array(SAUCER_RING_POINTS);
+  for (let i = 0; i < SAUCER_RING_POINTS; i++) {
+    const t = (2 * Math.PI * i) / SAUCER_RING_POINTS;
+    xs[i] = at.x + SAUCER_RING_M * Math.cos(t);
+    ys[i] = at.y + SAUCER_RING_M * Math.sin(t);
+  }
+  return {
+    lamp: LAMP_SAUCER,
+    style: "stroke",
+    xs,
+    ys,
+    closed: true,
+    lineWidth: SAUCER_RING_WIDTH_M,
+    elementDrawn: false,
+    lit: SAUCER_LIT,
+    unlit: SAUCER_UNLIT,
+    haloRadius: SAUCER_HALO_M,
+    haloSwellRadius: SAUCER_HALO_SWELL_M,
+    haloHalfSpan: 0,
+    cx: at.x,
+    cy: at.y,
+    haloCy: at.y,
+    lensRadius: SAUCER_RING_M,
+    spotCx: at.x,
+    spotCy: at.y,
+  };
+}
+
 /**
  * The lamp shape table: the three rollover strokes from elements 400-402 (a
  * missing element has no shape), then the three skill chevrons (each
  * CHEVRON_DROP_M below its `SKILL_SHOT_LANES` rollover's midpoint), then the
  * two inlane arrows (each ARROW_RISE_M above its lane sensor's midpoint), then
  * the ball-save ring around the "post" element (none without one), then the bolt under
- * the "spinner" element, then the hooked arrow under each "orbit" line. Every lens is
+ * the "spinner" element, then the hooked arrow under each "orbit" line, then the ring around
+ * the "saucer" element. Every lens is
  * placed from its resolved element, never a copied coordinate (06-REVIEW WR-03), so a
  * missing element has no lens.
  */
@@ -613,6 +668,8 @@ export function buildLampShapes(elements: readonly ResolvedElement[]): readonly 
     const glow = el ? orbitGlowCenter(el) : null;
     if (glow) out.push(hookShape(glow.x, glow.y + HOOK_HALO_RISE_M, lamp, side));
   }
+  const cup = elements.find((e) => e.kind === "saucer")?.circle;
+  if (cup) out.push(saucerShape(cup.center));
   return out;
 }
 
@@ -664,7 +721,7 @@ export class LampTracker {
   private readonly targets: LampTargets | null;
   private readonly prev = new Float32Array(LAMP_COUNT);
   private readonly cur = new Float32Array(LAMP_COUNT);
-  private readonly target = new Uint8Array(LAMP_COUNT);
+  private readonly target = new Float32Array(LAMP_COUNT);
   /** Updates so far. */
   private lampStep = 0;
   /** `lampStep` when the skill shot last froze (the blink phase origin). */
@@ -695,6 +752,11 @@ export class LampTracker {
   /** Arrow held lit by an orbit's award, and the updates left on that hold. */
   private orbitHoldLamp = -1;
   private orbitHoldLeft = 0;
+  /** `getHoldLeft()` as last seen: steps until the saucer sends its ball off, 0 when empty. */
+  private cupLeft = 0;
+  /** How far the warning before an eject has come, in [0, 1], and the same a step ago. */
+  private swell = 0;
+  private prevSwell = 0;
   /** `lampStep` of the update that saw the last kickback, or -1. */
   private postStart = -1;
 
@@ -741,6 +803,8 @@ export class LampTracker {
     if (this.targets) {
       this.updateSpinner(target, this.targets.getSpinnerLampPhase(), attract);
       this.updateOrbits(target, this.targets);
+      if (this.targets.isHolding()) target[LAMP_SAUCER] = LAMP_HELD_LEVEL;
+      else if (this.rules.getState() === "playing") target[LAMP_SAUCER] = 1;
     }
 
     for (let i = 0; i < LAMP_COUNT; i++) {
@@ -754,10 +818,31 @@ export class LampTracker {
         cur[i] = n <= t + SNAP_EPS ? t : n;
       }
     }
+    // Last, because the warning is no fade: it sets its level.
+    if (this.targets) this.updateWarning(cur, this.targets);
+  }
+
+  /**
+   * The last steps before an eject and the eject itself: the saucer's ring is as bright as the
+   * steps left say. Afterwards the swell of its glow goes back at the speed of a fading lamp.
+   */
+  private updateWarning(cur: Float32Array, targets: LampTargets): void {
+    const ejected = this.cupLeft === 1;
+    this.cupLeft = targets.isHolding() ? targets.getHoldLeft() : 0;
+    this.prevSwell = this.swell;
+    if (ejected) this.swell = 1;
+    else if (this.cupLeft > 0 && this.cupLeft <= SAUCER_WARN_STEPS) {
+      this.swell = 1 - this.cupLeft / SAUCER_WARN_STEPS;
+    } else {
+      const left = this.swell - DOWN;
+      this.swell = left > SNAP_EPS ? left : 0;
+      return;
+    }
+    cur[LAMP_SAUCER] = LAMP_HELD_LEVEL + (1 - LAMP_HELD_LEVEL) * this.swell;
   }
 
   /** Inlane arrow targets: the session's per-ball flags (playing and tilted). */
-  private updateInlanes(target: Uint8Array): void {
+  private updateInlanes(target: Float32Array): void {
     const rules = this.rules;
     for (let i = 0; i < INLANE_LAMPS.length; i++) {
       const e = INLANE_LAMPS[i];
@@ -766,7 +851,7 @@ export class LampTracker {
   }
 
   /** Chevron targets from the skill-shot getters (only while playing). */
-  private updateSkill(target: Uint8Array): void {
+  private updateSkill(target: Float32Array): void {
     const rules = this.rules;
     const shots = rules.getSkillShotCount();
     if (shots !== this.shots) {
@@ -805,7 +890,7 @@ export class LampTracker {
    * increment starts the flourish on this update; the ring follows the save
    * lamp phase (never in attract).
    */
-  private updateSave(target: Uint8Array, attract: boolean): void {
+  private updateSave(target: Float32Array, attract: boolean): void {
     const rules = this.rules;
     const saves = rules.getSaveCount();
     if (saves !== this.saves) {
@@ -829,7 +914,7 @@ export class LampTracker {
   }
 
   /** The bolt target from the spinner's lamp phase (never in attract). */
-  private updateSpinner(target: Uint8Array, phase: SaveLampPhase, attract: boolean): void {
+  private updateSpinner(target: Float32Array, phase: SaveLampPhase, attract: boolean): void {
     const blink = phase === "blink";
     if (blink && !this.wasSpinnerBlink) this.spinnerBlinkStart = this.lampStep;
     this.wasSpinnerBlink = blink;
@@ -845,9 +930,9 @@ export class LampTracker {
   /**
    * The arrow targets (09-UI-SPEC, "Lamp Contract"): both follow the rule, which says no
    * outside live play. The lane that just paid keeps its arrow for the award hold, which
-   * only a ball in play has: a lost ball, a tilt or the plunger ends it.
+   * only a ball in play has: a lost ball, a tilt, the plunger or the saucer ends it.
    */
-  private updateOrbits(target: Uint8Array, targets: LampTargets): void {
+  private updateOrbits(target: Float32Array, targets: LampTargets): void {
     const count = targets.getOrbitCount();
     if (count > this.orbits) {
       this.orbitHoldLamp = orbitLampOf(targets.getLastOrbitId());
@@ -865,7 +950,7 @@ export class LampTracker {
       target[LAMP_ORBIT_741] = 1;
     }
     if (this.orbitHoldLeft === 0) return;
-    if (rules.isBallOnPlunger()) {
+    if (rules.isBallOnPlunger() || targets.isHolding()) {
       this.orbitHoldLeft = 0;
       return;
     }
@@ -886,6 +971,15 @@ export class LampTracker {
   }
 
   /**
+   * How far the warning before an eject has come at the render point: 0 before it, 1 on the
+   * step of the eject. The saucer's glow widens with it.
+   */
+  saucerSwell(alpha: number): number {
+    const a = alpha > 0 ? (alpha < 1 ? alpha : 1) : 0;
+    return this.prevSwell + (this.swell - this.prevSwell) * a;
+  }
+
+  /**
    * Level of `lamp` at the render point between the last two steps:
    * prev + (cur - prev) * alpha, alpha clamped to [0, 1]. 0 out of range.
    */
@@ -898,5 +992,8 @@ export class LampTracker {
   }
 }
 
-/** The read side of the lamp clock (a `LampTracker` in production): levels and the post flourish. */
-export type LampReader = Pick<LampTracker, "level" | "postAge">;
+/**
+ * The read side of the lamp clock (a `LampTracker` in production): levels, the post flourish
+ * and the swell of the saucer's glow.
+ */
+export type LampReader = Pick<LampTracker, "level" | "postAge" | "saucerSwell">;

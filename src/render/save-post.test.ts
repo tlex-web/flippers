@@ -11,15 +11,25 @@ import {
 import { PlanckWorld } from "../physics/planck-world";
 import type { Segment, Vec2 } from "../physics/types";
 import { DRAIN_Y } from "../table/spec";
-import { LAMP_SAVE, buildLampShapes } from "./lamps";
-import { SAVE_LIT, SENSOR_LINE_M, WALL_GLOW_LINE_M } from "./palette";
+import {
+  LAMP_INLANE_500,
+  LAMP_INLANE_501,
+  LAMP_SAUCER,
+  LAMP_SAVE,
+  SAUCER_HOLE_M,
+  buildLampShapes,
+} from "./lamps";
+import { BALL_OUTLINE_SHARE, SAVE_LIT, SENSOR_LINE_M, WALL_GLOW_LINE_M } from "./palette";
+import { HELD_BALL_SCALE } from "./moving-parts";
+import { HALO_SCALE } from "./sprites";
 import { TableRenderer } from "./table-renderer";
 import { RecordingLayerFactory, createRecordingContext } from "./test/recording-context";
 import { computeView, tableBounds } from "./view-transform";
 
 /**
  * The ball save's bar as it is drawn, against its sensor and against everything around
- * it. What a player sees must be what kicks, and it must not lie on anything else.
+ * it. What a player sees must be what kicks, and it must not lie on anything else. At the end
+ * the same for the saucer's ring and its glow (09-19).
  */
 
 const world = new PlanckWorld();
@@ -46,7 +56,7 @@ function drawnOutline(): OutlinePoint[] {
     plungerCharge: 0,
     alpha: 0,
     // Held at full size.
-    lamps: { level: () => 0, postAge: () => 10 },
+    lamps: { level: () => 0, postAge: () => 10, saucerSwell: () => 0 },
   } as unknown as Parameters<TableRenderer["draw"]>[0]);
 
   // With every lamp off, the pose's fill is the only one in the save's color.
@@ -200,5 +210,64 @@ describe("the ball save's bar", () => {
     }
     // The lowest of them just touches the bar: any higher and it would take playable balls.
     expect(nearest).toBeCloseTo(bar.radius + BALL_RADIUS_M, 9);
+  });
+});
+
+describe("the saucer's ring and its glow at the largest (09-19, 09-UI-SPEC, Clearances)", () => {
+  const shapes = buildLampShapes(elements);
+  const ring = shapes.find((s) => s.lamp === LAMP_SAUCER);
+  if (!ring) throw new Error("no saucer ring");
+  const at: Vec2 = { x: ring.cx, y: ring.cy };
+  const glow = ring.haloSwellRadius ?? NaN;
+  const toPoint = (p: Vec2): number => Math.hypot(p.x - at.x, p.y - at.y);
+
+  it("reaches no bat, sling, save bar, bumper flash or inlane arrow", () => {
+    let toBat = Infinity;
+    for (let i = -4; i <= 40; i++) {
+      const angle = FLIPPER_LOWER_ANGLE + ((FLIPPER_UPPER_ANGLE - FLIPPER_LOWER_ANGLE) * i) / 40;
+      for (const bat of batAxes(angle)) toBat = Math.min(toBat, distanceToSegment(at, bat));
+    }
+    const slings = elements.filter((el) => el.kind === "slingshot").flatMap((el) => el.segments);
+    const save = shapes.find((s) => s.lamp === LAMP_SAVE);
+    const bumpers = elements.flatMap((el) =>
+      el.kind === "bumper" && el.circle
+        ? [toPoint(el.circle.center) - HALO_SCALE * el.circle.radius]
+        : [],
+    );
+    const arrows = shapes.filter((s) => [LAMP_INLANE_500, LAMP_INLANE_501].includes(s.lamp));
+    expect([slings.length > 0, bumpers.length, arrows.length]).toEqual([true, 3, 2]);
+    /** From the edge of the glow to the edge of the other part (m). */
+    const gaps = {
+      bats: toBat - FLIPPER_TIP_RADIUS_M - glow,
+      slings: Math.min(...slings.map((s) => distanceToSegment(at, s))) - glow,
+      saveGlow: distanceToSegment(at, axis) - (save?.haloRadius ?? NaN) - glow,
+      bumperFlash: Math.min(...bumpers) - glow,
+      arrowGlow:
+        Math.min(...arrows.map((s) => toPoint({ x: s.cx, y: s.haloCy }) - s.haloRadius)) - glow,
+    };
+    console.info(
+      `[saucer] clear of its glow (m): ${Object.entries(gaps)
+        .map(([name, gap]) => `${name} ${gap.toFixed(3)}`)
+        .join(", ")}`,
+    );
+    for (const [name, gap] of Object.entries(gaps)) expect(gap, name).toBeGreaterThan(0.25);
+    // No other lens or solid thing either.
+    for (const s of shapes) {
+      if (s === ring) continue;
+      const nearest = Math.min(...Array.from(s.xs, (x, i) => toPoint({ x, y: s.ys[i] ?? NaN })));
+      expect(nearest - s.lineWidth / 2, `lamp ${s.lamp}`).toBeGreaterThan(glow);
+    }
+    const solids = elements.filter((el) => !el.sensor && !el.mount).flatMap((el) => el.segments);
+    for (const s of solids) expect(distanceToSegment(at, s)).toBeGreaterThan(glow);
+  });
+
+  it("leaves the place above it free for Phases 10 and 11: x 1.05 to 1.85, y 3.87 to 4.33", () => {
+    expect(at.y - ring.lensRadius - ring.lineWidth / 2).toBeGreaterThan(4.33);
+  });
+
+  it("leaves a dark gap all around a held ball: its hole is wider than the ball with its outline", () => {
+    const ballEdge = HELD_BALL_SCALE * BALL_RADIUS_M * (1 + BALL_OUTLINE_SHARE);
+    expect(SAUCER_HOLE_M - ballEdge).toBeGreaterThan(0.2 * BALL_RADIUS_M);
+    expect(ring.lensRadius - ring.lineWidth / 2).toBeGreaterThan(SAUCER_HOLE_M);
   });
 });

@@ -27,6 +27,7 @@ import {
   LAMP_ORBIT_740,
   LAMP_ORBIT_741,
   LAMP_ROLLOVER_401,
+  LAMP_SAUCER,
   LAMP_SAVE,
   LAMP_SKILL_402,
   LAMP_SPINNER,
@@ -76,6 +77,7 @@ import {
   ORBIT_LIT,
   ROLLOVER_LIT,
   RUBBER_LINE_M,
+  SAUCER_HOLE,
   SAUCER_LIT,
   SAVE_LIT,
   SKILL_LIT,
@@ -830,7 +832,7 @@ describe("TableRenderer drop target flash (09-14, D-22, D-24)", () => {
 
 /** A lamp reader with fixed levels (absent lamps read 0) and no post flourish. */
 function lampsAt(levels: Readonly<Record<number, number>>): LampReader {
-  return { level: (lamp: number) => levels[lamp] ?? 0, postAge: () => -1 };
+  return { level: (lamp: number) => levels[lamp] ?? 0, postAge: () => -1, saucerSwell: () => 0 };
 }
 
 /** Every lamp at `level`, no post flourish. */
@@ -838,12 +840,13 @@ function allLampsAt(level: number): LampReader {
   return {
     level: (lamp: number) => (lamp >= 0 && lamp < LAMP_COUNT ? level : 0),
     postAge: () => -1,
+    saucerSwell: () => 0,
   };
 }
 
 /** Every lamp unlit and the post flourish at a fixed age (06-10). */
 function postAt(age: number): LampReader {
-  return { level: () => 0, postAge: () => age };
+  return { level: () => 0, postAge: () => age, saucerSwell: () => 0 };
 }
 
 function shapeOf(lamp: number): LampShape {
@@ -917,7 +920,9 @@ describe("TableRenderer lamp pass (PLSH-04, D-21, D-24)", () => {
     expect(LAMP_COLORS).toContain(SKILL_LIT);
     for (const color of LAMP_COLORS) {
       let maxR = 0;
-      for (const s of LAMP_SHAPES) if (s.lit === color && s.haloRadius > maxR) maxR = s.haloRadius;
+      for (const s of LAMP_SHAPES) {
+        if (s.lit === color) maxR = Math.max(maxR, s.haloRadius, s.haloSwellRadius ?? 0);
+      }
       const layer = rig.layers.layers[SHADOW_LAYER_INDEX + 1 + LAMP_COLORS.indexOf(color)];
       const n = Math.max(2, Math.round(2 * maxR * rig.view.scale));
       expect(layer?.width).toBe(n);
@@ -1934,6 +1939,95 @@ describe("TableRenderer ball in the saucer (09-19, SCOOP-01, 09 D-22)", () => {
     expect(last).toBeLessThan(cup.x - 0.02);
   });
 
+  /** The ring at `level` with its glow swollen by `swell`: its marks up to the first bat. */
+  function drawRing(level: number, swell: number, extra: Partial<RenderFrame> = {}) {
+    const rig = makeRig();
+    const lamps = { ...lampsAt({ [LAMP_SAUCER]: level }), saucerSwell: () => swell };
+    rig.renderer.draw(frameOf(rig.world, { lamps, alpha: 0.5, ...extra }));
+    const [halo, ...halos] = lampHaloDraws(rig);
+    expect(halos).toEqual([]);
+    return { rig, halo, at: (name: string, i: number) => stateAt(rig.rec, i, name, null) };
+  }
+
+  it("the ring at its level: a blue stroke 0.3 radii wide, its glow under lighter, and the hole dark again over the glow", () => {
+    for (const level of [0.3, 1]) {
+      const { rig, halo, at } = drawRing(level, 0);
+      const { log } = rig.rec;
+      const stroke = callAfterSet(rig.rec, "strokeStyle", SAUCER_LIT, "stroke");
+      expect(at("lineWidth", stroke)).toBeCloseTo(0.3 * BALL_RADIUS_M, 12);
+      expect([at("globalAlpha", stroke), at("globalCompositeOperation", stroke)]).toEqual([
+        level,
+        "source-over",
+      ]);
+      if (!halo) throw new Error("no glow");
+      const glow = log.indexOf(halo);
+      expect(halo.args[0]).toBe(lampHaloCanvas(rig, SAUCER_LIT));
+      expect([at("globalAlpha", glow), at("globalCompositeOperation", glow)]).toEqual([
+        level,
+        "lighter",
+      ]);
+      // Without this the brightest part of the glow would fill the hole under the ball.
+      const hole = callAfterSet(rig.rec, "fillStyle", SAUCER_HOLE, "fill");
+      expect(hole).toBeGreaterThan(glow);
+      expect([at("globalAlpha", hole), at("globalCompositeOperation", hole)]).toEqual([
+        1,
+        "source-over",
+      ]);
+      const [x, y, r] = (lastCallBefore(rig.rec, hole, "arc")?.args ?? []) as number[];
+      expect([x, y]).toEqual([1.45, 4.6]);
+      expect(r).toBeCloseTo(1.25 * BALL_RADIUS_M, 12);
+      expect(hole).toBeLessThan(log.findIndex((e) => e.kind === "call" && e.name === "rotate"));
+      // No white line on a closed ring (UI-04).
+      expect(rig.rec.sets("strokeStyle").map((e) => e.value)).not.toContain(LAMP_HOTSPOT);
+    }
+    // A dark ring draws nothing: the baked hole is enough.
+    const dark = makeRig();
+    dark.renderer.draw(frameOf(dark.world, { lamps: lampsAt({}) }));
+    expect(dark.rec.sets("fillStyle").map((e) => e.value)).not.toContain(SAUCER_HOLE);
+  });
+
+  it("its glow grows from 2.2 to 3 ball radii with the warning, and stays 2.2 with reduced motion (09-UI-SPEC acceptance 17)", () => {
+    const radius = (swell: number, reducedMotion: boolean): number => {
+      const [x = NaN, y = NaN, w = NaN, h = NaN] = (drawRing(0.8, swell, {
+        reducedMotion,
+      }).halo?.args.slice(1) ?? []) as number[];
+      expect(h).toBe(w);
+      expect([x + w / 2, y + w / 2].map((v) => Math.round(v * 1e9) / 1e9)).toEqual([1.45, 4.6]);
+      return w / 2 / BALL_RADIUS_M;
+    };
+    for (const swell of [0, 0.25, 0.5, 1]) {
+      expect(radius(swell, false)).toBeCloseTo(2.2 + 0.8 * swell, 9);
+      expect(radius(swell, true)).toBeCloseTo(2.2, 9);
+    }
+  });
+
+  it("keeps the frame contract through a whole hold: nothing is made, and the state ends clean (acceptance 24)", () => {
+    const rig = makeRig();
+    const { renderer, layers } = rig;
+    const atResize = layers.createCount;
+    const targets = { ...spinnerAt(0.5), isHolding: () => true, getHeldBallId: () => 1 };
+    for (let i = 0; i <= 20; i++) {
+      rig.rec.clear();
+      renderer.draw(
+        frameOf(rig.world, {
+          targets,
+          movingParts: { ballScale: () => 0.94, spinnerOutline: () => 0, targetOut: () => 1 },
+          lamps: { ...allLampsAt(1), saucerSwell: () => i / 20 },
+          alpha: i / 20,
+        }),
+      );
+      const names = new Set(callsOf(rig.rec).map((c) => c.name));
+      for (const banned of ["createLinearGradient", "createRadialGradient", "save", "restore"]) {
+        expect(names.has(banned), banned).toBe(false);
+      }
+      expect(rig.rec.sets("shadowBlur")).toHaveLength(0);
+      expect(rig.rec.sets("filter")).toHaveLength(0);
+      expect(rig.rec.ctx.globalAlpha).toBe(1);
+      expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
+    }
+    expect(layers.createCount).toBe(atResize);
+  });
+
   it("without `movingParts` it is drawn in the cup at its full size, and without a saucer where it is", () => {
     const rig = makeRig();
     const held = { ...spinnerAt(0.5), isHolding: () => true, getHeldBallId: () => 1 };
@@ -1993,13 +2087,14 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
   });
 
-  it("with every lamp lit, every lens but the closed ring has its hot-spot (phase 9, UI-04)", () => {
+  it("with every lamp lit, every lens but the two closed rings has its hot-spot (phase 9, UI-04)", () => {
     const rig = makeRig();
     const all = Object.fromEntries(LAMP_SHAPES.map((s) => [s.lamp, 1]));
     rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt(all) }));
     const open = LAMP_SHAPES.filter((s) => s.style === "stroke" && !s.closed);
     const filled = LAMP_SHAPES.filter((s) => s.style === "fill");
-    expect(open.length + filled.length).toBe(LAMP_SHAPES.length - 1);
+    // The bar of the ball save and the ring of the saucer (09-19).
+    expect(open.length + filled.length).toBe(LAMP_SHAPES.length - 2);
     expect(styledCalls(rig.rec, "strokeStyle", LAMP_HOTSPOT, "stroke")).toBe(open.length);
     expect(styledCalls(rig.rec, "fillStyle", LAMP_HOTSPOT, "fill")).toBe(filled.length);
   });
