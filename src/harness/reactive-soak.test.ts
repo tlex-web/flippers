@@ -31,6 +31,7 @@ vi.setConfig({ testTimeout: 30_000 });
  *   5. Control: the same launches judged by the walls the world began with report an
  *      escape that is none, where a fallen target stood.
  *   6. A target that rises right behind a fast ball is no escape.
+ *   7. Launches at the saucer (09-17): it catches and sends off, and nothing escapes.
  *
  * The rules join the soak only through `SoakConfig.makeWorld`; soak.ts knows
  * nothing about them.
@@ -169,6 +170,38 @@ describe("reactive soak: the saucer (09-16, SCOOP-01)", () => {
 
   it("is left out of the soaks unless a run asks for it", () => {
     expect([stops(), stops(false), stops(true)]).toEqual([false, false, true]);
+  });
+
+  it("(7) catches and sends off fast balls, and none escapes (09-17, T-09-27)", () => {
+    const worlds: ReactiveSoakWorld[] = [];
+    const result = runSoak({
+      originRegion: OPEN_FIELD_REGION,
+      makeWorld: ({ bullet }) => {
+        const world = new ReactiveSoakWorld({ bullet, saucer: true });
+        worlds.push(world);
+        return world;
+      },
+      seed: 0x0917,
+      durationSeconds: 5,
+      maxLaunchSpeed: 60,
+      cases: 10,
+      bullet: true,
+      driveBothBats: true,
+      forceMode: "thin-wall",
+      aimTarget: RESERVED_SPACE.saucer.center,
+    });
+    expect(result.failures).toEqual([]);
+    expect(result.casesRun).toBe(10);
+    const catches = worlds.reduce((sum, w) => sum + w.catches, 0);
+    const ejects = worlds.reduce((sum, w) => sum + w.ejects, 0);
+    reportActivity(
+      "reactive-soak/saucer",
+      { ...soakCounts(result), catches, ejects },
+      ["flips", "wall", "catches", "ejects"],
+      result.setup,
+    );
+    // A ball that is still in the cup at the end of its case is the only one not sent off.
+    for (const w of worlds) expect(w.catches - w.ejects).toBeLessThanOrEqual(1);
   });
 });
 

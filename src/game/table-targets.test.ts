@@ -1785,7 +1785,10 @@ describe("the saucer in a real game (09-16, SCOOP-01)", () => {
       if (i >= 3000) throw new Error("the game did not end");
       g.step();
     }
-    for (let i = 0; targets.isHolding(); i++) g.step();
+    for (let i = 0; targets.isHolding(); i++) {
+      if (i >= 120) throw new Error("the cup did not empty");
+      g.step();
+    }
     visit();
     expect(session.getState()).toBe("game-over");
   });

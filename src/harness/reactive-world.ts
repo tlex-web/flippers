@@ -207,6 +207,15 @@ export class ReactiveSoakWorld implements SelfCountingWorld {
     return this.behindSteps;
   }
 
+  /** Balls the saucer caught and sent off since construction: 0 unless `saucer` was asked for. */
+  get catches(): number {
+    return this.targets.getCatchCount();
+  }
+
+  get ejects(): number {
+    return this.targets.getEjectCount();
+  }
+
   /**
    * Count one applied impulse. When two kinds are queued in the same step the
    * impulse cannot be told apart, so it counts in `kicks` only: neither kind is
