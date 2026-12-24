@@ -212,7 +212,7 @@ Plans:
     - UI-04: the highlight on the lit bar looks like a white streak along half its top edge. New in Phase 8 (older code, new shape).
     - UI-05: the white stars compete with the smaller ball, most of all in small windows. Older than Phase 8 (the stars); the smaller ball made it worse.
 
-**Plans**: 18/25 plans executed in 25 waves
+**Plans**: 19/25 plans executed in 25 waves
 
 They run one after the other: each is checked on the whole tree, so a half-finished file of a second plan would turn the check of the first one red.
 
@@ -272,7 +272,7 @@ Plans:
 - [x] 09-18-PLAN.md — What the saucer catches, where it ejects, and what it does to the length of a ball [wave 18]
 
 **Wave 19** *(blocked on Wave 18 completion)*
-- [ ] 09-19-PLAN.md — Look, sounds and lamp of the saucer [wave 19]
+- [x] 09-19-PLAN.md — Look, sounds and lamp of the saucer [wave 19]
 
 **Wave 20** *(blocked on Wave 19 completion)*
 - [ ] 09-20-PLAN.md — All new parts in one picture: reduced motion, missing parts, frame cost [wave 20]
@@ -366,7 +366,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 |-------|----------------|--------|-----------|
 | 7. Updates & Groundwork | 8/8 | Complete    | 2026-12-23 |
 | 8. Smaller Ball & Table Refit | 18/18 | Complete    | 2026-12-24 |
-| 9. New Targets | 18/25 | In Progress | - |
+| 9. New Targets | 19/25 | In Progress | - |
 | 10. Missions & Ranks | 0/TBD | Not started | - |
 | 11. Lock, Multiball & Jackpot | 0/TBD | Not started | - |
 | 12. First Light Finale | 0/TBD | Not started | - |
