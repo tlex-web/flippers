@@ -265,3 +265,20 @@ Guide wall: fine
 Other changes: none
 
 Session 1 verdict: go on, "A, plunge ok, wall ok"
+
+## After session 1
+
+2026-12-24, plan 09-22. Session 1 asks for no change, so no source file changed because of it.
+
+| Decision line | Before | After |
+|---|---|---|
+| Saucer place: A (1.45, 4.60) | Center (1.45, 4.60), radius 0.08 m | Nothing to change |
+| Catch and eject: not commented | Hold 120 steps (1 s), eject 0.85 m/s to the left | Nothing to change. Asked again in session 2 |
+| Full plunge: fine | Guide with a slope of 0.21 | Nothing to change |
+| Guide wall: fine | Guide with a slope of 0.21 | Nothing to change |
+| Other changes: none | | Nothing to change |
+| Session 1 verdict: go on | | The table goes on to session 2 as it was played |
+
+No limit changed either: the clearance around the cup and the share of direct catches are those the gates had in session 1.
+
+`npm run check -- --build --sizes` on `ba6da4e`: exit 0, all ten checks. `src`, `scripts` and `index.html` are the same there as in the played commit `d58091f`.
