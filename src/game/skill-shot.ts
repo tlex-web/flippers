@@ -17,7 +17,8 @@
  *
  * Resolution (D-03, D-04): the first scoring switch while armed decides the
  * shot and disarms it. Only the lit rollover awards; any other switch awards
- * nothing. The value is `SKILL_SHOT_BASE_POINTS` plus `SKILL_SHOT_STEP_POINTS`
+ * nothing. The spinner and the orbit lines do not count as switches here: a launch may
+ * pass them on its way, and the shot stays as it is (09 D-12). The value is `SKILL_SHOT_BASE_POINTS` plus `SKILL_SHOT_STEP_POINTS`
  * per skill shot already made, capped at `SKILL_SHOT_MAX_POINTS`. `reset()` (a
  * new game) clears the ladder; `arm()` never does.
  *
@@ -91,10 +92,10 @@ export class SkillShot {
   /**
    * A registered scoring switch. Returns the skill-shot value to award (0 for
    * none). While armed, any switch disarms; only the lit rollover awards. While
-   * off, returns 0 and changes nothing.
+   * off, and for the spinner and the orbit lines, returns 0 and changes nothing.
    */
   resolve(kind: SwitchKind, elementId: number): number {
-    if (this.phase === "off") return 0;
+    if (this.phase === "off" || kind === "spinner" || kind === "orbit") return 0;
     const lit = this.getLitLane();
     this.phase = "off";
     if (kind !== "rollover" || elementId !== lit) return 0;

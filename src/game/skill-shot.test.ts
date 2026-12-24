@@ -121,6 +121,45 @@ describe("SkillShot resolution and value ladder (D-03, D-04)", () => {
     expect(s.getPhase()).toBe("off");
   });
 
+  describe.each([
+    ["armed", "rotating"],
+    ["frozen", "frozen"],
+  ] as const)("the parts of Phase 9 while %s (09-05, 09 D-12)", (_name, phase) => {
+    /** Armed with 401 lit, and frozen there if the case asks for it. */
+    function inPhase(): SkillShot {
+      const s = new SkillShot();
+      s.arm();
+      idle(s, 80);
+      if (phase === "frozen") s.update("charging", false);
+      expect(s.getPhase()).toBe(phase);
+      return s;
+    }
+
+    it.each([
+      ["spinner", 730],
+      ["orbit", 741],
+    ] as const)("%s %i awards 0 and leaves the shot as it is", (kind, id) => {
+      const s = inPhase();
+      for (let i = 0; i < 12; i++) expect(s.resolve(kind, id)).toBe(0);
+      expect(s.getPhase()).toBe(phase);
+      expect(s.getLitLane()).toBe(401);
+      // The lit lane still pays, as if nothing had happened.
+      expect(s.resolve("rollover", 401)).toBe(5000);
+      expect(s.getCount()).toBe(1);
+    });
+
+    it.each([
+      ["target", 720],
+      ["saucer", 750],
+    ] as const)("%s %i awards 0 and ends the shot", (kind, id) => {
+      const s = inPhase();
+      expect(s.resolve(kind, id)).toBe(0);
+      expect(s.getPhase()).toBe("off");
+      expect(s.resolve("rollover", 401)).toBe(0);
+      expect(s.getCount()).toBe(0);
+    });
+  });
+
   it("resolve while off returns 0 and changes nothing", () => {
     const s = new SkillShot();
     s.arm();

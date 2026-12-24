@@ -254,3 +254,77 @@ describe("composeGame: the targets", () => {
     expect(heard.slice(0, 2)).toEqual([`spinner 730 at ${SPINNER_POINTS}`, "spin 730 lit false"]);
   });
 });
+
+/** The ball the launches below were measured with (m). Another size takes other ways. */
+const LAUNCH_BALL_RADIUS_M = 0.1;
+
+describe.skipIf(BALL_RADIUS_M !== LAUNCH_BALL_RADIUS_M)(
+  "composeGame: a launch past the spinner (SPIN-02, 09 D-12)",
+  () => {
+    /** Steps the ball rests on the plunger before the key goes down (1 s). */
+    const SETTLE_STEPS = 120;
+    /** 10 s, far more than any of these launches needs. */
+    const CAP_STEPS = 1200;
+
+    interface Launch {
+      /** Score and skill-shot phase right after each spinner turn. */
+      readonly spins: readonly { readonly score: number; readonly skillPhase: string }[];
+      /** What ended the watch: the first other switch, or the ball back on the plunger. */
+      readonly then: string;
+      /** The skill-shot phase after that. */
+      readonly endPhase: string;
+    }
+
+    /** Launch ball 1 with a charge of `hold` steps. */
+    function launch(hold: number): Launch {
+      const world = new PlanckWorld();
+      const spins: { score: number; skillPhase: string }[] = [];
+      let then = "";
+      const game = composeGame(world, {
+        hooksFor: (session) => ({
+          onSwitch(kind, id, bank) {
+            const score = session.getScore();
+            session.onSwitch(kind, id, bank);
+            if (kind === "spinner") spins.push({ score, skillPhase: session.getSkillPhase() });
+            else if (then === "") then = kind;
+          },
+          trySave: (ballId) => session.trySave(ballId),
+        }),
+      });
+      const release = SETTLE_STEPS + hold;
+      for (let i = 0; then === ""; i++) {
+        if (i > CAP_STEPS) throw new Error(`hold ${hold}: neither a switch nor back at rest`);
+        game.beforeStep(
+          NO_FLIPPER_EDGES,
+          { press: i === SETTLE_STEPS, release: i === release, cancel: false },
+          i >= SETTLE_STEPS && i < release,
+          { ...NO_GAME_EDGES, start: i === 0 },
+        );
+        world.step(FIXED_DT);
+        game.afterStep();
+        if (i > release + SETTLE_STEPS && game.session.isBallOnPlunger()) then = "plunger";
+      }
+      return { spins, then, endPhase: game.session.getSkillPhase() };
+    }
+
+    // The launches that reach the line before any switch (09-RESEARCH, "1. Launches"). Hold
+    // 51 meets it at x 2.948, 2 mm inside its end, and drops back into the chute from there.
+    it.each([
+      [51, "plunger", "rotating"],
+      [52, "lane", "off"],
+      [53, "lane", "off"],
+      [54, "slingshot", "off"],
+      [55, "slingshot", "off"],
+      [56, "slingshot", "off"],
+    ])("hold %i: the turns pay and leave the shot frozen, then %s", (hold, then, endPhase) => {
+      const run = launch(hold);
+      expect(run.spins.length).toBeGreaterThan(0);
+      expect(run.spins).toEqual(
+        run.spins.map((_, n) => ({ score: SPINNER_POINTS * (n + 1), skillPhase: "frozen" })),
+      );
+      // The first real switch still ends the shot, and a ball that falls back reopens it.
+      expect(run.then).toBe(then);
+      expect(run.endPhase).toBe(endPhase);
+    });
+  },
+);
