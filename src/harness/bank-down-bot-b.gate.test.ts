@@ -9,7 +9,8 @@ import { ALL_DOWN, withTargetsDown } from "./table-variants";
  * that `drain-bot-b` plays with the targets standing. `bank-down-bot-a` plays the other
  * half beside it, and `bank-down-post-b` the ball save.
  *
- * NO LIMIT ON THE SECONDS, on purpose: they only rank tables.
+ * NO LIMIT ON THE SECONDS, on purpose: they only rank tables. But no ball may stay lying
+ * anywhere (R1-IN-14).
  */
 
 const FIRST_SEED = 5000;
@@ -24,4 +25,5 @@ it(`plays ${BALLS} balls from seed ${FIRST_SEED} with all targets down, and prin
     ["balls", "batHits", "flips"],
   );
   expect(r.balls).toBe(BALLS);
+  expect(r.trapped, "balls that stayed lying").toEqual([]);
 });

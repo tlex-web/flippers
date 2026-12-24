@@ -18,7 +18,9 @@ import { ALL_DOWN, withTargetsDown } from "./table-variants";
  * after those of part a, also in a larger run by hand, so no ball is played twice.
  *
  * At least half of the catches must come straight from a bat, and no eject may come back
- * into the cup before a bat touched the ball. 09-16 measured 63% and 0 on this table.
+ * into the cup before a bat touched the ball. 09-16 measured 63% and 0 on this table. No
+ * eject may go straight down the drain (D-17), and no ball may stay lying anywhere
+ * (R1-IN-14). Both were 0 in all four runs when that became a limit.
  *
  * NO LIMIT ON THE SECONDS, on purpose: they only compare tables, and the bot does not aim.
  * To compare cups by hand set `SAUCER_BOT_BALLS`, `_Y`, `_RADIUS`, `_EJECT` and `_JITTER`
@@ -59,12 +61,15 @@ export function saucerGate(part: "a" | "b", bank: "up" | "down"): void {
         returns,
         straightDrains,
         heldSteps,
+        trapped: r.trapped.length,
       },
       ["balls", "batHits", "flips", ...(hasCup ? ["catches", "direct", "heldSteps"] : [])],
     );
     expect(r.balls).toBe(balls);
+    expect(r.trapped, "balls that stayed lying").toEqual([]);
     if (!hasCup) return;
     expect(r.shareDirect).toBeGreaterThanOrEqual(LEAST_DIRECT);
     expect(returns, "ejects that came back before a bat").toBe(0);
+    expect(straightDrains, "ejects that drained before a bat").toBe(0);
   });
 }

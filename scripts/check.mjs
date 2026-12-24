@@ -74,7 +74,8 @@ const GOALS = ["root-share", "cross-shots"];
  * behaves the same in Git Bash and PowerShell. `vitest: true` applies the two
  * extra rules of `vitestProblems`; `activity` names who must report activity, and
  * `goals` which goals must be judged. A name with a `/` is a full label. The gates that are
- * played in parts name each part, so one that is missing is noticed (09-24).
+ * played in parts name each part, so one that is missing is noticed (09-24), and so do the
+ * cases that test a part of Phase 9 (R1-IN-12).
  * `mode` is the Vite mode the tool runs in, which decides the env files it reads.
  * `optional` is the switch that adds the check; `ballRadius` is the ball it plays.
  */
@@ -150,7 +151,11 @@ const CHECKS = {
     activity: [
       "soak",
       "table-soak",
-      "reactive-soak",
+      "reactive-soak/green",
+      "reactive-soak/bank",
+      "reactive-soak/saucer",
+      "drop-bank/flips",
+      "drop-bank/random",
       "flipper-tunnel",
       "stability",
       ...ROOT_SHOT_PARTS,
