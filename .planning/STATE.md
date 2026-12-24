@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-08-PLAN.md
-last_updated: "2026-12-24T06:22:09.418Z"
+stopped_at: Completed 09-09-PLAN.md
+last_updated: "2026-12-24T06:50:58.650Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 3628fbc49067a35ee6186f12737f3afcd33e1653
+state_head: 85605e0833f2329947e99c9f5e2979418ab882d0
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 34
+  completed_plans: 35
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 9 of 25
+Plan: 10 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -190,6 +190,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P06 | 20min | 2 tasks | 16 files |
 | Phase 09 P07 | 28min | 3 tasks | 14 files |
 | Phase 09 P08 | 20min | 2 tasks | 20 files |
+| Phase 09 P09 | 21min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -286,6 +287,10 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: The spinner's bolt follows the rule alone: after a ball-save re-serve it stays on while a turn still pays 1,000 (09-08)
 - [Phase 09]: Under reduced motion the copper edge of a spinning plate gives way to the teal one by the bolt's level (09-08)
 - [Phase 09]: Turns paid in one step each push their own spin cue; the cap of 2 voices keeps them no louder than one bumper hit (09-08)
+- [Phase 09]: 09-09: Drop targets are switched by collision filter in PlanckWorld.setElementEnabled(); with setSensor(true) a sleeping ball stays in the air for 200 steps
+- [Phase 09]: 09-09: A sweep of three is worth 10,000 in all: the second drop pays 5,000, the third the other 5,000
+- [Phase 09]: 09-09: Each hit keeps the number of its shot, so a bat touch between two hits of one step parts them although drops run in ascending id
+- [Phase 09]: 09-09: Two targets touched in one step both fall only when both are real hits (normal up at most 0.3); all 4 such cases of 865 real flips dropped both
 
 ### Pending Todos
 
@@ -338,8 +343,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T06:22:07.492Z
-Stopped at: Completed 09-08-PLAN.md
+Last session: 2026-12-24T06:50:57.821Z
+Stopped at: Completed 09-09-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
