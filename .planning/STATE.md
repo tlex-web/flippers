@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 09
 current_phase_name: New Targets
 status: executing
-stopped_at: Completed 09-19-PLAN.md
-last_updated: "2026-12-24T14:56:52.255Z"
+stopped_at: Completed 09-20-PLAN.md
+last_updated: "2026-12-24T16:32:53.557Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 09 execution started
-state_head: 28cf259ccec520ef11f3674f37a9b88193d32a0f
+state_head: f045663a8683b88e62696d238722e3b4c06bbc2e
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 51
-  completed_plans: 45
+  completed_plans: 46
   percent: 33
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 09 (New Targets) — EXECUTING
-Plan: 20 of 25
+Plan: 21 of 25
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 09 execution started
 
@@ -201,6 +201,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 09 P17 | 14min | 2 tasks | 9 files |
 | Phase 09 P18 | 62min | 3 tasks | 10 files |
 | Phase 09 P19 | 40min | 2 tasks | 34 files |
+| Phase 09 P20 | 95min | 2 tasks | 26 files |
 
 ## Accumulated Context
 
@@ -329,6 +330,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-18: a gate setting from the shell that cannot be read throws, and the gates name the cup they played in their activity line
 - [Phase 09]: The saucer's hole is drawn once more over the glow of its ring, so the gap around a held ball stays dark (09-19)
 - [Phase 09]: The saucer is drawn in multiples of the ball's radius, not of the capture radius; about a third of the balls that cross the drawn hole are not caught (09-19)
+- [Phase 09]: 09-20: the cabinet's flash is baked at resize and no longer stroked in the frame, because it was the dearest mark of a frame (about 2 ms at pixel ratio 2)
+- [Phase 09]: 09-20: the saucer's warning has an attack of 0.12 s instead of 0.25 s, so it is at most 12 dB below its peak from 0.1 s on; the user judges it by ear in 09-21
+- [Phase 09]: 09-20: the limit of 6.9 ms at the 99th percentile is met at pixel ratio 1 (6.4 ms) and missed at 2 (8.0 ms), by the approved build as well (7.9 ms); the limit was not changed, the user judges 60 and 144 Hz in 09-25
 
 ### Pending Todos
 
@@ -381,8 +385,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T14:56:51.394Z
-Stopped at: Completed 09-19-PLAN.md
+Last session: 2026-12-24T16:32:52.007Z
+Stopped at: Completed 09-20-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
