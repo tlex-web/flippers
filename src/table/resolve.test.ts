@@ -474,7 +474,7 @@ describe("resolve() — rejection (throws naming the element id)", () => {
   });
 });
 
-describe("resolve() — the kinds of Phase 9 say what is wrong (09-05)", () => {
+describe("resolve(): the kinds of Phase 9 say what is wrong (09-05)", () => {
   it.each([
     ["solid", { ...SPINNER, sensor: false }, /must be a sensor/],
     ["three points", { ...SPINNER, path: [...SPINNER.path, { x: 3.1, y: 1.6 }] }, /two points/],
