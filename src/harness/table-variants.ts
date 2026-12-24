@@ -34,6 +34,39 @@ export function approvedPlus(kinds: readonly ElementSpec["kind"][]): TableSpec {
   return TABLE_SPEC.filter((el) => approved.has(el.id) || kinds.includes(el.kind));
 }
 
+/**
+ * The eight states of the drop bank, each as the ids of the targets that are down, from all
+ * standing to all down (09-13, D-29).
+ */
+export const TARGET_STATES: readonly (readonly number[])[] = [
+  [],
+  [720],
+  [721],
+  [720, 721],
+  [722],
+  [720, 722],
+  [721, 722],
+  [720, 721, 722],
+];
+
+/** The name of a state in test titles and activity lines: `up`, `720-722-down`. */
+export function stateName(down: readonly number[]): string {
+  return down.length === 0 ? "up" : `${down.join("-")}-down`;
+}
+
+/**
+ * `table` with these drop targets down. A probe that builds its own world has no rules to
+ * drop one, and a fallen target is no obstacle, so it is left out. Throws on any other id.
+ */
+export function withTargetsDown(ids: readonly number[], table: TableSpec = TABLE_SPEC): TableSpec {
+  for (const id of ids) {
+    if (!table.some((el) => el.id === id && el.kind === "target")) {
+      throw new Error(`table-variants: ${id} is no drop target of the table`);
+    }
+  }
+  return withoutElements(table, ids);
+}
+
 /** Whether a ball bounces off it. A mount is no wall: its bat is built apart from it. */
 const isSolid = (el: ElementSpec): boolean =>
   el.kind !== "flipper" && !("sensor" in el && el.sensor === true);

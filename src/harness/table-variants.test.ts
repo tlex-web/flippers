@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { TABLE_SPEC, TARGET_ELEMENTS, V11_TABLE_SPEC, type ElementSpec } from "../table/spec";
-import { approvedPlus, withoutElements, withoutNewSolids } from "./table-variants";
+import {
+  approvedPlus,
+  stateName,
+  TARGET_STATES,
+  withoutElements,
+  withoutNewSolids,
+  withTargetsDown,
+} from "./table-variants";
 
 /** The table variants of the replays, and how the shipped table is put together (09 D-27). */
 
@@ -78,5 +85,42 @@ describe("withoutNewSolids", () => {
 
   it("takes the shipped table by default", () => {
     expect(withoutNewSolids()).toEqual(withoutNewSolids(TABLE_SPEC));
+  });
+});
+
+describe("the states of the drop bank (09-13, D-29)", () => {
+  it("are the eight ways three targets can stand or lie, none twice", () => {
+    expect(TARGET_STATES).toHaveLength(8);
+    expect(new Set(TARGET_STATES.map((down) => down.join())).size).toBe(8);
+    for (const down of TARGET_STATES) {
+      expect(new Set(down).size, stateName(down)).toBe(down.length);
+      for (const id of down) expect([720, 721, 722]).toContain(id);
+    }
+    expect(TARGET_STATES[0]).toEqual([]);
+  });
+
+  it("have names without spaces, for the activity lines", () => {
+    expect(TARGET_STATES.map(stateName)).toEqual([
+      "up",
+      "720-down",
+      "721-down",
+      "720-721-down",
+      "722-down",
+      "720-722-down",
+      "721-722-down",
+      "720-721-722-down",
+    ]);
+  });
+
+  it("leave out just the fallen targets", () => {
+    for (const down of TARGET_STATES) {
+      const left = ids(TABLE_SPEC).filter((id) => !down.includes(id));
+      expect(ids(withTargetsDown(down)), stateName(down)).toEqual(left);
+    }
+  });
+
+  it("refuse an element that is no drop target", () => {
+    expect(() => withTargetsDown([720, 160])).toThrow(/160 is no drop target/);
+    expect(() => withTargetsDown([720], V11_TABLE_SPEC)).toThrow(/720 is no drop target/);
   });
 });

@@ -14,12 +14,14 @@ import {
   segToSegDist,
 } from "./table-gaps";
 import type { BatPose, GapRow, RestPoint } from "./table-gaps";
+import { stateName, TARGET_STATES, withTargetsDown } from "./table-variants";
 import { withV1LowerTable, withV1Slings } from "./v1-layout";
 
 /**
  * GAPS AND RESTING SPOTS of the whole table (08-05, BALL-05). No gap may be one
  * a ball can wedge in, and no place may hold a ball, with the bats at rest,
- * raised and overshooting.
+ * raised and overshooting. The same holds with any of the three drop targets down
+ * (09-13, D-29): a target that falls can open a gap as well as close one.
  *
  * Teeth: the v1.0 hinge, with a 0.12, 0.10 and 0.09 m ball, must be reported.
  * Every known resting spot of v1.0 is that pocket (07 RS-01 to RS-04), and the
@@ -89,10 +91,12 @@ function twoWalls(gap: number, x = 0): TableSpec {
 }
 
 describe("the shipped table", () => {
-  it("has no gap a ball can wedge in, and no place where a ball stays", () => {
-    const runs = judge("table", TABLE_SPEC, BALL_RADIUS_M);
+  const states = TARGET_STATES.map((down) => ({ name: stateName(down), down }));
+
+  it.each(states)("$name: no gap a ball can wedge in, and no place where a ball stays", (state) => {
+    const runs = judge(`table ${state.name}`, withTargetsDown(state.down), BALL_RADIUS_M);
     reportActivity(
-      "table-gaps/table",
+      `table-gaps/table-${state.name}`,
       {
         pairs: sum(runs, (run) => run.gaps.length),
         rests: sum(runs, (run) => run.rests.length),
@@ -106,6 +110,25 @@ describe("the shipped table", () => {
       expect(failing, `forbidden gaps, bats ${run.pose}`).toEqual([]);
       expect(run.unexpected.map(describeRest), `resting spots, bats ${run.pose}`).toEqual([]);
     }
+  });
+
+  it("control: a guide that ends 0.02 m lower leaves a forbidden gap above the second target", () => {
+    const table = withTargetsDown([720]).map((el) =>
+      el.id === 160 && el.kind === "wall" && "path" in el
+        ? { ...el, path: el.path.map((p) => ("y" in p ? { ...p, y: p.y + 0.02 } : p)) }
+        : el,
+    );
+    const runs = judge("guide to 2.17", table, 0.1);
+    for (const { pose, forbidden } of runs) {
+      expect(forbidden.map(pair), `bats ${pose}`).toEqual(["160-721"]);
+      expect(forbidden[0]?.gap).toBeCloseTo(0.24, 9);
+    }
+    reportActivity(
+      "table-gaps/low-guide",
+      { forbidden: sum(runs, (run) => run.forbidden.length) },
+      ["forbidden"],
+      { ballRadius: 0.1 },
+    );
   });
 });
 

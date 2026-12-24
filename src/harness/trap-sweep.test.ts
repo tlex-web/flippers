@@ -6,15 +6,17 @@ import { CHUTE_X, OPEN_FIELD_REGION, TABLE_SPEC } from "../table/spec";
 import { reportActivity } from "./activity";
 import { trapSweep } from "./trap-sweep";
 import type { TrapSweepResult, TrapSweepSetup } from "./trap-sweep";
+import { stateName, TARGET_STATES, withTargetsDown } from "./table-variants";
 import { withV1LowerTable } from "./v1-layout";
 
-// 1,350 balls, most of them followed for a few seconds and some for 40 s.
+// 2,400 balls, most of them followed for a few seconds and some for 40 s.
 vi.setConfig({ testTimeout: 60_000 });
 
 /**
  * NO TRAPS (08-08, BALL-05): balls dropped on idle bats all over the table must
  * drain. At most 6 of 150 may still be in play after 40 s, for each seed. Any
- * change of the geometry has to pass this again.
+ * change of the geometry has to pass this again. With targets of the drop bank down one
+ * seed over the whole playfield is swept for each of the seven states (09-13, D-29).
  *
  * Teeth: the v1.0 hinge with the same ball must fail for every seed, with the
  * balls lying beside the hinges. Its kicks are off, because a sling can kick a
@@ -57,12 +59,16 @@ describe("the shipped table", () => {
   const cases = [
     { name: "field", region: OPEN_FIELD_REGION },
     { name: "whole", region: WHOLE_PLAYFIELD },
-  ].flatMap((area) => SEEDS.map((seed) => ({ ...area, seed })));
+  ].flatMap((area) => SEEDS.map((seed) => ({ ...area, seed, down: [] as readonly number[] })));
+  for (const down of TARGET_STATES) {
+    if (down.length === 0) continue;
+    cases.push({ name: stateName(down), region: WHOLE_PLAYFIELD, seed: 1, down });
+  }
 
   it.each(cases)("$name, seed $seed: at most 6 of 150 balls stay in play", (run) => {
-    const { name, region, seed } = run;
+    const { name, region, seed, down } = run;
     const r = trapSweep({
-      table: TABLE_SPEC,
+      table: withTargetsDown(down),
       ballRadius: BALL_RADIUS_M,
       seed,
       drops: DROPS,
