@@ -238,14 +238,23 @@ describe("composeGame: the bus and the world", () => {
 
 /**
  * R1-IN-01: hooks around the session that forget a held ball do not compile. With them the
- * session took the ball in the cup for one in play, and the ball search kicked it.
+ * session took the ball in the cup for one in play, and the ball search kicked it. Each hook
+ * has a line of its own, so that one of them cannot become optional alone (R2-IN-02): without
+ * `onRelease` the session would hold the ball for good.
  */
-// @ts-expect-error: `onHold` and `onRelease` are missing
-const forgetful: ComposeOptions["hooksFor"] = (session) => ({
+// @ts-expect-error: `onHold` is missing
+const forgetsHold: ComposeOptions["hooksFor"] = (session) => ({
   onSwitch: (kind, id, bank) => session.onSwitch(kind, id, bank),
   trySave: (ballId) => session.trySave(ballId),
+  onRelease: (ballId) => session.onRelease(ballId),
 });
-void forgetful;
+// @ts-expect-error: `onRelease` is missing
+const forgetsRelease: ComposeOptions["hooksFor"] = (session) => ({
+  onSwitch: (kind, id, bank) => session.onSwitch(kind, id, bank),
+  trySave: (ballId) => session.trySave(ballId),
+  onHold: (ballId) => session.onHold(ballId),
+});
+void [forgetsHold, forgetsRelease];
 
 describe("composeGame: the targets", () => {
   it("pays the turns of a ball that crosses the spinner, then tells the hooks and the feedback", () => {
