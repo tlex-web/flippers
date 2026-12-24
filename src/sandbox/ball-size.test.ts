@@ -1,7 +1,7 @@
 /**
  * One ball played headless at the configured radius (plan 07-08): it is served
  * and rests on the plunger, a full plunge takes it out of the chute, and it
- * drains. `npm run check -- --sizes` runs this file once per candidate size with
+ * drains. A ball that falls back into the chute is launched again, as a player would. `npm run check -- --sizes` runs this file once per candidate size with
  * `VITE_BALL_RADIUS_M` set; the ordinary suite runs it at the default size.
  *
  * It asserts limits, not exact steps, so a small shift in the physics does not
@@ -134,6 +134,9 @@ it(`serves, launches and drains a ${BALL_RADIUS_M} m ball`, () => {
   // Parts 2 and 3 share this loop. Step 1 is the first one after the launch.
   let exitStep = 0;
   let drainStep = 0;
+  let relaunches = 0;
+  /** Steps until the plunger is let go again; 0 while nobody holds it. */
+  let holdLeft = 0;
   for (let step = 1; step <= DRAIN_CAP_STEPS && drainStep === 0; step++) {
     const phase = step % FLIP_EVERY_STEPS;
     if (phase === 0) {
@@ -151,6 +154,13 @@ it(`serves, launches and drains a ${BALL_RADIUS_M} m ball`, () => {
     const b = g.ball(ballId);
     if (exitStep === 0 && b.x + b.radius < CHUTE_X) exitStep = step;
     if (exitStep === 0 && step >= EXIT_CAP_STEPS) break;
+    if (holdLeft > 0) {
+      if (--holdLeft === 0) g.plungerInput.handleKeyUp(key("Space"));
+    } else if (exitStep > 0 && isRestingInZone(b, PLUNGER_ZONE)) {
+      g.plungerInput.handleKeyDown(key("Space"));
+      holdLeft = HOLD_STEPS;
+      relaunches++;
+    }
   }
   expect(
     exitStep,
@@ -169,8 +179,9 @@ it(`serves, launches and drains a ${BALL_RADIUS_M} m ball`, () => {
       drainStep,
       contacts: (g.contacts.get(ballId) ?? 0) - contactsBefore,
       flips: g.flips() - flipsBefore,
+      relaunches,
     },
-    // The three steps are printed only: the asserts above already need them.
+    // The three steps and the relaunches are printed only: the asserts above already need them.
     ["contacts", "flips"],
   );
 });

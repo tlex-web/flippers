@@ -1088,7 +1088,7 @@ describe("the spinner's bolt: its light (09-08, COMBO-01, 09-UI-SPEC acceptance 
   function overRules() {
     const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
     const targets = new TableTargets(
-      { getElements: () => elements, getBalls: () => [] },
+      { getElements: () => elements, getBalls: () => [], setElementEnabled: () => {} },
       null,
       { isLive: () => true, award: () => {} },
       { onSwitch: () => {}, trySave: () => false },

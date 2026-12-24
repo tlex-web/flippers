@@ -390,13 +390,42 @@ describe("TABLE_SPEC layout", () => {
       expect(ORBIT_Y).toBeLessThan(lane.maxY);
     }
 
+    // Phase 9: three drop targets on the left wall, solid and open paths, because a second
+    // closed wall would break the gap table (D-01).
+    expect(
+      ofKind("target").map(({ id, sensor, loop, vertices }) => ({ id, sensor, loop, vertices })),
+    ).toEqual(
+      [2.18, 2.41, 2.64].map((a, i) => ({
+        id: 720 + i,
+        sensor: false,
+        loop: false,
+        vertices: [
+          { x: 0, y: a },
+          { x: 0.07, y: expect.closeTo(a + 0.02, 9) as number },
+          { x: 0.07, y: expect.closeTo(a + 0.18, 9) as number },
+          { x: 0, y: expect.closeTo(a + 0.2, 9) as number },
+        ],
+      })),
+    );
+    // The guide above them is an open wall too.
+    const guide = elements.find((el) => el.id === 160);
+    expect(guide).toMatchObject({ kind: "wall", sensor: false, loop: false });
+    expect(guide?.vertices).toEqual([
+      { x: 0, y: 1.8167 },
+      { x: 0.07, y: 2.15 },
+      { x: 0, y: 2.15 },
+    ]);
+
     const ids = elements.map((el) => el.id);
     expect(new Set(ids).size).toBe(ids.length);
 
     const boundary = world.getBoundarySegments();
     for (const el of elements) {
-      if (!el.sensor) continue;
-      for (const seg of el.segments) expect(boundary.includes(seg)).toBe(false);
+      if (el.sensor) {
+        for (const seg of el.segments) expect(boundary.includes(seg)).toBe(false);
+      } else if (el.kind === "target") {
+        for (const seg of el.segments) expect(boundary.includes(seg)).toBe(true);
+      }
     }
   });
 

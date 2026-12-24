@@ -553,7 +553,7 @@ const LEFT_DRAIN_END: Vec2 = { x: LOWER.drainX, y: DRAIN_Y };
 /**
  * Space kept free for the targets of Phase 9 (08-09). Plain data and no part of
  * TABLE_SPEC; the parts themselves are in TARGET_ELEMENTS. pads.test.ts checks that no
- * solid of the table lies in it, and that flips from the bats reach every part of it.
+ * other solid of the table lies in it, and that flips from the bats reach every part of it.
  *
  * The place of the saucer is our default. 08-11 asked the user about it and got no
  * comment.
@@ -741,8 +741,8 @@ function dropTarget(n: number): ElementSpec {
 
 /**
  * The drop bank on the left wall (09 D-01): the guide, a wall that always stays up, and
- * the three targets below it, top one first. Not on the shipped table yet: 09-11 puts it
- * into TARGET_ELEMENTS, with the test that guards the guide.
+ * the three targets below it, top one first. After any change to the guide or the depth of a
+ * target run plunge-guide.test.ts: a wall that looks as good can lose every full plunge.
  */
 export const DROP_BANK_ELEMENTS: readonly ElementSpec[] = [
   {
@@ -761,6 +761,7 @@ export const DROP_BANK_ELEMENTS: readonly ElementSpec[] = [
 
 /** The parts Phase 9 adds to the approved table. */
 export const TARGET_ELEMENTS: readonly ElementSpec[] = [
+  ...DROP_BANK_ELEMENTS,
   // The spinner across the right orbit lane (D-07).
   {
     id: 730,
@@ -798,8 +799,8 @@ export const TARGET_ELEMENTS: readonly ElementSpec[] = [
  * in a classic inverted-V whose droop-limit tip gap is 1.7 ball widths. Right-hand
  * elements are derived from their left twins with `mirrorX` / `mirrorPath`. Ids:
  * 0/1 flipper mounts, 1xx static walls, 2xx bumpers, 3xx slingshots, 4xx rollover
- * sensors, 5xx lane sensors, 600 drain, 610 the ball save's bar (a sensor), 730 the
- * spinner and 740/741 the orbit lines (no bodies).
+ * sensors, 5xx lane sensors, 600 drain, 610 the ball save's bar (a sensor), 720 to 722 the
+ * drop targets, 730 the spinner and 740/741 the orbit lines (no bodies).
  *
  * Wedge rule: a gap between one ball width and one ball width + 0.05 m can catch
  * a ball. A closed gap is not safe either, because a ball can lie on top of it. So

@@ -70,12 +70,8 @@ import type { RuleHooks, RulesGate, SwitchKind } from "./reactive-elements";
 import { Spinner } from "./spinner";
 import { BANK_CLEARANCE_M, ORBIT_POINTS, SPINNER_LIT_POINTS, SPINNER_POINTS } from "./tuning";
 
-/**
- * The world slice these rules need. `setElementEnabled` may be missing only while the
- * table has no drop target: with one, the constructor throws.
- */
-export type TargetsWorld = Pick<PhysicsWorld, "getElements" | "getBalls"> &
-  Partial<Pick<PhysicsWorld, "setElementEnabled">>;
+/** The world slice these rules need. */
+export type TargetsWorld = Pick<PhysicsWorld, "getElements" | "getBalls" | "setElementEnabled">;
 
 /**
  * Where scored hits of the new parts are reported for presentation, after the award and
@@ -206,9 +202,6 @@ export class TableTargets implements SessionTargets {
           this.bankBox.maxY = Math.max(this.bankBox.maxY, v.y);
         }
       }
-    }
-    if (this.targets.length > 0 && !world.setElementEnabled) {
-      throw new Error("the table has drop targets, but its world cannot switch them");
     }
     this.targets.sort((a, b) => a.id - b.id);
     this.bank = new DropBank(this.targets.length);
@@ -359,7 +352,7 @@ export class TableTargets implements SessionTargets {
       const target = this.targets[i];
       if (!target || target.solid === this.bank.isUp(i)) continue;
       target.solid = !target.solid;
-      this.world.setElementEnabled?.(target.id, target.solid);
+      this.world.setElementEnabled(target.id, target.solid);
     }
   }
 

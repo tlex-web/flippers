@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import { isRestingInZone, type PlungerController } from "../control/plunger-controller";
 import type { GameSession } from "../game/game-session";
-import type { ReactiveElements, RuleHooks } from "../game/reactive-elements";
+import type { ReactiveElements, RuleHooks, SwitchKind } from "../game/reactive-elements";
 import type { TableTargets } from "../game/table-targets";
 import {
   PLUNGER_HINT_SETTLE_STEPS,
@@ -27,7 +27,7 @@ import {
   ballMass,
 } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { BallState, CollisionEvent } from "../physics/types";
+import type { BallState } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
 import { CHUTE_X, PLUNGER_ZONE, TABLE_SPEC, V11_TABLE_SPEC, type TableSpec } from "../table/spec";
 
@@ -78,8 +78,8 @@ const FRAME_60_HZ = 1000 / 60;
 const FRAME_120_HZ = 1000 / 120;
 const FRAME_144_HZ = 1000 / 144;
 
-/** The scoring-switch kinds the skill shot resolves on. */
-const SWITCH_KINDS = new Set(["rollover", "lane", "bumper", "slingshot"]);
+/** The switches the skill shot does not see (09 D-12). */
+const UNSEEN_KINDS: ReadonlySet<SwitchKind> = new Set<SwitchKind>(["spinner", "orbit"]);
 
 function key(code: string): KeyEventLike {
   return { code, repeat: false, preventDefault: () => {} };
@@ -103,7 +103,11 @@ interface Game {
   readonly gameInput: GameInput;
   /** Called at the top of every fixed step with its 0-based index, before the step body. */
   preStep: ((stepIndex: number) => void) | null;
-  /** First scoring switch seen on the bus since `watchSwitches()`, or null. */
+  /**
+   * First scoring switch since `watchSwitches()`, or null. A switch is what the rules call
+   * `onSwitch` for, not a contact: a full plunge brushes the sling too softly to score, and
+   * that decides nothing (09-11).
+   */
   firstSwitch(): SwitchHit | null;
   /** Start recording the first scoring switch from now on. */
   watchSwitches(): void;
@@ -122,26 +126,28 @@ interface GameSetup {
 /** The game of `main.ts` (`composeGame`), with a hook before each step and a switch watch. */
 function makeGame({ table = TABLE_SPEC, hooksFor }: GameSetup = {}): Game {
   const world = new PlanckWorld({ table });
+  let watching = false;
+  let first: SwitchHit | null = null;
 
   const input = new FlipperInput();
   const plungerInput = new PlungerInput();
   const gameInput = new GameInput();
-  const { plunger, router, session, reactive, targets, beforeStep, afterStep } = composeGame(
-    world,
-    {
-      isHeld: (side) => input.isHeld(side),
-      ...(hooksFor && { hooksFor }),
+  const { plunger, session, reactive, targets, beforeStep, afterStep } = composeGame(world, {
+    isHeld: (side) => input.isHeld(side),
+    hooksFor: (theSession) => {
+      const hooks = hooksFor?.(theSession) ?? theSession;
+      return {
+        onSwitch: (kind, id, bank) => {
+          if (watching && first === null && !UNSEEN_KINDS.has(kind))
+            first = { kind, elementId: id };
+          hooks.onSwitch(kind, id, bank);
+        },
+        trySave: (via) => hooks.trySave(via),
+      };
     },
-  );
+  });
 
   const loop = new FixedStepLoop(world);
-
-  let watching = false;
-  let first: SwitchHit | null = null;
-  router.register((e: CollisionEvent) => {
-    if (!watching || first !== null) return;
-    if (SWITCH_KINDS.has(e.elementKind)) first = { kind: e.elementKind, elementId: e.elementId };
-  });
 
   let stepIndex = 0;
   function onFixedStep(): void {

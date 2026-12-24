@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { BALL_RADIUS_M } from "../physics/constants";
 import type { Segment, Vec2 } from "../physics/types";
-import { resolve } from "../table/resolve";
+import { resolve, type ResolvedElement } from "../table/resolve";
 import { CHUTE_X, RESERVED_SPACE, TABLE_SPEC } from "../table/spec";
 import type { ElementSpec, TableSpec } from "../table/spec";
 import { reportActivity } from "./activity";
@@ -14,9 +14,9 @@ import { trapSweep } from "./trap-sweep";
 vi.setConfig({ testTimeout: 60_000 });
 
 /**
- * SPACE FOR PHASE 9 (08-09): the places named in `RESERVED_SPACE` must be empty,
- * and a ball must get there from the bats. Otherwise the drop bank, the saucer,
- * the spinner and the orbit sensors have to move the walls again.
+ * SPACE FOR PHASE 9 (08-09): the places named in `RESERVED_SPACE` hold only the parts
+ * they were kept for, and a ball gets there from the bats. The drop bank and its guide
+ * stand since 09-11; the spinner and the orbit lines are no solids.
  */
 
 const { dropBank, saucer, leftOrbit, rightOrbit, spinnerY } = RESERVED_SPACE;
@@ -39,6 +39,17 @@ const MAX_CABINET_DEPTH_M = 0.03;
 /** Least distance from the saucer's center to anything solid (meters). */
 const SAUCER_CLEARANCE_M = 0.8;
 const ROUNDING_M = 1e-9;
+
+/** The three targets of the drop bank, and the guide wall above them (09 D-01). */
+const TARGET_IDS: readonly number[] = [720, 721, 722];
+const GUIDE_ID = 160;
+/** The solids that belong in a pad, as `intruders` names them. */
+const RESERVED_FOR: readonly string[] = [
+  ...TARGET_IDS.map((id) => `dropBank: ${id}`),
+  `leftOrbit: ${GUIDE_ID}`,
+];
+/** How far the guide may reach into the left orbit lane (meters, 09 D-01). */
+const MAX_GUIDE_DEPTH_M = 0.02;
 
 /** Distance (meters) from a point inside `area` to each edge. Below 0 beyond that edge. */
 function edgeDistances(p: Vec2, { minX, maxX, minY, maxY }: Area): number[] {
@@ -92,17 +103,20 @@ function nearestToSaucer(table: TableSpec): { id: number; distance: number } {
   return { id: row.a, distance: row.gap + saucer.radius };
 }
 
+/** How deep (meters) a solid reaches into `area`; 0 or less when it does not. */
+const depthOf = ({ circle, segments }: ResolvedElement, area: Area): number =>
+  circle
+    ? circleDepth(circle.center, circle.radius, area)
+    : Math.max(...segments.map((s) => wallDepth(s, area)));
+
 /** One entry `pad: element id` for every solid that lies in a pad. */
 function intruders(table: TableSpec): string[] {
   const found: string[] = [];
   const solids = resolve(table).filter((el) => !el.sensor && !el.mount);
   for (const [pad, area] of Object.entries(AREAS)) {
     for (const el of solids) {
-      const depth = el.circle
-        ? circleDepth(el.circle.center, el.circle.radius, area)
-        : Math.max(...el.segments.map((s) => wallDepth(s, area)));
       const allowed = el.id === CABINET_ID ? MAX_CABINET_DEPTH_M : ROUNDING_M;
-      if (depth > allowed) found.push(`${pad}: ${el.id}`);
+      if (depthOf(el, area) > allowed) found.push(`${pad}: ${el.id}`);
     }
   }
   const near = nearestToSaucer(table);
@@ -113,8 +127,8 @@ function intruders(table: TableSpec): string[] {
 /** A solid wall through the given points. */
 const wall = (id: number, ...path: Vec2[]): ElementSpec => ({ id, kind: "wall", path });
 
-describe("the reserved space is empty", () => {
-  it("holds no solid of the table, and nothing solid is within 0.8 m of the saucer", () => {
+describe("the reserved space holds what it was kept for", () => {
+  it("holds the bank and a sliver of its guide, and nothing solid is within 0.8 m of the saucer", () => {
     const found = intruders(TABLE_SPEC);
     const near = nearestToSaucer(TABLE_SPEC);
     console.info(
@@ -125,11 +139,16 @@ describe("the reserved space is empty", () => {
       {
         pads: Object.keys(AREAS).length + 1,
         solids: resolve(TABLE_SPEC).filter((el) => !el.sensor).length,
-        intruders: found.length,
+        inPads: found.length,
       },
-      ["pads", "solids"],
+      ["pads", "solids", "inPads"],
     );
-    expect(found).toEqual([]);
+    expect(found).toEqual(RESERVED_FOR);
+    const guide = resolve(TABLE_SPEC).find((el) => el.id === GUIDE_ID);
+    if (!guide) throw new Error(`the table has no guide ${GUIDE_ID}`);
+    const depth = depthOf(guide, leftOrbit);
+    console.info(`[pads] the guide reaches ${depth.toFixed(4)} m into the left orbit lane`);
+    expect(depth).toBeLessThanOrEqual(MAX_GUIDE_DEPTH_M);
     expect(near.distance).toBeGreaterThanOrEqual(SAUCER_CLEARANCE_M);
     expect(spinnerY).toBeGreaterThan(rightOrbit.minY);
     expect(spinnerY).toBeLessThan(rightOrbit.maxY);
@@ -141,26 +160,14 @@ describe("the reserved space is empty", () => {
     ["leftOrbit", { x: 0.0, y: 1.7 }, { x: 0.7, y: 1.5 }],
     ["rightOrbit", { x: 2.2, y: 1.7 }, { x: 2.9, y: 1.5 }],
   ])("RED control: a wall across %s is found", (pad, a, b) => {
-    expect(intruders([...TABLE_SPEC, wall(700, a, b)])).toEqual([`${pad}: 700`]);
+    const found = intruders([...TABLE_SPEC, wall(700, a, b)]);
+    expect(found.filter((entry) => !RESERVED_FOR.includes(entry))).toEqual([`${pad}: 700`]);
   });
 });
 
 /* ------------------------------------------------------------------------- *
  * Reached
  * ------------------------------------------------------------------------- */
-
-const BANK_ID = 700;
-/** The table with a solid block where the drop bank goes. */
-const WITH_BANK: TableSpec = [
-  ...TABLE_SPEC,
-  wall(
-    BANK_ID,
-    { x: dropBank.minX, y: dropBank.minY },
-    { x: dropBank.maxX, y: dropBank.minY + 0.02 },
-    { x: dropBank.maxX, y: dropBank.maxY - 0.02 },
-    { x: dropBank.minX, y: dropBank.maxY },
-  ),
-];
 
 /** Longest flight (steps, 2.5 s). */
 const FLIGHT_STEPS = 300;
@@ -182,8 +189,8 @@ const isIn = (p: Vec2, area: Area): boolean => Math.min(...edgeDistances(p, area
 
 /**
  * Flip bat `id` once from every place and roll, and follow each ball until it hits
- * its first solid or starts to fall. The bank is reached when it is that first
- * solid, the saucer when the ball's center passes over its disc, and an orbit lane
+ * its first solid or starts to fall. The bank is reached when one of its targets is
+ * that first solid, the saucer when the ball's center passes over its disc, and an orbit lane
  * when the ball's center enters it.
  *
  * A ball that would start inside a wall is left out: at the root of the bat there is
@@ -208,13 +215,15 @@ function reachOf(id: 0 | 1): Reach {
       let firstSolid: number | null = null;
       const over = { saucer: false, leftOrbit: false, rightOrbit: false, highInLane: false };
       const flight = aimedFlip({
-        table: WITH_BANK,
+        table: TABLE_SPEC,
         bat: id,
         place,
         roll,
         maxSteps: FLIGHT_STEPS,
         onEvent: (e, { away }) => {
-          const isSolid = ["wall", "chute", "bumper", "slingshot"].includes(e.elementKind);
+          const isSolid = ["wall", "chute", "bumper", "slingshot", "target"].includes(
+            e.elementKind,
+          );
           if (away && firstSolid === null && isSolid) firstSolid = e.elementId;
         },
         onStep: ({ ball, away }) => {
@@ -234,7 +243,7 @@ function reachOf(id: 0 | 1): Reach {
         continue;
       }
       if (flight.away) reach.flights++;
-      if (firstSolid === BANK_ID) reach.dropBank++;
+      if (firstSolid !== null && TARGET_IDS.includes(firstSolid)) reach.dropBank++;
       for (const pad of ["saucer", "leftOrbit", "rightOrbit", "highInLane"] as const) {
         if (over[pad]) reach[pad]++;
       }
@@ -282,24 +291,32 @@ describe("flips reach the reserved space", () => {
   });
 });
 
-describe("a solid bank", () => {
+/** The new solids: every gap and resting spot at one of them is judged by its id. */
+const NEW_SOLIDS: readonly number[] = [GUIDE_ID, ...TARGET_IDS];
+
+describe("the standing bank and its guide", () => {
   const DROPS = 150;
   const MAX_STUCK = 6;
 
   it("leaves no gap a ball can wedge in, holds no ball, and traps none", () => {
     for (const pose of BAT_POSES) {
       const setup = { pose, ballRadius: BALL_RADIUS_M };
-      const forbidden = gapTable(WITH_BANK, setup).filter((row) => row.cls === "forbidden");
+      const gaps = gapTable(TABLE_SPEC, setup);
+      // Not empty: each new solid is in the gap table.
+      for (const id of NEW_SOLIDS) {
+        expect(gaps.some((row) => row.a === id || row.b === id)).toBe(true);
+      }
+      const forbidden = gaps.filter((row) => row.cls === "forbidden");
       expect(forbidden, `forbidden gaps, bats ${pose}`).toEqual([]);
-      const held = restPoints(WITH_BANK, setup).filter(
-        (p) => (p.a === BANK_ID || p.b === BANK_ID) && !isAllowedRest(p, pose),
+      const held = restPoints(TABLE_SPEC, setup).filter(
+        (p) => (NEW_SOLIDS.includes(p.a) || NEW_SOLIDS.includes(p.b)) && !isAllowedRest(p, pose),
       );
-      expect(held, `resting spots on the bank, bats ${pose}`).toEqual([]);
+      expect(held, `resting spots on bank or guide, bats ${pose}`).toEqual([]);
     }
 
     const seed = 1;
     const r = trapSweep({
-      table: WITH_BANK,
+      table: TABLE_SPEC,
       ballRadius: BALL_RADIUS_M,
       seed,
       drops: DROPS,

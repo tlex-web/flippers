@@ -26,7 +26,7 @@ vi.setConfig({ testTimeout: 60_000 });
  * ORBIT SHOTS (09-07, ORB-01, D-11): on the shipped table each bat must score on the far
  * orbit lane, no flip may pay twice, and no launch may pay before a bat touches the ball.
  *
- * Teeth: launches held 58, 59 and 63 steps go up through a lane off a bumper. The same
+ * Teeth: launches held 58, 59, 63 and 65 steps go up through a lane off a bumper. The same
  * launches with the bumper and sling hits kept from the rule must pay. An empty run fails,
  * because every count that a limit rests on is named as required activity.
  */
@@ -55,7 +55,8 @@ const FLIPS = FLIP_PLACES.length * FLIP_ROLLS.length;
 /**
  * Least number of paid shots of the 144 starts. The research paid 109 of 549 up the right
  * lane and 64 of 549 up the left one (09-RESEARCH, "4. Orbits"), and half of that share is
- * 14.3 and 8.4. Measured here at 0.10 m: 21 and 17. The 0.12 m ball gives 13 and 11, the
+ * 14.3 and 8.4. Measured here at 0.10 m: 21 and 15 (17 before the guide stood in the left
+ * lane, 09-11). Measured without the guide: the 0.12 m ball gives 13 and 11, the
  * 0.09 m ball 19 and 19, and those need half of 13 and 11.
  */
 const LEAST_PAID = IS_SHIPPED_BALL
@@ -177,10 +178,10 @@ const SETTLE_STEPS = 120;
 /** Longest launch (steps, 10 s). It ends before that at the first bat touch or the drain. */
 const LAUNCH_STEPS = 1200;
 /**
- * The holds that go up over an orbit line off a bumper. 09 D-11 also names 65: that ball
- * goes up the left lane too, but turns between y 1.85 and 1.75 and misses the line.
+ * The holds that go up over an orbit line off a bumper, the four of 09 D-11. Until the
+ * guide stood in the left lane (09-11), the ball of hold 65 turned just below its line.
  */
-const UP_OFF_A_BUMPER = [58, 59, 63];
+const UP_OFF_A_BUMPER = [58, 59, 63, 65];
 
 /** What the orbit rule hears of a launch, in order. */
 type Heard = { readonly up: number } | "kick";

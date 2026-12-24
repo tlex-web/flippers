@@ -806,18 +806,6 @@ describe("TableTargets: a hit drops a target (09-09, TARG-01, D-01, D-02)", () =
     const rig = makeRig(WITH_BANK);
     for (const id of [160, 719, 723, NaN]) expect(rig.targets.isTargetUp(id)).toBe(false);
   });
-
-  it("needs a world that can switch its targets", () => {
-    const elements = resolve(WITH_BANK);
-    const build = () =>
-      new TableTargets(
-        { getElements: () => elements, getBalls: () => [] },
-        null,
-        { isLive: () => true, award: () => {} },
-        { onSwitch: () => {}, trySave: () => false },
-      );
-    expect(build).toThrow(/switch/);
-  });
 });
 
 describe("TableTargets: clearing the bank (09-09, TARG-02, D-04, D-05)", () => {
