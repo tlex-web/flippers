@@ -285,9 +285,6 @@ export class GameSession implements RulesGate, RuleHooks {
   /** The balls the session has fed and not yet lost, with their roles (09 D-20). */
   private readonly ledger = new BallLedger();
 
-  /** Id of the active ball seen on the drain sensor this step, or -1. */
-  private drained: BallId = NO_BALL;
-
   /** Fixed steps since construction, advanced only by `tick()`. */
   private step = 0;
 
@@ -453,7 +450,6 @@ export class GameSession implements RulesGate, RuleHooks {
         this.ball = 1;
         this.played = true;
         this.newBest = false;
-        this.drained = NO_BALL;
         this.endGrace();
         this.lastSaveStep = -1;
         this.skill.reset();
@@ -471,15 +467,16 @@ export class GameSession implements RulesGate, RuleHooks {
   /**
    * Call once per fixed step, right after `router.dispatch()`.
    *
-   * A drain recorded while playing with the ball save running, or within the
+   * It works through the drains recorded in this step's batch in ascending ball
+   * id. A drain while playing with the ball save running, or within the
    * kickback grace (from the step a kickback spent the save through the later
    * of `KICKBACK_GRACE_STEPS` after it and the original save window's last
    * step), is a backstop save: the ball is removed and re-served
-   * to the plunger (`reServe()`), costing no ball. Otherwise, a drain recorded in this step's batch (while playing or tilted) removes the
-   * ball and enters `"bonus"`: the counters are snapshotted into the tally (a
-   * tilted ball is a forfeit with zero rows), the tally is timed to end at
-   * `step + bonusDurationSteps(...)`, the skill shot is disarmed and the
-   * flippers go off.
+   * to the plunger (`reServe()`), costing no ball. Any other drain (while playing
+   * or tilted) removes the ball for good.
+   *
+   * When no tracked ball is left the turn is over (`endTurn()`), on the step of the
+   * last drain, and the state is `"bonus"`.
    *
    * While in `"bonus"`, the tally ends at the first service where
    * `step >= bonusEndsAt`, or where a flipper press was latched (not for a
@@ -495,15 +492,30 @@ export class GameSession implements RulesGate, RuleHooks {
       if (this.step >= this.bonusEndsAt || (this.skipRequested && !forfeit)) this.endBonus();
       return;
     }
-    if (this.drained === NO_BALL) return;
-    if (this.state === "playing" && (this.save.canSave() || this.inKickbackGrace())) {
-      this.backstop();
-      return;
+    if (this.ledger.size === 0) return; // game over: no turn to end
+    for (let id = this.ledger.takeDrain(); id !== NO_BALL; id = this.ledger.takeDrain()) {
+      this.drainCount++;
+      this.dropBall(id);
+      if (this.state === "playing" && (this.save.canSave() || this.inKickbackGrace())) {
+        this.backstop();
+      }
     }
-    this.world.removeBall(this.drained);
-    this.ledger.remove(this.drained);
-    this.drained = NO_BALL;
-    this.drainCount++;
+    if (this.ledger.size === 0) this.endTurn();
+  }
+
+  /** Take a ball off the table and out of the ledger. */
+  private dropBall(id: BallId): void {
+    this.world.removeBall(id);
+    this.ledger.remove(id);
+  }
+
+  /**
+   * The last tracked ball is gone: enter `"bonus"`. The counters are snapshotted into the
+   * tally (a tilted ball is a forfeit with zero rows), the tally is timed to end at
+   * `step + bonusDurationSteps(...)`, the save and the skill shot are disarmed and the
+   * flippers go off.
+   */
+  private endTurn(): void {
     this.save.disarm();
     this.endGrace();
     this.lastSaveStep = -1;
@@ -522,7 +534,7 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
-   * The backstop save (D-08): remove the drained ball and re-serve the same
+   * The backstop save (D-08): the drained ball is off the table, so re-serve the same
    * ball to the plunger. Spends the save as a backstop, unless a kickback
    * already spent it within the grace (then it counts once, as the kickback;
    * `lastSaveStep` moves to this step so the HUD's BALL SAVED explains the
@@ -533,10 +545,6 @@ export class GameSession implements RulesGate, RuleHooks {
    * for a grace re-serve that adds no save (06-REVIEW WR-01).
    */
   private backstop(): void {
-    this.world.removeBall(this.drained);
-    this.ledger.remove(this.drained);
-    this.drained = NO_BALL;
-    this.drainCount++;
     this.reserveCount++;
     if (this.inKickbackGrace()) {
       if (this.savedAtStep === this.step) this.lastSaveKind = "backstop";
@@ -737,8 +745,8 @@ export class GameSession implements RulesGate, RuleHooks {
       const sign = b.x < PLAYFIELD_CENTER_X ? 1 : -1;
       const j = BALL_SEARCH_KICK_SPEED * ballMass(b.radius);
       this.world.applyImpulse(this.active, sign * j, 0);
-    } else if (this.drained === NO_BALL) {
-      this.drained = this.active;
+    } else {
+      this.ledger.recordDrain(this.active);
     }
   }
 
@@ -1109,8 +1117,8 @@ export class GameSession implements RulesGate, RuleHooks {
     this.warningUntilStep = 0;
   }
 
-  /** Bus listener, bound once: record the drain, never touch the world here. */
+  /** Bus listener, bound once: record the drain of a tracked ball, never touch the world here. */
   private readonly onEvent = (e: CollisionEvent): void => {
-    if (e.elementKind === "drain" && e.ballId === this.active) this.drained = e.ballId;
+    if (e.elementKind === "drain") this.ledger.recordDrain(e.ballId);
   };
 }
