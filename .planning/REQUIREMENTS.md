@@ -36,7 +36,7 @@ Points, timers and counts marked "about" are starting values to tune by playing.
 ### Missions
 
 - [ ] **MISS-01**: Player can start a mission by shooting the lit saucer, which is lit from the first ball; one mission runs at a time
-- [ ] **MISS-02**: Player can complete four original missions: Stoke the Coils (about 10 bumper hits), Crank the Dynamo (about 20 spins), Clear the Shutters (about 5 drop targets) and Trace the Cable (about 3 orbit shots)
+- [ ] **MISS-02**: Player can complete four original missions: Stoke the Coils (about 10 bumper hits), Crank the Dynamo (about 20 spins), Clear the Shutters (2 drop targets) and Trace the Cable (about 3 orbit shots)
 - [ ] **MISS-03**: Player can see what to shoot: the needed shots blink, and the HUD shows the mission name, progress count and time left in both side and bar layouts
 - [ ] **MISS-04**: Player gets a fair timer: about 40 s, paused while the ball is held or on the plunger, with a warning sound in the last 5 s and a short grace after zero
 - [ ] **MISS-05**: A failed mission costs only the attempt: no points or rank are lost, the saucer relights, and that mission moves to the back of the queue. A ball save keeps the mission running; losing the ball ends it
@@ -149,4 +149,4 @@ RANK-01 maps to Phase 10, where the ladder is built. Its promotion for the first
 
 ---
 *Requirements defined: 2026-12-22*
-*Last updated: 2026-12-22 after roadmap creation (Phases 7-12)*
+*Last updated: 2026-12-25, MISS-02: 2 drop targets, confirmed by the user at play session 1 of Phase 10*

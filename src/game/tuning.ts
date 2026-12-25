@@ -507,8 +507,9 @@ export const MISSION_COILS_HITS = 10;
 export const MISSION_DYNAMO_SPINS = 15;
 
 /**
- * Fallen drop targets that complete Clear the Shutters (D-08). MISS-02 speaks of about 5, but
- * only 1 of the 707 starts reached 5, while 12 to 31% reach 2.
+ * Fallen drop targets that complete Clear the Shutters (D-08). MISS-02 first spoke of about 5,
+ * but only 1 of the 707 starts reached 5, while 12 to 31% reach 2. The user confirmed 2 at the
+ * first play session (2026-12-25).
  */
 export const MISSION_SHUTTERS_TARGETS = 2;
 
