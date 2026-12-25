@@ -281,7 +281,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     session,
   );
   // The missions score through the session and hear of it behind the targets (10 D-07).
-  const missions = new Missions(session, new Ranks(options.bestRank ?? new BestRank()));
+  const missions = new Missions(session, new Ranks(options.bestRank ?? new BestRank(null)));
   if (targetRules) {
     session.attachTargets(missionRules ? targetsThenMissions(targets, missions) : targets);
   }

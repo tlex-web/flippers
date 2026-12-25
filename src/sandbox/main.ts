@@ -94,6 +94,7 @@ import { CueFeedback, CueQueue } from "../app/cue-queue";
 import { AudioEngine } from "../audio/audio-engine";
 import { AudioUnlock } from "../audio/audio-unlock";
 import { HighScore, type StorageLike } from "../game/high-score";
+import { BestRank } from "../game/ranks";
 import { composeGame } from "../harness/compose-game";
 import { FlipperInput, isWindowsPlatform } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
@@ -155,6 +156,8 @@ function main(): void {
   // localStorage (null when the getter throws), written by the session only at
   // game over on a new best. Every storage failure is silent.
   const highScore = new HighScore(safeLocalStorage());
+  // Best rank (10 D-25): the same guards and a key of its own, written at a promotion.
+  const bestRank = new BestRank(safeLocalStorage());
   // Phase-5 cues (AUD-01): registered hits are recorded as scalar cues on the
   // step path (no allocation) and flushed to audio once per render frame.
   const cues = new CueQueue();
@@ -189,6 +192,7 @@ function main(): void {
     afterStep,
   } = composeGame(world, {
     session: { highScore },
+    bestRank,
     isHeld: (side) => input.isHeld(side),
     feedback: cueFeedback,
     targetFeedback: cueFeedback,

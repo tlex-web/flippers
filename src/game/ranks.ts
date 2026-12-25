@@ -9,27 +9,75 @@
  * best rank on the same step (D-25). A new game starts at 1 again, and until then the rank
  * of the last game stands.
  *
+ * Storage contract (D-25, costly to change): the best rank is stored as one digit, "1" to
+ * "5", under the single versioned key `BESTRANK_KEY` (`flippers.bestrank.v1`), beside the
+ * high score, which keeps its own. Nothing else is stored. Renaming the key or changing its
+ * format later drops every saved rank unless code reads the old one.
+ *
+ * Read once, in the constructor, and written on the step of a promotion that beats the best,
+ * so closing the tab does not lose it. The stored text can be changed by anyone at the
+ * keyboard: anything but one such digit counts as none, before it becomes a number. `getItem`
+ * and `setItem` each run in a try/catch of their own. A failure is silent, the value in memory
+ * stands and play goes on, as with the high score (`high-score.ts`). `main.ts` guards the
+ * `window.localStorage` getter itself and passes null when it throws.
+ *
  * Each field names how long it lives (D-14): game or page. Allocation-free after
  * construction.
  */
 
+import type { StorageLike } from "./high-score";
+
 /** The highest rank, Dawnwarden. */
 export const MAX_RANK = 5;
 
-/** The best rank reached: 0 for none, else 1 to `MAX_RANK`. */
+/** The one storage key of the best rank (D-25, versioned; locked). */
+export const BESTRANK_KEY = "flippers.bestrank.v1";
+
+/** One digit from 1 to 5 and nothing around it, not even a line break at the end. */
+const RANK_DIGIT = /^[1-5]$/;
+
+/** Parse a stored best rank: 1 to `MAX_RANK`, or 0 for anything that is not exactly one rank. */
+export function parseBestRank(raw: string | null): number {
+  return raw !== null && RANK_DIGIT.test(raw) ? Number(raw) : 0;
+}
+
+/** The best rank over an injected, possibly throwing or absent, storage: 0 for none. */
 export class BestRank {
-  /** Lives as long as the page. Only ever raised. */
-  private best = 0;
+  private readonly storage: StorageLike | null;
+  /** Lives as long as the page, and in the storage beyond it. Only ever raised. */
+  private best: number;
+
+  /** Reads the stored rank once; a throwing read counts as no value. */
+  constructor(storage: StorageLike | null) {
+    this.storage = storage;
+    let raw: string | null = null;
+    try {
+      raw = storage === null ? null : storage.getItem(BESTRANK_KEY);
+    } catch {
+      raw = null; // SecurityError and the like: no stored rank (silent, D-25)
+    }
+    this.best = parseBestRank(raw);
+  }
 
   /** The best rank, or 0 for none. */
   getBest(): number {
     return this.best;
   }
 
-  /** Offer a rank. Returns whether it is a new best; anything that is no rank is not. */
+  /**
+   * Offer a rank. Returns whether it is a new best: then the value in memory changes first and
+   * the storage is written once. Anything that is no rank changes nothing.
+   */
   submit(rank: number): boolean {
     if (!Number.isInteger(rank) || rank > MAX_RANK || rank <= this.best) return false;
     this.best = rank;
+    if (this.storage !== null) {
+      try {
+        this.storage.setItem(BESTRANK_KEY, String(rank));
+      } catch {
+        // QuotaExceededError and the like: silent per D-25; the value in memory stands.
+      }
+    }
     return true;
   }
 }

@@ -28,7 +28,7 @@ const namesOf = (order: readonly number[]): string => order.map(nameOf).join(", 
 
 function makeRig() {
   const awards: number[] = [];
-  const ranks = new Ranks(new BestRank());
+  const ranks = new Ranks(new BestRank(null));
   const missions = new Missions({ award: (points) => void awards.push(points) }, ranks);
   const hit = (kind: SwitchKind, times = 1): void => {
     for (let i = 0; i < times; i++) missions.onSwitch(kind);

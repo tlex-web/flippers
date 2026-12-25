@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { GameSession, type SessionTargets } from "../game/game-session";
-import { BestRank } from "../game/ranks";
+import { BestRank, BESTRANK_KEY } from "../game/ranks";
 import {
   NUDGE_COOLDOWN_STEPS,
   ORBIT_POINTS,
@@ -213,10 +213,27 @@ describe("composeGame: the session tells the targets first, then the missions (1
   });
 
   it("reads the best rank from the option, and has none by default", () => {
-    const bestRank = new BestRank();
+    const bestRank = new BestRank(null);
     bestRank.submit(4);
     expect(composeGame(new PlanckWorld(), { bestRank }).missions.getBestRank()).toBe(4);
     expect(composeGame(new PlanckWorld()).missions.getBestRank()).toBe(0);
+  });
+
+  it.each([
+    ["stores the rank of a completed mission", {}, 10, [[BESTRANK_KEY, "2"]]],
+    ["stores nothing for a game that stays at rank 1", {}, 9, []],
+    ["stores nothing without the mission rules", { missionRules: false }, 10, []],
+  ])("%s", (_, options: ComposeOptions, bumpers, stored) => {
+    const writes: string[][] = [];
+    const bestRank = new BestRank({
+      getItem: () => null,
+      setItem: (key, value) => void writes.push([key, value]),
+    });
+    const { session } = composeGame(new PlanckWorld(), { bestRank, ...options });
+    session.onStart();
+    session.onSwitch("saucer", 750);
+    for (let i = 0; i < bumpers; i++) session.onSwitch("bumper", 200);
+    expect(writes).toEqual(stored);
   });
 });
 
