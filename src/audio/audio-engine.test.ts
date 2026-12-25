@@ -221,6 +221,8 @@ describe("a high sound survives a bumper storm (phase 9, D-25, UI-SPEC acceptanc
     "gameOver",
     "highScore",
     "bankClear",
+    "missionDone",
+    "rankUp",
   ] as const) {
     it(`${kind} plays to its last source while every kind and a bumper storm want its place`, () => {
       const r = bumperStorm(kind);
@@ -237,6 +239,71 @@ describe("a high sound survives a bumper storm (phase 9, D-25, UI-SPEC acceptanc
       expect(r.storm.length + r.refused).toBeGreaterThanOrEqual(STORM_CUES);
     });
   }
+});
+
+describe("a fanfare in a full pool (10-07, 10 D-22, 10-UI-SPEC acceptance 22)", () => {
+  /** Sounds that come while it rings: hits, the missions' own, and the high ones that may overlap. */
+  const HITS: readonly CueKind[] = ["bumper", "spin", "slingshot", "target"];
+  const OTHERS: readonly CueKind[] = [
+    "missionStart",
+    "missionTick",
+    "saucerCatch",
+    "bankReset",
+    "nudge",
+    "drain",
+    "tilt",
+    "gameOver",
+    "highScore",
+    "bonusTick",
+    "missionFail",
+  ];
+
+  it("acceptance 22: with 16 voices busy rankUp plays all its layers to their end, whatever else arrives", () => {
+    const { fake, engine } = rig(mulberry32(0x1022));
+    const q = new CueQueue();
+    const play = (kind: CueKind): FakeAudioContext["nodes"] => {
+      const before = fake.nodes.length;
+      q.push(kind, 0, 0.8);
+      engine.flush(q);
+      return fake.nodes.slice(before);
+    };
+    const cut = (nodes: FakeAudioContext["nodes"]): boolean =>
+      nodes.some(
+        (n) => n instanceof FakeGain && n.gain.events.some((e) => e.type === "cancelAndHold"),
+      );
+    // Each up to its cap: 1 + 1 + 2 + 2 + 1 + 4 + 4 + 1 = 16 voices.
+    const fill: FakeAudioContext["nodes"][] = [];
+    for (const k of ["drain", "tilt", "rollover", "lane", "bank", "flipperUp"] as const)
+      for (let i = 0; i < RECIPES[k].cap; i++) fill.push(play(k));
+    for (const k of ["flipperDown", "launch"] as const)
+      for (let i = 0; i < RECIPES[k].cap; i++) fill.push(play(k));
+    expect(engine.activeVoices()).toBe(MAX_VOICES);
+
+    const fanfare = play("rankUp");
+    const sources = fanfare.filter((n): n is FakeSource => n instanceof FakeSource);
+    expect(sources).toHaveLength(RECIPES.rankUp.layers.length);
+    // It took the place of one of them.
+    expect(fill.filter(cut)).toHaveLength(1);
+
+    const stops = sources.map((s) => s.stopTime ?? NaN);
+    const end = Math.max(...stops);
+    let started = 0;
+    for (let step = 1; step / 120 < end; step++) {
+      fake.currentTime = step / 120;
+      if (play(HITS[step % HITS.length] ?? "bumper").length > 0) started++;
+      if (step % 5 === 0 && play(OTHERS[(step / 5) % OTHERS.length] ?? "nudge").length > 0)
+        started++;
+      expect(engine.activeVoices("rankUp")).toBe(1);
+    }
+    expect(started).toBeGreaterThan(100);
+    expect(cut(fanfare)).toBe(false);
+    expect(sources.map((s) => s.stopTime)).toEqual(stops);
+    // Every layer stops where its envelope ends, the last one after 1.33 s.
+    RECIPES.rankUp.layers.forEach(({ offset, envelope: e }, i) => {
+      expect(stops[i], `layer ${i}`).toBeGreaterThan(offset + e.attack + e.hold + e.decay);
+    });
+    expect(end).toBeGreaterThan(1.33);
+  });
 });
 
 describe("master mute (D-02 engine side)", () => {

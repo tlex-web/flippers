@@ -22,7 +22,11 @@
  * - `"tilt"`: the state became tilted;
  * - `"warning"`: a false -> true edge of `isWarning()`;
  * - `"rankUp"` or `"missionDone"` (10-07, 10 D-22): a mission was completed on this step, with or
- *   without a promotion. Never both;
+ *   without a promotion. Never both. From this step to `FANFARE_QUIET_STEPS` after it no other
+ *   headline sound starts: `"skillShot"`, `"bankClear"` and `"sweep"` are left out here, and
+ *   `"orbit"` in `CueFeedback`. An orbit that was paid in the same step before the hit that
+ *   completes the mission is in the ring already and is taken back. What these events do besides
+ *   their sound stays. `"highScore"` is never left out, because the user has approved it;
  * - `"skillShot"` (on the lane the shot went through): once per skill-shot
  *   count increment, at strength value / `SKILL_SHOT_MAX_POINTS` (06-04, D-25;
  *   a new game resets the count, which pushes nothing);
@@ -79,11 +83,11 @@
  * Read-only by construction (T-05-16): it holds only `Pick<>` getter slices of
  * the session, the plunger, the flipper controller, the targets and the missions, never a world handle, and writes only scalars
  * into the cue ring, the flash sink and the effects sink. No allocation, no closures, no DOM, no
- * engine import (type-only imports, plus the plain `SKILL_SHOT_MAX_POINTS` and
+ * engine import (type-only imports, plus `fanfareRings`, the plain `SKILL_SHOT_MAX_POINTS` and
  * `MISSION_LAST_SECONDS` tuning constants and the pure `revealedRowCount` schedule).
  */
 
-import type { CueQueue, FlashSink, ObserverFx } from "../app/cue-queue";
+import { fanfareRings, type CueQueue, type FlashSink, type ObserverFx } from "../app/cue-queue";
 import type { FlipperController } from "../control/flipper-controller";
 import type { PlungerController } from "../control/plunger-controller";
 import { revealedRowCount } from "../game/bonus";
@@ -120,13 +124,14 @@ export type ObserverPlunger = Pick<PlungerController, "getReleaseCount" | "getLa
 /** The flipper controller's read-only coil counters. */
 export type ObserverFlippers = Pick<FlipperController, "getCoilOnCount" | "getCoilOffCount">;
 
-/** The read-only counters of the drop bank (09-15) and the saucer (09-19). */
+/** The read-only counters of the drop bank (09-15) and the saucer (09-19), and an orbit's age. */
 export type ObserverTargets = Pick<
   TableTargets,
   | "getClearCount"
   | "getSweepCount"
   | "getLastSweepValue"
   | "getRaiseCount"
+  | "getOrbitAge"
   | "getCatchCount"
   | "getWarnCount"
   | "getEjectCount"
@@ -135,7 +140,12 @@ export type ObserverTargets = Pick<
 /** The read-only counters and the shown second of the missions (10-07). */
 export type ObserverMissions = Pick<
   Missions,
-  "getStartCount" | "getCompletionCount" | "getTimeOutCount" | "wasPromoted" | "getSecondsLeft"
+  | "getStartCount"
+  | "getCompletionCount"
+  | "getCompletionAge"
+  | "getTimeOutCount"
+  | "wasPromoted"
+  | "getSecondsLeft"
 >;
 
 /** Where the observer's game events reach the effects (defined in app/cue-queue). */
@@ -251,6 +261,7 @@ export class PresentationObserver {
     const newBests = this.session.getNewBestCount();
     const revealed = this.revealedRows(state);
     const prev = this.prevState;
+    const fanfare = fanfareRings(this.missions);
 
     if (prev === "game-over" && state === "playing") this.cues.push("start", NO_ELEMENT, 1);
 
@@ -291,6 +302,7 @@ export class PresentationObserver {
     if (warning && !this.prevWarning) this.cues.push("warning", NO_ELEMENT, 1);
 
     if (this.missions && this.missions.getCompletionCount() > this.prevCompletions) {
+      if (this.targets?.getOrbitAge() === 0) this.cues.withdraw("orbit");
       this.cues.push(this.missions.wasPromoted() ? "rankUp" : "missionDone", NO_ELEMENT, 1);
     }
 
@@ -298,13 +310,13 @@ export class PresentationObserver {
       const lane = this.session.getLastSkillLane();
       const strength = this.session.getLastSkillValue() / SKILL_SHOT_MAX_POINTS;
       for (let n = this.prevSkillShots; n < skillShots; n++) {
-        this.cues.push("skillShot", lane, strength);
+        if (!fanfare) this.cues.push("skillShot", lane, strength);
         if (this.fx) this.fx.onSkillShot(lane);
       }
     }
 
     if (this.targets) {
-      this.observeBank(this.targets);
+      this.observeBank(this.targets, fanfare);
       this.observeSaucer(this.targets);
     }
     if (this.missions) this.observeMissions(this.missions);
@@ -351,16 +363,16 @@ export class PresentationObserver {
     this.prevRevealed = revealed;
   }
 
-  /** The sounds of the drop bank: at most one award, then the reset. */
-  private observeBank(targets: ObserverTargets): void {
+  /** The sounds of the drop bank: at most one award, none during a fanfare, then the reset. */
+  private observeBank(targets: ObserverTargets, fanfare: boolean): void {
     if (targets.getClearCount() > this.prevClears) {
-      this.cues.push("bankClear", NO_ELEMENT, 1);
+      if (!fanfare) this.cues.push("bankClear", NO_ELEMENT, 1);
       if (this.fx) this.fx.onBankClear();
     } else if (
       targets.getSweepCount() > this.prevSweeps ||
       targets.getLastSweepValue() > this.prevSweepValue
     ) {
-      this.cues.push("sweep", NO_ELEMENT, 1);
+      if (!fanfare) this.cues.push("sweep", NO_ELEMENT, 1);
     }
     if (targets.getRaiseCount() > this.prevRaises) this.cues.push("bankReset", NO_ELEMENT, 1);
     this.rememberBank(targets);

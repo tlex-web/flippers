@@ -1,12 +1,16 @@
 import { describe, it, expect } from "vitest";
 
 import { BALL_RADIUS_M, ballMass } from "../physics/constants";
+import { MISSIONS, Missions } from "../game/missions";
+import { BestRank, Ranks } from "../game/ranks";
 import { TABLE_SPEC } from "../table/spec";
 import {
   CUE_KINDS,
   CUE_QUEUE_CAPACITY,
   CueFeedback,
   CueQueue,
+  FANFARE_QUIET_STEPS,
+  fanfareRings,
   KICK_FLASH_FLOOR,
   KICK_REF_SPEED,
   LIT_SPIN_CUE_ID,
@@ -97,6 +101,115 @@ describe("CueQueue ring (T-05-01)", () => {
     expect(q.at(1)?.strength).toBe(0);
     expect(q.at(2)?.strength).toBe(1);
     expect(q.at(3)?.strength).toBe(0.4);
+  });
+});
+
+describe("CueQueue.withdraw (10-07, 10 D-22)", () => {
+  const kinds = (q: CueQueue): string[] =>
+    Array.from({ length: q.size }, (_, i) => `${q.at(i)?.kind} ${q.at(i)?.elementId}`);
+
+  it("takes the newest cue of a kind back and leaves all others in their order", () => {
+    const q = new CueQueue();
+    q.push("orbit", 740, 1);
+    q.push("spin", 730, 0.5);
+    q.push("orbit", 741, 1);
+    q.push("target", 720, 0.4);
+    expect(q.withdraw("orbit")).toBe(true);
+    expect(kinds(q)).toEqual(["orbit 740", "spin 730", "target 720"]);
+    expect(q.at(2)?.strength).toBe(0.4);
+    expect(q.withdraw("sweep")).toBe(false);
+    expect(q.size).toBe(3);
+    // It was no cue lost to a full ring.
+    expect(q.dropped).toBe(0);
+  });
+
+  it("works on a full ring and keeps its records, so nothing is allocated", () => {
+    const q = new CueQueue(3);
+    q.push("orbit", 1, 1);
+    q.push("bumper", 2, 1);
+    q.push("bumper", 3, 1);
+    const before = new Set([q.at(0), q.at(1), q.at(2)]);
+    expect(q.withdraw("orbit")).toBe(true);
+    expect(q.push("lane", 4, 1)).toBe(true);
+    expect(q.push("lane", 5, 1)).toBe(false);
+    expect(kinds(q)).toEqual(["bumper 2", "bumper 3", "lane 4"]);
+    expect(new Set([q.at(0), q.at(1), q.at(2)])).toEqual(before);
+    for (const record of [q.at(0), q.at(1), q.at(2)]) expect(before.has(record)).toBe(true);
+  });
+});
+
+describe("the quiet time around a fanfare (10-07, 10 D-22, 10-UI-SPEC acceptance 20)", () => {
+  /** Real missions with one completed on this step. `later(n)` lets n steps pass. */
+  function completed() {
+    const missions = new Missions({ award: () => {} }, new Ranks(new BestRank(null)));
+    missions.onGameStart();
+    const before = fanfareRings(missions);
+    missions.onSwitch("saucer");
+    const mission = MISSIONS[missions.getMission()];
+    for (let i = 0; i < (mission?.goal ?? 0); i++) missions.onSwitch(mission?.counts ?? "bumper");
+    expect(missions.getCompletionCount()).toBe(1);
+    const later = (n: number): void => {
+      for (let i = 0; i < n; i++) missions.tick(false);
+    };
+    return { missions, before, later };
+  }
+
+  it("lasts from the step of the completion to 160 steps after it, and there is none before", () => {
+    const { missions, before, later } = completed();
+    expect(FANFARE_QUIET_STEPS).toBe(160);
+    expect(before).toBe(false);
+    expect(fanfareRings(missions)).toBe(true);
+    later(160);
+    expect(fanfareRings(missions)).toBe(true);
+    later(1);
+    expect(fanfareRings(missions)).toBe(false);
+    expect(fanfareRings(null)).toBe(false);
+  });
+
+  it("a paid orbit keeps its glint and has no hum in that time, and has both again on step 161", () => {
+    const { missions, later } = completed();
+    const q = new CueQueue();
+    const glints: number[] = [];
+    const fb = new CueFeedback(q, null, {
+      onKick: () => {},
+      onSensor: () => {},
+      onOrbit: (id) => glints.push(id),
+      onTarget: () => {},
+    });
+    // Control: not attached, the hum sounds beside the fanfare.
+    fb.onOrbit(740);
+    expect([q.at(0)?.kind, q.size]).toEqual(["orbit", 1]);
+    q.clear();
+
+    fb.attachMissions(missions);
+    fb.onOrbit(741);
+    later(160);
+    fb.onOrbit(740);
+    expect(q.size).toBe(0);
+    later(1);
+    fb.onOrbit(741);
+    expect(q.size).toBe(1);
+    expect(q.at(0)).toEqual({ kind: "orbit", elementId: 741, strength: 1 });
+    expect(glints).toEqual([740, 741, 740, 741]);
+  });
+
+  it("every hit is still heard during a fanfare", () => {
+    const { missions } = completed();
+    const q = new CueQueue();
+    const fb = new CueFeedback(q);
+    fb.attachMissions(missions);
+    fb.onKick("bumper", 200, FULL, 0, 0);
+    fb.onSensor("rollover", 402, true);
+    fb.onSpin(730, 5, false);
+    fb.onTarget(720, FULL, 0, 0);
+    expect([0, 1, 2, 3].map((i) => q.at(i)?.kind)).toEqual(["bumper", "bank", "spin", "target"]);
+  });
+
+  it("the missions are attached once", () => {
+    const { missions } = completed();
+    const fb = new CueFeedback(new CueQueue());
+    fb.attachMissions(missions);
+    expect(() => fb.attachMissions(missions)).toThrow(/already/);
   });
 });
 

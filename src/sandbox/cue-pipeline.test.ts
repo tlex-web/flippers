@@ -1,9 +1,11 @@
+/// <reference types="vite/client" />
 import { describe, it, expect, vi } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
 import {
   CueFeedback,
   CueQueue,
+  FANFARE_QUIET_STEPS,
   KICK_FLASH_FLOOR,
   type CueKind,
   type FlashSink,
@@ -37,6 +39,7 @@ import { EffectsTracker } from "../render/effects";
 import { LAMP_SWEEP_ORDER, LampTracker } from "../render/lamps";
 import { SPARK_BUMPER } from "../render/particles";
 import { FixedStepLoop } from "../sim/loop";
+import mainSrc from "./main.ts?raw";
 import { PresentationObserver } from "./presentation-observer";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
@@ -541,8 +544,9 @@ const MISSION_CUES: readonly CueKind[] = [
 /**
  * The game of main.ts with its cues, effects, observer, lamps and audio. Every ball is served
  * above the cup and falls into it, which starts a mission. `step()` returns the cues of its step.
+ * With `attach: false` the feedback does not know of the missions, which is a control.
  */
-function missionGame(missionRules = true) {
+function missionGame({ missionRules = true, attach = true } = {}) {
   const world = new TableWithHits();
   const cues = new CueQueue();
   const flash = new SpyFlash();
@@ -573,6 +577,9 @@ function missionGame(missionRules = true) {
   const audio = new AudioEngine(() => fake, mulberry32(0x1007));
   audio.unlock();
 
+  if (attach) feedback.attachMissions(missions);
+  const orbitGlints = vi.spyOn(effects, "onOrbit");
+  const bankGlints = vi.spyOn(effects, "onBankClear");
   /** Every cue so far: the step it came on, and its kind. */
   const heard: [number, CueKind][] = [];
   let n = 0;
@@ -596,6 +603,22 @@ function missionGame(missionRules = true) {
       if (i >= cap) throw new Error(`${what}: not within ${cap} steps`);
       step();
     }
+  };
+  /** Complete the mission that runs, by the hook of the rules alone, up to its last `left` hits. */
+  const almost = (left: number): void => {
+    const mission = MISSIONS[missions.getMission()];
+    if (!mission) throw new Error("no mission runs");
+    for (let i = missions.getProgress(); i < mission.goal - left; i++)
+      session.onSwitch(mission.counts, -1);
+  };
+  /** Complete missions in this way until number `mission` runs, and let their fanfares end. */
+  const startMission = (mission: number): void => {
+    while (missions.getMission() !== mission) {
+      almost(0);
+      session.onSwitch("saucer", 750);
+    }
+    for (let i = 0; i < 170; i++) step();
+    expect(missions.getMission()).toBe(mission);
   };
   /** Hold the ball still in the field, below the cup, where it is in play for the rules. */
   const park = (): void => world.holdBall(session.activeBallId, 1.45, 5.2);
@@ -640,6 +663,10 @@ function missionGame(missionRules = true) {
     until,
     catchAgain,
     eject,
+    almost,
+    startMission,
+    orbitGlints,
+    bankGlints,
     ofMissions,
     stepCount: () => n,
   };
@@ -781,7 +808,7 @@ describe("the missions on the real table, from the rule to the audio node (10-07
   });
 
   it("(r) without the mission rules the same game has none of the five sounds", () => {
-    const g = missionGame(false);
+    const g = missionGame({ missionRules: false });
     g.eject();
     for (let i = 0; i < MISSIONS.length * 10; i++) {
       g.world.hit("bumper", 202, 3.1);
@@ -790,5 +817,164 @@ describe("the missions on the real table, from the rule to the audio node (10-07
     for (let i = 0; i < 5200; i++) g.step();
     expect(g.heard.filter(([, kind]) => kind === "bumper")).toHaveLength(40);
     expect(g.ofMissions()).toEqual([]);
+  });
+});
+
+describe("one headline sound at a time, on the real table (10-07, 10 D-22, 10-UI-SPEC acceptance 20)", () => {
+  /** The middle of the front of each drop target (m). */
+  const FRONTS: Readonly<Record<number, number>> = { 720: 2.28, 721: 2.51, 722: 2.74 };
+  /** A ball that shoots up over the line of the left orbit on its second step. */
+  function orbit(g: ReturnType<typeof missionGame>): CueKind[] {
+    // An orbit pays only with a bat touch before it.
+    g.world.hit("flipper", 0);
+    const id = g.world.addBall({ x: 0.35, y: 1.75 + 1.5 * 5 * FIXED_DT, vx: 0, vy: -5 });
+    g.step();
+    const kinds = g.step();
+    g.world.removeBall(id);
+    expect(g.targets.getOrbitAge()).toBe(0);
+    return kinds;
+  }
+
+  it.each([
+    ["with two targets of one shot", [721, 722], 0],
+    ["and clears the bank as well", [720, 721, 722], 1],
+  ])(
+    "(s) acceptance 20: the last target completes the mission and pays a sweep, %s",
+    (_, ids, clears) => {
+      const g = missionGame();
+      const { session, targets, missions, world } = g;
+      g.startMission(2);
+      g.eject();
+      // The first of three falls before the mission counts it, so that the last one completes it.
+      const missing = ids.length - 2;
+      const last = ids.at(-1);
+      let before = session.getScore();
+      let kinds: CueKind[] = [];
+      if (missing > 0) {
+        const progress = vi.spyOn(missions, "onSwitch").mockImplementationOnce(() => {});
+        world.hit("target", ids[0] ?? -1, FRONTS[ids[0] ?? -1]);
+        expect(g.step()).toEqual(["target"]);
+        progress.mockRestore();
+        expect(missions.getProgress()).toBe(0);
+      }
+      for (const id of ids.slice(missing)) {
+        for (let i = 0; i < 5; i++) g.step();
+        expect(missions.getCompletionCount()).toBe(2);
+        before = session.getScore();
+        world.hit("target", id, FRONTS[id]);
+        kinds = g.step();
+        if (id !== last) expect(kinds).toEqual(clears ? ["target", "sweep"] : ["target"]);
+      }
+      expect(kinds).toEqual(["target", "rankUp"]);
+      // Points, ages for the texts, and the glint of the bank are all there.
+      expect(session.getScore() - before).toBe(1500 + 5000 + clears * 12_000 + 100_000);
+      expect([targets.getSweepAge(), missions.getCompletionAge()]).toEqual([0, 0]);
+      expect(targets.getClearAge()).toBe(clears ? 0 : -1);
+      expect(g.bankGlints).toHaveBeenCalledTimes(clears);
+    },
+  );
+
+  it("(t) acceptance 20: the third orbit completes the mission: one fanfare, no hum, and its glint. Not attached, the next hum sounds over the fanfare", () => {
+    for (const attach of [true, false]) {
+      const g = missionGame({ attach });
+      g.startMission(3);
+      g.eject();
+      g.almost(1);
+      g.orbitGlints.mockClear();
+      // On this step the observer alone would do: it takes the hum back.
+      expect(orbit(g)).toEqual(["rankUp"]);
+      expect(g.orbitGlints).toHaveBeenCalledTimes(1);
+
+      // The next orbit up to 160 steps later has its glint and no hum, and after that both.
+      const from = g.stepCount();
+      for (const after of [158, 161]) {
+        while (g.stepCount() < from + after - 2) g.step();
+        expect(orbit(g), `${after} steps later`).toEqual(attach && after < 161 ? [] : ["orbit"]);
+      }
+      expect(g.orbitGlints).toHaveBeenCalledTimes(3);
+    }
+  });
+
+  it("(u) an orbit paid on the same step before the turn that completes the mission is not heard", () => {
+    /** One shot through the spinner, and one over the left orbit that pays on step `orbitAt`. */
+    const play = (hits: number, orbitAt: number) => {
+      const g = missionGame();
+      g.startMission(1);
+      g.eject();
+      g.almost(hits);
+      const from = g.stepCount();
+      const balls = [g.world.addBall({ x: 2.55, y: 1.6 + 1.5 * 12 * FIXED_DT, vy: -12 })];
+      g.world.hit("flipper", 0);
+      for (let i = 1; i <= 60; i++) {
+        if (i === orbitAt - 1)
+          balls.push(g.world.addBall({ x: 0.35, y: 1.75 + 1.5 * 5 * FIXED_DT, vy: -5 }));
+        g.step();
+        if (i === 3 || i === orbitAt) g.world.removeBall(balls.shift() ?? -1);
+      }
+      return { g, heard: g.heard.flatMap(([at, kind]) => (at > from ? [[at - from, kind]] : [])) };
+    };
+    // First without a completion, to see on which steps the plate turns.
+    const plain = play(20, 12);
+    expect(plain.heard).toContainEqual([12, "orbit"]);
+    const turns = plain.heard.flatMap(([at, kind]) => (kind === "spin" ? [Number(at)] : []));
+    const third = turns[2] ?? NaN;
+    expect(third).toBeGreaterThan(6);
+    // Then the orbit on the step of the third turn, which is the last hit of the mission.
+    const { g, heard } = play(3, third);
+    expect(g.targets.getOrbitCount()).toBeGreaterThan(0);
+    expect(heard.filter(([at]) => at === third)).toEqual([
+      [third, "spin"],
+      [third, "rankUp"],
+    ]);
+    expect(heard.map(([, kind]) => kind)).not.toContain("orbit");
+    // One step earlier it is a hum that began before the fanfare, and rings out.
+    const early = play(3, third - 1);
+    expect(early.heard).toContainEqual([third - 1, "orbit"]);
+    expect(early.heard).toContainEqual([third, "rankUp"]);
+  });
+
+  it("(v) acceptance 20: a completion on the step of the drain is heard together with it", () => {
+    const g = missionGame();
+    g.eject();
+    g.almost(1);
+    g.world.hit("drain", 600, 6, g.session.activeBallId);
+    g.world.hit("bumper", 202);
+    expect(g.step()).toEqual(["bumper", "rankUp", "drain"]);
+  });
+
+  it("(w) acceptance 20: the high score is heard over a fanfare that still rings", () => {
+    const g = missionGame();
+    const { session, world } = g;
+    for (let ball = 1; ball < 3; ball++) {
+      g.eject();
+      world.hit("drain", 600, 6, session.activeBallId);
+      g.until(() => session.getBall() > ball && g.targets.isHolding(), 700, "next ball");
+    }
+    g.eject();
+    g.almost(1);
+    // Two missions went to the back of the queue with their balls, so the third one runs.
+    world.hit("target", 720, FRONTS[720]);
+    expect(g.step()).toEqual(["target", "rankUp"]);
+    const from = g.stepCount();
+    world.hit("drain", 600, 6, session.activeBallId);
+    for (let i = 0; i < 30; i++) g.step();
+    expect(session.getState()).toBe("bonus");
+    // A bat press skips the tally.
+    session.onFlipperPress();
+    g.until(() => session.getState() === "game-over", 100, "game over");
+    const last = g.heard.filter(([at]) => at === g.stepCount()).map(([, kind]) => kind);
+    expect(last).toEqual(["bankReset", "gameOver", "highScore"]);
+    expect(g.stepCount() - from).toBeLessThan(FANFARE_QUIET_STEPS);
+  });
+
+  it("(x) main.ts attaches the missions to the feedback, once and after it has composed the game", () => {
+    const code = mainSrc.replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
+    const composed = code.indexOf("composeGame(world");
+    const attached = code.indexOf("cueFeedback.attachMissions(missions);");
+    expect(composed).toBeGreaterThan(0);
+    expect(attached).toBeGreaterThan(composed);
+    expect(code.split("attachMissions(")).toHaveLength(2);
+    // And before the first frame.
+    expect(attached).toBeLessThan(code.indexOf("new FixedStepLoop("));
   });
 });

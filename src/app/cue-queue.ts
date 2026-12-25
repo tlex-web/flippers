@@ -17,11 +17,16 @@
  * There is no wall or chute cue kind: walls flash but stay silent by
  * construction (D-03).
  *
+ * One headline sound at a time (10 D-22): while the fanfare of a completed mission rings
+ * (`fanfareRings`), `orbit` is left out here and `bankClear`, `sweep` and `skillShot` in the
+ * presentation observer. Only the sound is: points, lamps, glints and texts stay.
+ *
  * Engine-agnostic and DOM-free: the only imports from the rules are types and two
  * tuning values.
  */
 
 import type { SaveKind } from "../game/game-session";
+import type { Missions } from "../game/missions";
 import type { ReactiveFeedback } from "../game/reactive-elements";
 import type { TargetFeedback } from "../game/table-targets";
 import { SPINNER_MAX_SPEED, SPINNER_RATE_PER_SPEED, type NudgeDir } from "../game/tuning";
@@ -125,6 +130,27 @@ export const LIT_SPIN_CUE_ID = 731;
 
 /** A soft registered kick, or a soft hit on a drop target, still flashes at least this strong. */
 export const KICK_FLASH_FLOOR = 0.5;
+
+/**
+ * How long after a completed mission no other headline sound starts: the length of the longer
+ * fanfare, `rankUp`, which is over after 1.33 s. It is a matter of presentation, so it stands
+ * here and not in `tuning.ts`.
+ */
+export const FANFARE_QUIET_STEPS = 160;
+
+/** What tells whether a fanfare rings: the age of the last completion. */
+export type FanfareClock = Pick<Missions, "getCompletionAge">;
+
+/**
+ * Whether the fanfare of a completed mission rings, from the step of the completion to
+ * `FANFARE_QUIET_STEPS` steps after it. False without missions. A tilt and game over end the age
+ * and so the quiet time, but nothing that would sound is paid before the next ball is launched.
+ */
+export function fanfareRings(missions: FanfareClock | null): boolean {
+  if (missions === null) return false;
+  const age = missions.getCompletionAge();
+  return age >= 0 && age <= FANFARE_QUIET_STEPS;
+}
 
 /** Clamp to [0, 1]; NaN and anything <= 0 become 0. */
 export function clamp01(x: number): number {
@@ -234,6 +260,25 @@ export class CueQueue {
     return true;
   }
 
+  /**
+   * Take the newest cue of `kind` back, for a sound that the rest of its step made superfluous.
+   * The others keep their order, and the record goes back to the free ones. Returns false when
+   * there is none.
+   */
+  withdraw(kind: CueKind): boolean {
+    let i = this.count - 1;
+    while (i >= 0 && this.records[i]?.kind !== kind) i--;
+    const taken = this.records[i];
+    if (!taken) return false;
+    this.count--;
+    for (; i < this.count; i++) {
+      const next = this.records[i + 1];
+      if (next) this.records[i] = next;
+    }
+    this.records[this.count] = taken;
+    return true;
+  }
+
   /** Cues recorded since the last `clear()`. */
   get size(): number {
     return this.count;
@@ -268,11 +313,22 @@ export class CueFeedback implements ReactiveFeedback, TargetFeedback {
   private readonly cues: CueQueue;
   private readonly flash: FlashSink | null;
   private readonly fx: FxSink | null;
+  /** The missions, once they are attached. Until then nothing is left out. */
+  private missions: FanfareClock | null = null;
 
   constructor(cues: CueQueue, flash: FlashSink | null = null, fx: FxSink | null = null) {
     this.cues = cues;
     this.flash = flash;
     this.fx = fx;
+  }
+
+  /**
+   * Link the missions, right after `composeGame()`: the feedback is built before the game and
+   * handed to it. Once only.
+   */
+  attachMissions(missions: FanfareClock): void {
+    if (this.missions !== null) throw new Error("the missions are already attached");
+    this.missions = missions;
   }
 
   onKick(
@@ -302,9 +358,13 @@ export class CueFeedback implements ReactiveFeedback, TargetFeedback {
     this.cues.push("spin", lit ? LIT_SPIN_CUE_ID : elementId, rate / SPIN_REF_RATE);
   }
 
-  /** A paid orbit: its hum, and its glint. No flash, because the line is not drawn (09-10). */
+  /**
+   * A paid orbit: its hum, and its glint. No flash, because the line is not drawn (09-10). No hum
+   * while a fanfare rings. The rules tell the missions first, so the orbit that completes one
+   * comes here behind its completion.
+   */
   onOrbit(elementId: number): void {
-    this.cues.push("orbit", elementId, 1);
+    if (!fanfareRings(this.missions)) this.cues.push("orbit", elementId, 1);
     if (this.fx) this.fx.onOrbit(elementId);
   }
 

@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 
-import { CUE_KINDS, CueQueue, LIT_SPIN_CUE_ID, type CueKind } from "../app/cue-queue";
+import {
+  CUE_KINDS,
+  CueQueue,
+  FANFARE_QUIET_STEPS,
+  LIT_SPIN_CUE_ID,
+  type CueKind,
+} from "../app/cue-queue";
 import { MISSION_START_HOLD_STEPS, SAUCER_WARN_STEPS } from "../game/tuning";
 import { FIXED_DT } from "../physics/constants";
 import { TABLE_SPEC } from "../table/spec";
@@ -609,6 +615,13 @@ describe('the sounds of the missions (10-07, 10 D-12, D-22, D-23, 10-UI-SPEC "So
     ]);
     expect(lengthOf("rankUp")).toBeCloseTo(1.33, 2);
     expect(rest("rankUp")).toEqual({ ...common, peak: 0.5, priority: "high" });
+  });
+
+  it("the quiet time of the other headlines is as long as the longer fanfare", () => {
+    const nextHeadline = (FANFARE_QUIET_STEPS + 1) * FIXED_DT;
+    expect(nextHeadline).toBeGreaterThan(lengthOf("rankUp"));
+    expect(nextHeadline - lengthOf("rankUp")).toBeLessThan(0.05);
+    expect(lengthOf("missionDone")).toBeLessThan(lengthOf("rankUp"));
   });
 
   it("both fanfares are sawtooths through the low-pass of the high score", () => {

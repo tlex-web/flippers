@@ -166,6 +166,10 @@ class FakeTargets implements ObserverTargets {
   getRaiseCount(): number {
     return this.raises;
   }
+  orbitAge = -1;
+  getOrbitAge(): number {
+    return this.orbitAge;
+  }
   catches = 0;
   warns = 0;
   ejects = 0;
@@ -1236,6 +1240,102 @@ describe("PresentationObserver: the missions (10-07, 10 D-12, D-22, D-23)", () =
       "missionTick",
       "drain",
     ]);
+  });
+
+  it("acceptance 20: a completion that also clears the bank, pays a sweep and a skill shot has one fanfare, and all effects", () => {
+    for (const [promoted, fanfare] of [
+      [true, "rankUp"],
+      [false, "missionDone"],
+    ] as const) {
+      const r = rig("playing", 1);
+      Object.assign(r.missions, { completions: 1, promoted, completionAge: 0 });
+      Object.assign(r.targets, { clears: 1, sweeps: 1, sweepValue: 5000 });
+      Object.assign(r.session, { skillShots: 1, lastSkillValue: 5000, lastSkillLane: 401 });
+      expect(step(r)).toEqual([fanfare]);
+      expect(r.fx.calls).toEqual(["skill:401", "clear"]);
+      expect(step(r), "nor a step later").toEqual([]);
+    }
+  });
+
+  /** One of each headline sound that comes from the observer, and what it does besides. */
+  const HEADLINES: readonly (readonly [CueKind, (r: Rig) => void, readonly string[]])[] = [
+    ["bankClear", (r) => void r.targets.clears++, ["clear"]],
+    ["sweep", (r) => void r.targets.sweeps++, []],
+    [
+      "skillShot",
+      (r) => void Object.assign(r.session, { skillShots: r.session.skillShots + 1 }),
+      ["skill:-1"],
+    ],
+  ];
+
+  it("acceptance 20: the same for the next 160 steps, and each is heard again on step 161", () => {
+    for (const [kind, happen, effects] of HEADLINES) {
+      for (const [age, heard] of [
+        [0, []],
+        [1, []],
+        [160, []],
+        [161, [kind]],
+        [-1, [kind]],
+      ] as const) {
+        const r = rig("playing", 1);
+        r.missions.completionAge = age;
+        happen(r);
+        expect(step(r), `${kind} at age ${age}`).toEqual(heard);
+        expect(r.fx.calls, `${kind} at age ${age}`).toEqual(effects);
+        r.missions.completionAge = 1000;
+        expect(step(r), `${kind} is not made up for later`).toEqual([]);
+      }
+    }
+  });
+
+  it("acceptance 20: what happens to the ball or the game is heard over a fanfare, highScore above all", () => {
+    const cases: readonly (readonly [readonly CueKind[], (r: Rig) => void])[] = [
+      [["drain"], (r) => r.session.drain()],
+      [["tilt"], (r) => void (r.session.state = "tilted")],
+      [
+        ["gameOver", "highScore"],
+        (r) => void Object.assign(r.session, { state: "game-over", newBests: 1 }),
+      ],
+      [["missionStart"], (r) => void r.missions.starts++],
+      [["missionFail"], (r) => void r.missions.timeOuts++],
+      [["missionTick"], (r) => void (r.missions.seconds = 5)],
+      [["bankReset"], (r) => void r.targets.raises++],
+      [["saucerCatch"], (r) => void r.targets.catches++],
+      [["ballSave"], (r) => void r.session.saves++],
+    ];
+    for (const age of [0, 80, 160]) {
+      for (const [kinds, happen] of cases) {
+        const r = rig("playing", 1);
+        r.missions.completionAge = age;
+        happen(r);
+        expect(step(r), `age ${age}`).toEqual(kinds);
+      }
+    }
+  });
+
+  it("a completion on the step of a drain has its fanfare and the drain", () => {
+    const r = rig("playing", 1);
+    Object.assign(r.missions, { completions: 1, promoted: true, completionAge: 0 });
+    r.session.drain();
+    expect(step(r)).toEqual(["rankUp", "drain"]);
+  });
+
+  it("an orbit paid earlier in the step of the completion loses its hum, one of an earlier step keeps it", () => {
+    for (const [orbitAge, left] of [
+      [0, ["spin", "rankUp"]],
+      [1, ["orbit", "spin", "rankUp"]],
+      [-1, ["orbit", "spin", "rankUp"]],
+    ] as const) {
+      const r = rig("playing", 1);
+      // The rules pay the orbit first and the turn of the spinner after it.
+      r.cues.push("orbit", 741, 1);
+      r.cues.push("spin", 730, 1);
+      r.targets.orbitAge = orbitAge;
+      Object.assign(r.missions, { completions: 1, promoted: true, completionAge: 0 });
+      r.observer.observe();
+      const kinds = Array.from({ length: r.cues.size }, (_, i) => r.cues.at(i)?.kind);
+      expect(kinds, `orbit age ${orbitAge}`).toEqual(left);
+    }
   });
 
   it("construction snapshots the counters, and without missions nothing of them is heard", () => {

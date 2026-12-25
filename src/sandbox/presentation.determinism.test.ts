@@ -339,6 +339,7 @@ function play(
     ...(spawn && { spawn }),
     ...(cueFeedback && { feedback: cueFeedback, targetFeedback: cueFeedback }),
   });
+  cueFeedback?.attachMissions(missions);
   if (flash) new ContactFlash(router, flash);
   const drainId = world.getElements().find((e) => e.kind === "drain")?.id ?? -1;
   const observer =
@@ -884,6 +885,7 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
     const feedback = new CueFeedback(cues, flash, effects);
     const above = { x: 1.45, y: 4.5 };
     const game = composeGame(world, { spawn: above, feedback, targetFeedback: feedback });
+    feedback.attachMissions(game.missions);
     const { session, targets } = game;
     const observer = new PresentationObserver(
       cues,
@@ -967,18 +969,26 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
 
 /**
  * Here the first ball falls into the cup, which starts the first mission, and balls thrown at the
- * lower bumper complete it (10-06, 10 D-22, D-23, T-10-17).
+ * lower bumper complete it (10-06, 10 D-22, D-23, T-10-17). Then three more clear the bank while
+ * its fanfare rings (10-07).
  */
 describe("a completed mission, with its goal lamps and its lap of light attached", () => {
   const DROPS = 14;
   const setup: PlaySetup = {
     spawn: { x: 1.45, y: 4.3 },
     steps: 900,
-    throws: Array.from({ length: DROPS }, (_, i) => ({
-      step: 45 + 20 * i,
-      until: 70 + 20 * i,
-      ball: { x: 1.45, y: 2.75, vy: 6 },
-    })),
+    throws: [
+      ...Array.from({ length: DROPS }, (_, i) => ({
+        step: 45 + 20 * i,
+        until: 70 + 20 * i,
+        ball: { x: 1.45, y: 2.75, vy: 6 },
+      })),
+      ...[2.28, 2.51, 2.74].map((y, i) => ({
+        step: 240 + 40 * i,
+        until: 250 + 40 * i,
+        ball: { x: 0.4, y, vx: -8 },
+      })),
+    ],
   };
 
   it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
@@ -1004,6 +1014,11 @@ describe("a completed mission, with its goal lamps and its lap of light attached
         missionDone: 0,
         missionStart: starts,
         missionFail: 0,
+        // The bank was swept and cleared while the fanfare rang: its clacks alone are heard.
+        target: 3,
+        sweep: 0,
+        bankClear: 0,
+        bankReset: 1,
       });
       expect(run.presentation?.dropped).toBe(0);
     }
@@ -1101,6 +1116,7 @@ describe("a bank that is swept, cleared and raised, with its sounds, glints and 
     const effects = new EffectsTracker(world.getElements());
     const feedback = new CueFeedback(cues, flash, effects);
     const game = composeGame(world, presented ? { feedback, targetFeedback: feedback } : {});
+    feedback.attachMissions(game.missions);
     const observer = new PresentationObserver(
       cues,
       flash,
