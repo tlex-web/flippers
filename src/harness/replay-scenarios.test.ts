@@ -5,8 +5,27 @@ import { TableTargets } from "../game/table-targets";
 import { BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import { V11_TABLE_SPEC } from "../table/spec";
+import type { ComposedGame, ComposeOptions } from "./compose-game";
+import { FULL_TABLE_SEED, playFullTable } from "./full-table-game";
 import { V11_META } from "./replay-record";
-import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
+import { REPLAY_SCENARIOS, TARGET_SCENARIOS, type ReplayScenario } from "./replay-scenarios";
+import { playScriptedGame } from "./scripted-game";
+
+/** What each `composeGame()` call of a test was asked for, and what it built. */
+const built = vi.hoisted((): { options: ComposeOptions; game: ComposedGame }[] => []);
+
+// The real composition, written down on the way: every test here plays the real game.
+vi.mock("./compose-game", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./compose-game")>();
+  return {
+    ...original,
+    composeGame: ((world, options = {}) => {
+      const game = original.composeGame(world, options);
+      built.push({ options, game });
+      return game;
+    }) satisfies typeof original.composeGame,
+  };
+});
 
 // Nine replays, the longest of them 40 simulated seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -22,6 +41,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  built.length = 0;
 });
 
 /** The one scenario without a world: it hands its ball straight to the rules. */
@@ -32,6 +52,20 @@ const PROOF_BOX_ONLY: readonly string[] = ["proof-box-loop", "proof-box-flippers
 
 /** The scenarios that play a whole game, so the only ones with the rules of the new targets. */
 const WHOLE_GAME: readonly string[] = ["game", "nudge", "ball-search"];
+
+/**
+ * Play `scenario` and look at every game it built. A scenario that lost `missionRules: false`
+ * could still match its recording by luck: no mission starts without a catch, and nothing
+ * stood behind the switch when it came (10 D-34). So the option itself is asked for.
+ */
+function expectMissionsOff(scenario: ReplayScenario, buildsGames: boolean): void {
+  scenario.run(1000 / 60);
+  expect(built.length > 0).toBe(buildsGames);
+  for (const { options, game } of built) {
+    expect(options.missionRules, `${scenario.name}: the option missionRules`).toBe(false);
+    expect(game.missionRules).toBe(false);
+  }
+}
 
 describe("the replay scenarios", () => {
   it.each(REPLAY_SCENARIOS)(
@@ -81,6 +115,15 @@ describe("the replay scenarios", () => {
       expect(attach.mock.calls.length > 0).toBe(WHOLE_GAME.includes(scenario.name));
     },
   );
+
+  it.each(REPLAY_SCENARIOS)("$name plays without the mission rules (10 D-34)", (scenario) => {
+    expectMissionsOff(scenario, WHOLE_GAME.includes(scenario.name));
+  });
+
+  it("the scripted game has the mission rules unless told otherwise", () => {
+    playScriptedGame(1000 / 60);
+    expect(built.map(({ game }) => game.missionRules)).toEqual([true]);
+  });
 });
 
 // A seed holds for one ball radius only, so another ball need not do all twelve things.
@@ -98,6 +141,15 @@ describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
       expect(rows.length).toBeGreaterThan(0);
       for (const row of rows) expect(row).toHaveLength(scenario.columns.length);
       expect(scenario.balls).toEqual([BALL_RADIUS_M]);
+    });
+
+    it.each(TARGET_SCENARIOS)("$name plays without the mission rules (10 D-34)", (scenario) => {
+      expectMissionsOff(scenario, true);
+    });
+
+    it("the same game has the mission rules unless told otherwise", () => {
+      playFullTable(1000 / 60, FULL_TABLE_SEED);
+      expect(built.map(({ game }) => game.missionRules)).toEqual([true]);
     });
 
     it.each(TARGET_SCENARIOS)("$name throws on a table without the new parts", (scenario) => {

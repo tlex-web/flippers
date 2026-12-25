@@ -16,6 +16,9 @@
  *
  * `TARGET_SCENARIOS` holds what only the shipped table with its new parts can play (09
  * D-28). It is a list of its own, because `recordings/v1.1/` has no recording for it.
+ *
+ * Both lists belong to closed sets, so every game in them is built with `missionRules: false`
+ * (10 D-34). That is written here and not a parameter of `run()`, which a caller could forget.
  */
 
 import { CollisionRouter } from "../app/collision-router";
@@ -145,6 +148,7 @@ function makeRules(
     spawn,
     session: options,
     targetRules,
+    missionRules: false,
     rulesWorld: watchImpulses(world, onImpulse),
   });
   return {
@@ -224,6 +228,7 @@ const game: ReplayScenario = {
       table,
       targetRules,
       RECORDED_ANCHOR_HOLD_STEPS,
+      false, // missionRules (10 D-34)
     );
     requireActivity("game", "collision events", events);
     requireActivity("game", "contact flashes", flashes);
@@ -858,7 +863,8 @@ const fullTable: ReplayScenario = {
   columns: fullTableColumns(V11_TARGETS_PARTS),
   cadences: RENDER_RATES,
   run(frameMs, table = TABLE_SPEC) {
-    const played = playFullTable(frameMs, V11_TARGETS_SEED, table, V11_TARGETS_PARTS);
+    const missionRules = false;
+    const played = playFullTable(frameMs, V11_TARGETS_SEED, table, V11_TARGETS_PARTS, missionRules);
     requireEveryPart(played, V11_TARGETS_PARTS);
     return played.rows;
   },

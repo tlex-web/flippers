@@ -156,8 +156,9 @@ export interface ScriptedGameView {
  * end of every fixed step, after `session.service()`. `onSetup` runs once
  * before the first step, so a bus listener misses no event.
  *
- * It plays the table that ships, with the rules of the new targets on. The `game`
- * replay names its own (09 D-27), and its own anchor hold.
+ * It plays the table that ships, with the rules of the new targets and the missions on. The
+ * `game` replay names its own table (09 D-27) and its own anchor hold, and plays without the
+ * missions (10 D-34).
  */
 export function playScriptedGame(
   frameMs: number,
@@ -166,6 +167,7 @@ export function playScriptedGame(
   table: TableSpec = TABLE_SPEC,
   targetRules = true,
   anchorHoldSteps = ANCHOR_HOLD_STEPS,
+  missionRules = true,
 ): Outcome {
   const anchorRelease = ANCHOR_PRESS_STEP + anchorHoldSteps;
   const script = scriptFor(anchorRelease);
@@ -180,6 +182,7 @@ export function playScriptedGame(
   const { plunger, router, session, beforeStep, afterStep } = composeGame(world, {
     isHeld: (side) => input.isHeld(side),
     targetRules,
+    missionRules,
   });
 
   const loop = new FixedStepLoop(world);

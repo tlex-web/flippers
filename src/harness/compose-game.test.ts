@@ -10,7 +10,7 @@ import type { FlipperSide } from "../input/flipper-input";
 import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
-import { PLUNGER_REST } from "../table/spec";
+import { PLUNGER_REST, V11_TABLE_SPEC } from "../table/spec";
 import {
   composeGame,
   NO_FLIPPER_EDGES,
@@ -126,6 +126,27 @@ describe("composeGame: the order of one fixed step", () => {
     start(game); // mid-game: the session refuses it
     expect(calls).toContain("session.onStart()");
     expect(calls).not.toContain("reactive.resetLights()");
+  });
+});
+
+describe("composeGame: the switch of the mission rules (10 D-34)", () => {
+  it.each([
+    ["on by default", {}, true],
+    ["off when told to", { missionRules: false }, false],
+    ["off without the rules of the targets", { targetRules: false }, false],
+    [
+      "off without the rules of the targets, even when asked for",
+      { targetRules: false, missionRules: true },
+      false,
+    ],
+  ])("%s", (_, options: ComposeOptions, on) => {
+    expect(composeGame(new PlanckWorld(), options).missionRules).toBe(on);
+  });
+
+  it("off on a table without a saucer, even when asked for", () => {
+    const v11 = (): PlanckWorld => new PlanckWorld({ table: V11_TABLE_SPEC });
+    expect(composeGame(v11()).missionRules).toBe(false);
+    expect(composeGame(v11(), { missionRules: true }).missionRules).toBe(false);
   });
 });
 

@@ -63,6 +63,14 @@ export interface ComposeOptions {
    */
   readonly targetRules?: boolean;
   /**
+   * Whether the missions, the ranks and what they bring run (10 D-34). Default: true. Off in
+   * every replay of a closed recording set. Off means: no mission, every hold 120 steps, no
+   * targets, spins or orbits in the bonus, no multiplier and no best rank written.
+   * It is also off with `targetRules: false` and on a table without a saucer, because only a
+   * catch starts a mission.
+   */
+  readonly missionRules?: boolean;
+  /**
    * The rule hooks of the reactive elements and the targets. Default: the session itself. Hooks
    * that wrap it have to pass every call on, or the session does not know of a held ball.
    */
@@ -84,6 +92,8 @@ export interface ComposedGame {
   readonly reactive: ReactiveElements;
   /** The rules of the new targets. With `targetRules: false` they never run and hear nothing. */
   readonly targets: TableTargets;
+  /** Whether the mission rules run: `ComposeOptions.missionRules` after its two conditions. */
+  readonly missionRules: boolean;
   readonly leftFlipperId: number;
   readonly rightFlipperId: number;
   /**
@@ -146,6 +156,10 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   const rulesWorld = options.rulesWorld ?? world;
   const isHeld = options.isHeld ?? NONE_HELD;
   const targetRules = options.targetRules ?? true;
+  const missionRules =
+    targetRules &&
+    (options.missionRules ?? true) &&
+    world.getElements().some((el) => el.kind === "saucer");
 
   // ORDER (idle-symmetry fix): build the controller, whose constructor commands
   // motor 0 on every flipper, BEFORE the first ball, so the controller's
@@ -222,6 +236,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     session,
     reactive,
     targets,
+    missionRules,
     leftFlipperId,
     rightFlipperId,
 

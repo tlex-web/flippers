@@ -156,12 +156,14 @@ function key(code: string): KeyEventLike {
  * Throws when the session's balls are not the balls on the table after a step (09 D-20),
  * or when the game does not end. Whether every part happened is for the caller to ask:
  * see `requireEveryPart`. The rows have the columns `fullTableColumns(parts)`.
+ * The closed recording plays with `missionRules` false (10 D-34).
  */
 export function playFullTable(
   frameMs: number,
   seed: number,
   table: TableSpec = TABLE_SPEC,
   parts: readonly FullTablePart[] = FULL_TABLE_PARTS,
+  missionRules = true,
 ): FullTableGame {
   const rng = mulberry32(seed);
   const world = new PlanckWorld({ table });
@@ -193,6 +195,7 @@ export function playFullTable(
   const { plunger, session, targets, beforeStep, afterStep, leftFlipperId, rightFlipperId } =
     composeGame(world, {
       isHeld: (side) => batKeys.isHeld(side),
+      missionRules,
       targetFeedback: {
         onSpin: (_id, _rate, lit) => {
           counts[lit ? "turnsLit" : "turnsUnlit"]++;
