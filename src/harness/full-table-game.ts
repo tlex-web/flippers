@@ -1,9 +1,10 @@
 /**
  * THE FULL TABLE (09-22, D-28): one whole game on the shipped table with every rule, played
- * by a seeded hand, in which every part of Phase 9 has to happen.
+ * by a seeded hand, in which every part of Phases 9 and 10 has to happen.
  *
  * The replays of v1.1 play the approved table, so they say nothing about the new parts
- * (09-RESEARCH, Pitfall 4). This game counts twelve things (`FULL_TABLE_PARTS`), and
+ * (09-RESEARCH, Pitfall 4). This game counts what happens (`FULL_TABLE_PARTS`: the
+ * twelve parts of Phase 9 and six of the missions, ranks and the multiplied bonus), and
  * `requireEveryPart` throws when one of them never happened.
  *
  * The hand uses the keys of a player: Enter, the two bats, the plunger and the nudge. It
@@ -23,7 +24,7 @@
  */
 
 import { isRestingInZone } from "../control/plunger-controller";
-import { NUDGE_COOLDOWN_STEPS } from "../game/tuning";
+import { MISSION_START_HOLD_STEPS, NUDGE_COOLDOWN_STEPS } from "../game/tuning";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
@@ -63,9 +64,27 @@ export const V11_TARGETS_PARTS = [
 
 /**
  * What has to happen in the game on the table that ships, in the order of the columns and the
- * activity line. A later phase adds its parts behind the twelve; no recording reads this list.
+ * activity line: the twelve parts of Phase 9 and those of the missions behind them (10-10). A
+ * later phase adds its own at the end; no recording reads this list.
+ *
+ * A mission whose time runs out is no part: no game of the seeds 1 to 2000 had one beside all
+ * the others. `missions.test.ts` and `missions.table.test.ts` cover it.
  */
-export const FULL_TABLE_PARTS = [...V11_TARGETS_PARTS] as const;
+export const FULL_TABLE_PARTS = [
+  ...V11_TARGETS_PARTS,
+  /** Missions that a catch in the saucer started. */
+  "missionsStarted",
+  /** Missions whose goal was reached, repeats included. */
+  "missionsCompleted",
+  /** Missions that ended without it, by time, a lost ball, a tilt or a catch in the grace. */
+  "missionsFailed",
+  /** Promotions: the first completion of a mission in the game. */
+  "rankUps",
+  /** Tallies of a lost ball that were multiplied by 2 or more. */
+  "multipliedTallies",
+  /** Catches that were held for `MISSION_START_HOLD_STEPS`, because they started a mission. */
+  "longHolds",
+] as const;
 
 export type FullTablePart = (typeof FULL_TABLE_PARTS)[number];
 export type FullTableCounts = Readonly<Record<FullTablePart, number>>;
@@ -114,11 +133,12 @@ export interface FullTableGame {
 export const V11_TARGETS_SEED = 287;
 
 /**
- * The seed of the game on the table that ships, today the same one. It holds for the table,
- * the ball, the rules and the parts of today. After a change to one of them another seed may
- * be needed. It is free to change, because no recording reads it.
+ * The seed of the game on the table that ships: 7,761 steps, the shortest of the 18 games in
+ * which every part happened, among the seeds 1 to 2000 (10-10). It holds for the table, the
+ * ball, the rules and the parts of today. After a change to one of them another seed may be
+ * needed. It is free to change, because no recording reads it.
  */
-export const FULL_TABLE_SEED = 287;
+export const FULL_TABLE_SEED = 1402;
 
 /** Steps from the decision to flip to the press: 0 to 5, the hand's timing error. */
 const DELAY_STEPS = 6;
@@ -184,6 +204,12 @@ export function playFullTable(
     ejects: 0,
     saves: 0,
     tiltsWithHeldBall: 0,
+    missionsStarted: 0,
+    missionsCompleted: 0,
+    missionsFailed: 0,
+    rankUps: 0,
+    multipliedTallies: 0,
+    longHolds: 0,
   };
   const targetIds = idsOf("target");
   const leftOrbits = table.flatMap((el) =>
@@ -192,19 +218,19 @@ export function playFullTable(
       : [],
   );
 
-  const { plunger, session, targets, beforeStep, afterStep, leftFlipperId, rightFlipperId } =
-    composeGame(world, {
-      isHeld: (side) => batKeys.isHeld(side),
-      missionRules,
-      targetFeedback: {
-        onSpin: (_id, _rate, lit) => {
-          counts[lit ? "turnsLit" : "turnsUnlit"]++;
-        },
-        onOrbit: (id) => {
-          counts[leftOrbits.includes(id) ? "orbitsLeft" : "orbitsRight"]++;
-        },
+  const game = composeGame(world, {
+    isHeld: (side) => batKeys.isHeld(side),
+    missionRules,
+    targetFeedback: {
+      onSpin: (_id, _rate, lit) => {
+        counts[lit ? "turnsLit" : "turnsUnlit"]++;
       },
-    });
+      onOrbit: (id) => {
+        counts[leftOrbits.includes(id) ? "orbitsLeft" : "orbitsRight"]++;
+      },
+    },
+  });
+  const { plunger, session, targets, missions, beforeStep, afterStep } = game;
 
   function idsOf(kind: string): readonly number[] {
     return table.filter((el) => el.kind === kind).map((el) => el.id);
@@ -214,7 +240,7 @@ export function playFullTable(
     if (!bat) throw new Error(`full-table: no bat ${id}`);
     return { code, bat, aim: 0.2 + 0.25 * rng(), pressAt: -1, releaseAt: -1 };
   }
-  const hands = [batHand("KeyZ", leftFlipperId), batHand("Slash", rightFlipperId)];
+  const hands = [batHand("KeyZ", game.leftFlipperId), batHand("Slash", game.rightFlipperId)];
   let plungeUntil = -1;
   let firstNudge = -1;
 
@@ -264,6 +290,7 @@ export function playFullTable(
   let raisesSeen = targets.getRaiseCount();
   let clearedOnBall = -1;
   let wasTilted = false;
+  let wasTally = false;
   function count(): void {
     if (targets.getClearCount() > counts.clears) clearedOnBall = session.getBall();
     if (targets.getRaiseCount() > raisesSeen) {
@@ -277,12 +304,23 @@ export function playFullTable(
     counts.drops = targets.getDropCount();
     counts.clears = targets.getClearCount();
     counts.sweeps = targets.getSweepCount();
+    // At the end of the step of a catch its whole hold is still left.
+    if (targets.getCatchCount() > counts.catches) {
+      if (targets.getHoldLeft() === MISSION_START_HOLD_STEPS) counts.longHolds++;
+    }
     counts.catches = targets.getCatchCount();
     counts.ejects = targets.getEjectCount();
     counts.saves = session.getSaveCount();
     const tilted = session.getState() === "tilted";
     if (tilted && !wasTilted && targets.isHolding()) counts.tiltsWithHeldBall++;
     wasTilted = tilted;
+    counts.missionsStarted = missions.getStartCount();
+    counts.missionsCompleted = missions.getCompletionCount();
+    counts.missionsFailed = missions.getFailCount();
+    counts.rankUps = missions.getPromotionCount();
+    const tally = session.getState() === "bonus";
+    if (tally && !wasTally && session.getBonusTally().multiplier > 1) counts.multipliedTallies++;
+    wasTally = tally;
   }
 
   function checkLedger(step: number, balls: readonly BallState[]): void {

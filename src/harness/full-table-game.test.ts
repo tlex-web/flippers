@@ -27,13 +27,15 @@ import {
 vi.setConfig({ testTimeout: 30_000 });
 
 /**
- * One whole game on the shipped table in which every part of Phase 9 happens, bit for bit
- * the same at 60, 120 and 144 Hz (09-22, D-28, T-09-39).
+ * One whole game on the shipped table in which every part of Phase 9 happens, and a mission is
+ * completed, one fails, a rank goes up and a bonus is multiplied, bit for bit the same at 60,
+ * 120 and 144 Hz (09-22, D-28, T-09-39; 10-10).
  *
  * The recorded v1.1 balls never turn the spinner and never pay an orbit, and they play a
- * table without the new parts, so a green replay says nothing about them. Here twelve
- * counts have to be above zero. The control is the game of another seed, in which the bank
- * is never cleared: it has to fail and name what is missing.
+ * table without the new parts, so a green replay says nothing about them. Here every count
+ * of `FULL_TABLE_PARTS` has to be above zero. The controls are the games of two other seeds,
+ * one without a cleared bank and one without a completed mission: each has to fail and name
+ * what is missing.
  *
  * The closed recording of this game was made before the missions, and its replay plays without
  * them (10 D-34). Another control shows that it has to: with the mission rules the same keys
@@ -45,6 +47,9 @@ vi.setConfig({ testTimeout: 30_000 });
 
 /** A game with everything but a cleared bank, and so without a bank that rises after one. */
 const SEED_WITHOUT_CLEAR = 519;
+
+/** A game with everything but a completed mission, and so without what one brings. */
+const SEED_WITHOUT_COMPLETION = 1412;
 
 const otherRadius = BALL_RADIUS_M !== Number(V11_META.ballRadius);
 if (otherRadius) {
@@ -86,10 +91,17 @@ describe.skipIf(otherRadius)(
       expect(played.counts).toEqual(at60().counts);
     });
 
-    it("control: a game that never clears the bank fails, and the message says so", () => {
-      const played = playFullTable(1000 / 60, SEED_WITHOUT_CLEAR);
+    it.each([
+      { what: "clears the bank", seed: SEED_WITHOUT_CLEAR, missing: "clears, raises" },
+      {
+        what: "completes a mission",
+        seed: SEED_WITHOUT_COMPLETION,
+        missing: "missionsCompleted, rankUps, multipliedTallies",
+      },
+    ])("control: a game that never $what fails, and the message says so", ({ seed, missing }) => {
+      const played = playFullTable(1000 / 60, seed);
       expect(() => requireEveryPart(played)).toThrow(
-        `full-table seed ${SEED_WITHOUT_CLEAR}: no clears, raises, so the game proves nothing`,
+        `full-table seed ${seed}: no ${missing}, so the game proves nothing`,
       );
     });
 
