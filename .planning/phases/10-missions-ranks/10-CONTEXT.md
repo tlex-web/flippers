@@ -4,7 +4,7 @@
 **Status:** Ready for planning
 **Mode:** `--auto`. Claude picked the recommended option for every question. The user has not confirmed any decision below that does not name an earlier source.
 **Decided by the user:** 2026-12-25, after this file was written, in the words "Keep the key and the session": the high-score key stays (D-41) and so do the play sessions (D-40).
-**Adjusted after research:** 2026-12-25, by Claude, from the measurements in `10-RESEARCH.md`: D-08, D-10, D-11, D-20, D-26, D-29 and D-37. Where the research file quotes an older wording, this file wins.
+**Adjusted after research:** 2026-12-25, by Claude, from the measurements in `10-RESEARCH.md`: D-08, D-10, D-11, D-20, D-26, D-29 and D-37. D-22 got its exception with the UI contract. Where the research file quotes an older wording, this file wins.
 
 <domain>
 ## Phase Boundary
@@ -52,7 +52,7 @@ Points, times and counts are starting values in `src/game/tuning.ts`, to be tune
 
 ### Payoff, points and ranks
 - **D-21:** A mission pays 50,000 plus 25,000 for each different mission already completed in this game, so 50,000 to 125,000. A repeat pays 50,000.
-- **D-22:** Points, fanfare, lamp sweep and rank-up start on the same step. The rank text follows the completion text in the status line. The fanfare ranks highest in the voice pool, and only one headline sound plays at a time.
+- **D-22:** Points, fanfare, lamp sweep and rank-up start on the same step. The rank text follows the completion text in the status line. The fanfare ranks highest in the voice pool, and only one headline sound plays at a time. One exception: the high-score sound after the last ball always plays, because the user has approved it, even if a fanfare is still ringing.
 - **D-23:** The lamp sweep goes once around the table in about 1 s, each lamp once and without strobing. Failure is quiet: a short low sound and `TIME UP`, or nothing extra when the ball is lost.
 - **D-24:** Ranks are Stowaway, Wickhand, Lampwright, Skykeeper, Dawnwarden. The first completion of each mission promotes by one, and so does the first jackpot of a game. The ladder stops at Dawnwarden and never goes down within a game.
 - **D-25:** The best rank gets its own key, `flippers.bestrank.v1`, read and written with the same guards as the high score. Anything but a known rank counts as none. It is saved at the promotion and not at game over, so closing the tab does not lose it. — **Reversibility:** costly — renaming the key or its format later drops every saved rank unless code reads the old one.
