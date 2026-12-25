@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: Rescale & Progression
 current_phase: 10
 current_phase_name: Missions & Ranks
-status: executing
-stopped_at: Completed 10-13-PLAN.md
-last_updated: "2026-12-25T20:38:54.202Z"
+status: verifying
+stopped_at: Completed 10-14-PLAN.md
+last_updated: "2026-12-25T23:19:16.215Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 10 execution started
-state_head: e256ff246ebd39289777624df896b05e63f565e6
+state_head: 5de1e02d7753fa2fd6c9e2396870f66fa38004d5
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 65
-  completed_plans: 64
+  completed_plans: 65
   percent: 50
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 
 Phase: 10 (Missions & Ranks) — EXECUTING
 Plan: 14 of 14
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-25 — Phase 10 execution started
 
 Progress: [█████░░░░░] 50%
@@ -221,6 +221,7 @@ Progress: [█████░░░░░] 50%
 | Phase 10 P11 | 80min | 3 tasks | 7 files |
 | Phase 10 P12 | 6h 15min | 3 tasks | 18 files |
 | Phase 10 P13 | 27min | 3 tasks | 21 files |
+| Phase 10 P14 | 2h 40min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -391,6 +392,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 10]: 10-12: Frame costs of two scenes are compared in runs that take turns; the 99th percentile at pixel ratio 2 still needs a quiet computer (Phase 11)
 - [Phase 10]: mission-game has five columns behind its parts (mission, hits, steps left, grace, rank), added before v1.1-missions is recorded and closed in 10-14
 - [Phase 10]: BestRank reads the stored rank again right before it writes and never stores a worse one; the same gap in the high score goes to the backlog
+- [Phase 10]: 10-14: the user approved the game with missions at 60 and 144 Hz, and all seven changed looks stay; payoff, new rank, sounds, covered BONUS n, 15 spins and the flashes of the lap were not commented one by one
+- [Phase 10]: 10-14: v1.1-missions is recorded on eeaa463 and closed, and no set is open; it shows no last second, no grace, no time-out and no rank above 2, so equal replays prove nothing about those
 
 ### Pending Todos
 
@@ -444,8 +447,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T20:38:51.037Z
-Stopped at: Completed 10-13-PLAN.md
+Last session: 2026-12-25T23:19:12.233Z
+Stopped at: Completed 10-14-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
