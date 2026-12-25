@@ -2731,6 +2731,8 @@ describe("the lap of light after a completion (10 D-22, D-23)", () => {
     const plain = goalRig();
     const both = [swept, plain];
     let [added, held] = [0, 0];
+    // Collected and not expected one by one: 78,000 expects took over 5 s on a busy computer.
+    const darker: string[] = [];
     for (let n = 0; n < 6000; n++) {
       if (random() < 0.05) {
         const [lane, id] = [400 + Math.floor(random() * 3), 500 + Math.floor(random() * 2)];
@@ -2759,11 +2761,12 @@ describe("the lap of light after a completion (10 D-22, D-23)", () => {
       for (const lamp of SWEEP) {
         if (GOAL_LAMPS.includes(lamp)) continue; // the lap holds the saucer's goal back
         const [a, b] = [swept.lamps.level(lamp, 1), plain.lamps.level(lamp, 1)];
-        expect(a, `lamp ${lamp}, step ${n}`).toBeGreaterThanOrEqual(b);
+        if (!(a >= b)) darker.push(`lamp ${lamp}, step ${n}`);
         if (a > b) added++;
         if (a > b && lamp === LAMP_SAUCER && swept.targets.isHolding()) held++;
       }
     }
+    expect(darker).toEqual([]);
     expect(added).toBeGreaterThan(2000);
     expect(held, "in the ring of a held ball too").toBeGreaterThan(20);
   });
