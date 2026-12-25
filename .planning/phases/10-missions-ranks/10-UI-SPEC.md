@@ -196,7 +196,7 @@ Six new lamps, so `LAMP_COUNT` goes from 13 to 19. Existing lamps keep their mea
 
 ### Goal lamps
 
-**Shape:** a hollow diamond, upright. A closed line through (0, -0.12), (0.10, 0), (0, 0.12), (-0.10, 0) m around its center, 0.045 m wide, round corners. Outside it is 0.245 x 0.285 m: 31 x 36 px at 1440 x 900, 13 x 15 px at 812 x 375. All six are the same. Glow radius 0.17. A closed stroke has no hot-spot [CODE], so the live renderer needs no edit. A filled diamond was tried and was closer to a ball at small sizes.
+**Shape:** a hollow diamond, upright. A closed line through (0, -0.12), (0.10, 0), (0, 0.12), (-0.10, 0) m around its center, 0.045 m wide, round corners. Outside it is 0.245 x 0.285 m: 31 x 36 px at 1440 x 900, 13 x 15 px at 812 x 375. All six are the same. Glow radius 0.17. A closed stroke has no hot-spot [CODE]. It is also the dearest mark of a lamp to draw, so since 10-12 the renderer bakes it on resize, with the same pixels. A filled diamond was tried and was closer to a ball at small sizes.
 
 **Lit or not there** (play session 1: "they crowd the table a bit indeed"): a goal lamp has no dark lens and no rim, so nothing of it is in the static layer. What shows is only its lit look at its level of that step. In the dark half of its blink, after its fade, and whenever it is off, its place is empty table. All other lamps keep their dark lens.
 

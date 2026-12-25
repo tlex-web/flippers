@@ -164,18 +164,21 @@ const LAMP_HALO_LAYERS = LAMP_COLORS.length;
 /** Reward star sprites baked per resize: one per glint color, after the lamp halos (06-13, D-19). */
 const STAR_LAYERS = 5;
 
-/** The flash of the cabinet's outline, baked last (09-20). */
+/** The flash of the cabinet's outline (09-20). */
 const OUTLINE_LAYERS = 1;
+
+/** The lit lens of each goal lamp, baked last (10-12). */
+const LENS_LAYERS = LAMP_SHAPES.filter((s) => s.baked).length;
 
 /**
  * Every layer one resize creates: the static layer, the halos, the shadow, the
- * lamp halos, the reward stars and the cabinet's flash.
+ * lamp halos, the reward stars, the cabinet's flash and the goals' lenses.
  */
 const LAYERS_PER_RESIZE =
-  1 + HALO_LAYERS + SHADOW_LAYERS + LAMP_HALO_LAYERS + STAR_LAYERS + OUTLINE_LAYERS;
+  1 + HALO_LAYERS + SHADOW_LAYERS + LAMP_HALO_LAYERS + STAR_LAYERS + OUTLINE_LAYERS + LENS_LAYERS;
 
 /** Where one resize's reward stars end among its layers. */
-const STARS_END = LAYERS_PER_RESIZE - OUTLINE_LAYERS;
+const STARS_END = LAYERS_PER_RESIZE - LENS_LAYERS - OUTLINE_LAYERS;
 
 /** Index of the ball-shadow sprite among one resize's layers (baked after the halos). */
 const SHADOW_LAYER_INDEX = 1 + HALO_LAYERS;
@@ -2789,6 +2792,18 @@ function bakedLayer(rig: Rig): Recorder {
   return layer.recorder;
 }
 
+/** The baked lenses of goal lamps that the last frame drew: each draw and what is baked in it. */
+function goalLensDraws(rig: Rig): { at: number; args: number[]; baked: Recorder }[] {
+  const lenses = rig.layers.layers.filter(
+    ({ recorder }) => styledCalls(recorder, "strokeStyle", GOAL_LIT, "stroke") > 0,
+  );
+  return rig.rec.log.flatMap((e, at) => {
+    if (e.kind !== "call" || e.name !== "drawImage") return [];
+    const layer = lenses.find(({ canvas }) => canvas === e.args[0]);
+    return layer ? [{ at, args: e.args.slice(1) as number[], baked: layer.recorder }] : [];
+  });
+}
+
 /** All new parts of Phase 9 together, through the game's own classes (09-20). */
 describe("TableRenderer with all new parts", () => {
   /** The fastest the plate can turn (turns per step, 09-UI-SPEC "Sound Contract": 17.55 a second). */
@@ -2939,12 +2954,7 @@ describe("TableRenderer with all new parts", () => {
     rig.renderer.draw(frameOf(rig.world, { lamps }));
     // The lamps are in the frame: a hollow diamond of each goal, and a glow under all six.
     const { rec } = rig;
-    const goals = rec.log.flatMap((e, i) =>
-      e.kind === "set" && e.name === "strokeStyle" && e.value === GOAL_LIT ? [i] : [],
-    );
-    expect(goals).toHaveLength(2);
-    expect(styledCalls(rec, "strokeStyle", GOAL_LIT, "stroke")).toBe(2);
-    expect(styledCalls(rec, "fillStyle", GOAL_LIT, "fill")).toBe(0);
+    expect(goalLensDraws(rig)).toHaveLength(2);
     expect(lampHaloDraws(rig)).toHaveLength(6);
     for (const banned of ["createLinearGradient", "createRadialGradient", "createConicGradient"]) {
       expect(rec.calls(banned), banned).toHaveLength(0);
@@ -2954,6 +2964,50 @@ describe("TableRenderer with all new parts", () => {
     expect(rec.ctx.globalAlpha).toBe(1);
     expect(rec.ctx.globalCompositeOperation).toBe("source-over");
     expect(rig.layers.createCount).toBe(atResize);
+  });
+
+  it("a goal lamp is drawn as the picture of its stroke, on whole device pixels, at its level and under its glow (10-12)", () => {
+    const rig = makeRig();
+    const { scale, offX, offY } = rig.view;
+    const goals = LAMP_SHAPES.filter((s) => s.lit === GOAL_LIT);
+    expect(goals).toHaveLength(6);
+    for (const goal of goals) {
+      rig.rec.clear();
+      rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt({ [goal.lamp]: 0.6 }) }));
+      const [lens, ...more] = goalLensDraws(rig);
+      if (!lens) throw new Error(`lamp ${goal.lamp} is not drawn`);
+      expect(more).toEqual([]);
+      expect(stateAt(rig.rec, lens.at, "globalAlpha", 1)).toBe(0.6);
+      expect(stateAt(rig.rec, lens.at, "globalCompositeOperation", "")).toBe("source-over");
+      const [halo] = lampHaloDraws(rig);
+      expect(halo && rig.rec.log.indexOf(halo)).toBeGreaterThan(lens.at);
+
+      // One picture pixel is one device pixel, and they lie on each other.
+      const [x = NaN, y = NaN, w = NaN, h = NaN] = lens.args;
+      const left = offX + scale * x;
+      const top = offY + scale * y;
+      for (const edge of [left, top, scale * w, scale * h]) {
+        expect(edge).toBeCloseTo(Math.round(edge), 6);
+      }
+      // The same path as a stroke on the table would have.
+      const { baked } = lens;
+      const [transform] = baked.calls("setTransform");
+      expect(transform?.args.slice(0, 4)).toEqual([scale, 0, 0, scale]);
+      expect(transform?.args[4]).toBeCloseTo(offX - left, 6);
+      expect(transform?.args[5]).toBeCloseTo(offY - top, 6);
+      const corners = callsOf(baked).filter((c) => c.name === "moveTo" || c.name === "lineTo");
+      expect(corners.map((c) => c.args)).toEqual(Array.from(goal.xs, (px, i) => [px, goal.ys[i]]));
+      expect(baked.calls("closePath")).toHaveLength(1);
+      const stroke = callAfterSet(baked, "strokeStyle", GOAL_LIT, "stroke");
+      expect(stateAt(baked, stroke, "lineWidth", 0)).toBe(goal.lineWidth);
+      expect(stateAt(baked, stroke, "lineJoin", "")).toBe("round");
+      // Nothing of the line is cut off.
+      const reach = goal.lineWidth / 2;
+      expect(x).toBeLessThan(Math.min(...goal.xs) - reach);
+      expect(x + w).toBeGreaterThan(Math.max(...goal.xs) + reach);
+      expect(y).toBeLessThan(Math.min(...goal.ys) - reach);
+      expect(y + h).toBeGreaterThan(Math.max(...goal.ys) + reach);
+    }
   });
 
   it("a goal lamp at level 0 draws nothing, also on the step after its fade, and nothing of it is baked (10-09)", () => {
@@ -2975,7 +3029,7 @@ describe("TableRenderer with all new parts", () => {
     expect(styledCalls(bakedLayer(rig), "strokeStyle", GOAL_LIT, "stroke")).toBe(0);
     // Control: on the last step of the fade all six are still there.
     drawn(1 / 15);
-    expect(styledCalls(rig.rec, "strokeStyle", GOAL_LIT, "stroke")).toBe(6);
+    expect(goalLensDraws(rig)).toHaveLength(6);
     expect(drawn(0)).toEqual(bare);
   });
 
@@ -3043,7 +3097,10 @@ describe("TableRenderer with all new parts", () => {
       // Half a turn on from an edge, so that the front with the coil lines is up.
       const targets = { ...readers.targets, ...spinnerAt(0.5), isHolding: () => true };
       rig.renderer.draw(frameOf(rig.world, { ...readers, targets }));
-      const drawn = new Set([...newColorsDrawn(rig.rec), ...newColorsDrawn(bakedLayer(rig))]);
+      const lenses = goalLensDraws(rig).map(({ baked }) => baked);
+      const drawn = new Set(
+        [rig.rec, bakedLayer(rig), ...lenses].flatMap((rec) => [...newColorsDrawn(rec)]),
+      );
       const others = NEW_COLORS.filter((c) => !(own as readonly string[]).includes(c));
       expect([...drawn].sort()).toEqual([...others].sort());
     },

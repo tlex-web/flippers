@@ -329,6 +329,8 @@ export interface LampShape {
   readonly ys: Float64Array;
   readonly closed: boolean;
   readonly lineWidth: number;
+  /** The renderer bakes the lit lens as a picture on resize: a closed stroke costs the most (10-12). */
+  readonly baked?: boolean;
   /** The element bake already draws this unlit lens (the rollover inserts). */
   readonly elementDrawn: boolean;
   readonly lit: string;
@@ -750,6 +752,7 @@ function goalShape(cx: number, cy: number, lamp: number): LampShape {
     ys: new Float64Array([cy - GOAL_HALF_H_M, cy, cy + GOAL_HALF_H_M, cy]),
     closed: true,
     lineWidth: GOAL_LINE_M,
+    baked: true,
     elementDrawn: false,
     lit: GOAL_LIT,
     haloRadius: GOAL_HALO_M,

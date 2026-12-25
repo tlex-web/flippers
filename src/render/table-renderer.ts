@@ -375,6 +375,15 @@ const COIL_PITCH_M = (2 * PLATE_HALF_WIDTH_M) / (COIL_LINES + 1);
 /** Width of the bright line on a drop target's front (m, 09-UI-SPEC "2. Drop targets"). */
 const TARGET_FACE_M = 0.03;
 
+/** A lamp's lit lens as a picture, and where it lies on the table (m). */
+interface BakedLens {
+  readonly canvas: CanvasImageSource;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
 export class TableRenderer {
   private readonly canvas: CanvasTarget;
   private readonly ctx: CanvasRenderingContext2D;
@@ -420,6 +429,8 @@ export class TableRenderer {
   private lampHalos: (Layer | null)[] = [];
   /** Side of each sprite in `lampHalos` (device px). */
   private lampHaloSides: number[] = [];
+  /** Per lamp shape, its baked lens, or null for one that is drawn as a path. */
+  private lampLenses: (BakedLens | null)[] = [];
   private flashLit = false;
   private ballGradient: CanvasGradient | null = null;
   /** Ball rim and outline widths (m, for a ball of BALL_RADIUS_M), set by `resize`. */
@@ -619,6 +630,7 @@ export class TableRenderer {
     this.starOrbit = bakeStar(this.layers, ORBIT_LIT, starPx);
     this.starTarget = bakeStar(this.layers, TARGET_FACE, starPx);
     this.pathFlashes = this.flashPaths.map((p) => (p.baked ? this.bakePathFlash(p, view) : null));
+    this.lampLenses = this.lampShapes.map((s) => (s.baked ? this.bakeLampLens(s, view) : null));
     this.bakes++;
   }
 
@@ -634,6 +646,34 @@ export class TableRenderer {
     traceElement(ctx, p.el);
     ctx.stroke();
     return layer;
+  }
+
+  /**
+   * The lit lens of a stroked lamp at full level. The picture lies on whole device pixels, so
+   * that it shows the same pixels as the stroke would.
+   */
+  private bakeLampLens(s: LampShape, view: ViewTransform): BakedLens {
+    const { scale, offX, offY } = view;
+    const edge = s.lineWidth / 2;
+    const left = Math.floor(offX + scale * (Math.min(...s.xs) - edge)) - 1;
+    const top = Math.floor(offY + scale * (Math.min(...s.ys) - edge)) - 1;
+    const width = Math.ceil(offX + scale * (Math.max(...s.xs) + edge)) + 1 - left;
+    const height = Math.ceil(offY + scale * (Math.max(...s.ys) + edge)) + 1 - top;
+    const { canvas, ctx } = this.layers.create(width, height);
+    ctx.setTransform(scale, 0, 0, scale, offX - left, offY - top);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    this.traceLamp(s, ctx);
+    ctx.strokeStyle = s.lit;
+    ctx.lineWidth = s.lineWidth;
+    ctx.stroke();
+    return {
+      canvas,
+      x: (left - offX) / scale,
+      y: (top - offY) / scale,
+      w: width / scale,
+      h: height / scale,
+    };
   }
 
   /** Draw one frame. A no-op before the first `resize`. */
@@ -695,8 +735,8 @@ export class TableRenderer {
 
   /**
    * The lamp pass (D-21): for every lamp shape above FLASH_EPS, its lens in the
-   * lit color at globalAlpha L, its baked halo under "lighter" at L, then the
-   * hot-spot at 0.8 * L (none on a closed ring), each source-over except the halo.
+   * lit color at globalAlpha L (a goal's is a baked picture), its baked halo under "lighter" at
+   * L, then the hot-spot at 0.8 * L (none on a closed ring), each source-over except the halo.
    * Index loops over the precomputed vertex arrays; nothing allocated. Ends source-over
    * at alpha 1.
    */
@@ -715,15 +755,20 @@ export class TableRenderer {
       // 1. The lens.
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = l;
-      this.traceLamp(s);
-      if (s.style === "stroke") {
-        ctx.strokeStyle = s.lit;
-        ctx.lineWidth = s.lineWidth;
-        ctx.lineCap = "round";
-        ctx.stroke();
+      const lens = this.lampLenses[i];
+      if (lens) {
+        ctx.drawImage(lens.canvas, lens.x, lens.y, lens.w, lens.h);
       } else {
-        ctx.fillStyle = s.lit;
-        ctx.fill();
+        this.traceLamp(s, ctx);
+        if (s.style === "stroke") {
+          ctx.strokeStyle = s.lit;
+          ctx.lineWidth = s.lineWidth;
+          ctx.lineCap = "round";
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = s.lit;
+          ctx.fill();
+        }
       }
 
       // 2. The halo.
@@ -975,8 +1020,7 @@ export class TableRenderer {
   }
 
   /** Path of a lamp lens from its precomputed vertices. */
-  private traceLamp(s: LampShape): void {
-    const ctx = this.ctx;
+  private traceLamp(s: LampShape, ctx: CanvasRenderingContext2D): void {
     const xs = s.xs;
     const ys = s.ys;
     ctx.beginPath();
