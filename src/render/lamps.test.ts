@@ -2400,18 +2400,24 @@ function makeMissionGame(options: ComposeOptions = {}, start = true) {
     { t0 = 0, each = () => g.step() }: { t0?: number; each?: (n: number) => void } = {},
   ): void => {
     let before = goalLevels();
+    // Collected and not expected one by one: for a whole mission that would be 30,000 expects,
+    // which took over 5 s on a busy computer.
+    const wrong: string[] = [];
     for (let i = 1; i <= n; i++) {
       each(i);
       const now = goalLevels();
       GOAL_LAMPS.forEach((lamp, k) => {
         const [was, is] = [before[k] ?? NaN, now[k] ?? NaN];
-        const at = `lamp ${lamp}, ${i} steps on`;
-        if (on.includes(lamp)) expect(is, at).toBeCloseTo(blinkLevel(t0 + i), 5);
-        else if (i < 15) expect(is, at).toBeLessThanOrEqual(was);
-        else expect(is, at).toBe(0);
+        const right = on.includes(lamp)
+          ? Math.abs(is - blinkLevel(t0 + i)) < 5e-6
+          : i < 15
+            ? is <= was
+            : is === 0;
+        if (!right && wrong.length < 20) wrong.push(`lamp ${lamp}, ${i} steps on: ${was}, ${is}`);
       });
       before = now;
     }
+    expect(wrong).toEqual([]);
   };
   /** The last step was the first one of a blink of `on`. */
   const beginsNow = (on: readonly number[]): void => {
