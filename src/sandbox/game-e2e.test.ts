@@ -219,8 +219,8 @@ function runSteps(g: Game, deltaMs: number, steps: number): void {
   while (done < steps) done += g.frame(deltaMs);
 }
 
-/** Cap on the steps `finishTally` runs (the longest tally is 264). */
-const TALLY_CAP_STEPS = 400;
+/** Cap on the steps `finishTally` runs (the longest tally is 456). */
+const TALLY_CAP_STEPS = 600;
 
 /**
  * Run fixed steps until the session leaves the "bonus" state; returns the steps
@@ -708,15 +708,20 @@ class TableWithHits extends PlanckWorld {
   }
 }
 
-/** A hit on bumper `id` as the engine reports it, by a ball that is not on the table. */
-function bumperHit(id: number): CollisionEvent {
+/** A contact as the engine reports it, by default of a ball that is not on the table. */
+function contact(
+  elementKind: CollisionEvent["elementKind"],
+  elementId: number,
+  point = { x: 1, y: 1 },
+  ballId: BallId = 0,
+): CollisionEvent {
   return {
     type: "ball-wall",
-    ballId: 0,
-    elementKind: "bumper",
-    elementId: id,
-    point: { x: 1, y: 1 },
-    center: { x: 1, y: 1 },
+    ballId,
+    elementKind,
+    elementId,
+    point,
+    center: { x: point.x + BALL_RADIUS_M, y: point.y },
     normalImpulse: 1,
   };
 }
@@ -751,11 +756,27 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
     /** One step with a hit on the next bumper in it, after 10 steps in which it re-arms. */
     const hitNextBumper = (): void => {
       runSteps(g, FRAME_120_HZ, 10);
-      world.hits.push(bumperHit(BUMPERS[hits++ % BUMPERS.length] ?? -1));
+      world.hits.push(contact("bumper", BUMPERS[hits++ % BUMPERS.length] ?? -1));
       runSteps(g, FRAME_120_HZ, 1);
     };
-    return { g, rank, mission, hitNextBumper };
+    return { g, world, rank, mission, hitNextBumper };
   }
+
+  /** Until the cup has sent the ball off, then keep it still where it meets nothing. */
+  function parkAfterEject(g: Game): void {
+    for (let i = 0; g.session.isBallHeld(); i++) {
+      if (i > 300) throw new Error("the ball never left the cup");
+      runSteps(g, FRAME_120_HZ, 1);
+    }
+    runSteps(g, FRAME_120_HZ, 40);
+    const { id, x, y } = g.ball();
+    g.world.holdBall(id, x, y);
+  }
+
+  /** Two of the three drop targets, each hit on its face. */
+  const hitTarget = (index: 0 | 1): CollisionEvent =>
+    contact("target", 720 + index, { x: 0.07, y: [2.28, 2.51][index] ?? NaN });
+  const DRAIN_ID = 600;
 
   it("a catch starts it, nine hits leave it running, and the tenth pays and promotes in its step", () => {
     const { g, rank, mission, hitNextBumper } = catchFirstBall();
@@ -782,6 +803,63 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
     // On change only. Mission: "", SHOOT THE SAUCER, 0 to 9, SHOOT THE SAUCER.
     expect(mission.writes).toBe(13);
     expect(rank.writes).toBe(3);
+  });
+
+  it.each([
+    ["runs out", false, 216],
+    ["is skipped by a bat press", true, 1],
+  ])(
+    "a ball with two targets at Wickhand is paid double when its tally %s (BONUS-01, 10 D-26, D-27)",
+    (_, press, lasts) => {
+      const { g, world, hitNextBumper } = catchFirstBall();
+      for (let n = 0; n < 10; n++) hitNextBumper();
+      expect(g.missions.getRank()).toBe(2);
+      parkAfterEject(g);
+      for (const index of [0, 1] as const) {
+        world.hits.push(hitTarget(index));
+        runSteps(g, FRAME_120_HZ, 10);
+      }
+      world.hits.push(contact("drain", DRAIN_ID, undefined, g.session.activeBallId));
+      runSteps(g, FRAME_120_HZ, 1);
+
+      expect(g.session.getState()).toBe("bonus");
+      const tally = g.session.getBonusTally();
+      expect(tally).toMatchObject({ rows: 1, places: 2, multiplier: 2, total: 4000 });
+      expect([tally.kinds[0], tally.counts[0], tally.values[0]]).toEqual(["targets", 2, 2000]);
+      const before = g.session.getScore();
+      if (press) g.input.handleKeyDown(KEY_Z);
+      expect(finishTally(g)).toBe(lasts);
+      expect(g.session.getScore()).toBe(before + 4000);
+      expect(g.session.getBall()).toBe(2);
+      // Once only. The next thing that pays is the cup, into which ball 2 falls.
+      for (let i = 0; !g.session.isBallHeld(); i++) {
+        if (i > 60) throw new Error("ball 2 did not fall into the cup");
+        expect(g.session.getScore()).toBe(before + 4000);
+        runSteps(g, FRAME_120_HZ, 1);
+      }
+      expect(g.session.getScore()).toBe(before + 4000 + SAUCER_POINTS);
+    },
+  );
+
+  it("a promotion on the step of the drain counts for that ball's bonus (RANK-02, 10 D-13)", () => {
+    const { g, world, hitNextBumper } = catchFirstBall();
+    for (let n = 0; n < 9; n++) hitNextBumper();
+    parkAfterEject(g);
+    world.hits.push(hitTarget(0));
+    runSteps(g, FRAME_120_HZ, 10);
+    expect(g.missions.getRank()).toBe(1);
+    // The drain is reported first, and the hit that completes the mission after it.
+    world.hits.push(contact("drain", DRAIN_ID, undefined, g.session.activeBallId));
+    world.hits.push(contact("bumper", BUMPERS[0] ?? -1));
+    runSteps(g, FRAME_120_HZ, 1);
+    expect(g.missions.getRank()).toBe(2);
+    expect(g.session.getState()).toBe("bonus");
+    expect(g.session.getBonusTally()).toMatchObject({
+      rows: 1,
+      places: 2,
+      multiplier: 2,
+      total: 2000,
+    });
   });
 
   it("without the mission rules a catch starts nothing and both lines stay empty", () => {
@@ -1040,7 +1118,7 @@ describe("end-of-ball bonus (PLSH-06): a drained ball's tally is counted, then c
     expect(tally.kinds[0]).toBe("rollovers");
     const total = g.session.getBonusTotal();
     expect(total).toBeGreaterThan(0);
-    const duration = bonusDurationSteps(tally.rows, false);
+    const duration = bonusDurationSteps(tally.places, false);
     const scoreAtDrain = g.session.getScore();
 
     let steps = 0;

@@ -446,7 +446,7 @@ function play(
     if (state === "bonus") {
       const tally = session.getBonusTally();
       bonusElapsed = session.getBonusElapsed();
-      bonusDuration = bonusDurationSteps(tally.rows, tally.forfeit);
+      bonusDuration = bonusDurationSteps(tally.places, tally.forfeit);
       if (prevState !== "bonus" && !tally.forfeit && !skipScheduled) {
         skipScheduled = true;
         schedule(

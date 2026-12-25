@@ -17,7 +17,7 @@
  * - `"bonus"`: the ball in play drained and the end-of-ball bonus is being
  *   tallied (PLSH-06, D-12). No ball on the table, `activeBallId` is -1, the
  *   flippers are off and nothing scores (`isLive()` is false). The tally holds
- *   for `bonusDurationSteps(rows, forfeit)` counted fixed steps; a flipper press
+ *   for `bonusDurationSteps(places, forfeit)` counted fixed steps; a flipper press
  *   latched on a fixed step (`onFlipperPress()`) ends it on the next
  *   `service()`, except a tilt forfeit's fixed hold. When it ends the bonus is
  *   credited (none for a forfeit) and the next ball is served, or the game
@@ -31,9 +31,11 @@
  * is still held when the flippers come back on (Pitfall 5).
  *
  * End-of-ball bonus (PLSH-06, D-11..D-13): `onSwitch()` feeds per-ball
- * `BonusCounters` (rollovers, inlanes, completed banks), reset on every serve.
+ * `BonusCounters` (rollovers, inlanes, completed banks, and with
+ * `GameSessionOptions.countParts` targets, spinner turns and orbits), reset on every serve.
  * A drain snapshots them into one `BonusTally` (a tilted drain is a forfeit
- * with zero rows) and enters `"bonus"`. The credit goes through a private
+ * with zero rows), multiplied by what the attached targets answer to
+ * `getBonusMultiplier()` (10 D-26), and enters `"bonus"`. The credit goes through a private
  * `credit()` that keeps `award()`'s non-negative safe-integer, saturating guard
  * but not its `isLive()` gate, so it is never dropped in `"bonus"` (research
  * Pitfall 1); `award()` itself stays a no-op outside playing.
@@ -249,6 +251,11 @@ export interface SessionTargets {
   onGameOver(): void;
   /** A scored switch, the same call the session got through `RuleHooks`. */
   onSwitch(kind: SwitchKind, elementId: number): void;
+  /**
+   * What the bonus of the ball is multiplied by, a whole number from 1 on. Asked once for each
+   * ball that is lost untilted, after the hits of its last step and before `onBallLost()`.
+   */
+  getBonusMultiplier(): number;
 }
 
 /** Optional collaborators; every field has a default. */
@@ -277,6 +284,11 @@ export interface GameSessionOptions {
    * deterministic). `main.ts` injects one over the guarded localStorage.
    */
   readonly highScore?: HighScoreSink;
+  /**
+   * Whether targets, spinner turns and orbits count for the bonus (10 D-27; default false).
+   * `composeGame()` sets it with the mission rules.
+   */
+  readonly countParts?: boolean;
 }
 
 /** Default plunger: always idle. Module-level and frozen, shared by all. */
@@ -342,7 +354,7 @@ export class GameSession implements RulesGate, RuleHooks {
   private readonly scoredLanes: number[] = [];
 
   /** This ball's bonus counters (D-11), reset on every serve. */
-  private readonly bonusCounters = new BonusCounters();
+  private readonly bonusCounters: BonusCounters;
 
   /** The tally of the most recent drain, overwritten in place. */
   private readonly tally = new BonusTally();
@@ -456,6 +468,7 @@ export class GameSession implements RulesGate, RuleHooks {
     this.save = new BallSave(options.ballSaveSteps ?? BALL_SAVE_STEPS);
     this.searchSteps = options.ballSearchSteps ?? BALL_SEARCH_STEPS;
     this.highScore = options.highScore ?? new HighScore(null);
+    this.bonusCounters = new BonusCounters(options.countParts ?? false);
     router.register(this.onEvent);
     this.flippers.setEnabled(false); // boot into attract: the flippers are dead
   }
@@ -567,9 +580,9 @@ export class GameSession implements RulesGate, RuleHooks {
 
   /**
    * The last tracked ball is gone: enter `"bonus"`. The counters are snapshotted into the
-   * tally (a tilted ball is a forfeit with zero rows), the tally is timed to end at
-   * `step + bonusDurationSteps(...)`, the save and the skill shot are disarmed and the
-   * flippers go off.
+   * tally with the multiplier of this moment (a tilted ball is a forfeit with zero rows), the
+   * tally is timed to end at `step + bonusDurationSteps(...)`, the save and the skill shot are
+   * disarmed and the flippers go off.
    */
   private endTurn(): void {
     this.save.disarm();
@@ -577,10 +590,10 @@ export class GameSession implements RulesGate, RuleHooks {
     this.lastSaveStep = -1;
     this.lastSkillStep = -1;
     if (this.state === "tilted") this.tally.markForfeit();
-    else this.tally.snapshot(this.bonusCounters);
+    else this.tally.snapshot(this.bonusCounters, this.targets?.getBonusMultiplier() ?? 1);
     this.restSteps = 0;
     this.bonusStartStep = this.step;
-    this.bonusEndsAt = this.step + bonusDurationSteps(this.tally.rows, this.tally.forfeit);
+    this.bonusEndsAt = this.step + bonusDurationSteps(this.tally.places, this.tally.forfeit);
     this.skipRequested = false;
     this.skill.disarm();
     this.state = "bonus";

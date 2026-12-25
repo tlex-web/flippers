@@ -261,13 +261,15 @@ export const SKILL_SHOT_MAX_POINTS = 25000;
 // ---------------------------------------------------------------------------
 //
 // End-of-ball bonus (D-11, D-12, D-13). Per-ball counters advance only from
-// live registered rollover, inlane and bank switches; on the drain the session
+// live registered rollover, inlane and bank switches, and with the mission rules
+// from targets, spinner turns and orbits too (10 D-27); on the drain the session
 // holds the serve in a rule-level "bonus" state for a counted number of fixed
 // steps while the tally is shown, then credits it. Tally timing (UI-SPEC): each
 // included row is revealed BONUS_ROW_STEPS after the previous one and counts up
 // over the same span, then TOTAL holds for BONUS_TOTAL_HOLD_STEPS. A tilted
-// ball forfeits its bonus with a fixed TILT_FORFEIT_HOLD_STEPS hold. No
-// multiplier (BONUS-01 stays v2).
+// ball forfeits its bonus with a fixed TILT_FORFEIT_HOLD_STEPS hold. The sum of
+// the rows is multiplied by the rank at the drain, x 1 to x 5, and from x 2 on that
+// has a row of its own above TOTAL (BONUS-01, 10 D-26).
 
 /** Bonus value of one rollover pass this ball (D-11, research A5). */
 export const BONUS_ROLLOVER_UNIT = 1000;
@@ -278,13 +280,22 @@ export const BONUS_INLANE_UNIT = 2000;
 /** Bonus value of one completed bank of 3 rollovers this ball (D-11). */
 export const BONUS_BANK_UNIT = 5000;
 
+/** Bonus value of one drop target hit this ball (10 D-27). */
+export const BONUS_TARGET_UNIT = 1000;
+
+/** Bonus value of one scored spinner turn this ball (10 D-27). */
+export const BONUS_SPIN_UNIT = 100;
+
+/** Bonus value of one paid orbit this ball (10 D-27). */
+export const BONUS_ORBIT_UNIT = 2000;
+
 /**
  * Fixed steps per tally row (48 steps = 0.4 s at 120 Hz): row i is revealed at
  * elapsed 48 * i and counts up to its value over the next 48 steps (UI-SPEC).
  */
 export const BONUS_ROW_STEPS = 48;
 
-/** Fixed steps the TOTAL holds after the last row (120 steps = 1 s, UI-SPEC). */
+/** Fixed steps the TOTAL holds after the last row, the rank row included (120 steps = 1 s, UI-SPEC). */
 export const BONUS_TOTAL_HOLD_STEPS = 120;
 
 /** Fixed steps the tally holds when every row is zero (60 steps = 0.5 s). */

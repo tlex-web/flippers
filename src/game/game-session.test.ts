@@ -13,7 +13,7 @@ import {
   type GameSessionWorld,
   type SessionTargets,
 } from "./game-session";
-import { bonusDurationSteps } from "./bonus";
+import { bonusDurationSteps, type BonusCounters } from "./bonus";
 import {
   BALL_SAVE_BLINK_STEPS,
   BALL_SAVE_STEPS,
@@ -267,8 +267,8 @@ function makeRig(options: GameSessionOptions = {}, extraBallIds: readonly BallId
   };
 }
 
-/** Upper bound on the steps `finishBonus` runs (the longest tally is 264). */
-const FINISH_BONUS_CAP = 400;
+/** Upper bound on the steps `finishBonus` runs (the longest tally is 456). */
+const FINISH_BONUS_CAP = 600;
 
 /**
  * Run the bonus tally out the way main.ts would: each fixed step latches a
@@ -1217,6 +1217,27 @@ describe("GameSession bonus edges (plan 06-05 Task 2, PLSH-06, D-11..D-13)", () 
     finishBonus(r);
     r.step(drainOf(r.session.activeBallId));
     expect(r.session.getBonusTally().rows).toBe(0);
+  });
+
+  it("targets, spins and orbits count only with countParts, and nothing is multiplied with nobody attached", () => {
+    const tallyOf = (options: GameSessionOptions) => {
+      const r = makeRig({ ...NO_SAVE, ...options });
+      r.session.onStart();
+      fillThreeRows(r);
+      for (const kind of ["target", "spinner", "orbit"] as const) r.session.onSwitch(kind, 0);
+      r.step(drainOf(FIRST_ID));
+      const { rows, places, multiplier, total } = r.session.getBonusTally();
+      return { rows, places, multiplier, total };
+    };
+    const asBefore = { rows: 3, places: 3, multiplier: 1, total: 10_000 };
+    expect(tallyOf({})).toEqual(asBefore);
+    expect(tallyOf({ countParts: false })).toEqual(asBefore);
+    expect(tallyOf({ countParts: true })).toEqual({
+      rows: 6,
+      places: 6,
+      multiplier: 1,
+      total: 13_100,
+    });
   });
 
   it("getDrainCount() rises once per drain of the active ball, never for a stray id or a repeated event", () => {
@@ -2460,10 +2481,92 @@ describe("GameSession tells the rules of the targets (09-06)", () => {
       onTilt: () => note("tilt"),
       onGameOver: () => note("game over"),
       onSwitch: (kind, id) => note(`${kind} ${id} at ${r.session.getScore()}`),
+      getBonusMultiplier: () => 1,
     };
     r.session.attachTargets(targets);
     return heard;
   }
+
+  /** A collaborator that does nothing but multiply, and is 1 again once the ball is lost. */
+  function multiplyBy(r: Rig, multiplier: number): void {
+    let rank = multiplier;
+    const nothing = (): void => {};
+    r.session.attachTargets({
+      onGameStart: nothing,
+      onServe: () => {
+        rank = multiplier;
+      },
+      onReServe: nothing,
+      onBallLost: () => {
+        rank = 1;
+      },
+      onTilt: nothing,
+      onGameOver: nothing,
+      onSwitch: nothing,
+      getBonusMultiplier: () => rank,
+    });
+  }
+
+  it("asks for the multiplier at the drain, before it tells of the lost ball, and credits the product once", () => {
+    const r = makeRig({ ...NO_SAVE, countParts: true });
+    multiplyBy(r, 5);
+    r.session.onStart();
+    fillThreeRows(r);
+    r.session.onSwitch("spinner", 730);
+    const before = r.session.getScore();
+    r.step(drainOf(FIRST_ID));
+    const tally = r.session.getBonusTally();
+    expect([tally.rows, tally.places, tally.multiplier, tally.total]).toEqual([4, 5, 5, 50_500]);
+    let steps = 0;
+    while (r.session.getState() === "bonus") {
+      expect(r.session.getScore()).toBe(before);
+      idleStep(r);
+      steps++;
+    }
+    expect(steps).toBe(360);
+    expect(r.session.getScore()).toBe(before + 50_500);
+    r.tick(200);
+    r.step();
+    expect(r.session.getScore()).toBe(before + 50_500);
+  });
+
+  it("a tilt forfeits the multiplier too: x 1, total 0, 120 steps", () => {
+    const r = makeRig({ ...NO_SAVE, countParts: true });
+    multiplyBy(r, 5);
+    r.session.onStart();
+    fillThreeRows(r);
+    const before = r.session.getScore();
+    nudgeTimes(r, 4);
+    r.step(drainOf(FIRST_ID));
+    const tally = r.session.getBonusTally();
+    expect([tally.rows, tally.places, tally.multiplier, tally.total]).toEqual([0, 0, 1, 0]);
+    let steps = 0;
+    while (r.session.getState() === "bonus") {
+      r.session.onFlipperPress();
+      idleStep(r);
+      steps++;
+    }
+    expect(steps).toBe(120);
+    expect(r.session.getScore()).toBe(before);
+  });
+
+  it("credits a total far above any that a ball can reach unchanged", () => {
+    const r = makeRig({ ...NO_SAVE, countParts: true });
+    multiplyBy(r, 5);
+    r.session.onStart();
+    // One switch of each kind on every step of a whole year.
+    const count = 120 * 60 * 60 * 24 * 365;
+    const counters = (r.session as unknown as { bonusCounters: BonusCounters }).bonusCounters;
+    for (const kind of ["rollovers", "inlanes", "banks", "targets", "spins", "orbits"] as const) {
+      counters[kind] = count;
+    }
+    r.step(drainOf(FIRST_ID));
+    const total = count * 11_100 * 5;
+    expect(Number.isSafeInteger(total)).toBe(true);
+    expect(r.session.getBonusTotal()).toBe(total);
+    finishBonus(r);
+    expect(r.session.getScore()).toBe(total);
+  });
 
   it("takes one collaborator and throws on a second", () => {
     const r = makeRig();

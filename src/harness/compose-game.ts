@@ -53,8 +53,8 @@ export type RulesWorld = Pick<
 
 /** What a caller may set; the defaults are the browser's game without its devices. */
 export interface ComposeOptions {
-  /** Session options, merged over `{ plunger }`. */
-  readonly session?: GameSessionOptions;
+  /** Session options, merged over `{ plunger }`. What the bonus counts follows `missionRules`. */
+  readonly session?: Omit<GameSessionOptions, "countParts">;
   /** Serve point of every ball (m). Default: `PLUNGER_REST`. */
   readonly spawn?: Vec2;
   /** Whether a side's key is down right now, for the re-press on enable. Default: none held. */
@@ -168,7 +168,7 @@ const BALL_SPAWN: Vec2 = { x: PLUNGER_REST.x, y: PLUNGER_REST.y };
 
 /**
  * One listener for the session, which takes only one: it passes every call on to the targets
- * first and to the missions second.
+ * first and to the missions second. The multiplier of the bonus is that of the missions.
  */
 function targetsThenMissions(targets: SessionTargets, missions: SessionTargets): SessionTargets {
   return Object.freeze({
@@ -200,6 +200,7 @@ function targetsThenMissions(targets: SessionTargets, missions: SessionTargets):
       targets.onSwitch(kind, elementId);
       missions.onSwitch(kind, elementId);
     },
+    getBonusMultiplier: () => missions.getBonusMultiplier(),
   } satisfies SessionTargets);
 }
 
@@ -266,6 +267,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   const session = new GameSession(rulesWorld, router, options.spawn ?? BALL_SPAWN, flipperGate, {
     plunger,
     ...options.session,
+    countParts: missionRules,
   });
   const hooks = options.hooksFor ? options.hooksFor(session) : session;
   const reactive = new ReactiveElements(rulesWorld, router, session, options.feedback, hooks);

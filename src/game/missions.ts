@@ -310,6 +310,11 @@ export class Missions implements SessionTargets {
     return this.ranks.getRank();
   }
 
+  /** The rank multiplies the bonus of a lost ball (10 D-26). */
+  getBonusMultiplier(): number {
+    return Math.max(1, this.getRank());
+  }
+
   /** The best rank ever reached, 0 for none. */
   getBestRank(): number {
     return this.ranks.getBest();

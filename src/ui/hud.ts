@@ -522,6 +522,9 @@ const BONUS_ROW_WORD: Readonly<Record<BonusRowKind, string>> = {
   rollovers: "ROLLOVERS",
   inlanes: "INLANES",
   banks: "BANKS",
+  targets: "TARGETS",
+  spins: "SPINS",
+  orbits: "ORBITS",
 };
 
 /**

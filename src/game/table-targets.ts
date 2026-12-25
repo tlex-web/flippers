@@ -341,6 +341,11 @@ export class TableTargets implements SessionTargets {
     this.bank.endAges();
   }
 
+  /** The table alone multiplies nothing. */
+  getBonusMultiplier(): number {
+    return 1;
+  }
+
   /** The table tilted: the spinner goes dark (D-10), and no orbit pays (D-11). */
   onTilt(): void {
     this.unlightSpinners();

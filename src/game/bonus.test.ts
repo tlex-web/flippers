@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  BONUS_MAX_PLACES,
+  BONUS_MAX_ROWS,
   BonusCounters,
   BonusTally,
   bonusDurationSteps,
@@ -10,16 +12,28 @@ import {
 } from "./bonus";
 import {
   BONUS_BANK_UNIT,
+  BONUS_ORBIT_UNIT,
   BONUS_ROLLOVER_UNIT,
   BONUS_ROW_STEPS,
+  BONUS_SPIN_UNIT,
+  BONUS_TARGET_UNIT,
   TILT_FORFEIT_HOLD_STEPS,
 } from "./tuning";
 
 /**
  * Bonus contracts (plan 06-05 Task 2, PLSH-06, D-11, D-12, D-13): the pure tally
  * schedule (durations, reveal and count-up edges, guards) and the per-ball
- * counters and their itemized snapshot.
+ * counters and their itemized snapshot. With 10-04: the parts of Phase 9 as rows of
+ * their own and the multiplier of the rank (BONUS-01, 10 D-26, D-27).
  */
+
+/** Counters with a count of 1 in the first `rows` rows. */
+function countersWith(rows: number): BonusCounters {
+  const c = new BonusCounters(true);
+  const kinds = ["rollovers", "inlanes", "banks", "targets", "spins", "orbits"] as const;
+  for (const kind of kinds.slice(0, rows)) c[kind] = 1;
+  return c;
+}
 
 describe("bonusDurationSteps (D-12 tally timing)", () => {
   it.each([
@@ -27,8 +41,31 @@ describe("bonusDurationSteps (D-12 tally timing)", () => {
     [1, 168],
     [2, 216],
     [3, 264],
-  ])("%d rows hold for %d steps", (rows, steps) => {
-    expect(bonusDurationSteps(rows, false)).toBe(steps);
+    [4, 312],
+    [5, 360],
+    [6, 408],
+    [7, 456],
+  ])("%d places hold for %d steps", (places, steps) => {
+    expect(bonusDurationSteps(places, false)).toBe(steps);
+  });
+
+  /** Steps for 0 to 6 rows: without a rank row, and with one from rank 2 on. */
+  const AT_RANK_1 = [60, 168, 216, 264, 312, 360, 408];
+  const FROM_RANK_2 = [60, 216, 264, 312, 360, 408, 456];
+  const TABLE = [1, 2, 3, 4, 5].flatMap((rank) =>
+    (rank === 1 ? AT_RANK_1 : FROM_RANK_2).map((steps, rows) => ({ rank, rows, steps })),
+  );
+
+  it("the table below has 35 rows", () => {
+    expect(TABLE).toHaveLength(35);
+  });
+
+  it.each(TABLE)("rank $rank with $rows rows: $steps steps", ({ rank, rows, steps }) => {
+    const t = new BonusTally();
+    t.snapshot(countersWith(rows), rank);
+    expect(t.rows).toBe(rows);
+    expect(t.places).toBe(rows + (rank > 1 && rows > 0 ? 1 : 0));
+    expect(bonusDurationSteps(t.places, t.forfeit)).toBe(steps);
   });
 
   it("a forfeit holds TILT_FORFEIT_HOLD_STEPS (120) whatever the rows", () => {
@@ -38,8 +75,9 @@ describe("bonusDurationSteps (D-12 tally timing)", () => {
     }
   });
 
-  it("is at most 264 steps; out-of-range and non-finite rows clamp", () => {
-    expect(bonusDurationSteps(4, false)).toBe(264);
+  it("is at most 456 steps; out-of-range and non-finite places clamp", () => {
+    expect([BONUS_MAX_ROWS, BONUS_MAX_PLACES]).toEqual([6, 7]);
+    expect(bonusDurationSteps(8, false)).toBe(456);
     expect(bonusDurationSteps(-1, false)).toBe(60);
     expect(bonusDurationSteps(Number.NaN, false)).toBe(60);
   });
@@ -85,6 +123,12 @@ describe("rowRevealed / rowShownValue / revealedRowCount (D-12 schedule edges)",
     expect(revealedRowCount(1, 1000)).toBe(1);
     expect(revealedRowCount(0, 1000)).toBe(0);
   });
+
+  it("revealedRowCount: the seventh place, the rank row under six rows, comes at 288", () => {
+    expect(revealedRowCount(7, 287)).toBe(6);
+    expect(revealedRowCount(7, 288)).toBe(7);
+    expect(revealedRowCount(8, 1000)).toBe(7);
+  });
 });
 
 describe("BonusCounters and BonusTally (D-11 itemized rows)", () => {
@@ -121,20 +165,24 @@ describe("BonusCounters and BonusTally (D-11 itemized rows)", () => {
     const t = new BonusTally();
     t.snapshot(c);
     expect(t.rows).toBe(3);
-    expect(t.kinds).toEqual(["rollovers", "inlanes", "banks"]);
-    expect(t.values).toEqual([1000, 2000, 5000]);
+    expect(t.kinds.slice(0, 3)).toEqual(["rollovers", "inlanes", "banks"]);
+    expect(t.values.slice(0, 3)).toEqual([1000, 2000, 5000]);
     expect(t.total).toBe(8000);
   });
 
-  it.each(["bumper", "slingshot", "target", "spinner", "orbit", "saucer"] as const)(
-    "%s switches never count",
-    (kind) => {
-      const c = new BonusCounters();
+  it.each([
+    ["bumper", true],
+    ["slingshot", true],
+    ["saucer", true],
+    ["target", false],
+    ["spinner", false],
+    ["orbit", false],
+  ] as const)(
+    "%s switches never count, with the parts of the table counted: %s",
+    (kind, countParts) => {
+      const c = new BonusCounters(countParts);
       c.count(kind, true);
       c.count(kind, false);
-      expect(c.rollovers).toBe(0);
-      expect(c.inlanes).toBe(0);
-      expect(c.banks).toBe(0);
       const t = new BonusTally();
       t.snapshot(c);
       expect(t.rows).toBe(0);
@@ -142,12 +190,43 @@ describe("BonusCounters and BonusTally (D-11 itemized rows)", () => {
     },
   );
 
-  it("reset zeroes every counter", () => {
+  it("the parts of the table do not count unless asked for", () => {
     const c = new BonusCounters();
+    c.count("target", false);
+    c.count("spinner", false);
+    c.count("orbit", false);
+    expect([c.targets, c.spins, c.orbits]).toEqual([0, 0, 0]);
+  });
+
+  it("targets, spins and orbits are rows of their own behind the first three (10 D-27)", () => {
+    const c = new BonusCounters(true);
+    for (let i = 0; i < 24; i++) c.count("spinner", false);
+    c.count("orbit", false);
+    c.count("orbit", false);
+    for (let i = 0; i < 3; i++) c.count("target", false);
     c.count("rollover", true);
     c.count("lane", false);
+    const t = new BonusTally();
+    t.snapshot(c);
+    expect([BONUS_TARGET_UNIT, BONUS_SPIN_UNIT, BONUS_ORBIT_UNIT]).toEqual([1000, 100, 2000]);
+    expect(t.rows).toBe(6);
+    expect(t.kinds).toEqual(["rollovers", "inlanes", "banks", "targets", "spins", "orbits"]);
+    expect(t.counts).toEqual([1, 1, 1, 3, 24, 2]);
+    expect(t.values).toEqual([1000, 2000, 5000, 3000, 2400, 4000]);
+    expect(t.total).toBe(17400);
+  });
+
+  it("reset zeroes every counter and goes on counting the same kinds", () => {
+    const c = new BonusCounters(true);
+    for (const kind of ["rollover", "lane", "target", "spinner", "orbit"] as const) {
+      c.count(kind, true);
+    }
+    const all = (): number[] => [c.rollovers, c.inlanes, c.banks, c.targets, c.spins, c.orbits];
+    expect(all()).toEqual([1, 1, 1, 1, 1, 1]);
     c.reset();
-    expect([c.rollovers, c.inlanes, c.banks]).toEqual([0, 0, 0]);
+    expect(all()).toEqual([0, 0, 0, 0, 0, 0]);
+    c.count("target", false);
+    expect(c.targets).toBe(1);
   });
 
   it("a forfeit has zero rows and total 0; the next snapshot clears it; the arrays are reused", () => {
@@ -166,6 +245,32 @@ describe("BonusCounters and BonusTally (D-11 itemized rows)", () => {
     expect(t.kinds).toBe(kinds);
     expect(t.counts).toBe(counts);
     expect(t.values).toBe(values);
-    expect(t.kinds).toHaveLength(3);
+    expect([t.kinds.length, t.counts.length, t.values.length]).toEqual([6, 6, 6]);
+  });
+});
+
+describe("BonusTally: the multiplier of the rank (BONUS-01, 10 D-26)", () => {
+  it.each([1, 2, 3, 4, 5])(
+    "x %i goes over the sum of the rows, not over the rows",
+    (multiplier) => {
+      const t = new BonusTally();
+      t.snapshot(countersWith(6), multiplier);
+      expect(t.values).toEqual([1000, 2000, 5000, 1000, 100, 2000]);
+      expect(t.multiplier).toBe(multiplier);
+      expect(t.total).toBe(11_100 * multiplier);
+    },
+  );
+
+  it("is 1 without rows, after a forfeit, and when nobody gives one", () => {
+    const t = new BonusTally();
+    t.snapshot(countersWith(0), 5);
+    expect([t.multiplier, t.places, t.total]).toEqual([1, 0, 0]);
+    t.snapshot(countersWith(2), 5);
+    expect([t.multiplier, t.places, t.total]).toEqual([5, 3, 15_000]);
+    t.markForfeit();
+    expect([t.multiplier, t.places, t.total]).toEqual([1, 0, 0]);
+    t.snapshot(countersWith(2), 5);
+    t.snapshot(countersWith(2));
+    expect([t.multiplier, t.places, t.total]).toEqual([1, 2, 3000]);
   });
 });

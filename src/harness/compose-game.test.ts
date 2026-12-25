@@ -184,7 +184,9 @@ describe("composeGame: the session tells the targets first, then the missions (1
   it("passes every call on to both, in this order", () => {
     const { game, heard } = attached({});
     // Every call of the interface, with its arguments: a new one fails tsc until it is here.
-    const calls: { [K in keyof SessionTargets]: Parameters<SessionTargets[K]> } = {
+    // The multiplier is a question and has one answer (below).
+    type Told = Exclude<keyof SessionTargets, "getBonusMultiplier">;
+    const calls: { [K in Told]: Parameters<SessionTargets[K]> } = {
       onGameStart: [],
       onServe: [],
       onReServe: [],
@@ -193,7 +195,7 @@ describe("composeGame: the session tells the targets first, then the missions (1
       onGameOver: [],
       onSwitch: ["bumper", 200],
     };
-    for (const name of Object.keys(calls) as (keyof SessionTargets)[]) {
+    for (const name of Object.keys(calls) as Told[]) {
       const order: string[] = [];
       vi.spyOn(game.targets, name).mockImplementation((...args: unknown[]) => {
         order.push(`targets(${args.join()})`);
@@ -204,6 +206,16 @@ describe("composeGame: the session tells the targets first, then the missions (1
       (heard[name] as (...args: unknown[]) => void)(...calls[name]);
       const args = calls[name].join();
       expect(order, name).toEqual([`targets(${args})`, `missions(${args})`]);
+    }
+  });
+
+  it("answers with the multiplier of the missions: the rank, and 1 before the first game", () => {
+    const { game, heard } = attached({});
+    expect(game.targets.getBonusMultiplier()).toBe(1);
+    expect([game.missions.getRank(), heard.getBonusMultiplier()]).toEqual([0, 1]);
+    for (const rank of [1, 2, 3, 4, 5]) {
+      vi.spyOn(game.missions, "getRank").mockReturnValue(rank);
+      expect(heard.getBonusMultiplier()).toBe(rank);
     }
   });
 
@@ -234,6 +246,51 @@ describe("composeGame: the session tells the targets first, then the missions (1
     session.onSwitch("saucer", 750);
     for (let i = 0; i < bumpers; i++) session.onSwitch("bumper", 200);
     expect(writes).toEqual(stored);
+  });
+});
+
+describe("composeGame: the bonus of a ball (BONUS-01, 10 D-26, D-27, D-34)", () => {
+  /** The tally of a ball that completed Stoke the Coils and hit one part of each kind. */
+  function tallyOf(options: ComposeOptions) {
+    const { session } = composeGame(new PlanckWorld(), options);
+    session.onStart();
+    session.onSwitch("saucer", 750);
+    for (let i = 0; i < 10; i++) session.onSwitch("bumper", 200);
+    session.onSwitch("lane", 500);
+    session.onSwitch("target", 720);
+    session.onSwitch("spinner", 730);
+    session.onSwitch("orbit", 740);
+    (session as unknown as { endTurn(): void }).endTurn();
+    const { rows, places, multiplier, total, kinds } = session.getBonusTally();
+    return { rows, places, multiplier, total, kinds: kinds.slice(0, rows) };
+  }
+
+  it("counts the parts and multiplies by the rank", () => {
+    expect(tallyOf({})).toEqual({
+      rows: 4,
+      places: 5,
+      multiplier: 2,
+      total: 2 * (2000 + 1000 + 100 + 2000),
+      kinds: ["inlanes", "targets", "spins", "orbits"],
+    });
+  });
+
+  it.each([
+    ["the mission rules", { missionRules: false }],
+    ["the rules of the targets", { targetRules: false }],
+  ])("is the bonus of Phase 9 without %s", (_, options: ComposeOptions) => {
+    expect(tallyOf(options)).toEqual({
+      rows: 1,
+      places: 1,
+      multiplier: 1,
+      total: 2000,
+      kinds: ["inlanes"],
+    });
+  });
+
+  it("takes the switch from the mission rules alone, not from the session options", () => {
+    const session = { countParts: true } as NonNullable<ComposeOptions["session"]>;
+    expect(tallyOf({ missionRules: false, session }).rows).toBe(1);
   });
 });
 
