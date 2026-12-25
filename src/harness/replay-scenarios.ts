@@ -19,6 +19,8 @@
  *
  * Both lists belong to closed sets, so every game in them is built with `missionRules: false`
  * (10 D-34). That is written here and not a parameter of `run()`, which a caller could forget.
+ *
+ * `MISSION_SCENARIOS` is the third list: the one game with the mission rules on (10 D-36).
  */
 
 import { CollisionRouter } from "../app/collision-router";
@@ -50,6 +52,8 @@ import {
   type RulesWorld,
 } from "./compose-game";
 import {
+  V11_MISSIONS_PARTS,
+  V11_MISSIONS_SEED,
   V11_TARGETS_PARTS,
   V11_TARGETS_SEED,
   fullTableColumns,
@@ -70,8 +74,8 @@ export interface ReplayScenario {
   readonly cadences: readonly number[];
   /**
    * Play it with render frames of `frameMs` and return one row per recorded step.
-   * `table` is V11_TABLE_SPEC unless given (TABLE_SPEC in `TARGET_SCENARIOS`); a proof-box
-   * scenario ignores it.
+   * `table` is V11_TABLE_SPEC unless given (TABLE_SPEC in the other two lists); a
+   * proof-box scenario ignores it.
    * `targetRules` is true unless given: whether the rules of the new targets run
    * (`ComposeOptions.targetRules`). A scenario without a whole game ignores it.
    */
@@ -872,3 +876,27 @@ const fullTable: ReplayScenario = {
 
 /** The scenarios of the full table. `recordings/v1.1/` has none of them. */
 export const TARGET_SCENARIOS: readonly ReplayScenario[] = [fullTable];
+
+/**
+ * One whole game with the mission rules on (10-10, 10 D-36): a mission completed, one failed, a
+ * promotion and a multiplied bonus happen in it, beside the twelve parts of Phase 9. It plays
+ * the table that ships unless given another one, and throws on a table without the parts.
+ *
+ * It is the game of the set `v1.1-missions`, with the seed and the parts stored for it.
+ */
+const missionGame: ReplayScenario = {
+  name: "mission-game",
+  balls: [BALL_RADIUS_M],
+  columns: fullTableColumns(V11_MISSIONS_PARTS),
+  cadences: RENDER_RATES,
+  run(frameMs, table = TABLE_SPEC) {
+    const missionRules = true;
+    const [seed, parts] = [V11_MISSIONS_SEED, V11_MISSIONS_PARTS];
+    const played = playFullTable(frameMs, seed, table, parts, missionRules);
+    requireEveryPart(played, parts);
+    return played.rows;
+  },
+};
+
+/** The scenarios with the mission rules. Neither closed set has one of them. */
+export const MISSION_SCENARIOS: readonly ReplayScenario[] = [missionGame];

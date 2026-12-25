@@ -15,12 +15,16 @@
  * One thing is scripted. On the third catch the hand nudges four times while the ball lies
  * in the cup, which tilts the table before the eject (D-19).
  *
- * The game is played twice in the tests. `full-table-game.test.ts` plays it on the table that
+ * The game is played for three purposes. `full-table-game.test.ts` plays it on the table that
  * ships, with `FULL_TABLE_SEED` and `FULL_TABLE_PARTS`, and both may change with that table.
  * `recordings/v1.1-targets/full-table.txt` is closed and has `V11_TARGETS_SEED` and
- * `V11_TARGETS_PARTS` of its own, which never change (09-REVIEW WR-01). The rest of this file
- * is shared: the fixed columns, the numbers of the hand and its draws decide that recording
- * too.
+ * `V11_TARGETS_PARTS` of its own, which never change (09-REVIEW WR-01).
+ *
+ * The third list, `V11_MISSIONS_PARTS`, is for the set `v1.1-missions` (10 D-36): the game that
+ * is recorded once the user has approved the missions. It has a seed of its own too.
+ *
+ * The rest of this file is shared: the fixed columns, the numbers of the hand and its draws
+ * decide those recordings too.
  */
 
 import { isRestingInZone } from "../control/plunger-controller";
@@ -60,6 +64,32 @@ export const V11_TARGETS_PARTS = [
   "saves",
   /** Tilts while a ball lay in the cup. */
   "tiltsWithHeldBall",
+] as const;
+
+/**
+ * The parts of `recordings/v1.1-missions/mission-game.txt`, in the order of its columns (10
+ * D-36). Written out, and not taken from `FULL_TABLE_PARTS`, which may grow. They may change
+ * until that set is recorded. Once it is closed, never add, remove or move one.
+ */
+export const V11_MISSIONS_PARTS = [
+  "drops",
+  "clears",
+  "raises",
+  "sweeps",
+  "turnsUnlit",
+  "turnsLit",
+  "orbitsLeft",
+  "orbitsRight",
+  "catches",
+  "ejects",
+  "saves",
+  "tiltsWithHeldBall",
+  "missionsStarted",
+  "missionsCompleted",
+  "missionsFailed",
+  "rankUps",
+  "multipliedTallies",
+  "longHolds",
 ] as const;
 
 /**
@@ -131,6 +161,13 @@ export interface FullTableGame {
  * Never change it.
  */
 export const V11_TARGETS_SEED = 287;
+
+/**
+ * The seed of `recordings/v1.1-missions/mission-game.txt`, found with the rules of 10-09. If
+ * they are tuned again before the recording, it may have to be searched again. Once that set
+ * is closed, never change it.
+ */
+export const V11_MISSIONS_SEED = 1402;
 
 /**
  * The seed of the game on the table that ships: 7,761 steps, the shortest of the 18 games in

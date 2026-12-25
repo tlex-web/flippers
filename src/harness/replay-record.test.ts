@@ -14,7 +14,7 @@ import {
   type Recording,
   type RecordingSet,
 } from "./replay-record";
-import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
+import { MISSION_SCENARIOS, REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
 
 /**
  * Proof that the v1.0 comparison can fail (MAINT-02, plan 07-01): one double
@@ -294,6 +294,22 @@ describe("the recording sets", () => {
     ]);
   });
 
+  it("v1.1-missions is the one open set and holds the game with the mission rules (10 D-36)", () => {
+    const missions = set("v1.1-missions");
+    expect(RECORDING_SETS.filter((s) => !s.closed)).toEqual([missions]);
+    expect(openRecordingSet("v1.1-missions")).toBe(missions);
+    expect(missions.folder).toBe("src/harness/recordings/v1.1-missions");
+    expect(missions.table).toBe(TABLE_SPEC);
+    expect(missions.scenarios).toEqual(["mission-game"]);
+    expect(recordingSetFiles(missions)).toEqual(["mission-game.txt", "approved-table.jsonl"]);
+    for (const closed of ["v1.1", "v1.1-targets"]) {
+      expect(() => openRecordingSet(closed)).toThrow(
+        `recorder: the set "${closed}" is closed, nothing is written there any more. ` +
+          "Open sets: v1.1-missions",
+      );
+    }
+  });
+
   // Nothing is stored without the user's approval. An open set is no fault: it has to be
   // committed before it can be recorded (09-REVIEW WR-02).
   describe("a closed set has all its files and no other, an open one has none", () => {
@@ -339,7 +355,9 @@ describe("the recording sets", () => {
   });
 
   it("each has a name and a folder of its own, and names only scenarios that exist", () => {
-    const known = [...REPLAY_SCENARIOS, ...TARGET_SCENARIOS].map((s) => s.name);
+    const lists = [REPLAY_SCENARIOS, TARGET_SCENARIOS, MISSION_SCENARIOS];
+    const known = lists.flat().map((s) => s.name);
+    expect(new Set(known).size).toBe(known.length);
     expect(new Set(RECORDING_SETS.map((s) => s.name)).size).toBe(RECORDING_SETS.length);
     expect(new Set(RECORDING_SETS.map((s) => s.folder)).size).toBe(RECORDING_SETS.length);
     for (const { scenarios } of RECORDING_SETS)

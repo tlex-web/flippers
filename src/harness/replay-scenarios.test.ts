@@ -9,7 +9,12 @@ import { V11_TABLE_SPEC } from "../table/spec";
 import type { ComposedGame, ComposeOptions } from "./compose-game";
 import { FULL_TABLE_SEED, playFullTable } from "./full-table-game";
 import { V11_META } from "./replay-record";
-import { REPLAY_SCENARIOS, TARGET_SCENARIOS, type ReplayScenario } from "./replay-scenarios";
+import {
+  MISSION_SCENARIOS,
+  REPLAY_SCENARIOS,
+  TARGET_SCENARIOS,
+  type ReplayScenario,
+} from "./replay-scenarios";
 import { playScriptedGame } from "./scripted-game";
 
 /** What each `composeGame()` call of a test was asked for, and what it built. */
@@ -166,6 +171,34 @@ describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
       expect(() => scenario.run(1000 / 60, V11_TABLE_SPEC)).toThrow(
         /no drops, clears, raises, .*catches, ejects, .*so the game proves nothing/,
       );
+    });
+
+    describe("the game with the mission rules (10 D-36)", () => {
+      it("stands alone in a third list, under a name of its own", () => {
+        expect(MISSION_SCENARIOS.map((s) => s.name)).toEqual(["mission-game"]);
+        const others = [...REPLAY_SCENARIOS, ...TARGET_SCENARIOS].map((s) => s.name);
+        expect(others).not.toContain("mission-game");
+      });
+
+      it.each(MISSION_SCENARIOS)(
+        "$name plays with the mission rules, and with one cell per column",
+        (scenario) => {
+          const tick = vi.spyOn(Missions.prototype, "tick");
+          const rows = scenario.run(1000 / 60);
+          expect(built.map(({ options }) => options.missionRules)).toEqual([true]);
+          expect(built.map(({ game }) => game.missionRules)).toEqual([true]);
+          expect(tick).toHaveBeenCalledTimes(rows.length);
+          expect(rows.length).toBeGreaterThan(0);
+          for (const row of rows) expect(row).toHaveLength(scenario.columns.length);
+          expect(scenario.balls).toEqual([BALL_RADIUS_M]);
+        },
+      );
+
+      it.each(MISSION_SCENARIOS)("$name throws on a table without the parts", (scenario) => {
+        expect(() => scenario.run(1000 / 60, V11_TABLE_SPEC)).toThrow(
+          /no drops, .*catches, .*missionsStarted, missionsCompleted, missionsFailed, .*rankUps, multipliedTallies, .*so the game proves nothing/,
+        );
+      });
     });
   },
 );

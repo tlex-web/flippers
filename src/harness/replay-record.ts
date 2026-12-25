@@ -52,15 +52,15 @@ export interface RecordingSet {
   readonly closed: boolean;
   /** The table its scenarios play and its `approved-table.jsonl` describes. */
   readonly table: TableSpec;
-  /** Names in `REPLAY_SCENARIOS` or `TARGET_SCENARIOS`, one recording each. */
+  /** Names in one of the three lists of replay-scenarios.ts, one recording each. */
   readonly scenarios: readonly string[];
 }
 
 /**
  * Every set the recorder knows (09 D-28).
  *
- * Both are closed in code, so that no later run can write there by mistake (T-09-38). A new
- * set is added open, recorded once after the user has approved its table, and closed with
+ * The first two are closed in code, so that no later run can write there by mistake (T-09-38).
+ * A new set is added open, recorded once after the user has approved its table, and closed with
  * the commit that stores it. While it is open, no file of it may be in the repo
  * (`replay-record.test.ts`).
  *
@@ -69,6 +69,10 @@ export interface RecordingSet {
  * `v1.1-targets` is the full table the user approved the same day (session 2 of Phase 9),
  * with every part and rule of Phase 9. It leaves out the proof box and the v1.0 pocket
  * (`ball-search`), which do not depend on them. `replay-targets.test.ts` plays it.
+ *
+ * `v1.1-missions` is open (10 D-36): one whole game with the mission rules, and every value of
+ * `src/game/tuning.ts`. Phases 11 and 12 show with it that a game with one ball has not
+ * changed. The other scenarios would only repeat `v1.1-targets`.
  */
 export const RECORDING_SETS: readonly RecordingSet[] = [
   {
@@ -102,6 +106,13 @@ export const RECORDING_SETS: readonly RecordingSet[] = [
       "soak-cases",
       "full-table",
     ],
+  },
+  {
+    name: "v1.1-missions",
+    folder: "src/harness/recordings/v1.1-missions",
+    closed: false,
+    table: TABLE_SPEC,
+    scenarios: ["mission-game"],
   },
 ];
 

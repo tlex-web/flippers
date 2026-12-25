@@ -13,7 +13,7 @@ import {
   requireSameRecording,
   type Recording,
 } from "./replay-record";
-import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
+import { MISSION_SCENARIOS, REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
 
 /**
  * Writes one set of recordings and the table they were made on (`approved-table.ts`), as
@@ -205,10 +205,13 @@ afterAll(() => {
   if (faults.length > 0) throw new Error(faults.join("\n"));
 });
 
+/** Every scenario there is, looked up by name. */
+const SCENARIOS = [...REPLAY_SCENARIOS, ...TARGET_SCENARIOS, ...MISSION_SCENARIOS];
+
 describe(`record the missing replays of ${SET.name} and check the others`, () => {
   for (const name of SET.scenarios) {
     it(name, () => {
-      const scenario = [...REPLAY_SCENARIOS, ...TARGET_SCENARIOS].find((s) => s.name === name);
+      const scenario = SCENARIOS.find((s) => s.name === name);
       if (!scenario) throw new Error(`${SET.name}: there is no scenario "${name}"`);
       const meta = recordedOn();
       const { columns } = scenario;
