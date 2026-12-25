@@ -50,6 +50,13 @@
  *   on the 2 Hz blink above, counted from the step on which the goal began. Trace the Cable has
  *   two, which blink together. On the plunger and at a launch the saucer's one blinks beside
  *   the skill chevron. In any other state, and without the mission rules, all of them are dark.
+ * - Sweep (10-06, D-22, D-23): from the step of a completion on, one lap of light goes over all
+ *   lamps (LAMP_SWEEP_ORDER). It only adds light: a lamp shows the brighter of the lap and its
+ *   own state. It goes on into the tally and the next ball. A new mission, a tilt and game over
+ *   end it on their step. The saucer's goal waits for its turn, the last one, and from there on
+ *   blinks as soon as the state is playing.
+ *   With reduced motion, `update(true)`, there is no lap: the goals of the finished mission are
+ *   steady for the same LAMP_SWEEP_STEPS, and the saucer's goal waits until they are over.
  *
  * Post flourish (06-10, D-07): a `getSaveCount()` increment whose
  * `getLastSaveKind()` is "kickback" starts the flourish clock on the update
@@ -68,7 +75,7 @@
 
 import type { SaveLampPhase } from "../game/ball-save";
 import type { GameSession, GameState } from "../game/game-session";
-import { MISSIONS, type MissionKind, type Missions } from "../game/missions";
+import { MISSIONS, NO_MISSION, type MissionKind, type Missions } from "../game/missions";
 import type { TableTargets } from "../game/table-targets";
 import { SAUCER_WARN_STEPS, SKILL_SHOT_LANES } from "../game/tuning";
 import { BALL_RADIUS_M } from "../physics/constants";
@@ -126,7 +133,10 @@ export type LampTargets = Pick<
 >;
 
 /** What the lamps read from the missions (10-06). */
-export type LampMissions = Pick<Missions, "getRank" | "getMission" | "getStartCount">;
+export type LampMissions = Pick<
+  Missions,
+  "getRank" | "getMission" | "getStartCount" | "getCompletionCount" | "getLastCompleted"
+>;
 
 /** Lamp indices into the level arrays. */
 export const LAMP_ROLLOVER_400 = 0;
@@ -162,6 +172,12 @@ export const LAMP_BLINK_PERIOD_STEPS = 60;
 export const LAMP_AWARD_HOLD_STEPS = 60;
 /** Steps each attract-chase lamp stays the lit one (0.15 s at 120 Hz). */
 export const LAMP_CHASE_DWELL_STEPS = 18;
+/** Steps from one lamp of the lap after a completed mission to the next. */
+export const LAMP_SWEEP_STEP_STEPS = 6;
+/** Steps each lamp of that lap is on before it fades. */
+export const LAMP_SWEEP_ON_STEPS = 12;
+/** Steps until the last lamp of the lap starts to fade (1.0 s at 120 Hz). */
+export const LAMP_SWEEP_STEPS = 120;
 /** Level of the saucer's ring while a ball lies in the cup, before the warning. */
 export const LAMP_HELD_LEVEL = 0.3;
 
@@ -374,6 +390,31 @@ const CHASE_ORDER: readonly number[] = [
   LAMP_SAUCER,
 ];
 
+/** The lap after a completion: around the table once, each lamp once, and home to the saucer. */
+export const LAMP_SWEEP_ORDER: readonly number[] = [
+  LAMP_INLANE_500,
+  LAMP_GOAL_BANK,
+  LAMP_ORBIT_740,
+  LAMP_GOAL_ORBIT_740,
+  LAMP_ROLLOVER_400,
+  LAMP_SKILL_400,
+  LAMP_ROLLOVER_401,
+  LAMP_SKILL_401,
+  LAMP_SKILL_402,
+  LAMP_ROLLOVER_402,
+  LAMP_GOAL_SPINNER,
+  LAMP_SPINNER,
+  LAMP_ORBIT_741,
+  LAMP_GOAL_ORBIT_741,
+  LAMP_INLANE_501,
+  LAMP_SAVE,
+  LAMP_GOAL_BUMPERS,
+  LAMP_SAUCER,
+  LAMP_GOAL_SAUCER,
+];
+/** Step of the lap on which its last lamp, the saucer's goal, has its turn. */
+const SWEEP_LAST_TURN = (LAMP_SWEEP_ORDER.length - 1) * LAMP_SWEEP_STEP_STEPS;
+
 /** The lamps of each mission's goal. */
 const MISSION_GOALS: Readonly<Record<MissionKind, readonly number[]>> = {
   coils: [LAMP_GOAL_BUMPERS],
@@ -385,11 +426,25 @@ const MISSION_GOALS: Readonly<Record<MissionKind, readonly number[]>> = {
 const SAUCER_GOAL: readonly number[] = [LAMP_GOAL_SAUCER];
 const NO_GOAL: readonly number[] = [];
 
-/** The one goal whose lamps blink (10-UI-SPEC, "When they blink"). Rank 0 is no mission rules. */
-function goalOf(state: GameState, rank: number, mission: number): readonly number[] {
+/** The lamps of the goal of mission number `mission`, none for `NO_MISSION`. */
+function missionGoal(mission: number): readonly number[] {
+  const kind = MISSIONS[mission]?.kind;
+  return kind ? MISSION_GOALS[kind] : NO_GOAL;
+}
+
+/**
+ * The one goal whose lamps blink (10-UI-SPEC, "When they blink"). Rank 0 is no mission rules.
+ * `saucerWaits` holds the saucer's goal back after a completion.
+ */
+function goalOf(
+  state: GameState,
+  rank: number,
+  mission: number,
+  saucerWaits: boolean,
+): readonly number[] {
   if (state !== "playing" || rank === 0) return NO_GOAL;
-  const running = MISSIONS[mission];
-  return running ? MISSION_GOALS[running.kind] : SAUCER_GOAL;
+  if (mission !== NO_MISSION) return missionGoal(mission);
+  return saucerWaits ? NO_GOAL : SAUCER_GOAL;
 }
 
 /** The chevron lamp under a skill lane (by its `SKILL_SHOT_LANES` slot), or -1. */
@@ -876,6 +931,9 @@ export class LampTracker {
   private goalBlinkStart = 0;
   /** `getStartCount()` as last seen: the same mission started again is a new goal. */
   private starts: number;
+  /** `getCompletionCount()` as last seen, and `lampStep` when the sweep began, or -1. */
+  private completions: number;
+  private sweepStart = -1;
 
   /**
    * Without `targets` the lamps of the new targets stay unlit, and without `missions` those of
@@ -895,10 +953,14 @@ export class LampTracker {
     this.saves = rules.getSaveCount();
     this.orbits = targets?.getOrbitCount() ?? 0;
     this.starts = missions?.getStartCount() ?? 0;
+    this.completions = missions?.getCompletionCount() ?? 0;
   }
 
-  /** One fixed step: compute every target, then fade every level toward it. */
-  update(): void {
+  /**
+   * One fixed step: compute every target, then fade every level toward it. `reducedMotion` is
+   * the player's setting on this step: it picks the form of the sweep and nothing else.
+   */
+  update(reducedMotion = false): void {
     this.lampStep++;
     const prev = this.prev;
     const cur = this.cur;
@@ -934,7 +996,16 @@ export class LampTracker {
       else if (this.rules.getState() === "playing") target[LAMP_SAUCER] = 1;
     }
 
-    if (this.missions) this.updateGoals(target, this.missions);
+    if (this.missions) {
+      const sweep = this.sweepAge(this.missions);
+      this.updateGoals(
+        target,
+        this.missions,
+        sweep < (reducedMotion ? LAMP_SWEEP_STEPS : SWEEP_LAST_TURN),
+      );
+      // Behind every other target, because it only adds light.
+      if (sweep < LAMP_SWEEP_STEPS) this.addSweep(target, this.missions, sweep, reducedMotion);
+    }
 
     for (let i = 0; i < LAMP_COUNT; i++) {
       const c = cur[i] ?? 0;
@@ -967,7 +1038,9 @@ export class LampTracker {
       this.swell = left > SNAP_EPS ? left : 0;
       return;
     }
-    cur[LAMP_SAUCER] = LAMP_HELD_LEVEL + (1 - LAMP_HELD_LEVEL) * this.swell;
+    // Only the sweep can be brighter than the climb.
+    const climb = LAMP_HELD_LEVEL + (1 - LAMP_HELD_LEVEL) * this.swell;
+    cur[LAMP_SAUCER] = Math.max(cur[LAMP_SAUCER] ?? 0, climb);
   }
 
   /** Inlane arrow targets: the session's per-ball flags (playing and tilted). */
@@ -1056,9 +1129,47 @@ export class LampTracker {
     }
   }
 
+  /**
+   * Steps since the latest completion, 0 on its own step, or Infinity without a sweep: a new
+   * mission, a tilt and game over end it for good.
+   */
+  private sweepAge(missions: LampMissions): number {
+    const completions = missions.getCompletionCount();
+    if (completions > this.completions) this.sweepStart = this.lampStep;
+    this.completions = completions;
+    const state = this.rules.getState();
+    if (missions.getMission() !== NO_MISSION || state === "tilted" || state === "game-over") {
+      this.sweepStart = -1;
+    }
+    return this.sweepStart < 0 ? Infinity : this.lampStep - this.sweepStart;
+  }
+
+  /** The light of the sweep at `age`: the lap, or with reduced motion the finished goals. */
+  private addSweep(
+    target: Float32Array,
+    missions: LampMissions,
+    age: number,
+    reducedMotion: boolean,
+  ): void {
+    if (reducedMotion) {
+      const goal = missionGoal(missions.getLastCompleted());
+      for (let i = 0; i < goal.length; i++) target[goal[i] ?? 0] = 1;
+      return;
+    }
+    for (let k = 0; k < LAMP_SWEEP_ORDER.length; k++) {
+      const t = age - k * LAMP_SWEEP_STEP_STEPS;
+      if (t >= 0 && t < LAMP_SWEEP_ON_STEPS) target[LAMP_SWEEP_ORDER[k] ?? 0] = 1;
+    }
+  }
+
   /** The lamps of the one goal there is, on the blink that began with that goal. */
-  private updateGoals(target: Float32Array, missions: LampMissions): void {
-    const goal = goalOf(this.rules.getState(), missions.getRank(), missions.getMission());
+  private updateGoals(target: Float32Array, missions: LampMissions, saucerWaits: boolean): void {
+    const goal = goalOf(
+      this.rules.getState(),
+      missions.getRank(),
+      missions.getMission(),
+      saucerWaits,
+    );
     const starts = missions.getStartCount();
     if (goal !== this.goal || starts !== this.starts) this.goalBlinkStart = this.lampStep;
     this.goal = goal;

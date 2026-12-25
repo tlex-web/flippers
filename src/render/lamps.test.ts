@@ -63,6 +63,10 @@ import {
   LAMP_SKILL_401,
   LAMP_SKILL_402,
   LAMP_SPINNER,
+  LAMP_SWEEP_ON_STEPS,
+  LAMP_SWEEP_ORDER,
+  LAMP_SWEEP_STEP_STEPS,
+  LAMP_SWEEP_STEPS,
   LampTracker,
   orbitGlowCenter,
   SKILL_LAMPS,
@@ -199,6 +203,19 @@ class FakeMissions implements LampMissions {
   start(mission: number): void {
     this.mission = mission;
     this.starts++;
+  }
+  completions = 0;
+  last = NO_MISSION;
+  getCompletionCount(): number {
+    return this.completions;
+  }
+  getLastCompleted(): number {
+    return this.last;
+  }
+  complete(mission: number): void {
+    this.mission = NO_MISSION;
+    this.last = mission;
+    this.completions++;
   }
 }
 
@@ -1687,6 +1704,8 @@ function makeGame(options: ComposeOptions = {}) {
   const world = new PlanckWorld();
   const game = composeGame(world, options);
   const lamps = new LampTracker(game.reactive, game.session, game.targets, game.missions);
+  /** The player's setting, which may change at any time. */
+  const motion = { reduced: false };
   const step = (
     keys: { start?: boolean; nudgeLeft?: boolean } = {},
     bats: Partial<typeof NO_FLIPPER_EDGES> = {},
@@ -1699,7 +1718,7 @@ function makeGame(options: ComposeOptions = {}) {
     });
     world.step(FIXED_DT);
     game.afterStep();
-    lamps.update();
+    lamps.update(motion.reduced);
   };
   const steps = (n: number): void => {
     for (let i = 0; i < n; i++) step();
@@ -1737,7 +1756,19 @@ function makeGame(options: ComposeOptions = {}) {
     if (!b) throw new Error("no ball in play");
     return b;
   };
-  return { world, game, session: game.session, lamps, step, steps, until, tilt, touchBat, ball };
+  return {
+    world,
+    game,
+    session: game.session,
+    lamps,
+    motion,
+    step,
+    steps,
+    until,
+    tilt,
+    touchBat,
+    ball,
+  };
 }
 
 describe("bolt, arrows and saucer ring in every state of a real game (09-UI-SPEC acceptance 9)", () => {
@@ -2572,14 +2603,21 @@ describe("the goal lamps in every state of a real game (10-UI-SPEC acceptance 12
   });
 });
 
-describe("the goal blink on its own (10-UI-SPEC, When they blink)", () => {
-  function goalRig() {
-    const rules = new FakeRules();
-    const missions = new FakeMissions();
-    const lamps = new LampTracker(new FakeLights(), rules, new FakeTargets(), missions);
-    return { rules, missions, lamps };
-  }
+function goalRig() {
+  const rules = new FakeRules();
+  const lights = new FakeLights();
+  const targets = new FakeTargets();
+  const missions = new FakeMissions();
+  return {
+    rules,
+    lights,
+    targets,
+    missions,
+    lamps: new LampTracker(lights, rules, targets, missions),
+  };
+}
 
+describe("the goal blink on its own (10-UI-SPEC, When they blink)", () => {
   it("at 2 Hz and never faster, whatever goal follows another within a mission's clock", () => {
     const { missions, lamps } = goalRig();
     for (const mission of [NO_MISSION, 0, 1, 2, 3]) {
@@ -2617,5 +2655,432 @@ describe("the goal blink on its own (10-UI-SPEC, When they blink)", () => {
         expect([without.level(lamp, 1), lamps.level(lamp, 1)]).toEqual([0, 0]);
       }
     }
+  });
+});
+
+/** The lap of a completed mission (10-UI-SPEC, "Payoff: the lamp sweep"). */
+const SWEEP = [
+  LAMP_INLANE_500,
+  LAMP_GOAL_BANK,
+  LAMP_ORBIT_740,
+  LAMP_GOAL_ORBIT_740,
+  LAMP_ROLLOVER_400,
+  LAMP_SKILL_400,
+  LAMP_ROLLOVER_401,
+  LAMP_SKILL_401,
+  LAMP_SKILL_402,
+  LAMP_ROLLOVER_402,
+  LAMP_GOAL_SPINNER,
+  LAMP_SPINNER,
+  LAMP_ORBIT_741,
+  LAMP_GOAL_ORBIT_741,
+  LAMP_INLANE_501,
+  LAMP_SAVE,
+  LAMP_GOAL_BUMPERS,
+  LAMP_SAUCER,
+  LAMP_GOAL_SAUCER,
+];
+/** Level of the `k`-th lamp of the lap, `t` steps after the completion, with no other light. */
+function sweepLevel(k: number, t: number): number {
+  const at = t - 6 * k;
+  if (at < 0) return 0;
+  return at < 12 ? Math.min(1, (at + 1) / 4) : Math.max(0, 1 - (at - 11) / 15);
+}
+
+describe("the lap of light after a completion (10 D-22, D-23)", () => {
+  it("goes over every lamp once: 0 to 18, the next one every 6 steps, 12 steps long, 120 in all", () => {
+    expect(LAMP_SWEEP_ORDER).toEqual(SWEEP);
+    expect([...LAMP_SWEEP_ORDER].sort((a, b) => a - b)).toEqual(
+      Array.from({ length: LAMP_COUNT }, (_, i) => i),
+    );
+    expect([LAMP_SWEEP_STEP_STEPS, LAMP_SWEEP_ON_STEPS, LAMP_SWEEP_STEPS]).toEqual([6, 12, 120]);
+  });
+
+  it("with nothing else lit each of the 19 lamps rises exactly once, in its turn, and 135 steps after the start all are dark", () => {
+    const { rules, missions, lamps } = goalRig();
+    rules.state = "bonus";
+    run(lamps, 40);
+    missions.complete(0);
+    const rises = Array.from({ length: LAMP_COUNT }, () => 0);
+    let [before, rising] = [levels(lamps), levels(lamps).map(() => false)];
+    let [most, brightest] = [0, 0];
+    for (let t = 0; t < 400; t++) {
+      lamps.update();
+      const now = levels(lamps);
+      SWEEP.forEach((lamp, k) => {
+        expect(now[lamp], `lamp ${lamp}, step ${t}`).toBeCloseTo(sweepLevel(k, t), 5);
+      });
+      const up = now.map((level, lamp) => level > (before[lamp] ?? 0));
+      up.forEach((is, lamp) => {
+        if (is && !rising[lamp]) rises[lamp] = (rises[lamp] ?? 0) + 1;
+      });
+      [before, rising] = [now, up];
+      brightest = Math.max(brightest, now.filter((level) => level > 0.7).length);
+      most = Math.max(most, now.filter((level) => level > 0).length);
+      if (t === 133) expect(Math.max(...now)).toBeGreaterThan(0);
+      if (t >= 134) expect(Math.max(...now), `step ${t}`).toBe(0);
+    }
+    expect(rises).toEqual(rises.map(() => 1));
+    // Two or three are bright at a time, and it is a light that moves, not a flash of the table.
+    expect(brightest).toBeLessThanOrEqual(3);
+    expect(most).toBeLessThanOrEqual(5);
+  });
+
+  it("only adds light: on every step a lamp is at least as bright as without the lap, whatever else it shows", () => {
+    const random = mulberry32(1006);
+    const swept = goalRig();
+    const plain = goalRig();
+    const both = [swept, plain];
+    let [added, held] = [0, 0];
+    for (let n = 0; n < 6000; n++) {
+      if (random() < 0.05) {
+        const [lane, id] = [400 + Math.floor(random() * 3), 500 + Math.floor(random() * 2)];
+        const phase = (["off", "steady", "blink"] as const)[Math.floor(random() * 3)] ?? "off";
+        const state = random() < 0.8 ? "playing" : "bonus";
+        const [bolt, lit, holdLeft] = [random() < 0.5, random() < 0.5, random() < 0.3 ? 120 : 0];
+        for (const { rules, lights, targets } of both) {
+          rules.state = state;
+          rules.phase = lit ? "frozen" : "rotating";
+          rules.litLane = lane;
+          rules.saveLamp = phase;
+          targets.spinner = bolt ? phase : "off";
+          targets.orbitLit = lit;
+          if (targets.holdLeft === 0) targets.holdLeft = holdLeft;
+          for (const [set, key] of [
+            [lights.lit, lane],
+            [rules.inlanes, id],
+          ] as const) {
+            if (!set.delete(key)) set.add(key);
+          }
+        }
+      }
+      for (const { targets } of both) if (targets.holdLeft > 0) targets.holdLeft--;
+      if (n % 150 === 20) swept.missions.complete(0);
+      for (const { lamps } of both) lamps.update();
+      for (const lamp of SWEEP) {
+        if (GOAL_LAMPS.includes(lamp)) continue; // the lap holds the saucer's goal back
+        const [a, b] = [swept.lamps.level(lamp, 1), plain.lamps.level(lamp, 1)];
+        expect(a, `lamp ${lamp}, step ${n}`).toBeGreaterThanOrEqual(b);
+        if (a > b) added++;
+        if (a > b && lamp === LAMP_SAUCER && swept.targets.isHolding()) held++;
+      }
+    }
+    expect(added).toBeGreaterThan(2000);
+    expect(held, "in the ring of a held ball too").toBeGreaterThan(20);
+  });
+
+  it("also while the ring of a held ball climbs to its eject", () => {
+    const { targets, missions, lamps } = goalRig();
+    targets.holdLeft = 150;
+    run(lamps, 30);
+    missions.complete(0);
+    const turn = SWEEP.indexOf(LAMP_SAUCER);
+    for (let t = 0; t < 150; t++) {
+      targets.holdLeft = 150 - t;
+      lamps.update();
+      const climb = 0.3 + 0.7 * Math.max(0, 1 - targets.holdLeft / SAUCER_WARN_STEPS);
+      const want = Math.max(climb, sweepLevel(turn, t));
+      expect(lamps.level(LAMP_SAUCER, 1), `step ${t}`).toBeGreaterThanOrEqual(want - 1e-6);
+    }
+  });
+
+  it("no lamp comes on more than three times in any second, however it blinks beside the lap", () => {
+    // The blink is at most twice a second and the lap adds one: the limit of WCAG 2.3.1.
+    let most = 0;
+    for (let offset = 0; offset < 60; offset++) {
+      const { rules, targets, missions, lamps } = goalRig();
+      missions.start(0);
+      rules.phase = "frozen";
+      rules.litLane = 401;
+      rules.saveLamp = "blink";
+      targets.spinner = "blink";
+      run(lamps, 200 + offset);
+      const rises = SWEEP.map((): number[] => []);
+      let [before, rising] = [levels(lamps), SWEEP.map(() => true)];
+      for (let t = -10; t < 360; t++) {
+        if (t === 0) missions.complete(0);
+        lamps.update();
+        const now = levels(lamps);
+        const up = now.map((level, lamp) => level > (before[lamp] ?? 0));
+        up.forEach((is, lamp) => {
+          if (is && !rising[lamp]) rises[lamp]?.push(t);
+        });
+        [before, rising] = [now, up];
+      }
+      for (const at of rises) {
+        for (const t of at) most = Math.max(most, at.filter((u) => u >= t && u < t + 120).length);
+      }
+    }
+    expect(most).toBe(3);
+  });
+
+  it("a mission completed before the lamps were built starts no lap", () => {
+    const missions = new FakeMissions();
+    missions.complete(2);
+    const rules = new FakeRules();
+    rules.state = "bonus";
+    const lamps = new LampTracker(new FakeLights(), rules, new FakeTargets(), missions);
+    run(lamps, 60);
+    expect(Math.max(...levels(lamps))).toBe(0);
+  });
+
+  it("reduced motion set or taken back in the middle shows the other form from its current step", () => {
+    const goal = [LAMP_GOAL_ORBIT_740, LAMP_GOAL_ORBIT_741];
+    const { rules, missions, lamps } = goalRig();
+    rules.state = "bonus";
+    missions.complete(3);
+    for (let t = 0; t < 30; t++) lamps.update(false);
+    for (let t = 30; t < 60; t++) lamps.update(true);
+    for (let lamp = 0; lamp < LAMP_COUNT; lamp++) {
+      expect(lamps.level(lamp, 1), `reduced, lamp ${lamp}`).toBe(goal.includes(lamp) ? 1 : 0);
+    }
+    for (let t = 60; t < 90; t++) lamps.update(false);
+    SWEEP.forEach((lamp, k) => {
+      // The steady goals had their turn at 18 and at 78: only what the lap says is left.
+      expect(lamps.level(lamp, 1), `lap, lamp ${lamp}`).toBeCloseTo(sweepLevel(k, 89), 5);
+    });
+    for (let t = 90; t < 135; t++) lamps.update(false);
+    expect(Math.max(...levels(lamps))).toBe(0);
+  });
+});
+
+/** A real game whose last step completed `mission`, the ball at rest in the field. */
+function completed(mission: number, reduced: boolean, options: ComposeOptions = {}, ball = 1) {
+  const g = makeMissionGame(options);
+  while (g.session.getBall() < ball) {
+    g.drain();
+    g.until(() => g.session.getState() === "playing");
+  }
+  g.motion.reduced = reduced;
+  g.runQueue(mission);
+  g.catchBall();
+  g.sendOff();
+  g.almostFinish();
+  g.steps(60);
+  const before = g.missions.getCompletionCount();
+  if (mission === 0) g.stepWith({ elementKind: "bumper", elementId: 200 });
+  else {
+    g.session.onSwitch(MISSIONS[mission]?.counts ?? "bumper", 0);
+    g.step();
+  }
+  expect(g.missions.getCompletionCount()).toBe(before + 1);
+  const level = (lamp: number): number => g.lamps.level(lamp, 1);
+  /** Lose the ball, and end the tally by a bat: `n` steps in all. */
+  const loseAndSkip = (n: number): void => {
+    g.drain();
+    expect(g.session.getState()).toBe("bonus");
+    g.steps(n - 3);
+    g.step({}, { leftPress: true });
+    g.step({}, { leftRelease: true });
+    expect(g.session.getState()).not.toBe("bonus");
+  };
+  return { ...g, level, loseAndSkip };
+}
+
+describe("the saucer's goal after a completion, in a real game (10-UI-SPEC acceptance 17)", () => {
+  /** The turn of the saucer's goal: the last of the lap. */
+  const TURN = 108;
+
+  it("still playing: the lap goes over all 19 lamps beside their own light, and the blink begins on step 108", () => {
+    const g = completed(0, false);
+    const own = [LAMP_SAUCER]; // a catch pays all the time
+    const dark = SWEEP.filter((lamp) => !own.includes(lamp) && lamp !== LAMP_GOAL_BUMPERS);
+    for (let t = 0; t < 400; t++) {
+      if (t > 0) g.step();
+      SWEEP.forEach((lamp, k) => {
+        const at = `lamp ${lamp}, step ${t}`;
+        if (lamp === LAMP_GOAL_SAUCER) {
+          expect(g.level(lamp), at).toBeCloseTo(t < TURN ? 0 : blinkLevel(t - TURN), 5);
+        } else if (dark.includes(lamp)) expect(g.level(lamp), at).toBeCloseTo(sweepLevel(k, t), 5);
+        else expect(g.level(lamp), at).toBeGreaterThanOrEqual(sweepLevel(k, t) - 1e-6);
+        if (own.includes(lamp)) expect(g.level(lamp), at).toBe(1);
+      });
+      if (t >= 134) expect(g.level(LAMP_GOAL_BUMPERS)).toBe(0);
+    }
+    expect(g.session.getState()).toBe("playing");
+  });
+
+  it("a ball lost on the way: the lap goes on in the tally, the goal has its 12 steps and its fade, is dark, and blinks from the serve", () => {
+    const g = completed(0, false);
+    g.steps(89);
+    g.drain();
+    let t = 90;
+    for (; g.session.getState() === "bonus"; t++) {
+      SWEEP.forEach((lamp, k) => {
+        // The rules put the ring out in the tally: it fades, and is lit again in its turn.
+        if (lamp === LAMP_SAUCER) return;
+        expect(g.level(lamp), `lamp ${lamp}, step ${t}`).toBeCloseTo(sweepLevel(k, t), 5);
+      });
+      if (t === 105) expect(g.level(LAMP_SAUCER)).toBe(1);
+      if (t === 134) expect(g.level(LAMP_SAUCER)).toBe(0);
+      g.step();
+    }
+    expect(t).toBeGreaterThan(145);
+    g.beginsNow(SAUCER);
+    g.follow(SAUCER, 130);
+  });
+
+  it("a serve before step 108: the lap goes on in play, and the blink begins at step 108", () => {
+    const g = completed(0, false);
+    g.steps(19);
+    g.loseAndSkip(20);
+    expect([g.session.getState(), g.session.getBall()]).toEqual(["playing", 2]);
+    for (let t = 40; t < 300; t++) {
+      g.step();
+      const at = `step ${t}`;
+      expect(g.level(LAMP_GOAL_SAUCER), at).toBeCloseTo(t < TURN ? 0 : blinkLevel(t - TURN), 5);
+      for (const lamp of [LAMP_GOAL_SPINNER, LAMP_SPINNER, LAMP_ORBIT_741, LAMP_GOAL_ORBIT_741]) {
+        expect(g.level(lamp), at).toBeCloseTo(sweepLevel(SWEEP.indexOf(lamp), t), 5);
+      }
+    }
+  });
+
+  /** What ends the lap: the step that does it, and what blinks from then on. */
+  const ENDS = [
+    {
+      name: "a tilt",
+      ball: 1,
+      end: (g: ReturnType<typeof completed>) => {
+        for (let i = 1; i <= 4; i++) {
+          g.step({ nudgeLeft: true });
+          if (i < 4) g.steps(NUDGE_COOLDOWN_STEPS - 1);
+        }
+        expect(g.session.getState()).toBe("tilted");
+        expect(g.missions.getCompletionAge()).toBe(-1);
+      },
+      goal: [] as readonly number[],
+    },
+    {
+      name: "a new mission",
+      ball: 1,
+      end: (g: ReturnType<typeof completed>) => {
+        g.steps(40);
+        g.catchBall();
+        expect(g.missions.getMission()).toBe(1);
+      },
+      goal: [LAMP_GOAL_SPINNER],
+    },
+    {
+      name: "game over",
+      ball: 3,
+      end: (g: ReturnType<typeof completed>) => {
+        g.steps(20);
+        g.loseAndSkip(20);
+        expect(g.session.getState()).toBe("game-over");
+      },
+      goal: [],
+    },
+  ];
+
+  it.each(ENDS)(
+    "$name ends the lap on that step, and its lamps go out with the usual fade",
+    ({ ball, end, goal }) => {
+      for (const reduced of [false, true]) {
+        const g = completed(0, reduced, {}, ball);
+        let steps = 0;
+        const update = g.lamps.update.bind(g.lamps);
+        vi.spyOn(g.lamps, "update").mockImplementation((r) => {
+          steps++;
+          update(r);
+        });
+        end(g);
+        expect(steps, "within the lap").toBeLessThan(108);
+        // What the lap alone would light from here on. The attract lap has the other lamps.
+        const lap = [LAMP_SKILL_400, LAMP_SKILL_401, LAMP_SKILL_402, LAMP_SAVE];
+        let before = lap.map(g.level);
+        g.follow(goal, 135, {
+          each: (n) => {
+            g.step();
+            const now = lap.map(g.level);
+            lap.forEach((lamp, i) => {
+              expect(now[i], `lamp ${lamp}, ${n} steps on`).toBeLessThanOrEqual(before[i] ?? NaN);
+              if (n >= 15) expect(now[i]).toBe(0);
+            });
+            before = now;
+          },
+        });
+      }
+    },
+  );
+
+  it("after a tilt the goal blinks with the next serve, also when that comes before step 108 of the old lap", () => {
+    for (const reduced of [false, true]) {
+      const g = completed(0, reduced);
+      g.tilt();
+      g.drain();
+      g.until(() => g.session.getState() === "playing");
+      g.beginsNow(SAUCER);
+    }
+    // The forfeit takes its time, so the early serve is played on the lamps alone.
+    const { rules, missions, lamps } = goalRig();
+    missions.complete(0);
+    run(lamps, 20);
+    rules.state = "tilted";
+    run(lamps, 20);
+    rules.state = "playing";
+    lamps.update();
+    expect(lamps.level(LAMP_GOAL_SAUCER, 1)).toBe(0.25);
+  });
+});
+
+describe("the same with reduced motion: no lap, the goals of the finished mission are steady (10-UI-SPEC acceptance 18)", () => {
+  /** Every lamp that neither the mission nor the rules light stays dark on this step. */
+  const noLap = (g: ReturnType<typeof completed>, goal: readonly number[], at: string): void => {
+    for (const lamp of SWEEP) {
+      if (lamp === LAMP_SAUCER || lamp === LAMP_SAVE || lamp === LAMP_GOAL_SAUCER) continue;
+      if (goal.includes(lamp)) continue;
+      if (SKILL_LAMPS.includes(lamp) && g.session.getSkillLitLane() >= 0) continue;
+      expect(g.level(lamp), `lamp ${lamp}, ${at}`).toBe(0);
+    }
+  };
+
+  it.each(MISSION_GOALS)(
+    "$name: steady for 120 steps, then dark, and the saucer's blink begins on step 120",
+    ({ mission, goal }) => {
+      const g = completed(mission, true);
+      const first = goal.map(g.level);
+      for (let t = 1; t < 400; t++) {
+        g.step();
+        noLap(g, goal, `step ${t}`);
+        goal.forEach((lamp, i) => {
+          const want =
+            t < 120 ? Math.min(1, (first[i] ?? 0) + t / 4) : Math.max(0, 1 - (t - 119) / 15);
+          expect(g.level(lamp), `lamp ${lamp}, step ${t}`).toBeCloseTo(want, 5);
+        });
+        expect(g.level(LAMP_GOAL_SAUCER)).toBeCloseTo(t < 120 ? 0 : blinkLevel(t - 120), 5);
+      }
+    },
+  );
+
+  it("a lost ball: they stay on into the tally and past a serve, and the blink waits for step 120", () => {
+    const g = completed(0, true);
+    g.steps(19);
+    g.loseAndSkip(20);
+    expect([g.session.getState(), g.session.getBall()]).toEqual(["playing", 2]);
+    for (let t = 40; t < 300; t++) {
+      g.step();
+      const steady = t < 120 ? 1 : Math.max(0, 1 - (t - 119) / 15);
+      expect(g.level(LAMP_GOAL_BUMPERS), `step ${t}`).toBeCloseTo(steady, 5);
+      expect(g.level(LAMP_GOAL_SAUCER), `step ${t}`).toBeCloseTo(
+        t < 120 ? 0 : blinkLevel(t - 120),
+        5,
+      );
+    }
+  });
+
+  it("a later serve: dark from step 120 on, and the blink begins with the serve", () => {
+    const g = completed(0, true);
+    g.steps(89);
+    g.drain();
+    let t = 90;
+    for (; g.session.getState() === "bonus"; t++) {
+      const steady = t < 120 ? 1 : Math.max(0, 1 - (t - 119) / 15);
+      expect(g.level(LAMP_GOAL_BUMPERS), `step ${t}`).toBeCloseTo(steady, 5);
+      expect(g.level(LAMP_GOAL_SAUCER), `step ${t}`).toBe(0);
+      noLap(g, [LAMP_GOAL_BUMPERS], `step ${t}`);
+      g.step();
+    }
+    expect(t).toBeGreaterThan(145);
+    g.beginsNow(SAUCER);
   });
 });

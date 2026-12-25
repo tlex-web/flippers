@@ -2797,7 +2797,13 @@ describe("TableRenderer with all new parts", () => {
       },
       targets,
       // The first mission runs, so the goal at the bumpers blinks.
-      { getRank: () => 1, getMission: () => 0, getStartCount: () => 1 },
+      {
+        getRank: () => 1,
+        getMission: () => 0,
+        getStartCount: () => 1,
+        getCompletionCount: () => 0,
+        getLastCompleted: () => -1,
+      },
     );
     const parts = new MovingParts(targets, elements);
     const effects = new EffectsTracker(elements);

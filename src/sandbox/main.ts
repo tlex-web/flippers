@@ -267,7 +267,8 @@ function main(): void {
     // (after the drain and serve landed, before the flash clock advances).
     observer.observe();
     // The lamp levels follow this step's rule state (after the serve landed).
-    lamps.update();
+    // Reduced motion has steady goals in place of the lap after a completed mission (10-06).
+    lamps.update(reducedMotion);
     movingParts.update();
     // The effect clocks (shake trauma decay) advance after this step's inputs.
     effects.tick();

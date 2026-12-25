@@ -29,7 +29,15 @@ import { ContactFlash } from "../render/contact-flash";
 import { EffectsTracker, type EffectsReader } from "../render/effects";
 import { FlashTracker, maxElementId } from "../render/flash";
 import { interpolateAngles, interpolateBalls, type MutableBall } from "../render/interpolate";
-import { LAMP_COUNT, LampTracker, type LampReader } from "../render/lamps";
+import {
+  LAMP_COUNT,
+  LAMP_GOAL_BANK,
+  LAMP_GOAL_BUMPERS,
+  LAMP_GOAL_ORBIT_740,
+  LAMP_GOAL_SAUCER,
+  LampTracker,
+  type LampReader,
+} from "../render/lamps";
 import { MovingParts, type MovingPartsReader } from "../render/moving-parts";
 import { TARGET_BODY } from "../render/palette";
 import { RING_BALL, RING_SAUCER } from "../render/particles";
@@ -202,6 +210,8 @@ interface PresentationTally {
   readonly particleFrames: number;
   /** The highest lamp level sampled at a frame. */
   readonly maxLamp: number;
+  /** Every lamp that a frame showed at more than 0.7. */
+  readonly litLamps: ReadonlySet<number>;
   /** HUD text writes, and best-line attribute writes. */
   readonly hudWrites: number;
   readonly bestAttrWrites: number;
@@ -241,6 +251,8 @@ interface Outcome {
   readonly saveCount: number;
   readonly lastSaveKind: SaveKind | "none";
   readonly drainCount: number;
+  /** Missions started and completed, and the rank (10-06). */
+  readonly missions: readonly number[];
   readonly best: number;
   readonly isNewBest: boolean;
   readonly sawTilt: boolean;
@@ -419,7 +431,7 @@ function play(
   function onPostStep(): void {
     afterStep();
     if (observer) observer.observe();
-    if (lamps) lamps.update();
+    if (lamps) lamps.update(reducedMotion);
     if (movingParts) movingParts.update();
     if (effects) effects.tick();
     if (flash) flash.tick();
@@ -581,6 +593,7 @@ function play(
   let shakenFrames = 0;
   let particleFrames = 0;
   let maxLamp = 0;
+  const litLamps = new Set<number>();
 
   const drawn: DrawnParts = {
     slidingFrames: 0,
@@ -642,6 +655,7 @@ function play(
     for (let i = 0; i < LAMP_COUNT; i++) {
       const level = lamps.level(i, loop.alpha);
       if (level > maxLamp) maxLamp = level;
+      if (level > 0.7) litLamps.add(i);
     }
     hudView.update(session, n * FIXED_DT, reducedMotion);
     bonusView.update(session, reducedMotion);
@@ -676,6 +690,7 @@ function play(
     saveCount: session.getSaveCount(),
     lastSaveKind: session.getLastSaveKind(),
     drainCount: session.getDrainCount(),
+    missions: [missions.getStartCount(), missions.getCompletionCount(), missions.getRank()],
     best: session.getBest(),
     isNewBest: session.isNewBest(),
     sawTilt,
@@ -696,6 +711,7 @@ function play(
             shakenFrames,
             particleFrames,
             maxLamp,
+            litLamps,
             lineWrites:
               hudTime.attrWrites + Object.values(hudCells).reduce((n, c) => n + c.writes, 0),
             hudWrites: hudScore.writes + hudBall.writes + hudStatus.writes + hudBest.writes,
@@ -942,6 +958,52 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
       rings: [RING_SAUCER],
       sparks: 6,
     });
+  });
+});
+
+/**
+ * Here the first ball falls into the cup, which starts the first mission, and balls thrown at the
+ * lower bumper complete it (10-06, 10 D-22, D-23, T-10-17).
+ */
+describe("a completed mission, with its goal lamps and its lap of light attached", () => {
+  const DROPS = 14;
+  const setup: PlaySetup = {
+    spawn: { x: 1.45, y: 4.3 },
+    steps: 900,
+    throws: Array.from({ length: DROPS }, (_, i) => ({
+      step: 45 + 20 * i,
+      until: 70 + 20 * i,
+      ball: { x: 1.45, y: 2.75, vy: 6 },
+    })),
+  };
+
+  it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
+    const bare = play(FRAME_144_HZ, false, false, setup);
+    const runs = [
+      play(FRAME_144_HZ, true, false, setup),
+      play(FRAME_60_HZ, true, false, setup),
+      play(FRAME_144_HZ, true, true, setup),
+    ];
+    expect(bare.path.length).toBeGreaterThan(900 * 8);
+    for (const run of runs) {
+      expect({ ...run, presentation: null }).toEqual(bare);
+      expect(run.presentation?.heard).toEqual(runs[0]?.presentation?.heard);
+    }
+    // Another ball size takes other ways off the bumper.
+    if (BALL_RADIUS_M !== 0.1) return;
+    expect(bare.missions).toEqual([expect.any(Number), 1, 2]);
+    // With motion the lap went over every lamp. Without it the goals of a mission
+    // that never ran stay dark.
+    const [normal, , reduced] = runs.map((run) => run.presentation?.litLamps ?? new Set());
+    expect(normal?.size).toBe(LAMP_COUNT);
+    expect([LAMP_GOAL_BUMPERS, LAMP_GOAL_SAUCER].map((lamp) => reduced?.has(lamp))).toEqual([
+      true,
+      true,
+    ]);
+    expect([LAMP_GOAL_BANK, LAMP_GOAL_ORBIT_740].map((lamp) => reduced?.has(lamp))).toEqual([
+      false,
+      false,
+    ]);
   });
 });
 
