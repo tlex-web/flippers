@@ -206,11 +206,3 @@ Both sessions have been played. Quoted from 09-MEASUREMENTS.md.
 | Escalated | 0 |
 
 No test file changed. Two rules that the map did not name were broken on trial in `src/game/table-targets.ts` and put back: without `bank.newShot()` on a bat touch 2 tests of `table-targets.test.ts` fail, and with an orbit paid on any crossing 3 tests of it fail.
-
-## Validation Audit 2026-12-25
-
-| Metric | Count |
-|---|---|
-| Gaps found | 0 |
-| Resolved | 0 |
-| Escalated | 0 |
