@@ -246,7 +246,7 @@ What 10-12 changed beyond its plan was read with special care, and nothing is wr
 **Why it matters:** a check that fails for no reason of the game costs a second run of nine minutes.
 **Fix:** collect the differences and expect once that there are none. The same lamps, steps and tolerance.
 
-`trap-sweep.test.ts` is **no finding.** Its slowest test, "holds more than 6 of 150 balls for every seed", takes 3.4 s alone and has a limit of 60 s. It reached the limit once, in a check in which the whole suite took 428 s instead of 97. It has to drop 450 balls, and only a longer limit would help against such a load. A limit of more than a minute would hide a test that hangs.
+`trap-sweep.test.ts` is **no finding.** Its slowest test, "holds more than 6 of 150 balls for every seed", takes 3.4 s alone and has a limit of 60 s. It reached the limit once, in a check in which the whole suite took 428 s instead of 97. Its time is computing: it drops 450 balls, 150 for each of three seeds. It could be split by seed without checking less, and each part would then need about a third of the time. That was not done, because alone the test uses a seventeenth of its limit. A longer limit would only hide a test that hangs. If it runs out of time again, split it.
 
 ### What was checked and holds
 
@@ -263,7 +263,7 @@ Each rule was broken once more in a scratch copy of `73409d5`, and the tests tha
 
 | Control | Command | This run | For its own reason |
 |---|---|---|---|
-| An engine that hears the hits of a step after `session.service()` | `vitest run src/game/missions.table.test.ts` | 4 of 184 fail: "the completing hit on the step of the drain" for each mission, `[1, 0, 1, 0]` for `[1, 1, 0, 0]` | Yes: the completion is lost, the mission counts as failed |
+| An engine that hears the hits of a step after `session.service()` | `vitest run src/game/missions.table.test.ts` | 4 of 184 fail: "the completing hit on the step of the drain" for each mission, `[1, 0, 1, 0]` for `[1, 1, 0, 0]` | Yes: the completion is lost, the mission counts as failed. The catch itself was still heard in time here. With the catch late too, 175 of 184 fail, which says less |
 | A mission clock that ignores the role `held` | the same, with `game-session`, `compose-game` and `saucer.table` | 98 of 487 fail, first `expected { held: true, runs: true } to deeply equal { held: true, runs: false }`, then `4426 to be 4446` | Yes: 20 steps of a hold are gone |
 | A mission that ends on a re-serve | `missions.table`, `missions` | 45 of 233 fail, all with the ball on the plunger or in the chute after a save | Yes: mission -1 and 0 hits for 9 |
 | The `full-table` replay with the mission rules on | `replay-targets`, `replay-scenarios` | 4 fail: the replay at 60, 120 and 144 Hz from row 1958 on, and the test of the switch | Yes: `holdLeft` 180 for 120 at the first catch |
