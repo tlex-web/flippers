@@ -62,6 +62,7 @@ Every row that an earlier phase gave to Phase 10. The first ten stand in `09-REV
 | Phase 12 | **The entry of First Light in `saucerUse()`** (D-01), at a place in that order |
 | Phase 12 | **Higher mission values after the finale**: `MISSION_POINTS` and `MISSION_STEP_POINTS` in `tuning.ts`, and what a repeat pays (D-21) |
 | Backlog | `trap-sweep.test.ts`, "holds more than 6 of 150 balls for every seed", ran out of its 60 s once on a very busy computer (3.4 s alone). If it happens again, split it by seed |
+| Backlog | `loop.tabblur.test.ts`, "recovers: normal frames after the spike resume clean, bounded stepping", ran out of its 5 s once in the full check of 10-14, while the browser tests of another project used the same cores (0.29 s alone). The next full check on a quiet computer passed. If it happens again, give the file the longer limit that the heavy suites have |
 | Backlog | **The high score has the gap of R1-WR-02.** `HighScore.submit()` compares with what the page read when it was opened. A second tab can store a lower high score over a higher one. The code is from Phase 6 and approved, no decision of this phase names it, and it needs a game over in each tab. The fix is the one of `BestRank.submit()`: read again before the write |
 
 From the first play session nothing was handed on: 10-MEASUREMENTS.md, "Handed on", says that the user asked for nothing that was too big for 10-09.
