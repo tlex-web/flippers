@@ -32,11 +32,15 @@ import {
 import {
   buildLampShapes,
   LAMP_COUNT,
+  LAMP_GOAL_ORBIT_740,
+  LAMP_GOAL_ORBIT_741,
   LAMP_ORBIT_740,
   LAMP_ORBIT_741,
   LAMP_ROLLOVER_401,
   LAMP_SAUCER,
   LAMP_SAVE,
+  LAMP_SKILL_400,
+  LAMP_SKILL_401,
   LAMP_SKILL_402,
   LAMP_SPINNER,
   LampTracker,
@@ -82,6 +86,8 @@ import {
   FLASH_TARGET,
   FLASH_WALL,
   INLANE_LIT,
+  GOAL_LIT,
+  GOAL_UNLIT,
   LAMP_HOTSPOT,
   ORBIT_LIT,
   ORBIT_UNLIT,
@@ -2161,14 +2167,14 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
   });
 
-  it("with every lamp lit, every lens but the two closed rings has its hot-spot (phase 9, UI-04)", () => {
+  it("with every lamp lit, every lens but the closed ones has its hot-spot (phase 9, UI-04)", () => {
     const rig = makeRig();
     const all = Object.fromEntries(LAMP_SHAPES.map((s) => [s.lamp, 1]));
     rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt(all) }));
     const open = LAMP_SHAPES.filter((s) => s.style === "stroke" && !s.closed);
     const filled = LAMP_SHAPES.filter((s) => s.style === "fill");
-    // The bar of the ball save and the ring of the saucer (09-19).
-    expect(open.length + filled.length).toBe(LAMP_SHAPES.length - 2);
+    // The bar of the ball save, the ring of the saucer (09-19) and the six goals (10-06).
+    expect(open.length + filled.length).toBe(LAMP_SHAPES.length - 8);
     expect(styledCalls(rig.rec, "strokeStyle", LAMP_HOTSPOT, "stroke")).toBe(open.length);
     expect(styledCalls(rig.rec, "fillStyle", LAMP_HOTSPOT, "fill")).toBe(filled.length);
   });
@@ -2722,6 +2728,8 @@ const NEW_COLORS: readonly string[] = [
   SAUCER_LIT,
   SAUCER_UNLIT,
   SAUCER_HOLE,
+  GOAL_LIT,
+  GOAL_UNLIT,
 ];
 
 /** The new colors that a fill or a stroke of `rec` was really drawn in. */
@@ -2788,6 +2796,8 @@ describe("TableRenderer with all new parts", () => {
         isBallOnPlunger: () => false,
       },
       targets,
+      // The first mission runs, so the goal at the bumpers blinks.
+      { getRank: () => 1, getMission: () => 0, getStartCount: () => 1 },
     );
     const parts = new MovingParts(targets, elements);
     const effects = new EffectsTracker(elements);
@@ -2872,6 +2882,38 @@ describe("TableRenderer with all new parts", () => {
     expect(rig.rec.calls("drawImage")[0]?.args.slice(1), "shaken").not.toEqual([0, 0]);
   });
 
+  it("10-UI-SPEC acceptance 25: both orbit goals and four lamps of the sweep: no gradient, blur, filter or new layer, and a clean end", () => {
+    const rig = makeRig();
+    const atResize = rig.layers.createCount;
+    const lamps = lampsAt({
+      [LAMP_GOAL_ORBIT_740]: 1,
+      [LAMP_GOAL_ORBIT_741]: 1,
+      [LAMP_SKILL_400]: 0.2,
+      [LAMP_ROLLOVER_401]: 0.6,
+      [LAMP_SKILL_401]: 1,
+      [LAMP_SKILL_402]: 0.75,
+    });
+    rig.rec.clear();
+    rig.renderer.draw(frameOf(rig.world, { lamps }));
+    // The lamps are in the frame: a hollow diamond of each goal, and a glow under all six.
+    const { rec } = rig;
+    const goals = rec.log.flatMap((e, i) =>
+      e.kind === "set" && e.name === "strokeStyle" && e.value === GOAL_LIT ? [i] : [],
+    );
+    expect(goals).toHaveLength(2);
+    expect(styledCalls(rec, "strokeStyle", GOAL_LIT, "stroke")).toBe(2);
+    expect(styledCalls(rec, "fillStyle", GOAL_LIT, "fill")).toBe(0);
+    expect(lampHaloDraws(rig)).toHaveLength(6);
+    for (const banned of ["createLinearGradient", "createRadialGradient", "createConicGradient"]) {
+      expect(rec.calls(banned), banned).toHaveLength(0);
+    }
+    expect(rec.sets("shadowBlur")).toHaveLength(0);
+    expect(rec.sets("filter")).toHaveLength(0);
+    expect(rec.ctx.globalAlpha).toBe(1);
+    expect(rec.ctx.globalCompositeOperation).toBe("source-over");
+    expect(rig.layers.createCount).toBe(atResize);
+  });
+
   it("every new part is there on the first frame after the page builds the table", () => {
     const rig = makeRig();
     // As main.ts does it: no step has run and nobody has pressed a key.
@@ -2881,7 +2923,15 @@ describe("TableRenderer with all new parts", () => {
     expect(styledCalls(rig.rec, "fillStyle", TARGET_BODY, "fill")).toBe(3);
     expect(styledCalls(rig.rec, "fillStyle", SPINNER_PLATE, "fill")).toBe(1);
     expect([...newColorsDrawn(bakedLayer(rig))].sort()).toEqual(
-      [TARGET_SLOT, TARGET_SLOT_RIM, SPINNER_PLATE, ORBIT_UNLIT, SAUCER_HOLE, SAUCER_UNLIT].sort(),
+      [
+        TARGET_SLOT,
+        TARGET_SLOT_RIM,
+        SPINNER_PLATE,
+        ORBIT_UNLIT,
+        SAUCER_HOLE,
+        SAUCER_UNLIT,
+        GOAL_UNLIT,
+      ].sort(),
     );
     for (const layer of rig.layers.layers) {
       const text = layer.recorder.log.filter((e) => /Text$/.test(e.name));
@@ -2923,7 +2973,8 @@ describe("TableRenderer with all new parts", () => {
     ["target", [TARGET_FACE, TARGET_BODY, TARGET_SLOT, TARGET_SLOT_RIM, FLASH_TARGET]],
     ["spinner", [SPINNER_PLATE, SPINNER_COIL]],
     ["orbit", [ORBIT_LIT, ORBIT_UNLIT]],
-    ["saucer", [SAUCER_LIT, SAUCER_UNLIT, SAUCER_HOLE]],
+    // Without a saucer nothing starts a mission, so there is no goal either (10-06).
+    ["saucer", [SAUCER_LIT, SAUCER_UNLIT, SAUCER_HOLE, GOAL_LIT, GOAL_UNLIT]],
   ] as const)(
     "without its %s the table shows the other new parts and none of that",
     (kind, own) => {

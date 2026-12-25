@@ -4,14 +4,14 @@ import * as palette from "./palette";
 import { contrast } from "./test/contrast";
 
 /**
- * The colors Phase 9 adds (09 D-21, 09-UI-SPEC acceptance 7 and 8): no new color has a
- * second meaning, the lit ones can be seen, and red stays with the drain.
+ * The colors Phases 9 and 10 add (09 D-21, 09-UI-SPEC acceptance 7 and 8, 10 D-15): no new
+ * color has a second meaning, the lit ones can be seen, and red stays with the drain.
  */
 
 /** The lightest background on the playfield, measured in the baked layer beside a new part. */
 const LIGHTEST = "#151f43";
 
-/** Every constant this phase adds. */
+/** Every constant these phases add. */
 const NEW = [
   "SPINNER_PLATE",
   "SPINNER_COIL",
@@ -25,10 +25,19 @@ const NEW = [
   "SAUCER_LIT",
   "SAUCER_UNLIT",
   "SAUCER_HOLE",
+  "GOAL_LIT",
+  "GOAL_UNLIT",
 ] as const;
 
 /** What a player has to find at a glance. The lit spinner shares the inlanes' teal on purpose. */
-const LIT = ["SPINNER_PLATE", "INLANE_LIT", "ORBIT_LIT", "TARGET_FACE", "SAUCER_LIT"] as const;
+const LIT = [
+  "SPINNER_PLATE",
+  "INLANE_LIT",
+  "ORBIT_LIT",
+  "TARGET_FACE",
+  "SAUCER_LIT",
+  "GOAL_LIT",
+] as const;
 
 /** Every source file of the game, without the tests. */
 const SOURCES = import.meta.glob<string>(["/src/**/*.ts", "!/src/**/*.test.ts"], {
@@ -68,6 +77,15 @@ describe("the colors of the new targets (09 D-21)", () => {
     expect(contrast(palette.SAUCER_LIT, palette.SAUCER_UNLIT)).toBeGreaterThanOrEqual(2);
     // The ball lies in the hole: its rim has to stand out from it.
     expect(contrast(palette.BALL_RIM, palette.SAUCER_HOLE)).toBeGreaterThanOrEqual(7);
+  });
+
+  it("10-UI-SPEC acceptance 13: the goal colors stand in palette.ts and lamps.ts only, and a dark goal is not a lit one", () => {
+    const named = Object.entries(SOURCES)
+      .filter(([, text]) => /\bGOAL_(UN)?LIT\b/.test(text))
+      .map(([path]) => path);
+    expect(named.sort()).toEqual(["/src/render/lamps.ts", "/src/render/palette.ts"]);
+    expect(contrast(palette.GOAL_LIT, LIGHTEST)).toBeCloseTo(14.4, 1);
+    expect(contrast(palette.GOAL_UNLIT, LIGHTEST)).toBeCloseTo(2.2, 1);
   });
 
   it("red is imported only where the drain is drawn", () => {

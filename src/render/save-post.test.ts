@@ -13,6 +13,12 @@ import { PlanckWorld } from "../physics/planck-world";
 import type { Segment, Vec2 } from "../physics/types";
 import { DRAIN_Y } from "../table/spec";
 import {
+  LAMP_GOAL_BANK,
+  LAMP_GOAL_BUMPERS,
+  LAMP_GOAL_ORBIT_740,
+  LAMP_GOAL_ORBIT_741,
+  LAMP_GOAL_SAUCER,
+  LAMP_GOAL_SPINNER,
   LAMP_INLANE_500,
   LAMP_INLANE_501,
   LAMP_ORBIT_740,
@@ -40,7 +46,8 @@ import { computeView, tableBounds } from "./view-transform";
 /**
  * The ball save's bar as it is drawn, against its sensor and against everything around
  * it. What a player sees must be what kicks, and it must not lie on anything else. At the end
- * the same for the saucer's ring and its glow (09-19), and for the glow of every new lamp (09-20).
+ * the same for the saucer's ring and its glow (09-19), and for the glow of every new lamp (09-20) and
+ * every goal (10-06).
  */
 
 /** The bar follows the size of the ball, so a ball smaller than the shipped 0.1 m has other gaps. */
@@ -284,6 +291,13 @@ describe("the saucer's ring and its glow at the largest (09-19, 09-UI-SPEC, Clea
     for (const s of solids) expect(distanceToSegment(at, s)).toBeGreaterThan(glow);
   });
 
+  it("the goal above it ends 0.3075 m from the middle of the cup, past the largest glow (10-UI-SPEC, Goal lamps)", () => {
+    const goal = shapes.find((s) => s.lamp === LAMP_GOAL_SAUCER);
+    if (!goal) throw new Error("no goal at the saucer");
+    expect(toLens(at, goal)).toBeCloseTo(0.3075, 9);
+    expect(glow).toBeCloseTo(0.3, 9);
+  });
+
   it("leaves the place above it free for Phases 10 and 11: x 1.05 to 1.85, y 3.87 to 4.33", () => {
     expect(at.y - ring.lensRadius - ring.lineWidth / 2).toBeGreaterThan(4.33);
   });
@@ -310,7 +324,18 @@ describe.each([4.6, 4.35])("the glow of every new lamp, with the cup at y %f (09
   const own = new PlanckWorld({ table: tableWithCup({ y: cupY }) }).getElements();
   const shapes = buildLampShapes(own);
   const slings = own.filter((el) => el.kind === "slingshot").flatMap((el) => el.segments);
-  const lamps = [LAMP_SPINNER, LAMP_ORBIT_740, LAMP_ORBIT_741, LAMP_SAUCER];
+  const lamps = [
+    LAMP_SPINNER,
+    LAMP_ORBIT_740,
+    LAMP_ORBIT_741,
+    LAMP_SAUCER,
+    LAMP_GOAL_BUMPERS,
+    LAMP_GOAL_SPINNER,
+    LAMP_GOAL_BANK,
+    LAMP_GOAL_ORBIT_740,
+    LAMP_GOAL_ORBIT_741,
+    LAMP_GOAL_SAUCER,
+  ];
 
   it("acceptance 5: with all new lamps lit no glow reaches a bat, a sling, the save bar or another lamp's lens", () => {
     const lit = shapes.filter((s) => lamps.includes(s.lamp));

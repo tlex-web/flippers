@@ -748,6 +748,28 @@ describe("bakeStatic unlit lenses (D-21)", () => {
     expect(rec.ctx.globalCompositeOperation).toBe("source-over");
   });
 
+  it("strokes the six goal lamps in one dark color around their diamonds, and nothing over them (10-06, D-15)", () => {
+    const goals = lampShapes.filter((s) => s.unlit === palette.GOAL_UNLIT);
+    const rec = createRecordingContext();
+    bakeStatic(rec.ctx, elements, view);
+    const strokes = draws(rec).filter(
+      (d) => d.call.name === "stroke" && d.state.props.get("strokeStyle") === palette.GOAL_UNLIT,
+    );
+    expect(goals).toHaveLength(6);
+    expect(strokes).toHaveLength(6);
+    strokes.forEach(({ state }, i) => {
+      const goal = goals[i];
+      expect(state.props.get("lineWidth")).toBe(0.045);
+      expect(state.props.get("lineJoin")).toBe("round");
+      const corners = state.path.filter((c) => c.name === "moveTo" || c.name === "lineTo");
+      expect(corners.map((c) => c.args)).toEqual(
+        Array.from(goal?.xs ?? [], (x, k) => [x, goal?.ys[k]]),
+      );
+      expect(state.path.at(-1)?.name).toBe("closePath");
+    });
+    expect([...rec.sets("strokeStyle")].map((e) => e.value)).not.toContain(palette.GOAL_LIT);
+  });
+
   it("strokes an open lens that no element draws in its UNLIT color at its lineWidth, then rims its upper-left quarter", () => {
     const lens = roundLens(false);
     const rec = createRecordingContext();

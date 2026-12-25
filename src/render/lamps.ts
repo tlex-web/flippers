@@ -45,6 +45,11 @@
  *   normal fade speed. Over the last SAUCER_WARN_STEPS it climbs in one straight line to 1 on
  *   the step of the eject, without a blink (D-16). `saucerSwell(alpha)` is how far that climb
  *   has come: the renderer widens the glow with it.
+ * - Goal lamps (10-06, D-15, D-16): white diamonds at what a player should shoot. While playing
+ *   the saucer's blinks when a mission can be started, otherwise those of the running mission,
+ *   on the 2 Hz blink above, counted from the step on which the goal began. Trace the Cable has
+ *   two, which blink together. On the plunger and at a launch the saucer's one blinks beside
+ *   the skill chevron. In any other state, and without the mission rules, all of them are dark.
  *
  * Post flourish (06-10, D-07): a `getSaveCount()` increment whose
  * `getLastSaveKind()` is "kickback" starts the flourish clock on the update
@@ -62,7 +67,8 @@
  */
 
 import type { SaveLampPhase } from "../game/ball-save";
-import type { GameSession } from "../game/game-session";
+import type { GameSession, GameState } from "../game/game-session";
+import { MISSIONS, type MissionKind, type Missions } from "../game/missions";
 import type { TableTargets } from "../game/table-targets";
 import { SAUCER_WARN_STEPS, SKILL_SHOT_LANES } from "../game/tuning";
 import { BALL_RADIUS_M } from "../physics/constants";
@@ -70,6 +76,8 @@ import type { Vec2 } from "../physics/types";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import { FLASH_TIMING, flashLevel } from "./flash";
 import {
+  GOAL_LIT,
+  GOAL_UNLIT,
   INLANE_LIT,
   INLANE_UNLIT,
   ORBIT_LIT,
@@ -117,6 +125,9 @@ export type LampTargets = Pick<
   | "getHoldLeft"
 >;
 
+/** What the lamps read from the missions (10-06). */
+export type LampMissions = Pick<Missions, "getRank" | "getMission" | "getStartCount">;
+
 /** Lamp indices into the level arrays. */
 export const LAMP_ROLLOVER_400 = 0;
 export const LAMP_ROLLOVER_401 = 1;
@@ -131,8 +142,15 @@ export const LAMP_SPINNER = 9;
 export const LAMP_ORBIT_740 = 10;
 export const LAMP_ORBIT_741 = 11;
 export const LAMP_SAUCER = 12;
+/** The goal lamps: what to shoot for a mission, or to start one (10 D-15). */
+export const LAMP_GOAL_BUMPERS = 13;
+export const LAMP_GOAL_SPINNER = 14;
+export const LAMP_GOAL_BANK = 15;
+export const LAMP_GOAL_ORBIT_740 = 16;
+export const LAMP_GOAL_ORBIT_741 = 17;
+export const LAMP_GOAL_SAUCER = 18;
 /** Number of lamps. */
-export const LAMP_COUNT = 13;
+export const LAMP_COUNT = 19;
 
 /** Fixed steps from unlit to fully lit. */
 export const LAMP_FADE_IN_STEPS = 4;
@@ -246,6 +264,29 @@ const SAUCER_HALO_SWELL_M = 3 * BALL_RADIUS_M;
 /** Points on the ring's closed polyline. */
 const SAUCER_RING_POINTS = 48;
 
+/**
+ * Goal lamp (10-UI-SPEC, "Goal lamps"): a hollow diamond, upright, the same for every goal.
+ * From its center to the middle of its line (m), the width of that line, and its halo radius.
+ */
+const GOAL_HALF_W_M = 0.1;
+const GOAL_HALF_H_M = 0.12;
+const GOAL_LINE_M = 0.045;
+const GOAL_HALO_M = 0.17;
+/**
+ * Where a goal lamp stands (10-UI-SPEC, "Goal lamps"): the element, and the lamp's center from
+ * the middle of that element's line or face (m). The spinner's is over the plate and the bank's
+ * in front of its middle target. The two of the orbits are not mirrored, on purpose: the left
+ * one keeps clear of the bank's lamp and the right one of the spinner's.
+ */
+const GOAL_PLACES: readonly (readonly [number, number, number, number])[] = [
+  [LAMP_GOAL_SPINNER, 730, -RIGHT_LANE_LEFT_M, -0.3],
+  [LAMP_GOAL_BANK, 721, 0.17, 0],
+  [LAMP_GOAL_ORBIT_740, 740, 0, -0.15],
+  [LAMP_GOAL_ORBIT_741, 741, -RIGHT_LANE_LEFT_M, 0.75],
+];
+/** The saucer's goal lamp is this far above the middle of the cup (m). */
+const GOAL_SAUCER_RISE_M = 0.45;
+
 /** Post flourish (UI-SPEC): rise, hold and sink lengths in fixed steps. */
 export const POST_RISE_STEPS = 3;
 export const POST_HOLD_STEPS = 48;
@@ -332,6 +373,24 @@ const CHASE_ORDER: readonly number[] = [
   LAMP_INLANE_501,
   LAMP_SAUCER,
 ];
+
+/** The lamps of each mission's goal. */
+const MISSION_GOALS: Readonly<Record<MissionKind, readonly number[]>> = {
+  coils: [LAMP_GOAL_BUMPERS],
+  dynamo: [LAMP_GOAL_SPINNER],
+  shutters: [LAMP_GOAL_BANK],
+  cable: [LAMP_GOAL_ORBIT_740, LAMP_GOAL_ORBIT_741],
+};
+/** The goal of a player without a mission: the saucer, which starts one. */
+const SAUCER_GOAL: readonly number[] = [LAMP_GOAL_SAUCER];
+const NO_GOAL: readonly number[] = [];
+
+/** The one goal whose lamps blink (10-UI-SPEC, "When they blink"). Rank 0 is no mission rules. */
+function goalOf(state: GameState, rank: number, mission: number): readonly number[] {
+  if (state !== "playing" || rank === 0) return NO_GOAL;
+  const running = MISSIONS[mission];
+  return running ? MISSION_GOALS[running.kind] : SAUCER_GOAL;
+}
 
 /** The chevron lamp under a skill lane (by its `SKILL_SHOT_LANES` slot), or -1. */
 function skillLampOf(laneId: number): number {
@@ -622,6 +681,57 @@ function saucerShape(at: Vec2): LampShape {
   };
 }
 
+/** The goal lamp around (cx, cy), from the top clockwise. */
+function goalShape(cx: number, cy: number, lamp: number): LampShape {
+  return {
+    lamp,
+    style: "stroke",
+    xs: new Float64Array([cx, cx + GOAL_HALF_W_M, cx, cx - GOAL_HALF_W_M]),
+    ys: new Float64Array([cy - GOAL_HALF_H_M, cy, cy + GOAL_HALF_H_M, cy]),
+    closed: true,
+    lineWidth: GOAL_LINE_M,
+    elementDrawn: false,
+    lit: GOAL_LIT,
+    unlit: GOAL_UNLIT,
+    haloRadius: GOAL_HALO_M,
+    haloHalfSpan: 0,
+    cx,
+    cy,
+    haloCy: cy,
+    lensRadius: GOAL_HALF_H_M,
+    spotCx: cx,
+    spotCy: cy,
+  };
+}
+
+/**
+ * The goal lamps, each at its element: none without that element, and none at all without a
+ * saucer, because then nothing can start a mission. The bumpers share one in their middle.
+ */
+function goalShapes(elements: readonly ResolvedElement[]): LampShape[] {
+  const cup = elements.find((e) => e.kind === "saucer")?.circle;
+  if (!cup) return [];
+  const out: LampShape[] = [];
+  const bumpers = elements.flatMap((e) =>
+    e.kind === "bumper" && e.circle ? [e.circle.center] : [],
+  );
+  if (bumpers.length > 0) {
+    const mean = (values: readonly number[]): number =>
+      values.reduce((sum, v) => sum + v, 0) / values.length;
+    const at = { x: mean(bumpers.map((c) => c.x)), y: mean(bumpers.map((c) => c.y)) };
+    out.push(goalShape(at.x, at.y, LAMP_GOAL_BUMPERS));
+  }
+  for (const [lamp, id, dx, dy] of GOAL_PLACES) {
+    const el = elements.find((e) => e.id === id);
+    if (!el) continue;
+    const m = pathMidpoint(el);
+    out.push(goalShape(m.x + dx, m.y + dy, lamp));
+  }
+  const { x, y } = cup.center;
+  out.push(goalShape(x, y - GOAL_SAUCER_RISE_M, LAMP_GOAL_SAUCER));
+  return out;
+}
+
 /**
  * The lamp shape table: the three rollover strokes from elements 400-402 (a
  * missing element has no shape), then the three skill chevrons (each
@@ -629,7 +739,7 @@ function saucerShape(at: Vec2): LampShape {
  * two inlane arrows (each ARROW_RISE_M above its lane sensor's midpoint), then
  * the ball-save ring around the "post" element (none without one), then the bolt under
  * the "spinner" element, then the hooked arrow under each "orbit" line, then the ring around
- * the "saucer" element. Every lens is
+ * the "saucer" element, then the diamonds of the goals. Every lens is
  * placed from its resolved element, never a copied coordinate (06-REVIEW WR-03), so a
  * missing element has no lens.
  */
@@ -670,6 +780,7 @@ export function buildLampShapes(elements: readonly ResolvedElement[]): readonly 
   }
   const cup = elements.find((e) => e.kind === "saucer")?.circle;
   if (cup) out.push(saucerShape(cup.center));
+  out.push(...goalShapes(elements));
   return out;
 }
 
@@ -719,6 +830,7 @@ export class LampTracker {
   private readonly lights: LampLights;
   private readonly rules: LampRules;
   private readonly targets: LampTargets | null;
+  private readonly missions: LampMissions | null;
   private readonly prev = new Float32Array(LAMP_COUNT);
   private readonly cur = new Float32Array(LAMP_COUNT);
   private readonly target = new Float32Array(LAMP_COUNT);
@@ -759,15 +871,30 @@ export class LampTracker {
   private prevSwell = 0;
   /** `lampStep` of the update that saw the last kickback, or -1. */
   private postStart = -1;
+  /** The goal that blinked at the last update, and `lampStep` when it began to. */
+  private goal = NO_GOAL;
+  private goalBlinkStart = 0;
+  /** `getStartCount()` as last seen: the same mission started again is a new goal. */
+  private starts: number;
 
-  /** Without `targets` the lamps of the new targets stay unlit. */
-  constructor(lights: LampLights, rules: LampRules, targets: LampTargets | null = null) {
+  /**
+   * Without `targets` the lamps of the new targets stay unlit, and without `missions` those of
+   * the goals.
+   */
+  constructor(
+    lights: LampLights,
+    rules: LampRules,
+    targets: LampTargets | null = null,
+    missions: LampMissions | null = null,
+  ) {
     this.lights = lights;
     this.rules = rules;
     this.targets = targets;
+    this.missions = missions;
     this.shots = rules.getSkillShotCount();
     this.saves = rules.getSaveCount();
     this.orbits = targets?.getOrbitCount() ?? 0;
+    this.starts = missions?.getStartCount() ?? 0;
   }
 
   /** One fixed step: compute every target, then fade every level toward it. */
@@ -806,6 +933,8 @@ export class LampTracker {
       if (this.targets.isHolding()) target[LAMP_SAUCER] = LAMP_HELD_LEVEL;
       else if (this.rules.getState() === "playing") target[LAMP_SAUCER] = 1;
     }
+
+    if (this.missions) this.updateGoals(target, this.missions);
 
     for (let i = 0; i < LAMP_COUNT; i++) {
       const c = cur[i] ?? 0;
@@ -925,6 +1054,19 @@ export class LampTracker {
       const t = (this.lampStep - this.spinnerBlinkStart) % LAMP_BLINK_PERIOD_STEPS;
       if (t < LAMP_BLINK_PERIOD_STEPS / 2) target[LAMP_SPINNER] = 1;
     }
+  }
+
+  /** The lamps of the one goal there is, on the blink that began with that goal. */
+  private updateGoals(target: Float32Array, missions: LampMissions): void {
+    const goal = goalOf(this.rules.getState(), missions.getRank(), missions.getMission());
+    const starts = missions.getStartCount();
+    if (goal !== this.goal || starts !== this.starts) this.goalBlinkStart = this.lampStep;
+    this.goal = goal;
+    this.starts = starts;
+
+    const t = (this.lampStep - this.goalBlinkStart) % LAMP_BLINK_PERIOD_STEPS;
+    if (t >= LAMP_BLINK_PERIOD_STEPS / 2) return;
+    for (let i = 0; i < goal.length; i++) target[goal[i] ?? 0] = 1;
   }
 
   /**

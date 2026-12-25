@@ -67,7 +67,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * (09 D-34); with `presented` it also builds, in `main.ts` order, the CueQueue, the
  * FlashTracker, the EffectsTracker, CueFeedback (with the effects) as the feedback of the
  * composition, ContactFlash, the PresentationObserver (with the effects as its
- * fx), the LampTracker over the reactive elements, the session and the targets, the MovingParts, an
+ * fx), the LampTracker over the reactive elements, the session, the targets and the missions, the MovingParts, an
  * AudioEngine over a FakeAudioContext (unlocked before the first frame), a
  * TableRenderer over a recording context, and HudView (score, ball, status,
  * best, best attribute, hint attribute) and BonusView over counting text and
@@ -343,7 +343,7 @@ function play(
           targets,
         )
       : null;
-  const lamps = presented ? new LampTracker(reactive, session, targets) : null;
+  const lamps = presented ? new LampTracker(reactive, session, targets, missions) : null;
   const movingParts = presented ? new MovingParts(targets, world.getElements()) : null;
   const fake = presented ? new FakeAudioContext() : null;
   const audio = fake ? new AudioEngine(() => fake, mulberry32(0x0506)) : null;

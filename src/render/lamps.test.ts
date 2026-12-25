@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import type { SaveLampPhase } from "../game/ball-save";
 import type { GameState, SaveKind } from "../game/game-session";
+import { MISSIONS, NO_MISSION } from "../game/missions";
 import type { SkillPhase } from "../game/skill-shot";
 import { TableTargets } from "../game/table-targets";
 import {
@@ -18,11 +19,17 @@ import {
   type ComposeOptions,
 } from "../harness/compose-game";
 import { mulberry32 } from "../harness/prng";
-import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
+import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallState, CollisionEvent } from "../physics/types";
 import { pathMidpoint, resolve } from "../table/resolve";
-import { PLUNGER_ZONE, TABLE_SPEC } from "../table/spec";
+import {
+  PLUNGER_ZONE,
+  RESERVED_SPACE,
+  SAUCER_RADIUS_M,
+  TABLE_SPEC,
+  V11_TABLE_SPEC,
+} from "../table/spec";
 import { flashLevel } from "./flash";
 import {
   buildLampShapes,
@@ -38,6 +45,12 @@ import {
   LAMP_COUNT,
   LAMP_FADE_IN_STEPS,
   LAMP_FADE_OUT_STEPS,
+  LAMP_GOAL_BANK,
+  LAMP_GOAL_BUMPERS,
+  LAMP_GOAL_ORBIT_740,
+  LAMP_GOAL_ORBIT_741,
+  LAMP_GOAL_SAUCER,
+  LAMP_GOAL_SPINNER,
   LAMP_INLANE_500,
   LAMP_INLANE_501,
   LAMP_ORBIT_740,
@@ -54,10 +67,13 @@ import {
   orbitGlowCenter,
   SKILL_LAMPS,
   type LampLights,
+  type LampMissions,
   type LampRules,
   type LampTargets,
 } from "./lamps";
 import {
+  GOAL_LIT,
+  GOAL_UNLIT,
   INLANE_LIT,
   INLANE_UNLIT,
   ORBIT_LIT,
@@ -163,6 +179,26 @@ class FakeLights implements LampLights {
   readonly lit = new Set<number>();
   isLit(elementId: number): boolean {
     return this.lit.has(elementId);
+  }
+}
+
+/** Mutable fake missions of a running game. */
+class FakeMissions implements LampMissions {
+  rank = 1;
+  mission = NO_MISSION;
+  starts = 0;
+  getRank(): number {
+    return this.rank;
+  }
+  getMission(): number {
+    return this.mission;
+  }
+  getStartCount(): number {
+    return this.starts;
+  }
+  start(mission: number): void {
+    this.mission = mission;
+    this.starts++;
   }
 }
 
@@ -717,9 +753,9 @@ describe("Ball-save ring shape (plan 06-10, D-07, D-10)", () => {
   const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
   const post = elements.find((e) => e.kind === "post");
 
-  it("LAMP_SAVE is lamp 8 of 13", () => {
+  it("LAMP_SAVE is lamp 8 of 19", () => {
     expect(LAMP_SAVE).toBe(8);
-    expect(LAMP_COUNT).toBe(13);
+    expect(LAMP_COUNT).toBe(19);
   });
 
   it("buildLampShapes adds one closed 48-point SAVE_LIT / SAVE_UNLIT stroke around the post's bar: centerline R + 0.02 + 0.035 / 2, width 0.035, halo R + 0.08", () => {
@@ -1650,7 +1686,7 @@ describe("no lamp comes on more than twice a second in a blink or in the chase (
 function makeGame(options: ComposeOptions = {}) {
   const world = new PlanckWorld();
   const game = composeGame(world, options);
-  const lamps = new LampTracker(game.reactive, game.session, game.targets);
+  const lamps = new LampTracker(game.reactive, game.session, game.targets, game.missions);
   const step = (
     keys: { start?: boolean; nudgeLeft?: boolean } = {},
     bats: Partial<typeof NO_FLIPPER_EDGES> = {},
@@ -2165,4 +2201,421 @@ describe("the arrows are lit exactly when an upward pass pays (09-UI-SPEC accept
     },
     60_000,
   );
+});
+
+/** The goal lamps in the order of their numbers, each with its place (10-UI-SPEC, "Goal lamps"). */
+const GOALS = [
+  { name: "bumpers", lamp: LAMP_GOAL_BUMPERS, x: 1.45, y: 2.8 },
+  { name: "spinner", lamp: LAMP_GOAL_SPINNER, x: 2.55, y: 1.3 },
+  { name: "drop bank", lamp: LAMP_GOAL_BANK, x: 0.24, y: 2.51 },
+  { name: "left orbit", lamp: LAMP_GOAL_ORBIT_740, x: 0.35, y: 1.6 },
+  { name: "right orbit", lamp: LAMP_GOAL_ORBIT_741, x: 2.55, y: 2.5 },
+  { name: "saucer", lamp: LAMP_GOAL_SAUCER, x: 1.45, y: 4.15 },
+] as const;
+const GOAL_LAMPS: readonly number[] = GOALS.map(({ lamp }) => lamp);
+
+describe("the goal lamps: their lenses (10-06, 10 D-15, 10-UI-SPEC, Goal lamps)", () => {
+  const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
+  type Elements = typeof elements;
+  const goalsOf = (of: Elements) => buildLampShapes(of).filter((s) => GOAL_LAMPS.includes(s.lamp));
+
+  it("are lamps 13 to 18 behind the old ones, which keep their numbers", () => {
+    expect(GOAL_LAMPS).toEqual([13, 14, 15, 16, 17, 18]);
+    const shapes = buildLampShapes(elements);
+    expect(shapes).toHaveLength(19);
+    expect(shapes.map((s) => s.lamp).sort((a, b) => a - b)).toEqual(
+      Array.from({ length: LAMP_COUNT }, (_, i) => i),
+    );
+  });
+
+  it.each(GOALS)("$name: a hollow diamond around ($x, $y)", ({ lamp, x, y }) => {
+    const goal = goalsOf(elements).find((s) => s.lamp === lamp);
+    if (!goal) throw new Error("no lamp");
+    expect([goal.style, goal.closed, goal.elementDrawn]).toEqual(["stroke", true, false]);
+    expect([goal.lit, goal.unlit]).toEqual([GOAL_LIT, GOAL_UNLIT]);
+    expect([goal.lineWidth, goal.haloRadius, goal.haloHalfSpan]).toEqual([0.045, 0.17, 0]);
+    expect(goal.haloSwellRadius).toBeUndefined();
+    expect([goal.cx, goal.cy, goal.haloCy]).toEqual([
+      expect.closeTo(x, 9),
+      expect.closeTo(y, 9),
+      expect.closeTo(y, 9),
+    ]);
+    const corners = Array.from(goal.xs, (px, i) => [px, goal.ys[i]]);
+    expect(corners).toEqual(
+      [
+        [x, y - 0.12],
+        [x + 0.1, y],
+        [x, y + 0.12],
+        [x - 0.1, y],
+      ].map((p) => p.map((v) => expect.closeTo(v, 9) as number)),
+    );
+  });
+
+  it("no center is a copied number: with the elements moved by 0.1 m the lamps move too", () => {
+    for (const [dx, dy] of [
+      [0.1, 0],
+      [0, 0.1],
+    ] as const) {
+      const by = (p: { x: number; y: number }) => ({ x: p.x + dx, y: p.y + dy });
+      const moved: Elements = elements.map((e) => ({
+        ...e,
+        vertices: e.vertices.map(by),
+        circle: e.circle && { ...e.circle, center: by(e.circle.center) },
+      }));
+      const before = goalsOf(elements);
+      const after = goalsOf(moved);
+      expect(after).toHaveLength(6);
+      after.forEach((goal, i) => {
+        expect(goal.cx - (before[i]?.cx ?? NaN), `lamp ${goal.lamp}`).toBeCloseTo(dx, 9);
+        expect(goal.cy - (before[i]?.cy ?? NaN), `lamp ${goal.lamp}`).toBeCloseTo(dy, 9);
+      });
+    }
+  });
+
+  it.each([
+    { off: "bumpers", ids: [200, 201, 202], lamp: LAMP_GOAL_BUMPERS },
+    { off: "spinner", ids: [730], lamp: LAMP_GOAL_SPINNER },
+    { off: "middle target", ids: [721], lamp: LAMP_GOAL_BANK },
+    { off: "left orbit line", ids: [740], lamp: LAMP_GOAL_ORBIT_740 },
+    { off: "right orbit line", ids: [741], lamp: LAMP_GOAL_ORBIT_741 },
+  ])("without the $off its lamp is missing and the others stay", ({ ids, lamp }) => {
+    const left = goalsOf(elements.filter((e) => !ids.includes(e.id)));
+    expect(left.map((s) => s.lamp)).toEqual(GOAL_LAMPS.filter((l) => l !== lamp));
+  });
+
+  it("without a saucer there is none at all, so the table of v1.1 has none", () => {
+    expect(goalsOf(elements.filter((e) => e.kind !== "saucer"))).toEqual([]);
+    const v11 = new PlanckWorld({ table: V11_TABLE_SPEC }).getElements();
+    expect(v11.some((e) => e.kind === "bumper")).toBe(true);
+    expect(goalsOf(v11)).toEqual([]);
+  });
+});
+
+/** Level of a lamp that blinks from dark, `t` steps after its first lit one. */
+function blinkLevel(t: number): number {
+  const at = t % 60;
+  return at < 30 ? Math.min(1, (at + 1) / 4) : Math.max(0, 1 - (at - 29) / 15);
+}
+
+type MissionGame = ReturnType<typeof makeMissionGame>;
+
+/** A game with the plays of a mission. The ball rests where the test puts it. */
+function makeMissionGame(options: ComposeOptions = {}, start = true) {
+  const g = makeGame({ session: { ballSaveSteps: 0 }, ...options });
+  const { world, session, lamps } = g;
+  const { missions, targets } = g.game;
+  const CUP = RESERVED_SPACE.saucer.center;
+  /** One step in which the world also reports `events`, each made by a ball of its own. */
+  const stepWith = (...events: Pick<CollisionEvent, "elementKind" | "elementId">[]): void => {
+    vi.spyOn(world, "drainEvents").mockReturnValueOnce(
+      events.map((e) => ({
+        ...e,
+        type: e.elementKind === "flipper" ? "ball-flipper" : "ball-wall",
+        ballId: e.elementKind === "drain" ? session.activeBallId : 999,
+        point: { x: 0.07, y: 2.51 },
+        center: { x: 0.07 + BALL_RADIUS_M, y: 2.51 },
+        normalImpulse: 5 * ballMass(BALL_RADIUS_M),
+      })),
+    );
+    g.step();
+  };
+  const park = (): void => {
+    const { id, x, y } = g.ball();
+    world.holdBall(id, x, y);
+  };
+  /** Up to the step before the ball falls into the cup. */
+  const aboveCup = (): void => {
+    for (const y of [3.5, CUP.y - SAUCER_RADIUS_M - 0.01]) {
+      world.holdBall(session.activeBallId, CUP.x, y);
+      g.step();
+    }
+    world.releaseBall(session.activeBallId, 0, 2);
+  };
+  /** The step of a catch. */
+  const catchBall = (): void => {
+    aboveCup();
+    g.step();
+    expect(targets.isHolding()).toBe(true);
+  };
+  /** Past the eject, and then the ball stands still. */
+  const sendOff = (): void => {
+    g.until(() => !targets.isHolding());
+    g.steps(40);
+    park();
+  };
+  /** Complete the next `count` missions by the hook of the rules, between two steps. */
+  const runQueue = (count: number): void => {
+    for (let n = 0; n < count; n++) {
+      session.onSwitch("saucer", 750);
+      const mission = MISSIONS[missions.getMission()];
+      if (!mission) throw new Error("no mission started");
+      for (let i = 0; i < mission.goal; i++) session.onSwitch(mission.counts, 0);
+    }
+  };
+  /** All but the last hit of the running mission, by the same hook. */
+  const almostFinish = (): void => {
+    const mission = MISSIONS[missions.getMission()];
+    if (!mission) throw new Error("no mission runs");
+    while (missions.getProgress() < mission.goal - 1) session.onSwitch(mission.counts, 0);
+  };
+  const drain = (): void => stepWith({ elementKind: "drain", elementId: 600 });
+  const goalLevels = (): number[] => GOAL_LAMPS.map((lamp) => lamps.level(lamp, 1));
+  /**
+   * Play `n` steps and check every goal lamp on each: `on` blink, and the last step was the
+   * `t0`-th of that blink, counted from 0. All others go out and stay dark. `each` plays a step.
+   */
+  const follow = (
+    on: readonly number[],
+    n: number,
+    { t0 = 0, each = () => g.step() }: { t0?: number; each?: (n: number) => void } = {},
+  ): void => {
+    let before = goalLevels();
+    for (let i = 1; i <= n; i++) {
+      each(i);
+      const now = goalLevels();
+      GOAL_LAMPS.forEach((lamp, k) => {
+        const [was, is] = [before[k] ?? NaN, now[k] ?? NaN];
+        const at = `lamp ${lamp}, ${i} steps on`;
+        if (on.includes(lamp)) expect(is, at).toBeCloseTo(blinkLevel(t0 + i), 5);
+        else if (i < 15) expect(is, at).toBeLessThanOrEqual(was);
+        else expect(is, at).toBe(0);
+      });
+      before = now;
+    }
+  };
+  /** The last step was the first one of a blink of `on`. */
+  const beginsNow = (on: readonly number[]): void => {
+    for (const lamp of on) expect(lamps.level(lamp, 1), `lamp ${lamp}`).toBeCloseTo(0.25, 5);
+  };
+  if (start) g.step({ start: true });
+  return {
+    ...g,
+    missions,
+    targets,
+    stepWith,
+    park,
+    aboveCup,
+    catchBall,
+    sendOff,
+    runQueue,
+    almostFinish,
+    drain,
+    follow,
+    beginsNow,
+  };
+}
+
+const MISSION_GOALS = [
+  { name: "coils", mission: 0, goal: [LAMP_GOAL_BUMPERS] },
+  { name: "dynamo", mission: 1, goal: [LAMP_GOAL_SPINNER] },
+  { name: "shutters", mission: 2, goal: [LAMP_GOAL_BANK] },
+  { name: "cable", mission: 3, goal: [LAMP_GOAL_ORBIT_740, LAMP_GOAL_ORBIT_741] },
+] as const;
+const SAUCER = [LAMP_GOAL_SAUCER];
+
+describe("the goal lamps in every state of a real game (10-UI-SPEC acceptance 12, 10 D-16)", () => {
+  /** A game in which `mission` was started by the last step. */
+  const started = (mission: number, options: ComposeOptions = {}): MissionGame => {
+    const g = makeMissionGame(options);
+    g.runQueue(mission);
+    g.catchBall();
+    expect(g.missions.getMission()).toBe(mission);
+    return g;
+  };
+
+  it("no mission: the saucer's blinks from the serve on, on the plunger, at the launch and in play", () => {
+    const g = makeMissionGame();
+    g.beginsNow(SAUCER);
+    g.follow(SAUCER, 480, {
+      each: (n) => {
+        if (n < 120) g.step();
+        else if (n === 120) g.step({}, {}, { press: true }, true);
+        else if (n < 180) g.step({}, {}, {}, true);
+        else g.step({}, {}, { release: n === 180 });
+      },
+    });
+    expect(g.session.getState()).toBe("playing");
+    expect(g.ball().y).toBeLessThan(4);
+  });
+
+  it.each(MISSION_GOALS)(
+    "$name: its goal blinks from the catch on, through the hold and in play, and the saucer's goes out",
+    ({ mission, goal }) => {
+      const g = started(mission);
+      g.beginsNow(goal);
+      let held = 0;
+      g.follow(goal, 420, {
+        each: (n) => {
+          if (n === 200) g.park();
+          g.step();
+          if (g.targets.isHolding()) held++;
+        },
+      });
+      expect(held).toBe(179);
+      expect(g.missions.getMission()).toBe(mission);
+    },
+  );
+
+  it("shutters: also while the bank is down", () => {
+    const g = makeMissionGame();
+    g.runQueue(2);
+    for (const elementId of [720, 721]) g.stepWith({ elementKind: "target", elementId });
+    g.catchBall();
+    let down = 0;
+    g.follow([LAMP_GOAL_BANK], 420, {
+      each: (n) => {
+        if (n === 200) g.park();
+        // The last one that stands: one of the two hits the mission asks for.
+        if (n === 230) g.stepWith({ elementKind: "target", elementId: 722 });
+        else g.step();
+        if ([720, 721, 722].every((t) => !g.targets.isTargetUp(t))) down++;
+      },
+    });
+    expect(down).toBeGreaterThan(60);
+    expect([g.missions.getMission(), g.missions.getProgress()]).toEqual([2, 1]);
+  });
+
+  it("a ball save brings the ball to the plunger: the goal blinks on in step", () => {
+    const g = started(0, { session: { ballSaveSteps: 100_000 } });
+    g.sendOff();
+    const t0 = 180 + 40;
+    g.follow([LAMP_GOAL_BUMPERS], 300, { t0, each: (n) => (n === 25 ? g.drain() : g.step()) });
+    expect([g.session.getReserveCount(), g.missions.getMission()]).toEqual([1, 0]);
+    expect(g.session.isBallOnPlunger()).toBe(true);
+  });
+
+  it("the blink keeps its pace to the end of the grace, and a time-out starts the saucer's on its step", () => {
+    const g = started(3);
+    g.sendOff();
+    const left = g.missions.getStepsLeft() + 240;
+    const goal = [LAMP_GOAL_ORBIT_740, LAMP_GOAL_ORBIT_741];
+    g.follow(goal, left - 1, { t0: 220 });
+    expect(g.missions.isInGrace()).toBe(true);
+    // The last step of the grace: the orbits go out, and the saucer's begins.
+    g.follow(SAUCER, 300, { t0: -1 });
+    expect(g.missions.getTimeOutCount()).toBe(1);
+  });
+
+  it.each([
+    { name: "the next mission", done: 0, from: [LAMP_GOAL_BUMPERS], to: [LAMP_GOAL_SPINNER] },
+    {
+      name: "the same mission again",
+      done: 3,
+      from: [LAMP_GOAL_ORBIT_740, LAMP_GOAL_ORBIT_741],
+      to: [LAMP_GOAL_ORBIT_740, LAMP_GOAL_ORBIT_741],
+    },
+  ])("a catch in the grace starts $name with its lit half on that step", ({ done, from, to }) => {
+    const g = started(done);
+    g.sendOff();
+    g.steps(g.missions.getStepsLeft());
+    expect(g.missions.isInGrace()).toBe(true);
+    // Into a dark half of the old blink, so that the new one can be seen to start.
+    const dark = (): boolean => from.every((lamp) => g.lamps.level(lamp, 1) === 0);
+    g.until(() => !dark());
+    g.until(dark);
+    g.aboveCup();
+    expect(dark()).toBe(true);
+    const starts = g.missions.getStartCount();
+    g.follow(to, 200, { t0: -1 });
+    expect(g.missions.getStartCount()).toBe(starts + 1);
+    expect(g.missions.getTimeOutCount()).toBe(0);
+  });
+
+  it.each([true, false])(
+    "a lost ball, with a mission %s: dark in the tally, and the saucer's begins with the serve",
+    (runs) => {
+      const g = runs ? started(0) : makeMissionGame();
+      if (runs) g.sendOff();
+      g.drain();
+      expect(g.session.getState()).toBe("bonus");
+      g.follow([], 55);
+      expect(g.session.getState()).toBe("bonus");
+      g.until(() => g.session.getState() === "playing");
+      g.beginsNow(SAUCER);
+      g.follow(SAUCER, 130);
+    },
+  );
+
+  it("a tilt puts them out until the next serve", () => {
+    const g = started(1);
+    g.sendOff();
+    g.tilt();
+    g.follow([], 100);
+    g.drain();
+    g.follow([], 30);
+    g.until(() => g.session.getState() === "playing");
+    g.beginsNow(SAUCER);
+  });
+
+  it("game over and attract: none, before the first game and after one", () => {
+    const g = makeMissionGame({}, false);
+    g.follow([], 400);
+    g.step({ start: true });
+    g.beginsNow(SAUCER);
+    for (let ball = 1; ball <= 3; ball++) {
+      g.drain();
+      g.until(() => g.session.getState() !== "bonus");
+    }
+    expect(g.session.getState()).toBe("game-over");
+    g.follow([], 400);
+    // A new game right away: the goal is there again from its first step.
+    g.step({ start: true });
+    g.follow(SAUCER, 100);
+  });
+
+  it("with the mission rules off none blinks, also after a catch", () => {
+    const g = makeMissionGame({ missionRules: false });
+    g.follow([], 150);
+    g.catchBall();
+    g.follow([], 150);
+    expect([g.game.missionRules, g.session.getState()]).toEqual([false, "playing"]);
+  });
+});
+
+describe("the goal blink on its own (10-UI-SPEC, When they blink)", () => {
+  function goalRig() {
+    const rules = new FakeRules();
+    const missions = new FakeMissions();
+    const lamps = new LampTracker(new FakeLights(), rules, new FakeTargets(), missions);
+    return { rules, missions, lamps };
+  }
+
+  it("at 2 Hz and never faster, whatever goal follows another within a mission's clock", () => {
+    const { missions, lamps } = goalRig();
+    for (const mission of [NO_MISSION, 0, 1, 2, 3]) {
+      if (mission !== NO_MISSION) missions.start(mission);
+      const lit = new Set<number>();
+      const rises = new Map<number, number[]>();
+      let before = levels(lamps);
+      let rising = before.map(() => false);
+      for (let n = 0; n < 600; n++) {
+        lamps.update();
+        const now = levels(lamps);
+        const up = now.map((level, lamp) => level > (before[lamp] ?? 0));
+        for (const lamp of GOAL_LAMPS) {
+          if (!up[lamp] || rising[lamp]) continue;
+          lit.add(lamp);
+          rises.set(lamp, [...(rises.get(lamp) ?? []), n]);
+        }
+        [before, rising] = [now, up];
+      }
+      const goal = MISSION_GOALS.find((g) => g.mission === mission)?.goal ?? SAUCER;
+      expect([...lit]).toEqual(goal);
+      for (const at of rises.values())
+        expect(at).toEqual([0, 60, 120, 180, 240, 300, 360, 420, 480, 540]);
+    }
+  });
+
+  it("without the missions, and with rank 0, no goal lamp comes on", () => {
+    const without = new LampTracker(new FakeLights(), new FakeRules(), new FakeTargets());
+    const { missions, lamps } = goalRig();
+    missions.rank = 0;
+    for (let n = 0; n < 130; n++) {
+      without.update();
+      lamps.update();
+      for (const lamp of GOAL_LAMPS) {
+        expect([without.level(lamp, 1), lamps.level(lamp, 1)]).toEqual([0, 0]);
+      }
+    }
+  });
 });
