@@ -100,3 +100,46 @@ Nothing. The user asked for nothing that is too big for this plan.
 Every shot can be made from both bats. A good spin from the left bat gives 8 turns on average, so 15 spins are about two of them. The rarest shot is the target: 7 to 8 of 100 flips without aim.
 
 Control: with all three targets down no flip drops one, and the row of the target fails.
+
+## Scripted players
+
+2026-12-25, `src/harness/mission-players.ts` on the tuned rules (10 bumper hits, 15 spins, 2 targets, 3 orbits). Whole games with the real missions, ranks and bonus. **No forecast for a person:** the numbers only compare the four players with each other. ± is the standard error.
+
+| Player | Games (seeds) | Points per game | Points per 60 s in play | In play per game | Missions started, done, failed | Rank at the end, 1 to 5 |
+|---|---|---|---|---|---|---|
+| Idle, never flips | 100 (1 to 100) | 43,500 ± 1,500 | 101,700 ± 3,200 | 25.7 s | 74, 0, 74 | 100, 0, 0, 0, 0 |
+| Bumpers only | 100 (1 to 100) | 314,300 ± 20,500 | 238,500 ± 6,800 | 79.1 s | 270, 75, 195 | 41, 43, 16, 0, 0 |
+| Aiming at the goal | 100 (1 to 100) | 380,400 ± 24,400 | 269,400 ± 8,300 | 84.7 s | 290, 103, 187 | 35, 37, 18, 10, 0 |
+| Saucer only | 100 (1 to 100) | 589,200 ± 42,600 | 265,800 ± 6,500 | 133.0 s | 346, 146, 200 | 21, 34, 26, 18, 1 |
+| Bumpers only | 400 (1 to 400) | 313,300 ± 9,600 | 232,800 ± 3,400 | 80.7 s | 1,053, 286, 767 | 171, 175, 51, 3, 0 |
+| Aiming at the goal | 400 (1 to 400) | 402,700 ± 13,700 | 276,500 ± 4,600 | 87.4 s | 1,124, 438, 686 | 129, 149, 86, 29, 7 |
+
+The 400 games contain the 100, and all 200 of those came out the same in both runs.
+
+| D-37 | Asked | Measured |
+|---|---|---|
+| Idle completes hardly any mission | At most 1 in 100 games | 0 |
+| Aiming against idle, per game | At least 4 | 8.7 |
+| Saucer against aiming, per minute | At most 1.15 | 0.99 |
+| Aiming against bumpers, per game | At least 1.15 | 1.21 ± 0.11 over 100 games, **1.29 ± 0.06 over 400** |
+
+How often a started mission was completed (400 games):
+
+| | Coils | Dynamo | Shutters | Cable |
+|---|---|---|---|---|
+| Aiming | 53% | 42% | 15% | 32% |
+| Bumpers only | 54% | 10% | 17% | 4% |
+
+Aiming pays through the missions: with the mission points at 0 and the multiplier at 1 the same 100 games give 245,400 ± 11,900 for aiming and 223,400 ± 12,100 for the bumpers, a ratio of 1.10.
+
+### Open: the limit between aiming and bumpers
+
+Plan 10-09 asks for three things that cannot all be had: 100 games for each player, limits two standard errors away from the mean, and a floor for aiming that is 1.15 times the ceiling for the bumpers. The score of a single game scatters by about 274,000 (aiming) and 193,000 (bumpers).
+
+| Games for each | Aiming floor | Bumpers ceiling | Floor over ceiling |
+|---|---|---|---|
+| 100, as measured | 331,500 | 355,300 | 0.93 |
+| 400, as measured | 375,300 | 332,500 | 1.13 |
+| 600, computed from the 400 | 380,300 | 329,000 | 1.16 |
+
+So the means keep the ratio of D-37, but the limits do not. No limit was bent and no rule was changed. The gate is not written; the four players and their test are.
