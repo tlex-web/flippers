@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 10
 current_phase_name: Missions & Ranks
 status: executing
-stopped_at: Completed 10-05-PLAN.md
-last_updated: "2026-12-25T05:09:36.164Z"
+stopped_at: Completed 10-06-PLAN.md
+last_updated: "2026-12-25T05:42:56.668Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 10 execution started
-state_head: cdd93c363166122ca723b45051ef45a2decad325
+state_head: 18177e3b773565fb3918897f54212a18e48d50f6
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 65
-  completed_plans: 56
+  completed_plans: 57
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 10 (Missions & Ranks) — EXECUTING
-Plan: 6 of 14
+Plan: 7 of 14
 Status: Ready to execute
 Last activity: 2026-12-25 — Phase 10 execution started
 
@@ -213,6 +213,7 @@ Progress: [█████░░░░░] 50%
 | Phase 10 P03 | 25min | 3 tasks | 14 files |
 | Phase 10 P04 | 15min | 2 tasks | 19 files |
 | Phase 10 P05 | 32min | 3 tasks | 8 files |
+| Phase 10 P06 | 30min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -366,6 +367,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 10]: The bonus is timed by BonusTally.places, rows plus the rank row; countParts and the multiplier follow missionRules alone (10-04).
 - [Phase 10]: The start message in the status line shows only while its mission runs (10-05)
 - [Phase 10]: With the mission rules off composeGame() knows no best rank, so the HUD needs no switch of its own (10-05)
+- [Phase 10]: 10-06: a goal's blink starts with a new goal or a new start, because the same mission caught again in its grace has the same lamps
+- [Phase 10]: 10-06: in the climb before an eject the saucer's ring shows the brighter of climb and sweep
 
 ### Pending Todos
 
@@ -419,8 +422,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T05:09:33.288Z
-Stopped at: Completed 10-05-PLAN.md
+Last session: 2026-12-25T05:42:55.141Z
+Stopped at: Completed 10-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
