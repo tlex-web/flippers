@@ -485,6 +485,22 @@ describe("Missions: counters and ages for the readers", () => {
   });
 });
 
+describe("Missions: how long a catch holds the ball (10 D-05)", () => {
+  it("180 steps in the step of a start, 120 before, after and for a plain catch", () => {
+    const { missions, catchBall, run } = makeGame();
+    expect(missions.getHoldSteps()).toBe(120);
+    catchBall();
+    expect(missions.getHoldSteps()).toBe(180);
+    missions.tick(false);
+    expect(missions.getHoldSteps()).toBe(120);
+    catchBall();
+    expect(missions.getHoldSteps()).toBe(120);
+    run(CLOCK);
+    catchBall();
+    expect(missions.getHoldSteps()).toBe(180);
+  });
+});
+
 describe("Missions: how long the ages live (10 UI contract, status line)", () => {
   /** A game with a completion 30 steps, a time-out 20 steps and a start 10 steps ago. */
   function withAges() {

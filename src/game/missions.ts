@@ -7,7 +7,8 @@
  * (D-07), and calls `tick()` once per fixed step.
  *
  * - A catch in the saucer starts the next mission when none runs (D-02). What a catch does
- *   is decided in `saucerUse()` alone (D-01).
+ *   is decided in `saucerUse()` alone (D-01). The ball is then held for
+ *   `MISSION_START_HOLD_STEPS`, and as before for any other catch (D-05, `getHoldSteps()`).
  * - The running mission counts one kind of switch up to its goal (`MISSIONS`). The hit that
  *   reaches the goal completes it in the same call: points through the gate, then the
  *   promotion.
@@ -53,7 +54,9 @@ import {
   MISSION_GRACE_STEPS,
   MISSION_POINTS,
   MISSION_SHUTTERS_TARGETS,
+  MISSION_START_HOLD_STEPS,
   MISSION_STEP_POINTS,
+  SAUCER_HOLD_STEPS,
 } from "./tuning";
 
 /** The four missions. */
@@ -310,6 +313,14 @@ export class Missions implements SessionTargets {
   /** The best rank ever reached, 0 for none. */
   getBestRank(): number {
     return this.ranks.getBest();
+  }
+
+  /**
+   * How long the saucer holds the ball it caught in this step: longer when that catch started a
+   * mission, so that its name can be read (D-05).
+   */
+  getHoldSteps(): number {
+    return this.startAge === 0 ? MISSION_START_HOLD_STEPS : SAUCER_HOLD_STEPS;
   }
 
   /** Missions started since construction. */

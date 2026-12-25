@@ -461,6 +461,12 @@ export const SAUCER_POINTS = 2500;
 /** Fixed steps from the catch to the eject (120 = 1 s at 120 Hz, D-16). */
 export const SAUCER_HOLD_STEPS = 120;
 
+/**
+ * The same for a catch that starts a mission, so that its name can be read (180 = 1.5 s at
+ * 120 Hz, 10 D-05). Every other catch keeps `SAUCER_HOLD_STEPS`, which the user approved.
+ */
+export const MISSION_START_HOLD_STEPS = 180;
+
 /** How many of the last steps of the hold are the warning (60 = 0.5 s at 120 Hz, D-16). */
 export const SAUCER_WARN_STEPS = 60;
 

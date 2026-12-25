@@ -70,6 +70,41 @@ describe("Saucer: the hold (D-16)", () => {
     expect(() => new Saucer(hold, warn)).toThrow(RangeError);
   });
 
+  it("can be made longer for one catch, and the next one has the old length (10 D-05)", () => {
+    const s = shipped();
+    s.catch(7);
+    s.extendHold(180);
+    expect(s.getHoldLeft()).toBe(180);
+    expect(events(s, 400)).toEqual([
+      [120, "warn"],
+      [180, "eject"],
+    ]);
+    s.left();
+    s.catch(7);
+    expect(s.getHoldLeft()).toBe(120);
+  });
+
+  it("extendHold does nothing with an empty cup", () => {
+    const s = shipped();
+    s.extendHold(180);
+    expect([s.isHolding(), s.getHoldLeft()]).toEqual([false, 0]);
+    expect(events(s, 400)).toEqual([]);
+    s.catch(7);
+    expect(s.getHoldLeft()).toBe(120);
+  });
+
+  it.each([0, -180, 59, 60, 180.5, NaN, Infinity])(
+    "extendHold refuses %d steps with a warning of 60, and changes nothing",
+    (steps) => {
+      const s = shipped();
+      s.catch(7);
+      expect(() => s.extendHold(steps)).toThrow(RangeError);
+      expect(s.getHoldLeft()).toBe(120);
+      s.extendHold(61);
+      expect(s.getHoldLeft()).toBe(61);
+    },
+  );
+
   it("an empty cup counts nothing", () => {
     const s = shipped();
     expect(events(s, 500)).toEqual([]);

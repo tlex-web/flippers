@@ -6,12 +6,22 @@ import { reportActivity } from "./activity";
 import {
   FULL_TABLE_PARTS,
   FULL_TABLE_SEED,
+  V11_TARGETS_PARTS,
+  V11_TARGETS_SEED,
   fullTableColumns,
   playFullTable,
   requireEveryPart,
   type FullTableGame,
 } from "./full-table-game";
-import { V11_META, compareRecording, describeDifference } from "./replay-record";
+import closedText from "./recordings/v1.1-targets/full-table.txt?raw";
+import {
+  RECORDING_SETS,
+  V11_META,
+  compareRecording,
+  decodeRecording,
+  describeDifference,
+  type RecordingDifference,
+} from "./replay-record";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load.
 vi.setConfig({ testTimeout: 30_000 });
@@ -24,6 +34,10 @@ vi.setConfig({ testTimeout: 30_000 });
  * table without the new parts, so a green replay says nothing about them. Here twelve
  * counts have to be above zero. The control is the game of another seed, in which the bank
  * is never cleared: it has to fail and name what is missing.
+ *
+ * The closed recording of this game was made before the missions, and its replay plays without
+ * them (10 D-34). Another control shows that it has to: with the mission rules the same keys
+ * give another game, from the first catch on.
  *
  * `playFullTable` throws by itself when the session's balls are not the balls on the
  * table after any step (09 D-20).
@@ -77,6 +91,33 @@ describe.skipIf(otherRadius)(
       expect(() => requireEveryPart(played)).toThrow(
         `full-table seed ${SEED_WITHOUT_CLEAR}: no clears, raises, so the game proves nothing`,
       );
+    });
+
+    describe("the closed recording of v1.1-targets (10 D-34, D-05)", () => {
+      const closed = decodeRecording(closedText);
+      const table = RECORDING_SETS.find((set) => set.name === "v1.1-targets")?.table;
+      if (!table) throw new Error("there is no set v1.1-targets");
+      const differenceWith = (missionRules: boolean): RecordingDifference | null => {
+        const [seed, parts] = [V11_TARGETS_SEED, V11_TARGETS_PARTS];
+        const { rows } = playFullTable(1000 / 60, seed, table, parts, missionRules);
+        return compareRecording(closed, { columns: fullTableColumns(parts), rows });
+      };
+
+      it("is the same game without the mission rules", () => {
+        expect(differenceWith(false)).toBeNull();
+      });
+
+      it("control: with them it differs from the step of the first catch on, in holdLeft", () => {
+        const holdLeft = closed.columns.indexOf("holdLeft");
+        const firstCatch = closed.rows.findIndex((row) => (row[holdLeft] ?? 0) > 0);
+        expect(firstCatch).toBeGreaterThan(0);
+        const diff = differenceWith(true);
+        if (diff) console.info(describeDifference("full-table with missions", 60, diff));
+        expect(diff).toEqual({
+          row: firstCatch,
+          fields: [{ column: "holdLeft", expected: 120, actual: 180 }],
+        });
+      });
     });
 
     it("control: a session that counts a ball too many is found on its first step", () => {

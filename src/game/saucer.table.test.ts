@@ -24,7 +24,9 @@ import {
  * A held ball against everything that can happen meanwhile (plan 09-17, SCOOP-01, D-19,
  * T-09-27, T-09-53). A ball in the saucer cannot react, so the game depends on the countdown
  * alone. Each row plays the game of main.ts (`composeGame`) on the shipped table, lets one
- * event fall on one step of the hold, and expects the ball to leave on step 120 all the same.
+ * event fall on one step of the hold, and expects the ball to leave on its step all the same:
+ * step 180 when the catch starts a mission (10 D-05), and step 120 without the mission rules,
+ * as in Phase 9.
  *
  * The test keeps the ball just above the cup until step `CATCH`, so that every row knows
  * where its steps are, also those before the catch. Hold step `k` is session step `CATCH + k`.
@@ -42,6 +44,10 @@ const DROP_SPEED = 2;
 const CATCH = 260;
 /** Length of the hold in steps, written out: a changed SAUCER_HOLD_STEPS has to show here. */
 const HOLD = 120;
+/** The same for a catch that starts a mission, MISSION_START_HOLD_STEPS. */
+const MISSION_HOLD = 180;
+/** The clock of a mission in steps, which stands still for the whole hold. */
+const CLOCK = 4800;
 /** Cap from a tilt to the next serve or game over (plan 09-17). */
 const TILT_CAP = 1200;
 /** Steps the control runs after the tilt. */
@@ -79,11 +85,18 @@ interface Keys {
   readonly game?: Partial<GameEdges>;
 }
 
-/** A game that serves above the cup. The first ball stays there until `drop()`. */
-function makeGame(options: GameSessionOptions = {}) {
+/**
+ * A game that serves above the cup. The first ball stays there until `drop()`. With
+ * `missionRules` false it is the game of Phase 9.
+ */
+function makeGame(options: GameSessionOptions = {}, missionRules = true) {
   const world = new TableWithHits();
-  const game = composeGame(world, { spawn: ABOVE, session: { ballSaveSteps: 0, ...options } });
-  const { session, targets } = game;
+  const game = composeGame(world, {
+    spawn: ABOVE,
+    session: { ballSaveSteps: 0, ...options },
+    missionRules,
+  });
+  const { session, targets, missions } = game;
 
   const before = (keys: Keys): void =>
     game.beforeStep({ ...NO_FLIPPER_EDGES, ...keys.flippers }, NO_PLUNGER_EDGES, false, {
@@ -122,6 +135,9 @@ function makeGame(options: GameSessionOptions = {}) {
     world,
     session,
     targets,
+    missions,
+    /** How long the first catch holds the ball, if it comes before a tilt. */
+    hold: missionRules ? MISSION_HOLD : HOLD,
     step,
     ball,
     holdStep,
@@ -130,6 +146,21 @@ function makeGame(options: GameSessionOptions = {}) {
   };
 }
 type Game = ReturnType<typeof makeGame>;
+
+/** Nudge until the table tilts. */
+function tilt(g: Game): void {
+  for (let n = 0; g.session.getState() === "playing"; n++) {
+    if (n >= TILT_NUDGES * NUDGE_COOLDOWN_STEPS) throw new Error("no tilt");
+    g.step({ game: { nudgeLeft: true } });
+  }
+  expect(g.session.getState()).toBe("tilted");
+}
+
+/** Hold the ball where it is, outside the rules: for the session it stays in play. */
+function park(g: Game): void {
+  const { id, x, y } = g.ball();
+  g.world.holdBall(id, x, y);
+}
 
 /** Whether both bats stand well above their rest. */
 const batsUp = (g: Game): boolean =>
@@ -145,12 +176,12 @@ interface Event {
   readonly keys?: (k: number, m: number) => Keys;
   /** Something other than a key, right after hold step `k`. */
   readonly after?: (g: Game, k: number, m: number) => void;
-  /** What has to hold at the end of hold step `k`, from 0 to the eject and `AFTER` more. */
+  /** What has to hold at the end of hold step `k`, from 0 to the eject and `watchedAfter()` more. */
   readonly check: (g: Game, k: number, m: number) => void;
 }
 
-/** Steps watched after the eject, unless the table is tilted. */
-const AFTER = 125;
+/** Steps watched after the eject, unless the table is tilted: a few more than the hold had. */
+const watchedAfter = (g: Game): number => g.hold + 5;
 
 const EVENTS: readonly Event[] = [
   {
@@ -215,8 +246,14 @@ const EVENTS: readonly Event[] = [
     // Without the pause the save would run out on hold step m.
     name: "ball save with as many steps left",
     points: 2500,
+    // From step 125 after the eject on the test holds the ball where it is, or the center post
+    // would spend the save.
     options: (m) => ({ ballSaveSteps: CATCH - 1 + m }),
-    check: (g, k, m) => expect(g.session.getSaveLampPhase()).toBe(k - HOLD < m ? "blink" : "off"),
+    after: (g, k) => {
+      if (k !== g.hold + 125) return;
+      park(g);
+    },
+    check: (g, k, m) => expect(g.session.getSaveLampPhase()).toBe(k - g.hold < m ? "blink" : "off"),
   },
   {
     // The post's kick 240 steps before hold step m, so that its grace would end there.
@@ -227,7 +264,8 @@ const EVENTS: readonly Event[] = [
       if (k !== m - KICKBACK_GRACE_STEPS) return;
       expect(g.session.trySave(g.session.activeBallId)).toBe(true);
     },
-    check: (g, k, m) => expect(g.session.getSaveLampPhase()).toBe(k - HOLD <= m ? "blink" : "off"),
+    check: (g, k, m) =>
+      expect(g.session.getSaveLampPhase()).toBe(k - g.hold <= m ? "blink" : "off"),
   },
   {
     // Three targets in one step pay 26,500. The bank rises 90 steps later, on hold step m.
@@ -244,13 +282,16 @@ const EVENTS: readonly Event[] = [
   },
 ];
 
-/** The first two steps, the two around the warning (after 60 steps), and the last two. */
+/** The first step, the two around the warning (after 60 steps), and the last two. */
 const MOMENTS = [1, 59, 60, 119, 120] as const;
+/** The same steps for a mission start, whose warning comes on step 120, and its last two. */
+const MISSION_MOMENTS = [...MOMENTS, 179, 180] as const;
 
 /** Play up to the end of the step of the catch, then the hold up to the eject. */
-function playHold(event: Event, m: number): Game {
-  const g = makeGame(event.options?.(m));
-  while (g.holdStep() < HOLD) {
+function playHold(event: Event, m: number, missionRules: boolean): Game {
+  const g = makeGame(event.options?.(m), missionRules);
+  const { hold } = g;
+  while (g.holdStep() < hold) {
     const k = g.holdStep() + 1;
     if (k === 0) {
       expect(g.targets.getCatchCount()).toBe(0);
@@ -260,82 +301,87 @@ function playHold(event: Event, m: number): Game {
     event.after?.(g, k, m);
     if (k < 0) continue;
     const { x, y, vx, vy } = g.ball();
-    const speed = k === HOLD ? -SAUCER_EJECT_SPEED : 0;
+    const speed = k === hold ? -SAUCER_EJECT_SPEED : 0;
     expect([x, y, vx, vy], `hold step ${k}`).toEqual([CUP.x, CUP.y, speed, 0]);
-    expect(g.targets.getHoldLeft(), `hold step ${k}`).toBe(HOLD - k);
-    expect(g.targets.getEjectCount(), `hold step ${k}`).toBe(k === HOLD ? 1 : 0);
+    expect(g.targets.getHoldLeft(), `hold step ${k}`).toBe(hold - k);
+    expect(g.targets.getEjectCount(), `hold step ${k}`).toBe(k === hold ? 1 : 0);
+    expect(g.targets.getWarnCount(), `hold step ${k}`).toBe(k >= hold - 60 ? 1 : 0);
+    const clock = missionRules && g.session.getState() === "playing" ? CLOCK : 0;
+    expect(g.missions.getStepsLeft(), `hold step ${k}`).toBe(clock);
     event.check(g, k, m);
   }
   expect(g.targets.getCatchCount()).toBe(1);
+  expect(g.missions.getStartCount()).toBe(missionRules ? 1 : 0);
   expect(g.session.getScore()).toBe(event.points);
   return g;
 }
 
-describe("a held ball against every event at every moment (09-17, SCOOP-01, T-09-27)", () => {
-  /** What ran, printed at the end. */
-  const ran = new Map<string, number[]>();
-  /** Steps from a tilt to the next serve, by the hold step of the tilt. */
-  const toServe = new Map<number, number>();
+describe.each([
+  { catches: "without the mission rules", missionRules: false, hold: HOLD, moments: MOMENTS },
+  {
+    catches: "that starts a mission",
+    missionRules: true,
+    hold: MISSION_HOLD,
+    moments: MISSION_MOMENTS,
+  },
+])(
+  "a catch $catches: a held ball against every event at every moment (09-17, 10 D-05, SCOOP-01, T-09-27)",
+  ({ catches, missionRules, hold, moments }) => {
+    /** What ran, printed at the end. */
+    const ran = new Map<string, number[]>();
+    /** Steps from a tilt to the next serve, by the hold step of the tilt. */
+    const toServe = new Map<number, number>();
 
-  afterAll(() => {
-    const rows = [...ran.values()].flat().length;
-    console.info(
-      [
-        `[saucer-table] ${rows} rows, every ball sent off on hold step ${HOLD}:`,
-        ...[...ran].map(([name, moments]) => `  ${name} on hold step ${moments.join(", ")}`),
-      ].join("\n"),
-    );
-    const times = [...toServe].map(([m, n]) => `${n} (tilt on ${m})`).join(", ");
-    const longest = Math.max(...toServe.values());
-    console.info(
-      `[saucer-table] longest from a tilt with a held ball to the next serve: ${longest} steps, ${(longest * FIXED_DT).toFixed(2)} s; all: ${times}`,
-    );
-  });
+    afterAll(() => {
+      const rows = [...ran.values()].flat().length;
+      console.info(
+        [
+          `[saucer-table] a catch ${catches}: ${rows} rows, every ball sent off on hold step ${hold}:`,
+          ...[...ran].map(([name, steps]) => `  ${name} on hold step ${steps.join(", ")}`),
+        ].join("\n"),
+      );
+      const times = [...toServe].map(([m, n]) => `${n} (tilt on ${m})`).join(", ");
+      const longest = Math.max(...toServe.values());
+      console.info(
+        `[saucer-table] a catch ${catches}: longest from a tilt with a held ball to the next serve: ${longest} steps, ${(longest * FIXED_DT).toFixed(2)} s; all: ${times}`,
+      );
+    });
 
-  const rows = EVENTS.flatMap((event) => MOMENTS.map((m) => ({ name: event.name, m, event })));
+    const rows = EVENTS.flatMap((event) => moments.map((m) => ({ name: event.name, m, event })));
 
-  it("has at least 45 rows", () => {
-    expect(rows.length).toBeGreaterThanOrEqual(45);
-  });
+    it("has a row for every event on every moment", () => {
+      expect(rows.length).toBeGreaterThanOrEqual(9 * moments.length);
+    });
 
-  it.each(rows)("$name on hold step $m", ({ name, m, event }) => {
-    const g = playHold(event, m);
-    if (g.session.getState() === "tilted") {
-      const id = g.session.activeBallId;
-      const since = HOLD - m;
-      const n = g.until(() => g.session.getState() === "playing", TILT_CAP - since, "next serve");
-      toServe.set(m, since + n);
-      expect(g.session.getBall()).toBe(2);
-      expect(g.session.activeBallId).not.toBe(id);
-      expect(g.session.getGiveUpCount()).toBe(0);
-      expect(g.session.getScore()).toBe(event.points);
-    } else {
-      for (let k = HOLD + 1; k <= HOLD + AFTER; k++) {
-        g.step(event.keys?.(k, m));
-        event.check(g, k, m);
-        if (k === HOLD + 40) {
-          const { x, y } = g.ball();
-          expect(Math.hypot(x - CUP.x, y - CUP.y)).toBeGreaterThan(CUP.radius + BALL_RADIUS_M);
+    it.each(rows)("$name on hold step $m", ({ name, m, event }) => {
+      const g = playHold(event, m, missionRules);
+      if (g.session.getState() === "tilted") {
+        const id = g.session.activeBallId;
+        const since = hold - m;
+        const n = g.until(() => g.session.getState() === "playing", TILT_CAP - since, "next serve");
+        toServe.set(m, since + n);
+        expect(g.session.getBall()).toBe(2);
+        expect(g.session.activeBallId).not.toBe(id);
+        expect(g.session.getGiveUpCount()).toBe(0);
+        expect(g.session.getScore()).toBe(event.points);
+      } else {
+        for (let k = hold + 1; k <= hold + watchedAfter(g); k++) {
+          g.step(event.keys?.(k, m));
+          event.after?.(g, k, m);
+          event.check(g, k, m);
+          if (k === hold + 40) {
+            const { x, y } = g.ball();
+            expect(Math.hypot(x - CUP.x, y - CUP.y)).toBeGreaterThan(CUP.radius + BALL_RADIUS_M);
+          }
         }
+        expect(g.targets.getCatchCount()).toBe(1);
       }
-      expect(g.targets.getCatchCount()).toBe(1);
-    }
-    ran.set(name, [...(ran.get(name) ?? []), m]);
-  });
-});
+      ran.set(name, [...(ran.get(name) ?? []), m]);
+    });
+  },
+);
 
 describe("a tilt and a held ball always end (09-17, D-19)", () => {
-  const nudge: Keys = { game: { nudgeLeft: true } };
-
-  /** Nudge until the table tilts. */
-  function tilt(g: Game): void {
-    for (let n = 0; g.session.getState() === "playing"; n++) {
-      if (n >= TILT_NUDGES * NUDGE_COOLDOWN_STEPS) throw new Error("no tilt");
-      g.step(nudge);
-    }
-    expect(g.session.getState()).toBe("tilted");
-  }
-
   it("a ball that falls in after the tilt is held and sent off without points, and drains", () => {
     const g = makeGame();
     tilt(g);
@@ -396,6 +442,61 @@ describe("a tilt and a held ball always end (09-17, D-19)", () => {
     g.until(() => targets.isHolding(), 60, "catch in the new game");
     expect(targets.getCatchCount()).toBe(catches + 1);
     expect(session.getScore()).toBe(2500);
-    expect(g.until(() => !targets.isHolding(), HOLD, "eject in the new game")).toBe(HOLD);
+    // It starts a mission again.
+    const held = g.until(() => !targets.isHolding(), MISSION_HOLD, "eject in the new game");
+    expect(held).toBe(MISSION_HOLD);
+  });
+});
+
+describe("only a catch that starts a mission holds longer (10 D-05, D-06)", () => {
+  /** Let the ball fall in, wherever it is, and count the steps to the warning and the eject. */
+  function catchAndTime(g: Game): { warn: number; eject: number } {
+    const warns = g.targets.getWarnCount();
+    g.world.holdBall(g.ball().id, ABOVE.x, ABOVE.y);
+    g.drop();
+    g.step();
+    expect(g.targets.isHolding()).toBe(true);
+    const warn = g.until(() => g.targets.getWarnCount() > warns, 200, "warning");
+    return { warn, eject: warn + g.until(() => !g.targets.isHolding(), 200, "eject") };
+  }
+  /** Until the ball sent off is clear of the cup and can be caught again. */
+  const letGo = (g: Game): void => {
+    for (let i = 0; i < 40; i++) g.step();
+  };
+  const START = { warn: 120, eject: 180 };
+  const PLAIN = { warn: 60, eject: 120 };
+
+  it("a catch while a mission runs, in the grace and after it", () => {
+    const g = makeGame();
+    const { missions } = g;
+    expect(catchAndTime(g)).toEqual(START);
+    letGo(g);
+    const left = missions.getStepsLeft();
+    expect(left).toBe(CLOCK - 40);
+    expect(catchAndTime(g)).toEqual(PLAIN);
+    // One step for the fall into the cup, and none for the hold.
+    expect([missions.getStepsLeft(), missions.getStartCount()]).toEqual([left - 1, 1]);
+    letGo(g);
+    // The clock runs down while the test holds the ball below the cup.
+    park(g);
+    g.until(() => missions.isInGrace(), CLOCK, "grace");
+    expect(catchAndTime(g)).toEqual(START);
+    expect([missions.getStartCount(), missions.getTimeOutCount()]).toEqual([2, 0]);
+    letGo(g);
+    park(g);
+    g.until(() => missions.getTimeOutCount() === 1, CLOCK + 240, "time-out");
+    expect(catchAndTime(g)).toEqual(START);
+    expect(missions.getStartCount()).toBe(3);
+  });
+
+  it("a catch while tilted, and any catch without the mission rules", () => {
+    const g = makeGame();
+    tilt(g);
+    expect(catchAndTime(g)).toEqual(PLAIN);
+    expect(g.missions.getStartCount()).toBe(0);
+    const old = makeGame({}, false);
+    expect(catchAndTime(old)).toEqual(PLAIN);
+    letGo(old);
+    expect(catchAndTime(old)).toEqual(PLAIN);
   });
 });

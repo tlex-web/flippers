@@ -7,14 +7,15 @@
  * engine and awards the points:
  * - `canCatch(id)`: whether a ball that passes over the cup now is caught;
  * - `catch(id)`: it is, on this step end;
+ * - `extendHold(steps)`: another length for this catch alone, in the step of the catch;
  * - `tick()`: one fixed step, before the catches of that step. It reports when the warning
  *   starts and when the ball goes off, which is on tick `holdSteps` after the catch;
  * - `left()`: the ball sent off is clear of the cup. Until then it is not caught again, or
  *   it would never get out and pay for each step (T-09-29).
  *
  * The countdown does not ask whether the game is live. After a tilt the ball still has to
- * come out, or the game would never end (D-19). The length is the caller's, because Phase 10
- * needs a longer one.
+ * come out, or the game would never end (D-19). The length is the caller's, because the start
+ * of a mission needs a longer one (10 D-05).
  *
  * Allocation-free after construction.
  */
@@ -26,6 +27,16 @@ export type SaucerEvent = "none" | "warn" | "eject";
 
 /** Stands for no ball. Ball ids are 0 and up. */
 const NO_BALL: BallId = -1;
+
+function badHold(holdSteps: number, warnSteps: number): RangeError {
+  return new RangeError(`a hold of ${holdSteps} steps cannot warn for its last ${warnSteps}`);
+}
+
+/** `holdSteps`, if it is a whole number of steps and longer than the warning. */
+function checkedHold(holdSteps: number, warnSteps: number): number {
+  if (Number.isSafeInteger(holdSteps) && holdSteps > warnSteps) return holdSteps;
+  throw badHold(holdSteps, warnSteps);
+}
 
 export class Saucer {
   private readonly holdSteps: number;
@@ -44,11 +55,8 @@ export class Saucer {
    * ones are the warning, fewer than the hold has. Throws a RangeError for anything else.
    */
   constructor(holdSteps: number, warnSteps: number) {
-    const whole = Number.isSafeInteger(holdSteps) && Number.isSafeInteger(warnSteps);
-    if (!whole || warnSteps < 1 || holdSteps <= warnSteps) {
-      throw new RangeError(`a hold of ${holdSteps} steps cannot warn for its last ${warnSteps}`);
-    }
-    this.holdSteps = holdSteps;
+    if (!Number.isSafeInteger(warnSteps) || warnSteps < 1) throw badHold(holdSteps, warnSteps);
+    this.holdSteps = checkedHold(holdSteps, warnSteps);
     this.warnSteps = warnSteps;
   }
 
@@ -63,6 +71,16 @@ export class Saucer {
     this.held = id;
     this.holdLeft = this.holdSteps;
     this.catches++;
+  }
+
+  /**
+   * Hold the ball that was caught in this step for `steps` instead, counted from the end of this
+   * step. The warning stays as long as it is. The next catch has the usual length again.
+   * Ignored with an empty cup. Throws a RangeError for a length that the constructor refuses.
+   */
+  extendHold(steps: number): void {
+    if (!this.isHolding()) return;
+    this.holdLeft = checkedHold(steps, this.warnSteps);
   }
 
   /** One fixed step. After `"eject"` the cup is empty and waits for that ball to leave. */

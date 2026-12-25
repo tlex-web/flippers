@@ -2149,7 +2149,8 @@ describe("the arrows are lit exactly when an upward pass pays (09-UI-SPEC accept
     return seen;
   }
 
-  it.each([1, 2])(
+  // Seed 3 since the hold of a mission start: game 1 now has a single unpaid pass (10-03).
+  it.each([2, 3])(
     "on every step of seeded game %i, apart from the 60 steps after an award",
     (seed) => {
       const seen = play(seed, 24_000);

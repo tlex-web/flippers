@@ -51,8 +51,8 @@
  * Saucer (plan 09-16, SCOOP-01): a ball whose center passes within the cup's radius is
  * caught, at any speed and from any side. Aim alone decides (D-14). The test is the distance
  * of its way in this step, because a shot can jump over the cup within one step. The ball
- * lies in the cup for `SAUCER_HOLD_STEPS` and then goes off to the left bat, the same every
- * time (D-17). It is not caught again until it has left. All of this is mechanics, so it
+ * lies in the cup for `SAUCER_HOLD_STEPS`, or longer when the catch started a mission
+ * (`HoldRules`, 10 D-05), and then goes off to the left bat, the same every time (D-17). It is not caught again until it has left. All of this is mechanics, so it
  * runs in every state of the game: a ball held at a tilt comes out as usual (D-19). A catch
  * pays `SAUCER_POINTS` and is a switch only while the game is live (D-18). It always takes
  * back the bat touch of the orbits, so their lamps are dark while the ball lies in the cup.
@@ -125,9 +125,15 @@ const NO_TARGET_FEEDBACK: TargetFeedback = Object.freeze({
   onOrbit(): void {},
 });
 
-/** Who knows whether a ball is held: the session, which keeps the list of balls (10 D-11). */
+/** What these rules ask about a held ball. `composeGame` answers for the whole game. */
 export interface HoldRules {
+  /** Whether a ball is held: the session's answer, which keeps the list of balls (10 D-11). */
   isBallHeld(): boolean;
+  /**
+   * How many steps the saucer holds the ball it caught in this step: the missions' answer
+   * (10 D-05). Asked right after `RuleHooks.onSwitch("saucer")`, so only for a catch that pays.
+   */
+  getHoldSteps(): number;
 }
 
 /**
@@ -219,8 +225,8 @@ export class TableTargets implements SessionTargets {
   /**
    * `router`: the bus that names the bat contacts, or null to hear none. `composeGame`
    * gives null when these rules are switched off.
-   * `holds`: who says whether a ball is held. Default: the own saucer, for a caller without a
-   * session.
+   * `holds`: who says whether a ball is held, and for how long. Default: the own saucer and
+   * `SAUCER_HOLD_STEPS`, for a caller without a session.
    */
   constructor(
     world: TargetsWorld,
@@ -234,7 +240,10 @@ export class TableTargets implements SessionTargets {
     this.gate = gate;
     this.hooks = hooks;
     this.feedback = feedback;
-    this.holds = holds ?? { isBallHeld: () => this.isHolding() };
+    this.holds = holds ?? {
+      isBallHeld: () => this.isHolding(),
+      getHoldSteps: () => SAUCER_HOLD_STEPS,
+    };
     for (const el of world.getElements()) {
       if (el.kind === "spinner") {
         this.spinners.push({
@@ -442,8 +451,8 @@ export class TableTargets implements SessionTargets {
 
   /**
    * One step of the saucer: count down and send the held ball off, or catch one that passed
-   * over the cup: the world, then the list of balls, then points and the rule hook. Comes
-   * after everything else that looks at the balls' ways, because it puts a ball somewhere
+   * over the cup: the world, then the list of balls, then points and the rule hook, and last
+   * the length of the hold, which the hook may have changed. Comes after everything else that looks at the balls' ways, because it puts a ball somewhere
    * else.
    */
   private serviceSaucer(cup: Cup, balls: readonly BallState[]): void {
@@ -463,6 +472,9 @@ export class TableTargets implements SessionTargets {
       if (!this.gate.isLive()) continue;
       this.gate.award(SAUCER_POINTS);
       this.hooks.onSwitch("saucer", cup.id, false);
+      // The countdown of this step is over, so this length counts from the end of the step.
+      const steps = this.holds.getHoldSteps();
+      if (steps !== SAUCER_HOLD_STEPS) this.saucer.extendHold(steps);
     }
     // After the catches: the step in which a ball leaves is still part of its eject.
     if (this.hasLeft(cup, balls)) this.saucer.left();
@@ -624,7 +636,10 @@ export class TableTargets implements SessionTargets {
     return this.saucer.getHeldBallId();
   }
 
-  /** Fixed steps until the saucer sends its ball off: 120 at the end of the catch's step, 0 when empty. */
+  /**
+   * Fixed steps until the saucer sends its ball off: the whole hold at the end of the catch's
+   * step, which is 120, or 180 when the catch started a mission; 0 when empty.
+   */
   getHoldLeft(): number {
     return this.saucer.getHoldLeft();
   }

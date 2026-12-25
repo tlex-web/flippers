@@ -1735,10 +1735,10 @@ describe("the saucer in a real game (09-16, SCOOP-01)", () => {
     ["falls in from above", { x: 1.45, y: 4.2 }, { x: 0, y: 0 }],
     ["is shot up from the left bat at 14 m/s", { x: 1.2, y: 5.2 }, { x: 5.8, y: -12.7 }],
     ["rolls in from the side", { x: 1.8, y: CUP.y - 0.01 }, { x: -3, y: -0.2 }],
-  ])("a ball that %s lies still for 120 steps and goes to the left bat", (_name, from, v) => {
+  ])("a ball that %s lies still for 180 steps and goes to the left bat", (_name, from, v) => {
     const g = makeGame(from, v);
     g.toCatch();
-    for (let i = 1; i <= 119; i++) {
+    for (let i = 1; i <= 179; i++) {
       g.step();
       const { x, y, vx, vy } = g.ball();
       expect([x, y, vx, vy], `step ${i}`).toEqual([CUP.x, CUP.y, 0, 0]);
@@ -1766,7 +1766,8 @@ describe("the saucer in a real game (09-16, SCOOP-01)", () => {
       expect(session.getScore()).toBe(0);
       g.step();
     }
-    for (let i = 0; i < 120; i++) {
+    // The first catch of a game starts a mission (10 D-05).
+    for (let i = 0; i < 180; i++) {
       expect(session.getScore(), `step ${i}`).toBe(2500);
       expect(session.getBallRole(id)).toBe("held");
       expect(session.getBallCount()).toBe(1);

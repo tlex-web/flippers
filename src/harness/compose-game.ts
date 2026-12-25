@@ -269,19 +269,25 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   });
   const hooks = options.hooksFor ? options.hooksFor(session) : session;
   const reactive = new ReactiveElements(rulesWorld, router, session, options.feedback, hooks);
+  // The missions score through the session (10 D-07). Without their rules they hear nothing,
+  // so every hold stays as long as it was.
+  const missions = new Missions(session, new Ranks(options.bestRank ?? new BestRank(null)));
   // The targets hear the bats on the bus, and the session tells them of a serve, a lost
   // ball, a tilt and each switch in the same step (09-06). Without their rules they hear
-  // neither. They ask the session whether a ball is held (10 D-11).
+  // neither. They ask the session whether a ball is held (10 D-11), and the missions how long
+  // the saucer holds the ball it just caught (10 D-05).
   const targets = new TableTargets(
     rulesWorld,
     targetRules ? router : null,
     session,
     hooks,
     options.targetFeedback,
-    session,
+    {
+      isBallHeld: () => session.isBallHeld(),
+      getHoldSteps: () => missions.getHoldSteps(),
+    },
   );
-  // The missions score through the session and hear of it behind the targets (10 D-07).
-  const missions = new Missions(session, new Ranks(options.bestRank ?? new BestRank(null)));
+  // The missions hear of a switch behind the targets.
   if (targetRules) {
     session.attachTargets(missionRules ? targetsThenMissions(targets, missions) : targets);
   }

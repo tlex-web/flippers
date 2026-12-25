@@ -873,7 +873,7 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
       if (i > 5) throw new Error("not caught");
       step();
     }
-    for (let k = 1; k <= 121; k++) step(k === tiltAt ? { nudgeLeft: true } : {});
+    for (let k = 1; k <= 181; k++) step(k === tiltAt ? { nudgeLeft: true } : {});
     return {
       state: session.getState(),
       heard: heard.filter(([, kind]) => kind.startsWith("saucer") || kind === "tilt"),
@@ -883,13 +883,13 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
     };
   }
 
-  it("catch, warning and eject are heard once each, 60 steps apart, also after a tilt (D-19)", () => {
+  it("catch, warning and eject are heard once each on their steps of a mission start, also after a tilt (D-19, 10 D-05)", () => {
     expect(hold(null)).toEqual({
       state: "playing",
       heard: [
         [0, "saucerCatch"],
-        [60, "saucerWarn"],
-        [120, "saucerEject"],
+        [120, "saucerWarn"],
+        [180, "saucerEject"],
       ],
       trauma: [0.06],
       rings: [RING_SAUCER],
@@ -900,8 +900,8 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
       heard: [
         [0, "saucerCatch"],
         [10, "tilt"],
-        [60, "saucerWarn"],
-        [120, "saucerEject"],
+        [120, "saucerWarn"],
+        [180, "saucerEject"],
       ],
       trauma: [0.06, 0.7],
       rings: [RING_SAUCER],
