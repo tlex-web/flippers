@@ -22,8 +22,8 @@
  * open stroke lens, a small disc up-left of a fill lens's spot, none on a closed
  * stroke lens such as the ball-save ring). One halo sprite is baked per distinct lit
  * color in the table, after the ball shadow, so a new lamp color needs no renderer
- * edit. Unlit lenses live in the static layer. The glow of the saucer's ring widens with
- * `saucerSwell`, except under reduced motion (09-19).
+ * edit. Unlit lenses live in the static layer; a goal lamp has none (10-09). The glow of
+ * the saucer's ring widens with `saucerSwell`, except under reduced motion (09-19).
  *
  * Flash pass (RND-03): every flashable element reads its level from the frame's
  * `FlashReader` at `frame.alpha` with its kind's timing. A lit element draws only

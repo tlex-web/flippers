@@ -143,10 +143,8 @@ export const SAUCER_UNLIT = "#203f8c";
 /** The hole of the saucer, in which a held ball lies. */
 export const SAUCER_HOLE = "#02030c";
 
-/** Goal lamp (phase 10, D-15), lit: shoot this now. */
+/** Goal lamp (phase 10, D-15), lit: shoot this now. Dark, it is not drawn at all (10-09). */
 export const GOAL_LIT = "#fff1d6";
-/** Goal lamp, unlit lens. */
-export const GOAL_UNLIT = "#5c5546";
 
 /** Line widths (meters; drawn after the world transform). */
 /** Bright wall and chute line. */

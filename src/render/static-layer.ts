@@ -10,7 +10,8 @@
  * down-right drop shadow (PLSH-03, D-20), and each slingshot gets a slate rim
  * on its passive faces under the amber kick-face rubber (06.4); then every
  * unlit lamp lens from `buildLampShapes` with its faint specular rim (D-21; none on
- * a closed ring); last, back at identity, the vignette over the whole backing.
+ * a closed ring, and a goal lamp has no unlit lens, 10-09); last, back at identity,
+ * the vignette over the whole backing.
  * Flipper mounts are skipped: the bats are drawn live. Of the spinner only the axle is
  * baked (09-08), of a drop target only the slot it leaves (09-14), and of the saucer the cup
  * without its ball (09-19).
@@ -485,6 +486,7 @@ function traceStrokeRim(ctx: CanvasRenderingContext2D, s: LampShape): void {
  *   rim over its upper-left quarter (phase 9, UI-04);
  * - element-drawn stroke lenses (the rollovers, already stroked ROLLOVER_UNLIT
  *   by the element pass): only a rim line STROKE_RIM_DY_M up-table.
+ * A shape without an unlit color leaves no mark at all (the goal lamps, 10-09).
  * A new row in the shape table is baked here with no edit. Leaves globalAlpha
  * 1 and source-over.
  */
@@ -492,6 +494,7 @@ export function drawUnlitLenses(ctx: CanvasRenderingContext2D, shapes: readonly 
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
   for (const s of shapes) {
+    if (s.unlit === undefined) continue;
     if (s.style === "fill") {
       traceLens(ctx, s, 0);
       ctx.fillStyle = s.unlit;

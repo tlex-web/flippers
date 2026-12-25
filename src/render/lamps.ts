@@ -50,6 +50,8 @@
  *   on the 2 Hz blink above, counted from the step on which the goal began. Trace the Cable has
  *   two, which blink together. On the plunger and at a launch the saucer's one blinks beside
  *   the skill chevron. In any other state, and without the mission rules, all of them are dark.
+ *   A dark goal lamp cannot be seen at all: it is the one kind without a lens in the static
+ *   layer, because six dark diamonds crowded the table (10-09, play session 1).
  * - Sweep (10-06, D-22, D-23): from the step of a completion on, one lap of light goes over all
  *   lamps (LAMP_SWEEP_ORDER). It only adds light: a lamp shows the brighter of the lap and its
  *   own state. It goes on into the tally and the next ball. A new mission, a tilt and game over
@@ -67,7 +69,7 @@
  * save shows no post.
  *
  * `buildLampShapes(elements)` is the shape table the renderer's lamp pass (and
- * the unlit bake) iterate: vertex lists in preallocated Float64Arrays, built
+ * the bake of the unlit lenses) iterate: vertex lists in preallocated Float64Arrays, built
  * once. A later lamp is one more row here, with no renderer edit.
  *
  * Allocation-free after construction; DOM-free and engine-free.
@@ -84,7 +86,6 @@ import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import { FLASH_TIMING, flashLevel } from "./flash";
 import {
   GOAL_LIT,
-  GOAL_UNLIT,
   INLANE_LIT,
   INLANE_UNLIT,
   ORBIT_LIT,
@@ -331,7 +332,8 @@ export interface LampShape {
   /** The element bake already draws this unlit lens (the rollover inserts). */
   readonly elementDrawn: boolean;
   readonly lit: string;
-  readonly unlit: string;
+  /** Color of the dark lens in the static layer. Without one a dark lamp is not there. */
+  readonly unlit?: string;
   /** Halo radius (m), centered on (cx, haloCy). */
   readonly haloRadius: number;
   /** Halo radius at the full swell of a warning (m). Only the saucer's ring has one. */
@@ -736,7 +738,10 @@ function saucerShape(at: Vec2): LampShape {
   };
 }
 
-/** The goal lamp around (cx, cy), from the top clockwise. */
+/**
+ * The goal lamp around (cx, cy), from the top clockwise. It has no `unlit` color: between its
+ * blinks and when it is not the goal there is only the table (10-UI-SPEC, "Goal lamps").
+ */
 function goalShape(cx: number, cy: number, lamp: number): LampShape {
   return {
     lamp,
@@ -747,7 +752,6 @@ function goalShape(cx: number, cy: number, lamp: number): LampShape {
     lineWidth: GOAL_LINE_M,
     elementDrawn: false,
     lit: GOAL_LIT,
-    unlit: GOAL_UNLIT,
     haloRadius: GOAL_HALO_M,
     haloHalfSpan: 0,
     cx,
@@ -937,7 +941,7 @@ export class LampTracker {
 
   /**
    * Without `targets` the lamps of the new targets stay unlit, and without `missions` those of
-   * the goals.
+   * the goals are never seen.
    */
   constructor(
     lights: LampLights,

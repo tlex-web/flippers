@@ -87,7 +87,6 @@ import {
   FLASH_WALL,
   INLANE_LIT,
   GOAL_LIT,
-  GOAL_UNLIT,
   LAMP_HOTSPOT,
   ORBIT_LIT,
   ORBIT_UNLIT,
@@ -2729,7 +2728,6 @@ const NEW_COLORS: readonly string[] = [
   SAUCER_UNLIT,
   SAUCER_HOLE,
   GOAL_LIT,
-  GOAL_UNLIT,
 ];
 
 /** The new colors that a fill or a stroke of `rec` was really drawn in. */
@@ -2920,6 +2918,29 @@ describe("TableRenderer with all new parts", () => {
     expect(rig.layers.createCount).toBe(atResize);
   });
 
+  it("a goal lamp at level 0 draws nothing, also on the step after its fade, and nothing of it is baked (10-09)", () => {
+    const goals = LAMP_SHAPES.filter((s) => s.lit === GOAL_LIT).map((s) => s.lamp);
+    expect(goals).toHaveLength(6);
+    const rig = makeRig();
+    const drawn = (level: number) => {
+      rig.rec.clear();
+      const lamps = lampsAt(Object.fromEntries(goals.map((lamp) => [lamp, level])));
+      rig.renderer.draw(frameOf(rig.world, { lamps }));
+      return rig.rec.log.slice();
+    };
+    // The first frame after a resize may set up more than the later ones.
+    drawn(0);
+    rig.rec.clear();
+    rig.renderer.draw(frameOf(rig.world, { lamps: null }));
+    const bare = rig.rec.log.slice();
+    expect(drawn(0)).toEqual(bare);
+    expect(styledCalls(bakedLayer(rig), "strokeStyle", GOAL_LIT, "stroke")).toBe(0);
+    // Control: on the last step of the fade all six are still there.
+    drawn(1 / 15);
+    expect(styledCalls(rig.rec, "strokeStyle", GOAL_LIT, "stroke")).toBe(6);
+    expect(drawn(0)).toEqual(bare);
+  });
+
   it("every new part is there on the first frame after the page builds the table", () => {
     const rig = makeRig();
     // As main.ts does it: no step has run and nobody has pressed a key.
@@ -2929,15 +2950,7 @@ describe("TableRenderer with all new parts", () => {
     expect(styledCalls(rig.rec, "fillStyle", TARGET_BODY, "fill")).toBe(3);
     expect(styledCalls(rig.rec, "fillStyle", SPINNER_PLATE, "fill")).toBe(1);
     expect([...newColorsDrawn(bakedLayer(rig))].sort()).toEqual(
-      [
-        TARGET_SLOT,
-        TARGET_SLOT_RIM,
-        SPINNER_PLATE,
-        ORBIT_UNLIT,
-        SAUCER_HOLE,
-        SAUCER_UNLIT,
-        GOAL_UNLIT,
-      ].sort(),
+      [TARGET_SLOT, TARGET_SLOT_RIM, SPINNER_PLATE, ORBIT_UNLIT, SAUCER_HOLE, SAUCER_UNLIT].sort(),
     );
     for (const layer of rig.layers.layers) {
       const text = layer.recorder.log.filter((e) => /Text$/.test(e.name));
@@ -2979,8 +2992,9 @@ describe("TableRenderer with all new parts", () => {
     ["target", [TARGET_FACE, TARGET_BODY, TARGET_SLOT, TARGET_SLOT_RIM, FLASH_TARGET]],
     ["spinner", [SPINNER_PLATE, SPINNER_COIL]],
     ["orbit", [ORBIT_LIT, ORBIT_UNLIT]],
-    // Without a saucer nothing starts a mission, so there is no goal either (10-06).
-    ["saucer", [SAUCER_LIT, SAUCER_UNLIT, SAUCER_HOLE, GOAL_LIT, GOAL_UNLIT]],
+    // Without a saucer nothing starts a mission, so there is no goal either (10-06). A dark
+    // goal lamp is not drawn, so it has a lit color only (10-09).
+    ["saucer", [SAUCER_LIT, SAUCER_UNLIT, SAUCER_HOLE, GOAL_LIT]],
   ] as const)(
     "without its %s the table shows the other new parts and none of that",
     (kind, own) => {

@@ -26,7 +26,6 @@ const NEW = [
   "SAUCER_UNLIT",
   "SAUCER_HOLE",
   "GOAL_LIT",
-  "GOAL_UNLIT",
 ] as const;
 
 /** What a player has to find at a glance. The lit spinner shares the inlanes' teal on purpose. */
@@ -79,13 +78,14 @@ describe("the colors of the new targets (09 D-21)", () => {
     expect(contrast(palette.BALL_RIM, palette.SAUCER_HOLE)).toBeGreaterThanOrEqual(7);
   });
 
-  it("10-UI-SPEC acceptance 13: the goal colors stand in palette.ts and lamps.ts only, and a dark goal is not a lit one", () => {
+  it("10-UI-SPEC acceptance 13: the goal color stands in palette.ts and lamps.ts only, and there is none for a dark goal", () => {
     const named = Object.entries(SOURCES)
-      .filter(([, text]) => /\bGOAL_(UN)?LIT\b/.test(text))
+      .filter(([, text]) => /\bGOAL_LIT\b/.test(text))
       .map(([path]) => path);
     expect(named.sort()).toEqual(["/src/render/lamps.ts", "/src/render/palette.ts"]);
     expect(contrast(palette.GOAL_LIT, LIGHTEST)).toBeCloseTo(14.4, 1);
-    expect(contrast(palette.GOAL_UNLIT, LIGHTEST)).toBeCloseTo(2.2, 1);
+    // Play session 1: "they crowd the table a bit indeed". A dark goal lamp is not drawn (10-09).
+    expect(Object.keys(palette).filter((name) => name.startsWith("GOAL_"))).toEqual(["GOAL_LIT"]);
   });
 
   it("red is imported only where the drain is drawn", () => {

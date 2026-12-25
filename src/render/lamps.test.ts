@@ -77,7 +77,6 @@ import {
 } from "./lamps";
 import {
   GOAL_LIT,
-  GOAL_UNLIT,
   INLANE_LIT,
   INLANE_UNLIT,
   ORBIT_LIT,
@@ -2263,7 +2262,7 @@ describe("the goal lamps: their lenses (10-06, 10 D-15, 10-UI-SPEC, Goal lamps)"
     const goal = goalsOf(elements).find((s) => s.lamp === lamp);
     if (!goal) throw new Error("no lamp");
     expect([goal.style, goal.closed, goal.elementDrawn]).toEqual(["stroke", true, false]);
-    expect([goal.lit, goal.unlit]).toEqual([GOAL_LIT, GOAL_UNLIT]);
+    expect([goal.lit, goal.unlit]).toEqual([GOAL_LIT, undefined]);
     expect([goal.lineWidth, goal.haloRadius, goal.haloHalfSpan]).toEqual([0.045, 0.17, 0]);
     expect(goal.haloSwellRadius).toBeUndefined();
     expect([goal.cx, goal.cy, goal.haloCy]).toEqual([

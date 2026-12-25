@@ -14,7 +14,7 @@ created: "2026-12-25"
 >
 > **Extends `06-UI-SPEC.md` and `09-UI-SPEC.md`; replaces only what is named here.** Tokens live in `src/render/palette.ts` (canvas) and `:root` in `index.html` (HUD).
 >
-> **Tags.** **[CTX D-nn]**: decision in `10-CONTEXT.md`. **[RES]**: measured in `10-RESEARCH.md`. **[CODE]**: exists today. **[SPEC]**: Claude's default. A value with no tag is [SPEC]. The run was automatic, so the user has confirmed nothing here. They judge it at the two play sessions [CTX D-40].
+> **Tags.** **[CTX D-nn]**: decision in `10-CONTEXT.md`. **[RES]**: measured in `10-RESEARCH.md`. **[CODE]**: exists today. **[SPEC]**: Claude's default. A value with no tag is [SPEC]. The run was automatic, so the user has confirmed nothing here. They judge it at the two play sessions [CTX D-40]. Session 1 (2026-12-25) changed two things here: 15 spins, and goal lamps that are off are not drawn.
 >
 > **How the look was checked.** The new HUD, lamps and fixes were built in a scratch copy with the real renderer and run in headless Chrome. A script measured 308 pages: 11 windows x 14 states x 2 fonts (Consolas and Courier New), each with an 8-digit score, `DAWNWARDEN` and `MUTED`. In none of them did a text leave its panel or touch another, a HUD panel lie on the canvas, or panel or canvas move between states. About 45 pictures were looked at by eye, among them every state at 345 x 700 and the lamps with Chrome's simulated color blindness and at pixel ratio 2. The states were set by script, not reached by playing.
 >
@@ -76,8 +76,9 @@ Four sizes (12, 16, 28, 32) and two weights (400, 700). Sizes stay in px, no `cl
 | Constant | Hex | Meaning | Contrast on `#151f43` |
 |---|---|---|---|
 | `GOAL_LIT` | `#fff1d6` | Shoot this now | 14.4 |
-| `GOAL_UNLIT` | `#5c5546` | Goal lamp that is off | 2.2 (2.7 on the darkest place) |
 | `SAUCER_WAVE` | `#8fb8ff` | The ring of a catch (UI-08) | 8.0 |
+
+**There is no color for a goal lamp that is off** (changed 2026-12-25, plan 10-09): it is not drawn. Until play session 1 it was `GOAL_UNLIT` `#5c5546`, contrast 2.2. The user on the six dark diamonds: "they crowd the table a bit indeed".
 
 CSS: `--goal: #fff1d6` in `:root`, 17.5 on the panel. The time in the last 5 s uses `--status`, 5.2 on the panel.
 
@@ -195,7 +196,9 @@ Six new lamps, so `LAMP_COUNT` goes from 13 to 19. Existing lamps keep their mea
 
 ### Goal lamps
 
-**Shape:** a hollow diamond, upright. A closed line through (0, -0.12), (0.10, 0), (0, 0.12), (-0.10, 0) m around its center, 0.045 m wide, round corners. Outside it is 0.245 x 0.285 m: 31 x 36 px at 1440 x 900, 13 x 15 px at 812 x 375. All six are the same. Glow radius 0.17. A closed stroke has no hot-spot [CODE], so the renderer needs no edit. A filled diamond was tried and was closer to a ball at small sizes.
+**Shape:** a hollow diamond, upright. A closed line through (0, -0.12), (0.10, 0), (0, 0.12), (-0.10, 0) m around its center, 0.045 m wide, round corners. Outside it is 0.245 x 0.285 m: 31 x 36 px at 1440 x 900, 13 x 15 px at 812 x 375. All six are the same. Glow radius 0.17. A closed stroke has no hot-spot [CODE], so the live renderer needs no edit. A filled diamond was tried and was closer to a ball at small sizes.
+
+**Lit or not there** (play session 1: "they crowd the table a bit indeed"): a goal lamp has no dark lens and no rim, so nothing of it is in the static layer. What shows is only its lit look at its level of that step. In the dark half of its blink, after its fade, and whenever it is off, its place is empty table. All other lamps keep their dark lens.
 
 | Lamp | Center (m) | Placed from |
 |---|---|---|
@@ -216,22 +219,24 @@ Six new lamps, so `LAMP_COUNT` goes from 13 to 19. Existing lamps keep their mea
 
 Blink: 60 steps, half on, half off (2 Hz), starting with "on" at the step the goal begins, with the usual fades [CODE].
 
+"Not drawn" means that nothing of the lamp can be seen, not even a dark lens.
+
 | Game | Blinking | Goal lamps that do not blink |
 |---|---|---|
-| Playing, no mission, also on the plunger and at launch | Saucer. After a completion only from step 108 of the sweep | off, but for their turn in the sweep |
-| Stoke the Coils runs | Bumpers | off |
-| Crank the Dynamo runs | Spinner | off |
-| Clear the Shutters runs, also while the bank is down | Drop bank | off |
-| Trace the Cable runs | Both orbits, in step | off |
-| Mission with a held ball, on the plunger after a save, or in the grace | As while it runs | off |
-| Tally, with a sweep still running | none | off, but for their turn in the sweep, the saucer's included |
-| Any other tally, tilted, game over; attract, whose lap stays as it is | none | off |
+| Playing, no mission, also on the plunger and at launch | Saucer. After a completion only from step 108 of the sweep | not drawn, but for their turn in the sweep |
+| Stoke the Coils runs | Bumpers | not drawn |
+| Crank the Dynamo runs | Spinner | not drawn |
+| Clear the Shutters runs, also while the bank is down | Drop bank | not drawn |
+| Trace the Cable runs | Both orbits, in step | not drawn |
+| Mission with a held ball, on the plunger after a save, or in the grace | As while it runs | not drawn |
+| Tally, with a sweep still running | none | not drawn, but for their turn in the sweep, the saucer's included |
+| Any other tally, tilted, game over; attract, whose lap stays as it is | none | not drawn |
 
 - A mission starts at the catch, so its lamps already blink during the 1.5 s hold. A catch in the grace stops the old goal and starts the new one on that step, also when it is the same mission again.
 - The blink never gets faster near the end. The HUD and the tick tell the time.
 - The saucer's ring stays steady blue: a catch always pays. The white diamond above it says that it also starts a mission.
 - On the plunger and at launch the saucer's diamond now blinks beside the skill-shot chevron. This replaces the Phase 9 line that the chevron is the only blinking lamp then. D-02 allows a mission from the skill shot on.
-- **Reduced motion:** goal lamps blink as always. It is a change of light, not movement, and too important to leave out. In the rows about the sweep read step 120 for step 108, and for "their turn in the sweep" the finished mission's goals, steady for those 120 steps. The saucer goal stays off until then.
+- **Reduced motion:** goal lamps blink as always. It is a change of light, not movement, and too important to leave out. In the rows about the sweep read step 120 for step 108, and for "their turn in the sweep" the finished mission's goals, steady for those 120 steps. The saucer goal is not there until then.
 
 ### Payoff: the lamp sweep [CTX D-22, D-23]
 
@@ -240,15 +245,16 @@ It starts on the step of the completion, once around the table, and ends at the 
 inlane 500, bank goal, left orbit arrow, left orbit goal, rollover 400, chevron 400, rollover 401, chevron 401, chevron 402, rollover 402, spinner goal, bolt, right orbit arrow, right orbit goal, inlane 501, save ring, bumper goal, saucer ring, saucer goal.
 
 - The next lamp comes every 6 steps. Each is on for 12 steps and then fades over the usual 15, so two or three are bright at a time. The whole lap takes 120 steps (1.0 s).
+- The goal lamps have their turn like every other lamp: they light up white and fade to nothing.
 - The sweep only adds light. A lamp shows the brighter of sweep and its own state, so a lit lamp never goes dark for it. While the bolt has its turn, the plate shows its teal outline too, for 0.1 s.
 - **When the saucer goal blinks again.** Only the `playing` state has a blink. After a completion it begins on the first step that is both playing and at step 108 of the sweep or later, with "on" on that step. The rule itself lights the saucer at once.
   - Still playing at step 108: the last lamp of the sweep is the first blink.
-  - Ball lost: the lap goes on into the tally. The saucer goal has its 12 steps and its fade like any other lamp, then stays dark. The blink begins with the next serve.
+  - Ball lost: the lap goes on into the tally. The saucer goal has its 12 steps and its fade like any other lamp, then is gone. The blink begins with the next serve.
   - Next serve before step 108, because a bat press skipped the tally: the lap goes on in play, and the blink begins at step 108, not at the serve.
 - A new mission, a tilt or game over ends the sweep on that step; its lamps go out with the usual fade. After a new mission its own goal blinks, after a tilt the saucer goal with the next serve, after game over the attract lap runs.
-- **Reduced motion:** no lap. The goal lamps of the finished mission stay on, without a blink, for 120 steps, also into the tally and past a serve, then go dark. The saucer goal is off until then. Its blink begins on the first step that is both playing and at step 120 or later: at once, or with the next serve. The same events end the 120 steps early. The lamps need to know the setting; the rules never do.
+- **Reduced motion:** no lap. The goal lamps of the finished mission stay on, without a blink, for 120 steps, also into the tally and past a serve, then fade and are gone. The saucer goal is not there until then. Its blink begins on the first step that is both playing and at step 120 or later: at once, or with the next serve. The same events end the 120 steps early. The lamps need to know the setting; the rules never do.
 - No new sparks, glints, shake or flash for a mission.
-- Failure: the goal lamps go out with the normal fade. The saucer goal blinks at once after a time-out, and with the next serve after a lost ball or a tilt. Nothing else.
+- Failure: the goal lamps go out with the normal fade, to nothing. The saucer goal blinks at once after a time-out, and with the next serve after a lost ball or a tilt. Nothing else.
 
 ## Motion Contract
 
@@ -371,12 +377,12 @@ Each line is yes or no. **P** = picture, **T** = test, **F** = frame measurement
 
 **Lamps**
 12. **T** 19 lamps. In every state of the lamp table exactly the named goal lamps blink, at 2 Hz, first half on. One goal at a time: the two orbits count as one goal and blink together. No goal lamp blinks outside `playing`.
-13. **T** `GOAL_LIT` and `GOAL_UNLIT` equal no other palette value and are used by goal lamps only.
+13. **T** `GOAL_LIT` equals no other palette value and is used by goal lamps only. There is no color for a dark one: the static layer is the same with and without the six goal lamps, and at level 0 a goal lamp draws nothing.
 14. **P** At 812x375 and 1440x900 a lit goal lamp cannot be mistaken for the ball beside it, and at 345x700 the left orbit's and the bank's lamp can be told apart.
 15. **P** In simulated protanopia, deuteranopia and tritanopia a lit goal lamp differs from every other lit lamp by its shape.
 16. **P** With all goal lamps lit, no glow reaches another lamp's lens, a bat or a sling.
-17. **T** The sweep lights each of the 19 lamps once, in the order given. 135 steps after it began all are back to their own state. The saucer goal blinks from step 108 when playing then; after a lost ball it has its 12 steps and fade, is dark, and blinks from the next serve; after a serve before step 108 it blinks from step 108. A tilt, a new mission and game over end the sweep.
-18. **T** With reduced motion there is no lap. The finished mission's goals are steady for 120 steps, also into the tally and past a serve, then dark, and the saucer goal blinks from step 120 or from the next serve, whichever is later. Score, cues and times are identical.
+17. **T** The sweep lights each of the 19 lamps once, in the order given. 135 steps after it began all are back to their own state. The saucer goal blinks from step 108 when playing then; after a lost ball it has its 12 steps and fade, is gone, and blinks from the next serve; after a serve before step 108 it blinks from step 108. A tilt, a new mission and game over end the sweep.
+18. **T** With reduced motion there is no lap. The finished mission's goals are steady for 120 steps, also into the tally and past a serve, then gone, and the saucer goal blinks from step 120 or from the next serve, whichever is later. Score, cues and times are identical.
 
 **Sound**
 19. **T** 33 cue kinds, 33 recipes, all different; each has a priority. All high caps together stay below 16.
@@ -392,7 +398,7 @@ Each line is yes or no. **P** = picture, **T** = test, **F** = frame measurement
 
 **Only the user can judge** (play sessions, own words [CTX D-40])
 - Whether it is clear what to shoot, on the table alone and with the HUD.
-- Whether six more dark diamonds make the table look crowded.
+- Whether six more dark diamonds make the table look crowded. Answered at session 1: "they crowd the table a bit indeed", so a goal lamp that is off is not drawn. For session 2: whether the table is calmer now, and whether the goal is still found at once.
 - Whether the blinking saucer is pleasant for a whole ball without a mission.
 - Whether the five sounds fit, above all the tick and the longer fanfare.
 - Whether completion and rank-up may cover `BONUS n`.
@@ -434,7 +440,7 @@ Applicable state considerations resolved: 10 covered, 4 backstop, 0 unresolved. 
 | `09-UI-REVIEW.md`, `08-UI-REVIEW.md`, `06.4-REVIEW.md` | UI-06 to UI-09, IN-01, WR-01 |
 | `09-UI-SPEC.md`, `06-UI-SPEC.md` and today's code | Lens look, blink, status chain, recipes, bonus schedule |
 | Scratch copy, 2026-12-25 | All sizes marked as measured, colors, pictures, sound peaks |
-| User input | None |
+| User input | Play session 1, 2026-12-25: 15 spins instead of 20, no dark goal lamps |
 
 ## Checker Sign-Off
 
