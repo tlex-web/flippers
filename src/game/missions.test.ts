@@ -99,10 +99,10 @@ describe("saucerUse: what a catch does (10 D-01)", () => {
 });
 
 describe("Missions: what counts (10 D-07, D-08)", () => {
-  it("counts 10 bumpers, 20 spins, 2 targets and 3 orbits, in this order", () => {
+  it("counts 10 bumpers, 15 spins, 2 targets and 3 orbits, in this order", () => {
     expect(MISSIONS.map((m) => [m.counts, m.goal])).toEqual([
       ["bumper", 10],
-      ["spinner", 20],
+      ["spinner", 15],
       ["target", 2],
       ["orbit", 3],
     ]);

@@ -501,11 +501,10 @@ export const SAUCER_EJECT_SPEED = 0.85;
 export const MISSION_COILS_HITS = 10;
 
 /**
- * Paid turns of the spinner that complete Crank the Dynamo (D-08). A player who does not aim
- * gets there in 8% of the starts. The fallback is 15, if the first play session finds 20 too
- * hard.
+ * Paid turns of the spinner that complete Crank the Dynamo (D-08). It was 20 until the first
+ * play session, where the user said "reduce it to 10 or 15" (2026-12-25).
  */
-export const MISSION_DYNAMO_SPINS = 20;
+export const MISSION_DYNAMO_SPINS = 15;
 
 /**
  * Fallen drop targets that complete Clear the Shutters (D-08). MISS-02 speaks of about 5, but

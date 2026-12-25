@@ -1056,7 +1056,7 @@ describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK
     // Ball 2: the next mission of the queue, ended by a tilt.
     expect(shown()).toEqual(["RANK WICKHAND | BALL 2 / 3", "SHOOT THE SAUCER |"]);
     catchBall();
-    expect(shown()[1]).toBe("CRANK THE DYNAMO | 0/20 40s");
+    expect(shown()[1]).toBe("CRANK THE DYNAMO | 0/15 40s");
     until(
       () => {
         g.gameInput.handleKeyDown(KEY_X);

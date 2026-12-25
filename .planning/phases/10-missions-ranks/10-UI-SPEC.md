@@ -300,7 +300,7 @@ All fixed texts. Numbers go through `formatScore`, text through `textContent` [C
 | Rank in a game | `RANK STOWAWAY`, `RANK WICKHAND`, `RANK LAMPWRIGHT`, `RANK SKYKEEPER`, `RANK DAWNWARDEN` | up to 15 |
 | Rank after a game | `STOWAWAY`, `WICKHAND`, `LAMPWRIGHT`, `SKYKEEPER`, `DAWNWARDEN` | up to 10 |
 | Best rank | `BEST WICKHAND` to `BEST DAWNWARDEN` | up to 15 |
-| Status: start | `HIT 10 BUMPERS`, `MAKE 20 SPINS`, `DROP 2 TARGETS`, `SHOOT 3 ORBITS`, the number from `tuning.ts` | up to 14 |
+| Status: start | `HIT 10 BUMPERS`, `MAKE 15 SPINS`, `DROP 2 TARGETS`, `SHOOT 3 ORBITS`, the number from `tuning.ts` | up to 14 |
 | Status: completion | `MISSION DONE 125,000` | 20 |
 | Status: rank-up | `RANK UP DAWNWARDEN` | 18 |
 | Status: failure | `TIME UP` | 7 |

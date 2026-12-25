@@ -1689,7 +1689,7 @@ describe("HudView status line, highest first (09-15, 10-05, 09 D-24, 10 D-18, D-
   it("no text of the missions is longer than 20 characters, whatever a code can carry", () => {
     expect(MISSIONS.map((_, m) => statusText("missionStarted", m))).toEqual([
       "HIT 10 BUMPERS",
-      "MAKE 20 SPINS",
+      "MAKE 15 SPINS",
       "DROP 2 TARGETS",
       "SHOOT 3 ORBITS",
     ]);
@@ -1726,7 +1726,7 @@ describe("HudView status line, highest first (09-15, 10-05, 09 D-24, 10 D-18, D-
       const text = shown(m) ?? "";
       if (!texts.at(-1)?.startsWith(`${text}:`)) texts.push(`${text}:${age}`);
     }
-    expect(texts).toEqual(["MAKE 20 SPINS:0", "RANK UP LAMPWRIGHT:180", ":300"]);
+    expect(texts).toEqual(["MAKE 15 SPINS:0", "RANK UP LAMPWRIGHT:180", ":300"]);
     // The save and the skill shot, with no completion in the way.
     Object.assign(missions, { startAge: 180, completionAge: -1 });
     Object.assign(src, { step: 5180, saveStep: 5110, skillStep: 5100 });
@@ -2132,7 +2132,7 @@ describe("rank line and mission line (10 D-17, D-19, MISS-03, MISS-06, RANK-02)"
       "TRACE THE CABLE",
     ]);
     expect(MISSIONS.map((_, m) => missionText("playing", 1, m))).toEqual(MISSION_NAMES);
-    expect(MISSIONS.map((_, m) => missionCountText(m, 1))).toEqual(["1/10", "1/20", "1/2", "1/3"]);
+    expect(MISSIONS.map((_, m) => missionCountText(m, 1))).toEqual(["1/10", "1/15", "1/2", "1/3"]);
     expect([40, 9, 0].map((s) => missionTimeText(0, s))).toEqual(["40s", "9s", "0s"]);
   });
 

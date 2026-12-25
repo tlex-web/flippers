@@ -670,7 +670,7 @@ describe("side panel width after the 12 px floor (06.4.1.1 D-07)", () => {
         ]),
       ),
     };
-    expect(LONGEST["CRANK THE DYNAMO"]).toEqual(["CRANK THE DYNAMO", "20/20", "40s"]);
+    expect(LONGEST["CRANK THE DYNAMO"]).toEqual(["CRANK THE DYNAMO", "15/15", "40s"]);
     expect(LONGEST["CLEAR THE SHUTTERS"]).toEqual(["CLEAR THE SHUTTERS", "2/2", "40s"]);
     expect(LONGEST["rank in a game"]).toEqual(["RANK DAWNWARDEN", "BALL 3 / 3"]);
     expect(LONGEST["ranks after a game"]).toEqual(["DAWNWARDEN", "BEST DAWNWARDEN"]);
