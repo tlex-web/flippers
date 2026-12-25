@@ -182,6 +182,7 @@ function main(): void {
     session,
     reactive,
     targets,
+    missions,
     leftFlipperId,
     rightFlipperId,
     beforeStep,
@@ -339,7 +340,8 @@ function main(): void {
   // text sink and the attribute sink for its new-best pulse (data-new).
   // #hud-hint is the attribute sink for the bar hint's data-ready flag
   // (06.4.1.1 D-03): set only while the ball rests on the plunger, no status. The targets
-  // give the age of their latest award (09-10).
+  // give the age of their latest award (09-10). #hud-rank and #hud-mission follow the
+  // missions (10-02).
   const hudBest = requireElement("hud-best");
   const hudView = new HudView(
     requireTextSink("hud-score"),
@@ -349,6 +351,7 @@ function main(): void {
     hudBest,
     requireElement("hud-hint"),
     targets,
+    { missions, rank: requireTextSink("hud-rank"), mission: requireTextSink("hud-mission") },
   );
   // End-of-ball bonus overlay (06-UI-SPEC, D-12): the tally row by row, shown
   // only in the bonus state; each row, label, value and TOTAL written only when

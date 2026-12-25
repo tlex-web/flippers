@@ -1,7 +1,7 @@
 /**
  * The one composition of the game (09 D-34, 07 IN-10): flipper controller,
- * plunger, collision bus, flipper gate, session, reactive elements and the targets
- * of Phase 9, in the order the browser needs, plus the bodies of the two fixed-step hooks.
+ * plunger, collision bus, flipper gate, session, reactive elements, the targets
+ * of Phase 9 and the missions of Phase 10, in the order the browser needs, plus the bodies of the two fixed-step hooks.
  *
  * `src/sandbox/main.ts` and every test that plays a whole game build it here, so
  * a part that is wired here is in all of them. What needs a device stays with the
@@ -22,7 +22,14 @@
 import { CollisionRouter } from "../app/collision-router";
 import { FlipperController } from "../control/flipper-controller";
 import { PlungerController } from "../control/plunger-controller";
-import { GameSession, type FlipperGate, type GameSessionOptions } from "../game/game-session";
+import {
+  GameSession,
+  type FlipperGate,
+  type GameSessionOptions,
+  type SessionTargets,
+} from "../game/game-session";
+import { Missions } from "../game/missions";
+import { BestRank, Ranks, type BestRankSink } from "../game/ranks";
 import { ReactiveElements, type ReactiveFeedback, type RuleHooks } from "../game/reactive-elements";
 import { TableTargets, type TargetFeedback } from "../game/table-targets";
 import type { FlipperSide, InputEdges } from "../input/flipper-input";
@@ -71,6 +78,12 @@ export interface ComposeOptions {
    */
   readonly missionRules?: boolean;
   /**
+   * The best rank (RANK-03, 10 D-25). It is offered each rank on the step of the promotion.
+   * Default: one that knows of no earlier rank and forgets its own with the page. With the
+   * mission rules off nothing is offered to it.
+   */
+  readonly bestRank?: BestRankSink;
+  /**
    * The rule hooks of the reactive elements and the targets. Default: the session itself. Hooks
    * that wrap it have to pass every call on, or the session does not know of a held ball.
    */
@@ -92,6 +105,8 @@ export interface ComposedGame {
   readonly reactive: ReactiveElements;
   /** The rules of the new targets. With `targetRules: false` they never run and hear nothing. */
   readonly targets: TableTargets;
+  /** The missions and the rank. Without the mission rules they stay idle: no mission, rank 0. */
+  readonly missions: Missions;
   /** Whether the mission rules run: `ComposeOptions.missionRules` after its two conditions. */
   readonly missionRules: boolean;
   readonly leftFlipperId: number;
@@ -150,6 +165,43 @@ const NONE_HELD = (): boolean => false;
  * check would respawn the parked ball every frame, 03-REVIEW CR-01.)
  */
 const BALL_SPAWN: Vec2 = { x: PLUNGER_REST.x, y: PLUNGER_REST.y };
+
+/**
+ * One listener for the session, which takes only one: it passes every call on to the targets
+ * first and to the missions second.
+ */
+function targetsThenMissions(targets: SessionTargets, missions: SessionTargets): SessionTargets {
+  return Object.freeze({
+    onGameStart(): void {
+      targets.onGameStart();
+      missions.onGameStart();
+    },
+    onServe(): void {
+      targets.onServe();
+      missions.onServe();
+    },
+    onReServe(): void {
+      targets.onReServe();
+      missions.onReServe();
+    },
+    onBallLost(): void {
+      targets.onBallLost();
+      missions.onBallLost();
+    },
+    onTilt(): void {
+      targets.onTilt();
+      missions.onTilt();
+    },
+    onGameOver(): void {
+      targets.onGameOver();
+      missions.onGameOver();
+    },
+    onSwitch(kind, elementId): void {
+      targets.onSwitch(kind, elementId);
+      missions.onSwitch(kind, elementId);
+    },
+  } satisfies SessionTargets);
+}
 
 /** Build the game around `world`. Throws when the world has fewer than two bats. */
 export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): ComposedGame {
@@ -228,7 +280,11 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     options.targetFeedback,
     session,
   );
-  if (targetRules) session.attachTargets(targets);
+  // The missions score through the session and hear of it behind the targets (10 D-07).
+  const missions = new Missions(session, new Ranks(options.bestRank ?? new BestRank()));
+  if (targetRules) {
+    session.attachTargets(missionRules ? targetsThenMissions(targets, missions) : targets);
+  }
 
   return {
     controller,
@@ -237,6 +293,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     session,
     reactive,
     targets,
+    missions,
     missionRules,
     leftFlipperId,
     rightFlipperId,
@@ -274,12 +331,14 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       // ignored by the session); a new game turns every rollover light off (R12).
       // Then each latched nudge (R9): the session applies it only while playing
       // and outside the cooldown, as a velocity impulse at the top of this step.
-      // Then the session clock advances one fixed step.
+      // Then the session clock advances one fixed step, and the missions' after it: before
+      // this step's hits, and after a nudge that tilts.
       if (gameEdges.start && session.onStart()) reactive.resetLights();
       if (gameEdges.nudgeLeft) session.onNudge("left");
       if (gameEdges.nudgeRight) session.onNudge("right");
       if (gameEdges.nudgeUp) session.onNudge("up");
       session.tick();
+      if (missionRules) missions.tick();
     },
 
     // Every simulated step's events reach the listeners as exactly one batch, so

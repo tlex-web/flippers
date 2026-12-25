@@ -138,6 +138,21 @@ describe("index.html narrow-viewport HUD bar (06.4; GAME-01)", () => {
     );
   });
 
+  it("has a rank line and a mission line after the ball, one line high also when empty, and none in the bar (10-02)", () => {
+    expect(indexHtml).toMatch(
+      /id="hud-ball"[^>]*><\/div>\s*<div id="hud-rank" class="hud-rank"><\/div>\s*<div id="hud-mission" class="hud-mission"><\/div>/,
+    );
+    for (const name of ["rank", "mission"]) {
+      const line = new RegExp(String.raw`^      \.hud-${name}(?:,[^{]*)?\s*\{([^}]*)\}`, "m").exec(
+        style,
+      )?.[1];
+      expect(line).toMatch(/font-size:\s*16px/);
+      expect(line).toMatch(/line-height:\s*1\.25;/);
+      expect(line).toMatch(/min-height:\s*1\.25em/);
+      expect(style).toMatch(barRule(String.raw`\.hud-${name}`, String.raw`display:\s*none`));
+    }
+  });
+
   it("hides the Windows note and the dev readout", () => {
     expect(style).toMatch(barRule(String.raw`\.hud-controls-note`, String.raw`display:\s*none`));
     expect(style).toMatch(barRule(String.raw`\.hud-diag`, String.raw`display:\s*none`));

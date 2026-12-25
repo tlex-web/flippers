@@ -4,12 +4,19 @@ import type { FlipperController, FlipperPhase } from "../control/flipper-control
 import type { PlungerController } from "../control/plunger-controller";
 import { bonusDurationSteps } from "../game/bonus";
 import type { GameSession, GameSessionOptions } from "../game/game-session";
+import type { Missions } from "../game/missions";
 import type { ReactiveElements, RuleHooks } from "../game/reactive-elements";
-import { composeGame } from "../harness/compose-game";
+import { composeGame, type ComposeOptions } from "../harness/compose-game";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
-import { BALL_SAVE_STEPS, NUDGE_COOLDOWN_STEPS, NUDGE_SPEED } from "../game/tuning";
+import {
+  BALL_SAVE_STEPS,
+  BUMPER_POINTS,
+  NUDGE_COOLDOWN_STEPS,
+  NUDGE_SPEED,
+  SAUCER_POINTS,
+} from "../game/tuning";
 import {
   BALL_LINEAR_DAMPING,
   BALL_RADIUS_M,
@@ -18,9 +25,15 @@ import {
   PLUNGER_MAX_CHARGE,
 } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { BallId, BallState } from "../physics/types";
+import type { BallId, BallState, CollisionEvent } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { CHUTE_X, PLUNGER_REST, PLUNGER_ZONE } from "../table/spec";
+import {
+  CHUTE_X,
+  PLUNGER_REST,
+  PLUNGER_ZONE,
+  RESERVED_SPACE,
+  SAUCER_RADIUS_M,
+} from "../table/spec";
 import { formatScore, HudView, NEW_BEST_STATUS_STEPS, type TextSink } from "../ui/hud";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
@@ -91,6 +104,7 @@ interface Game {
   readonly rightFlipperId: number;
   readonly session: GameSession;
   readonly reactive: ReactiveElements;
+  readonly missions: Missions;
   readonly plunger: PlungerController;
   readonly plungerInput: PlungerInput;
   readonly gameInput: GameInput;
@@ -113,14 +127,15 @@ interface Game {
 /**
  * The game of `main.ts`. `options` are merged over its `{ plunger }` (production
  * defaults otherwise). `hooksFor` replaces the rule hooks (the session itself), e.g.
- * to deny the center-post kickback so a drain falls to the backstop.
+ * to deny the center-post kickback so a drain falls to the backstop. `compose` goes over
+ * the options of the composition, and `world` replaces the plain table.
  */
 function makeGame(
   options: GameSessionOptions = {},
   hooksFor: (session: GameSession) => RuleHooks = (session) => session,
+  compose: ComposeOptions = {},
+  world: PlanckWorld = new PlanckWorld(),
 ): Game {
-  const world = new PlanckWorld();
-
   const input = new FlipperInput();
   const plungerInput = new PlungerInput();
   const gameInput = new GameInput();
@@ -130,6 +145,7 @@ function makeGame(
     router,
     session,
     reactive,
+    missions,
     leftFlipperId,
     rightFlipperId,
     beforeStep,
@@ -138,6 +154,7 @@ function makeGame(
     session: options,
     isHeld: (side) => input.isHeld(side),
     hooksFor,
+    ...compose,
   });
 
   const loop = new FixedStepLoop(world);
@@ -167,6 +184,7 @@ function makeGame(
     rightFlipperId,
     session,
     reactive,
+    missions,
     plunger,
     plungerInput,
     gameInput,
@@ -678,6 +696,101 @@ describe("HUD walk-through (GAME-01..03): the HUD follows a real game from boot 
     // NEW HIGH SCORE, GAME OVER.
     expect(ball.writes).toBe(9);
     expect(status.writes).toBe(11);
+  });
+});
+
+/** The real table, which can also report hits that no ball made. */
+class TableWithHits extends PlanckWorld {
+  readonly hits: CollisionEvent[] = [];
+
+  override drainEvents(): readonly CollisionEvent[] {
+    return [...super.drainEvents(), ...this.hits.splice(0)];
+  }
+}
+
+/** A hit on bumper `id` as the engine reports it, by a ball that is not on the table. */
+function bumperHit(id: number): CollisionEvent {
+  return {
+    type: "ball-wall",
+    ballId: 0,
+    elementKind: "bumper",
+    elementId: id,
+    point: { x: 1, y: 1 },
+    center: { x: 1, y: 1 },
+    normalImpulse: 1,
+  };
+}
+
+describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-07)", () => {
+  /** 1 cm outside the capture radius, right above the cup: the ball falls in by itself. */
+  const ABOVE_CUP = {
+    x: RESERVED_SPACE.saucer.center.x,
+    y: RESERVED_SPACE.saucer.center.y - SAUCER_RADIUS_M - 0.01,
+  };
+  /** The three bumpers of the table, hit in turn: each rests for some steps after a hit. */
+  const BUMPERS = [200, 201, 202];
+
+  /** A started game served above the cup, at the end of the step of the first catch. */
+  function catchFirstBall(compose: ComposeOptions = {}) {
+    const world = new TableWithHits();
+    const g = makeGame(NO_SAVE, undefined, { spawn: ABOVE_CUP, ...compose }, world);
+    const rank = new CountingSink();
+    const mission = new CountingSink();
+    const sink = new CountingSink();
+    const lines = { missions: g.missions, rank, mission };
+    const hud = new HudView(sink, sink, sink, null, null, null, null, lines);
+    g.onFrame = () => hud.update(g.session);
+    runSteps(g, FRAME_120_HZ, 1);
+    expect([rank.textContent, mission.textContent]).toEqual(["", ""]); // attract
+    pressEnter(g);
+    for (let i = 0; !g.session.isBallHeld(); i++) {
+      if (i > 60) throw new Error("the ball did not fall into the cup");
+      runSteps(g, FRAME_120_HZ, 1);
+    }
+    let hits = 0;
+    /** One step with a hit on the next bumper in it, after 10 steps in which it re-arms. */
+    const hitNextBumper = (): void => {
+      runSteps(g, FRAME_120_HZ, 10);
+      world.hits.push(bumperHit(BUMPERS[hits++ % BUMPERS.length] ?? -1));
+      runSteps(g, FRAME_120_HZ, 1);
+    };
+    return { g, rank, mission, hitNextBumper };
+  }
+
+  it("a catch starts it, nine hits leave it running, and the tenth pays and promotes in its step", () => {
+    const { g, rank, mission, hitNextBumper } = catchFirstBall();
+    expect(g.session.getScore()).toBe(SAUCER_POINTS);
+    expect(g.missions.getMission()).toBe(0);
+    expect(mission.textContent).toBe("STOKE THE COILS 0/10");
+    expect(rank.textContent).toBe("RANK STOWAWAY");
+
+    for (let n = 1; n <= 9; n++) {
+      hitNextBumper();
+      expect(g.session.getScore()).toBe(SAUCER_POINTS + n * BUMPER_POINTS);
+      expect(mission.textContent).toBe(`STOKE THE COILS ${n}/10`);
+    }
+    expect(g.missions.getMission()).toBe(0);
+    expect(rank.textContent).toBe("RANK STOWAWAY");
+
+    hitNextBumper();
+    expect(g.session.getScore()).toBe(SAUCER_POINTS + 10 * BUMPER_POINTS + 50_000);
+    expect(g.missions.getMission()).toBe(-1);
+    expect(g.missions.getRank()).toBe(2);
+    expect(mission.textContent).toBe("SHOOT THE SAUCER");
+    expect(rank.textContent).toBe("RANK WICKHAND");
+
+    // On change only. Mission: "", SHOOT THE SAUCER, 0 to 9, SHOOT THE SAUCER.
+    expect(mission.writes).toBe(13);
+    expect(rank.writes).toBe(3);
+  });
+
+  it("without the mission rules a catch starts nothing and both lines stay empty", () => {
+    const { g, rank, mission, hitNextBumper } = catchFirstBall({ missionRules: false });
+    for (let n = 0; n < 10; n++) hitNextBumper();
+    expect(g.session.getScore()).toBe(SAUCER_POINTS + 10 * BUMPER_POINTS);
+    expect(g.missions.getMission()).toBe(-1);
+    expect(g.missions.getRank()).toBe(0);
+    expect([rank.textContent, mission.textContent]).toEqual(["", ""]);
   });
 });
 

@@ -473,6 +473,39 @@ export const SAUCER_WARN_STEPS = 60;
 export const SAUCER_EJECT_SPEED = 0.85;
 
 // ---------------------------------------------------------------------------
+// Missions (MISS-01 to MISS-06)
+// ---------------------------------------------------------------------------
+//
+// A catch in the saucer starts a mission, and a number of scored switches of one kind
+// completes it. All of these are starting values, to be tuned by playing. How often each
+// count was reached is measured in 10-RESEARCH.md, "Mission counts" (707 played starts).
+
+/** Bumper hits that complete Stoke the Coils (D-08). */
+export const MISSION_COILS_HITS = 10;
+
+/**
+ * Paid turns of the spinner that complete Crank the Dynamo (D-08). A player who does not aim
+ * gets there in 8% of the starts. The fallback is 15, if the first play session finds 20 too
+ * hard.
+ */
+export const MISSION_DYNAMO_SPINS = 20;
+
+/**
+ * Fallen drop targets that complete Clear the Shutters (D-08). MISS-02 speaks of about 5, but
+ * only 1 of the 707 starts reached 5, while 12 to 31% reach 2.
+ */
+export const MISSION_SHUTTERS_TARGETS = 2;
+
+/** Paid orbit shots that complete Trace the Cable (D-08). */
+export const MISSION_CABLE_ORBITS = 3;
+
+/** Points for a completed mission, and all that a repeat in the same game pays (D-21). */
+export const MISSION_POINTS = 50000;
+
+/** Points on top for each different mission completed before in this game (D-21). */
+export const MISSION_STEP_POINTS = 25000;
+
+// ---------------------------------------------------------------------------
 // Bar hint (06.4.1.1)
 // ---------------------------------------------------------------------------
 //

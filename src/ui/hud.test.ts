@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 
 import { BonusCounters, BonusTally } from "../game/bonus";
 import type { GameState } from "../game/game-session";
+import { MISSIONS, NO_MISSION } from "../game/missions";
+import { MAX_RANK } from "../game/ranks";
 import { BANK_CLEAR_POINTS, ORBIT_POINTS, SWEEP_TWO_POINTS } from "../game/tuning";
 import { FIXED_DT } from "../physics/constants";
 import {
@@ -15,15 +17,20 @@ import {
   formatScore,
   HINT_READY_ATTR,
   HudView,
+  MISSION_NAMES,
+  missionText,
   MuteView,
   muteAnnouncement,
   muteText,
   NEW_BEST_STATUS_STEPS,
+  RANK_NAMES,
+  rankText,
   STATUS_TRANSIENT_STEPS,
   statusText,
   type AttrSink,
   type BonusSource,
   type DiagData,
+  type HudMissions,
   type HudSource,
   type HudTargets,
   type TextSink,
@@ -1594,5 +1601,103 @@ describe("HudView bar hint ready flag (06.4.1.1 D-01, D-03)", () => {
     src.ball = 3;
     src.onPlunger = true;
     expectWrite("true");
+  });
+});
+
+describe("rank line and mission line (10 D-17, D-19, MISS-01, RANK-02)", () => {
+  /** Settable missions: a game as Stowaway without a mission. */
+  class FakeMissions implements HudMissions {
+    mission = NO_MISSION;
+    progress = 0;
+    rank = 1;
+    getMission(): number {
+      return this.mission;
+    }
+    getProgress(): number {
+      return this.progress;
+    }
+    getRank(): number {
+      return this.rank;
+    }
+  }
+
+  const IN_GAME = ["playing", "tilted", "bonus"] as const;
+
+  it("names the five ranks, after RANK in a game and alone after it", () => {
+    const names = ["STOWAWAY", "WICKHAND", "LAMPWRIGHT", "SKYKEEPER", "DAWNWARDEN"];
+    expect(RANK_NAMES).toEqual(names);
+    expect(RANK_NAMES).toHaveLength(MAX_RANK);
+    names.forEach((name, i) => {
+      for (const state of IN_GAME) expect(rankText(state, i + 1)).toBe(`RANK ${name}`);
+      expect(rankText("game-over", i + 1)).toBe(name);
+    });
+  });
+
+  it.each([0, -1, MAX_RANK + 1, 1.5, Number.NaN])("rank %d has no text", (rank) => {
+    for (const state of [...IN_GAME, "game-over"] as const) expect(rankText(state, rank)).toBe("");
+  });
+
+  it("names the four missions in the order of the rules, with progress and goal", () => {
+    expect(MISSION_NAMES).toHaveLength(MISSIONS.length);
+    expect(MISSIONS.map((_, m) => missionText("playing", 1, m, 1))).toEqual([
+      "STOKE THE COILS 1/10",
+      "CRANK THE DYNAMO 1/20",
+      "CLEAR THE SHUTTERS 1/2",
+      "TRACE THE CABLE 1/3",
+    ]);
+  });
+
+  it("reads SHOOT THE SAUCER while playing without a mission, and nothing outside play", () => {
+    expect(missionText("playing", 1, NO_MISSION, 0)).toBe("SHOOT THE SAUCER");
+    for (const state of ["tilted", "bonus", "game-over"] as const) {
+      expect(missionText(state, 1, NO_MISSION, 0)).toBe("");
+      expect(missionText(state, 1, 0, 3)).toBe("");
+    }
+    // Rank 0: the mission rules are off, so the saucer starts nothing.
+    expect(missionText("playing", 0, NO_MISSION, 0)).toBe("");
+    // A number that is no mission never becomes an "undefined" on the page.
+    expect(missionText("playing", 1, MISSIONS.length, 0)).toBe("SHOOT THE SAUCER");
+  });
+
+  it("is never longer than the 23 characters that the side panel reserves", () => {
+    for (const [m, { goal }] of MISSIONS.entries()) {
+      expect([...missionText("playing", 1, m, goal)].length).toBeLessThanOrEqual(23);
+    }
+  });
+
+  it("writes each line only when its own numbers or the state change", () => {
+    const sink = new CountingSink();
+    const rank = new CountingSink();
+    const mission = new CountingSink();
+    const missions = new FakeMissions();
+    const src = new FakeSource();
+    src.state = "playing";
+    const view = new HudView(sink, sink, sink, null, null, null, null, { missions, rank, mission });
+    /** Update five times and return what stands there, with the writes so far. */
+    const shown = () => {
+      for (let i = 0; i < 5; i++) {
+        src.step++;
+        view.update(src);
+      }
+      return [rank.textContent, rank.writes, mission.textContent, mission.writes];
+    };
+    expect(shown()).toEqual(["RANK STOWAWAY", 1, "SHOOT THE SAUCER", 1]);
+    missions.mission = 2;
+    expect(shown()).toEqual(["RANK STOWAWAY", 1, "CLEAR THE SHUTTERS 0/2", 2]);
+    missions.progress = 1;
+    expect(shown()).toEqual(["RANK STOWAWAY", 1, "CLEAR THE SHUTTERS 1/2", 3]);
+    missions.rank = 2;
+    expect(shown().slice(0, 2)).toEqual(["RANK WICKHAND", 2]);
+    src.state = "game-over";
+    expect(shown().slice(0, 3)).toEqual(["WICKHAND", 3, ""]);
+  });
+
+  it("changes nothing on a page without the two lines", () => {
+    const { view, ball, status } = makeView();
+    const src = new FakeSource();
+    src.state = "playing";
+    src.ball = 1;
+    view.update(src);
+    expect([ball.textContent, status.textContent]).toEqual(["BALL 1 / 3", ""]);
   });
 });

@@ -20,6 +20,9 @@
  *   the best is above 0, else empty (`bestText`); a game over that set a new
  *   best sets `data-new="true"` on it through an `AttrSink` (the CSS pulse),
  *   removed again on the next game start;
+ * - rank and mission (optional, 10-02): `RANK WICKHAND` in a game, `WICKHAND` after it, and
+ *   `STOKE THE COILS 7/10` or `SHOOT THE SAUCER` while playing (`rankText`, `missionText`).
+ *   Neither is announced;
  * - status: one message at a time, resolved by the 06-UI-SPEC priority table
  *   (TILT, then TILT · NO BONUS for a forfeit hold, then BONUS <total> for the
  *   whole tally, then NEW HIGH SCORE for `NEW_BEST_STATUS_STEPS` after a game
@@ -51,6 +54,7 @@
 
 import { rowRevealed, rowShownValue, type BonusRowKind } from "../game/bonus";
 import { BALLS_PER_GAME, type GameSession, type GameState } from "../game/game-session";
+import { MISSIONS, type MissionKind, type Missions } from "../game/missions";
 import type { TableTargets } from "../game/table-targets";
 import { BANK_CLEAR_POINTS, ORBIT_POINTS } from "../game/tuning";
 
@@ -104,6 +108,16 @@ export type HudTargets = Pick<
   TableTargets,
   "getOrbitAge" | "getClearAge" | "getSweepAge" | "getLastSweepValue"
 >;
+
+/** What the HUD reads from the missions (10-02): numbers only. */
+export type HudMissions = Pick<Missions, "getMission" | "getProgress" | "getRank">;
+
+/** The missions and the two lines that show them. */
+export interface HudMissionLines {
+  readonly missions: HudMissions;
+  readonly rank: TextSink;
+  readonly mission: TextSink;
+}
 
 /**
  * The attribute HudView sets to "true" on the bar hint while it is ready (the
@@ -230,6 +244,53 @@ export function bestText(state: GameState, best: number): string {
   return state === "game-over" && best > 0 ? `HIGH SCORE ${formatScore(best)}` : "";
 }
 
+/** The words for each mission. A new kind in `MISSIONS` fails tsc until it has one. */
+const MISSION_NAME: Readonly<Record<MissionKind, string>> = {
+  coils: "STOKE THE COILS",
+  dynamo: "CRANK THE DYNAMO",
+  shutters: "CLEAR THE SHUTTERS",
+  cable: "TRACE THE CABLE",
+};
+
+/** The names of the missions, by mission number. */
+export const MISSION_NAMES: readonly string[] = MISSIONS.map((m) => MISSION_NAME[m.kind]);
+
+/** The names of the ranks, rank 1 first (10 D-24). */
+export const RANK_NAMES: readonly string[] = [
+  "STOWAWAY",
+  "WICKHAND",
+  "LAMPWRIGHT",
+  "SKYKEEPER",
+  "DAWNWARDEN",
+];
+
+/**
+ * The rank line: `RANK WICKHAND` during a game, the name alone after it, and "" for anything
+ * but a rank from 1 to 5 (0 before the first game and without the mission rules).
+ */
+export function rankText(state: GameState, rank: number): string {
+  const name = RANK_NAMES[rank - 1];
+  if (name === undefined) return "";
+  return state === "game-over" ? name : `RANK ${name}`;
+}
+
+/**
+ * The mission line while playing: name, progress and goal of the running mission, or what
+ * starts one. "" in every other state, because the saucer starts nothing there, and with rank
+ * 0, because then there are no mission rules.
+ */
+export function missionText(
+  state: GameState,
+  rank: number,
+  mission: number,
+  progress: number,
+): string {
+  if (state !== "playing" || rank < 1) return "";
+  const running = MISSIONS[mission];
+  if (running === undefined) return "SHOOT THE SAUCER";
+  return `${MISSION_NAME[running.kind]} ${progress}/${running.goal}`;
+}
+
 /**
  * Whether an award of the new targets is still shown, by its age in step ends: 0 at the end of
  * its own step, -1 before any award of this ball and once the ball is lost.
@@ -249,6 +310,8 @@ export class HudView {
   private readonly hint: AttrSink | null;
   /** The rules of the new targets (optional: without them their messages never show). */
   private readonly targets: HudTargets | null;
+  /** The missions with their two lines (optional: without them neither line is written). */
+  private readonly missions: HudMissionLines | null;
 
   /** Whether any line has been written; false so the first update writes all three. */
   private written = false;
@@ -268,6 +331,10 @@ export class HudView {
   private lastNewBest = false;
   /** The bar hint's ready flag last written. */
   private lastReady = false;
+  /** The numbers the rank line and the mission line were last written from (with `lastState`). */
+  private lastRank = 0;
+  private lastMission = 0;
+  private lastProgress = 0;
 
   constructor(
     score: TextSink,
@@ -277,6 +344,7 @@ export class HudView {
     bestAttr: AttrSink | null = null,
     hint: AttrSink | null = null,
     targets: HudTargets | null = null,
+    missions: HudMissionLines | null = null,
   ) {
     this.score = score;
     this.ball = ball;
@@ -285,6 +353,7 @@ export class HudView {
     this.bestAttr = bestAttr;
     this.hint = hint;
     this.targets = targets;
+    this.missions = missions;
   }
 
   /**
@@ -338,6 +407,8 @@ export class HudView {
         else this.bestAttr.removeAttribute("data-new");
       }
     }
+
+    if (this.missions !== null) this.updateMissions(this.missions, state, first);
 
     // Status priority (06-UI-SPEC): 1 TILT, 2 TILT · NO BONUS, 3 BONUS,
     // 4 NEW HIGH SCORE (for NEW_BEST_STATUS_STEPS after the game over that set
@@ -425,6 +496,21 @@ export class HudView {
     this.lastBest = best;
     this.lastNewBest = newBest;
     this.lastReady = ready;
+  }
+
+  /** Rewrite the rank line and the mission line, each only when its own inputs changed. */
+  private updateMissions(lines: HudMissionLines, state: GameState, first: boolean): void {
+    const rank = lines.missions.getRank();
+    const mission = lines.missions.getMission();
+    const progress = lines.missions.getProgress();
+    const newRank = first || state !== this.lastState || rank !== this.lastRank;
+    if (newRank) lines.rank.textContent = rankText(state, rank);
+    if (newRank || mission !== this.lastMission || progress !== this.lastProgress) {
+      lines.mission.textContent = missionText(state, rank, mission, progress);
+    }
+    this.lastRank = rank;
+    this.lastMission = mission;
+    this.lastProgress = progress;
   }
 }
 

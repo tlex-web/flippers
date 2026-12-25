@@ -98,6 +98,13 @@
         line-height: 1.25;
         min-height: 1.25em;
       }
+      /* No room for them in the bar yet: 10-05 gives every line its place. */
+      #sandbox[data-hud="bar"] .hud-rank {
+        display: none;
+      }
+      #sandbox[data-hud="bar"] .hud-mission {
+        display: none;
+      }
       #sandbox[data-hud="bar"] .hud-status {
         grid-area: status;
         line-height: 1.2; /* text height = its min-height: 1.2em */
@@ -173,6 +180,17 @@
         margin-top: 4px;
         font-size: 16px;
         color: var(--text-soft);
+      }
+      /* Rank and mission (10 D-17, D-19): one line high also when empty, so the panel keeps
+         its height. Shorter than the status line's reserve, so it keeps its width too. */
+      .hud-rank,
+      .hud-mission {
+        margin-top: 4px;
+        font-size: 16px;
+        line-height: 1.25;
+        min-height: 1.25em;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
       }
       /* High score (PLSH-08): HIGH SCORE <best> in game over, empty otherwise.
          nowrap: past 8 digits the left-anchored panel grows rightward. */
@@ -390,6 +408,8 @@
         <div class="hud-label">SCORE</div>
         <div id="hud-score" class="hud-score">0</div>
         <div id="hud-ball" class="hud-ball"></div>
+        <div id="hud-rank" class="hud-rank"></div>
+        <div id="hud-mission" class="hud-mission"></div>
         <div id="hud-best" class="hud-best"></div>
         <div id="hud-status" class="hud-status" role="status" aria-live="polite"></div>
         <p id="hud-hint" class="hud-hint">

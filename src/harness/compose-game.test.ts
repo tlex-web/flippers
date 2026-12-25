@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { GameSession, type SessionTargets } from "../game/game-session";
+import { BestRank } from "../game/ranks";
 import {
   NUDGE_COOLDOWN_STEPS,
   ORBIT_POINTS,
@@ -51,6 +53,7 @@ function recordCalls(game: ComposedGame): string[] {
   watch("session", game.session, ["onFlipperPress", "onStart", "onNudge", "tick", "service"]);
   watch("reactive", game.reactive, ["resetLights", "service"]);
   watch("targets", game.targets, ["service"]);
+  watch("missions", game.missions, ["tick"]);
   watch("router", game.router, ["dispatch"]);
   return calls;
 }
@@ -88,6 +91,7 @@ describe("composeGame: the order of one fixed step", () => {
       "session.onNudge(right)",
       "session.onNudge(up)",
       "session.tick()",
+      "missions.tick()",
     ]);
 
     calls.length = 0;
@@ -109,6 +113,19 @@ describe("composeGame: the order of one fixed step", () => {
 
   it("does only the unconditional work when nothing is pressed", () => {
     const game = composeGame(new PlanckWorld());
+    const calls = recordCalls(game);
+    game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+    expect(calls).toEqual([
+      "controller.update()",
+      "plunger.applyEdges(false,false,false,false,-1)",
+      "plunger.update()",
+      "session.tick()",
+      "missions.tick()",
+    ]);
+  });
+
+  it("leaves the missions out with missionRules: false, and nothing else", () => {
+    const game = composeGame(new PlanckWorld(), { missionRules: false });
     const calls = recordCalls(game);
     game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
     expect(calls).toEqual([
@@ -147,6 +164,59 @@ describe("composeGame: the switch of the mission rules (10 D-34)", () => {
     const v11 = (): PlanckWorld => new PlanckWorld({ table: V11_TABLE_SPEC });
     expect(composeGame(v11()).missionRules).toBe(false);
     expect(composeGame(v11(), { missionRules: true }).missionRules).toBe(false);
+  });
+});
+
+describe("composeGame: the session tells the targets first, then the missions (10 D-07)", () => {
+  /** What the session of a game is told to call. */
+  function attached(options: ComposeOptions) {
+    const attach = vi.spyOn(GameSession.prototype, "attachTargets");
+    try {
+      const game = composeGame(new PlanckWorld(), options);
+      const [heard] = attach.mock.calls[0] ?? [];
+      if (!heard) throw new Error("nothing attached");
+      return { game, heard };
+    } finally {
+      attach.mockRestore();
+    }
+  }
+
+  it("passes every call on to both, in this order", () => {
+    const { game, heard } = attached({});
+    // Every call of the interface, with its arguments: a new one fails tsc until it is here.
+    const calls: { [K in keyof SessionTargets]: Parameters<SessionTargets[K]> } = {
+      onGameStart: [],
+      onServe: [],
+      onReServe: [],
+      onBallLost: [],
+      onTilt: [],
+      onGameOver: [],
+      onSwitch: ["bumper", 200],
+    };
+    for (const name of Object.keys(calls) as (keyof SessionTargets)[]) {
+      const order: string[] = [];
+      vi.spyOn(game.targets, name).mockImplementation((...args: unknown[]) => {
+        order.push(`targets(${args.join()})`);
+      });
+      vi.spyOn(game.missions, name).mockImplementation((...args: unknown[]) => {
+        order.push(`missions(${args.join()})`);
+      });
+      (heard[name] as (...args: unknown[]) => void)(...calls[name]);
+      const args = calls[name].join();
+      expect(order, name).toEqual([`targets(${args})`, `missions(${args})`]);
+    }
+  });
+
+  it("attaches the targets alone without the mission rules", () => {
+    const { game, heard } = attached({ missionRules: false });
+    expect(heard).toBe(game.targets);
+  });
+
+  it("reads the best rank from the option, and has none by default", () => {
+    const bestRank = new BestRank();
+    bestRank.submit(4);
+    expect(composeGame(new PlanckWorld(), { bestRank }).missions.getBestRank()).toBe(4);
+    expect(composeGame(new PlanckWorld()).missions.getBestRank()).toBe(0);
   });
 });
 

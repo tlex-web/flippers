@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GameSession } from "../game/game-session";
+import { Missions } from "../game/missions";
 import { TableTargets } from "../game/table-targets";
 import { BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
@@ -56,10 +57,15 @@ const WHOLE_GAME: readonly string[] = ["game", "nudge", "ball-search"];
 /**
  * Play `scenario` and look at every game it built. A scenario that lost `missionRules: false`
  * could still match its recording by luck: no mission starts without a catch, and nothing
- * stood behind the switch when it came (10 D-34). So the option itself is asked for.
+ * stood behind the switch when it came (10 D-34). So the option itself is asked for, and
+ * the missions must hear neither a step nor a switch.
  */
 function expectMissionsOff(scenario: ReplayScenario, buildsGames: boolean): void {
+  const tick = vi.spyOn(Missions.prototype, "tick");
+  const onSwitch = vi.spyOn(Missions.prototype, "onSwitch");
   scenario.run(1000 / 60);
+  expect(tick).not.toHaveBeenCalled();
+  expect(onSwitch).not.toHaveBeenCalled();
   expect(built.length > 0).toBe(buildsGames);
   for (const { options, game } of built) {
     expect(options.missionRules, `${scenario.name}: the option missionRules`).toBe(false);
@@ -121,7 +127,11 @@ describe("the replay scenarios", () => {
   });
 
   it("the scripted game has the mission rules unless told otherwise", () => {
+    const tick = vi.spyOn(Missions.prototype, "tick");
+    const onSwitch = vi.spyOn(Missions.prototype, "onSwitch");
     playScriptedGame(1000 / 60);
+    expect(tick).toHaveBeenCalled();
+    expect(onSwitch).toHaveBeenCalled();
     expect(built.map(({ game }) => game.missionRules)).toEqual([true]);
   });
 });
