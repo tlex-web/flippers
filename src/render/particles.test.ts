@@ -545,7 +545,7 @@ describe("EffectsTracker reward and save emitters (06-13, D-19)", () => {
   /** The saucer's cup, as resolved. */
   const CUP = ELEMENTS.find((el) => el.kind === "saucer")?.circle?.center ?? { x: NaN, y: NaN };
 
-  it("a catch in the saucer leaves one ring around the cup, from 0.13 m for 24 steps, and nothing else (09-19)", () => {
+  it("a catch in the saucer leaves one ring around the cup, from 0.18 m for 24 steps, and nothing else (09-19, 10 D-32)", () => {
     const fx = new EffectsTracker(ELEMENTS);
     fx.onSaucerCatch();
     const p = fx.particles;
@@ -553,7 +553,7 @@ describe("EffectsTracker reward and save emitters (06-13, D-19)", () => {
     expect(p.aliveCount()).toBe(1);
     expect(p.x[i]).toBeCloseTo(CUP.x, 5);
     expect(p.y[i]).toBeCloseTo(CUP.y, 5);
-    expect(p.size[i]).toBeCloseTo(1.3 * BALL_RADIUS_M, 6);
+    expect(p.size[i]).toBeCloseTo(1.8 * BALL_RADIUS_M, 6);
     for (let t = 0; t < 23; t++) fx.tick();
     expect(p.aliveCount()).toBe(1);
     fx.tick();

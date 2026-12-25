@@ -122,11 +122,11 @@ export const SAVE_SPARK_COUNT = 10;
 export const SAVE_SPARK_SPREAD_RAD = 80 * DEG;
 
 /**
- * The saucer (09-UI-SPEC, "5. Saucer"). The ring of a catch starts between the hole and the
- * lamp ring (m) and grows to twice that. The sparks of an eject leave the left edge of the
- * hole, with the spread, speed and life of the sling's.
+ * The saucer (09-UI-SPEC, "5. Saucer"). The ring of a catch starts just outside the lamp ring
+ * (m), which would hide it, and grows to twice that (UI-08, 10 D-32). The sparks of an eject
+ * leave the left edge of the hole, with the spread, speed and life of the sling's.
  */
-export const SAUCER_CATCH_RING_M = 1.3 * BALL_RADIUS_M;
+export const SAUCER_CATCH_RING_M = 1.8 * BALL_RADIUS_M;
 export const SAUCER_SPARK_COUNT = 6;
 
 /** Which award shows at an element, as the codes in `rewardAt`. 0 is none. */

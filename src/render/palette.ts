@@ -136,12 +136,14 @@ export const TARGET_SLOT = "#02020a";
 export const TARGET_SLOT_RIM = "#8a4a22";
 /** Hit flash on the front of a drop target. */
 export const FLASH_TARGET = "#ffd0b0";
-/** Saucer ring, lit, and the ring and sparks of a catch and an eject: a catch pays now. */
+/** Saucer ring, lit, and the sparks of an eject: a catch pays now. */
 export const SAUCER_LIT = "#1f6bff";
 /** Saucer ring, unlit lens. */
 export const SAUCER_UNLIT = "#203f8c";
 /** The hole of the saucer, in which a held ball lies. */
 export const SAUCER_HOLE = "#02030c";
+/** The ring that runs outward from the saucer: a ball was caught (phase 10, D-32). */
+export const SAUCER_WAVE = "#8fb8ff";
 
 /** Goal lamp (phase 10, D-15), lit: shoot this now. Dark, it is not drawn at all (10-09). */
 export const GOAL_LIT = "#fff1d6";

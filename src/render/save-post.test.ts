@@ -37,17 +37,18 @@ import {
   SENSOR_LINE_M,
   WALL_GLOW_LINE_M,
 } from "./palette";
+import { SAUCER_CATCH_RING_M } from "./effects";
 import { HELD_BALL_SCALE } from "./moving-parts";
 import { HALO_SCALE } from "./sprites";
-import { TableRenderer } from "./table-renderer";
+import { RING_WIDTH_END_M, RING_WIDTH_START_M, TableRenderer } from "./table-renderer";
 import { RecordingLayerFactory, createRecordingContext } from "./test/recording-context";
 import { computeView, tableBounds } from "./view-transform";
 
 /**
  * The ball save's bar as it is drawn, against its sensor and against everything around
  * it. What a player sees must be what kicks, and it must not lie on anything else. At the end
- * the same for the saucer's ring and its glow (09-19), and for the glow of every new lamp (09-20) and
- * every goal (10-06).
+ * the same for the saucer's ring and its glow (09-19), for the glow of every new lamp (09-20) and
+ * every goal (10-06), and for the ring of a catch (10-12).
  */
 
 /** The bar follows the size of the ball, so a ball smaller than the shipped 0.1 m has other gaps. */
@@ -371,5 +372,24 @@ describe.each([4.6, 4.35])("the glow of every new lamp, with the cup at y %f (09
         expect(gap, `lamp ${lamp.lamp}: ${name}`).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+/** The ring of a catch grows to twice its first radius, past the cup and its lamp (UI-08, 10 D-32). */
+describe("the ring of a catch", () => {
+  it("ends at least 0.25 m away from both bats, from past the raise limit down to rest", () => {
+    const cup = elements.find((el) => el.kind === "saucer")?.circle?.center;
+    if (!cup) throw new Error("the table has no saucer");
+    // The outer edge of its line at its largest.
+    const edge = 2 * SAUCER_CATCH_RING_M + Math.max(RING_WIDTH_START_M, RING_WIDTH_END_M) / 2;
+    expect(2 * SAUCER_CATCH_RING_M).toBeCloseTo(0.36, 12);
+    let toBat = Infinity;
+    for (let i = -4; i <= 40; i++) {
+      const angle = FLIPPER_LOWER_ANGLE + ((FLIPPER_UPPER_ANGLE - FLIPPER_LOWER_ANGLE) * i) / 40;
+      const bats = batAxes(angle);
+      expect(bats).toHaveLength(2);
+      for (const bat of bats) toBat = Math.min(toBat, distanceToSegment(cup, bat));
+    }
+    expect(toBat - FLIPPER_TIP_RADIUS_M - edge).toBeGreaterThanOrEqual(0.25);
   });
 });

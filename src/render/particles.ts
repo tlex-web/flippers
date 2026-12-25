@@ -71,7 +71,7 @@ export const GLINT_TARGET = 14;
 export const MOTE_TARGET = 15;
 /** The ring where a ball was that ball search gave up (BALL_EDGE, 09-15). */
 export const RING_BALL = 16;
-/** The ring of a catch in the saucer and the sparks of its eject (SAUCER_LIT, 09-19). */
+/** The ring of a catch in the saucer (SAUCER_WAVE) and the sparks of its eject (SAUCER_LIT, 09-19). */
 export const RING_SAUCER = 17;
 export const SPARK_SAUCER = 18;
 

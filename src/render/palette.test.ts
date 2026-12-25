@@ -25,6 +25,7 @@ const NEW = [
   "SAUCER_LIT",
   "SAUCER_UNLIT",
   "SAUCER_HOLE",
+  "SAUCER_WAVE",
   "GOAL_LIT",
 ] as const;
 
@@ -35,6 +36,7 @@ const LIT = [
   "ORBIT_LIT",
   "TARGET_FACE",
   "SAUCER_LIT",
+  "SAUCER_WAVE",
   "GOAL_LIT",
 ] as const;
 

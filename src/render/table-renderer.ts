@@ -54,8 +54,8 @@
  * Particle pass (PLSH-02, D-19, 06-12): drawn last, over the balls, under
  * "lighter" from `frame.effects.particles` at `frame.alpha`. One index loop per
  * particle kind with its color assigned once (bumper rings and sparks
- * FLASH_BUMPER, the ring of a ball given up BALL_EDGE, sling sparks SLING_RUBBER, the ring and
- * sparks of the saucer SAUCER_LIT); dead slots are skipped. A spark is a
+ * FLASH_BUMPER, the ring of a ball given up BALL_EDGE, sling sparks SLING_RUBBER, the ring of a
+ * catch SAUCER_WAVE, the sparks of an eject SAUCER_LIT); dead slots are skipped. A spark is a
  * streak of length max(PARTICLE_STREAK_MIN_M, speed * PARTICLE_STREAK_S) back
  * along its velocity from its interpolated position, PARTICLE_STREAK_WIDTH_M
  * wide, at globalAlpha (1 - age/life)^2; a ring is an arc of radius
@@ -148,6 +148,7 @@ import {
   RUBBER_LINE_M,
   SAUCER_HOLE,
   SAUCER_LIT,
+  SAUCER_WAVE,
   SAVE_LIT,
   SENSOR_LINE_M,
   SKILL_LIT,
@@ -364,6 +365,8 @@ const POST_BODY_ALPHA = 0.35;
 const PLATE_HALF_WIDTH_M = 0.285;
 const PLATE_CORNER_M = 0.02;
 const PLATE_OUTLINE_M = 0.016;
+/** How far outside the teal outline of a lit plate the copper one of a turning plate runs. */
+const PLATE_TURNING_GROW_M = 0.02;
 /** Coil lines on the plate's front: how many, evenly spread, and how wide (m). */
 const COIL_LINES = 5;
 const COIL_LINE_M = 0.014;
@@ -846,8 +849,8 @@ export class TableRenderer {
    * The spinner's plate (09-08, D-22): a rounded plate as high as the rules' angle makes it,
    * with the coil lines while its front is up. No flash per turn: the motion is the mark.
    * A lit plate has a teal outline at the level of its bolt. Under reduced motion the plate
-   * stays flat, and a steady brighter edge shows that it spins, as far as the teal one
-   * leaves room for it. Ends source-over at alpha 1.
+   * stays flat, and a steady brighter edge shows that it spins. On a lit plate that edge stands
+   * just outside the teal one (UI-09, 10 D-32). Ends source-over at alpha 1.
    */
   private drawSpinner(frame: RenderFrame, spinner: SpinnerView, reduced: boolean): void {
     const at = this.plateAt;
@@ -868,12 +871,11 @@ export class TableRenderer {
       }
     }
     const lit = frame.lamps?.level(LAMP_SPINNER, frame.alpha) ?? 0;
-    const spinning = reduced ? (frame.movingParts?.spinnerOutline(frame.alpha) ?? 0) : 0;
-    const edge = spinning * (1 - lit);
+    const edge = reduced ? (frame.movingParts?.spinnerOutline(frame.alpha) ?? 0) : 0;
     if (!(lit > FLASH_EPS) && !(edge > FLASH_EPS)) return;
-    this.tracePlate(at, half);
-    ctx.lineWidth = PLATE_OUTLINE_M;
     if (edge > FLASH_EPS) {
+      this.tracePlate(at, half, PLATE_TURNING_GROW_M * lit);
+      ctx.lineWidth = PLATE_OUTLINE_M;
       ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = edge;
       ctx.strokeStyle = SPINNER_PLATE;
@@ -881,6 +883,8 @@ export class TableRenderer {
       ctx.globalCompositeOperation = "source-over";
     }
     if (lit > FLASH_EPS) {
+      this.tracePlate(at, half);
+      ctx.lineWidth = PLATE_OUTLINE_M;
       ctx.globalAlpha = lit;
       ctx.strokeStyle = INLANE_LIT;
       ctx.stroke();
@@ -888,14 +892,14 @@ export class TableRenderer {
     ctx.globalAlpha = 1;
   }
 
-  /** Path of the spinner's plate, `half` high to either side of its axle. */
-  private tracePlate(at: Vec2, half: number): void {
+  /** Path of the spinner's plate, `half` high to either side of its axle, and `grow` larger all around. */
+  private tracePlate(at: Vec2, half: number, grow = 0): void {
     const ctx = this.ctx;
-    const r = half < PLATE_CORNER_M ? half : PLATE_CORNER_M;
-    const left = at.x - PLATE_HALF_WIDTH_M;
-    const right = at.x + PLATE_HALF_WIDTH_M;
-    const top = at.y - half;
-    const bottom = at.y + half;
+    const r = (half < PLATE_CORNER_M ? half : PLATE_CORNER_M) + grow;
+    const left = at.x - PLATE_HALF_WIDTH_M - grow;
+    const right = at.x + PLATE_HALF_WIDTH_M + grow;
+    const top = at.y - half - grow;
+    const bottom = at.y + half + grow;
     ctx.beginPath();
     ctx.moveTo(left + r, top);
     ctx.arcTo(right, top, right, bottom, r);
@@ -1213,8 +1217,9 @@ export class TableRenderer {
     this.drawSparks(particles, a, SPARK_SAVE);
     ctx.strokeStyle = TARGET_FACE;
     this.drawSparks(particles, a, SPARK_TARGET);
-    ctx.strokeStyle = SAUCER_LIT;
+    ctx.strokeStyle = SAUCER_WAVE;
     this.drawRings(particles, a, RING_SAUCER);
+    ctx.strokeStyle = SAUCER_LIT;
     this.drawSparks(particles, a, SPARK_SAUCER);
     this.drawGlints(particles, a, GLINT_ROLLOVER, this.starRollover);
     this.drawGlints(particles, a, GLINT_INLANE, this.starInlane);

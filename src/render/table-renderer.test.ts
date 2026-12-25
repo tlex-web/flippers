@@ -47,7 +47,7 @@ import {
   type LampReader,
   type LampShape,
 } from "./lamps";
-import { EffectsTracker, type EffectsReader } from "./effects";
+import { EffectsTracker, SAUCER_CATCH_RING_M, type EffectsReader } from "./effects";
 import {
   GLINT_INLANE,
   GLINT_ORBIT,
@@ -95,6 +95,7 @@ import {
   SAUCER_HOLE,
   SAUCER_LIT,
   SAUCER_UNLIT,
+  SAUCER_WAVE,
   SAVE_LIT,
   SKILL_LIT,
   SLING_RUBBER,
@@ -1372,6 +1373,17 @@ function spinnerAt(now: number, before = now): NonNullable<RenderFrame["targets"
   };
 }
 
+/** Half the width of the plate filled (or outlined) at log index `at`. */
+function plateHalfWidthAt(rec: Recorder, at: number): number {
+  const begin = lastCallIndexBefore(rec, at, "beginPath");
+  const xs = rec.log
+    .slice(begin, at)
+    .filter((e): e is CallEntry => e.kind === "call")
+    .flatMap((c) => c.args.filter((_, i) => i < 4 && i % 2 === 0) as number[]);
+  expect((Math.max(...xs) + Math.min(...xs)) / 2).toBeCloseTo(PLATE_AT.x, 12);
+  return (Math.max(...xs) - Math.min(...xs)) / 2;
+}
+
 /** Half the height of the plate filled (or outlined) at log index `at`. */
 function plateHalfHeightAt(rec: Recorder, at: number): number {
   const begin = lastCallIndexBefore(rec, at, "beginPath");
@@ -1516,27 +1528,52 @@ describe("TableRenderer spinner plate (09-08, SPIN-01, 09 D-22)", () => {
     expect(styledCalls(rig.rec, "strokeStyle", INLANE_LIT, "stroke")).toBe(0);
   });
 
-  it("with reduced motion a lit plate that spins has the teal outline in place of the copper one", () => {
+  it("10 D-32: with reduced motion a lit plate that spins has a copper outline outside its teal one, up to 0.02 m larger on every side", () => {
+    // Until Phase 10 the copper one gave way to the teal one, so a lit plate that turned looked
+    // as if it were at rest (UI-09).
     const rig = makeRig();
-    for (const [level, copper] of [
-      [1, 0],
-      [0.25, 0.75],
+    for (const [lit, spinning] of [
+      [1, 1],
+      [0.5, 1],
+      [1, 0.4],
       [0, 1],
+      [1, 0],
+      [0, 0],
     ] as const) {
       rig.rec.clear();
       rig.renderer.draw(
         frameOf(rig.world, {
           targets: spinnerAt(0.8),
-          movingParts: { ballScale: () => 1, spinnerOutline: () => 1, targetOut: () => 1 },
-          lamps: lampsAt({ [LAMP_SPINNER]: level }),
+          movingParts: { ballScale: () => 1, spinnerOutline: () => spinning, targetOut: () => 1 },
+          lamps: lampsAt({ [LAMP_SPINNER]: lit }),
           reducedMotion: true,
         }),
       );
-      expect(styledCalls(rig.rec, "strokeStyle", INLANE_LIT, "stroke")).toBe(level > 0 ? 1 : 0);
-      expect(styledCalls(rig.rec, "strokeStyle", SPINNER_PLATE, "stroke")).toBe(copper > 0 ? 1 : 0);
-      if (copper === 0) continue;
-      const at = callAfterSet(rig.rec, "strokeStyle", SPINNER_PLATE, "stroke");
-      expect(stateAt(rig.rec, at, "globalAlpha", 1)).toBeCloseTo(copper, 12);
+      expect(styledCalls(rig.rec, "strokeStyle", INLANE_LIT, "stroke")).toBe(lit > 0 ? 1 : 0);
+      expect(styledCalls(rig.rec, "strokeStyle", SPINNER_PLATE, "stroke")).toBe(
+        spinning > 0 ? 1 : 0,
+      );
+      const size = (at: number) => [plateHalfWidthAt(rig.rec, at), plateHalfHeightAt(rig.rec, at)];
+      const teal = lit > 0 ? callAfterSet(rig.rec, "strokeStyle", INLANE_LIT, "stroke") : Infinity;
+      if (lit > 0) {
+        const [w, h] = size(teal);
+        expect(w).toBeCloseTo(0.285, 12);
+        expect(h).toBeCloseTo(0.07, 12);
+        expect(stateAt(rig.rec, teal, "globalAlpha", 1)).toBe(lit);
+      }
+      if (spinning > 0) {
+        const copper = callAfterSet(rig.rec, "strokeStyle", SPINNER_PLATE, "stroke");
+        const [w, h] = size(copper);
+        expect(w).toBeCloseTo(0.285 + 0.02 * lit, 12);
+        expect(h).toBeCloseTo(0.07 + 0.02 * lit, 12);
+        expect(stateAt(rig.rec, copper, "globalAlpha", 1)).toBe(spinning);
+        expect(stateAt(rig.rec, copper, "globalCompositeOperation", "")).toBe("lighter");
+        // The teal one is drawn over it. 0.02 m apart, two lines of 0.016 m do not touch.
+        expect(copper).toBeLessThan(teal);
+        expect(stateAt(rig.rec, copper, "lineWidth", 0)).toBe(0.016);
+      }
+      expect(rig.rec.ctx.globalAlpha).toBe(1);
+      expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
     }
   });
 
@@ -2459,10 +2496,10 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
     expect(both.filter(([x]) => x === RING_BALL)).toEqual(lost);
   });
 
-  it("the ring of a catch grows from 0.13 to 0.26 m and the sparks of an eject fly, both in SAUCER_LIT (09-19)", () => {
+  it("the ring of a catch grows from 0.18 to 0.36 m in SAUCER_WAVE, and the sparks of an eject fly in SAUCER_LIT (09-19, 10 D-32)", () => {
     const rig = makeRig();
     const pool = new ParticlePool();
-    pool.emitRing(RING_SAUCER, 1.45, 4.6, 0.13, 24 * FIXED_DT);
+    pool.emitRing(RING_SAUCER, 1.45, 4.6, SAUCER_CATCH_RING_M, 24 * FIXED_DT);
     pool.emitSpark(SPARK_SAUCER, 1.3, 4.6, -1, 0, 0, 2, 2, 0.3, 0.3);
     const radii: number[] = [];
     for (let t = 0; t < 26; t++) {
@@ -2475,13 +2512,13 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
         if (e.name === "arc") radii.push(e.args[2] as number);
         if (e.name === "stroke") colors.push(stateAt(rig.rec, i, "strokeStyle", "none"));
       });
-      expect(colors).toEqual(t < 24 ? [SAUCER_LIT, SAUCER_LIT] : [SAUCER_LIT]);
+      expect(colors).toEqual(t < 24 ? [SAUCER_WAVE, SAUCER_LIT] : [SAUCER_LIT]);
       expectCleanPass(rig);
       pool.tick();
     }
     expect(radii).toHaveLength(24);
-    expect(radii[0]).toBeCloseTo(0.13, 6);
-    expect(radii[23]).toBeCloseTo(0.13 * (1 + 23 / 24), 6);
+    expect(radii[0]).toBeCloseTo(0.18, 6);
+    expect(radii[23]).toBeCloseTo(0.18 * (1 + 23 / 24), 6);
     for (const [k, r] of radii.entries()) if (k > 0) expect(r).toBeGreaterThan(radii[k - 1] ?? NaN);
   });
 
@@ -2727,6 +2764,7 @@ const NEW_COLORS: readonly string[] = [
   SAUCER_LIT,
   SAUCER_UNLIT,
   SAUCER_HOLE,
+  SAUCER_WAVE,
   GOAL_LIT,
 ];
 
@@ -2994,7 +3032,7 @@ describe("TableRenderer with all new parts", () => {
     ["orbit", [ORBIT_LIT, ORBIT_UNLIT]],
     // Without a saucer nothing starts a mission, so there is no goal either (10-06). A dark
     // goal lamp is not drawn, so it has a lit color only (10-09).
-    ["saucer", [SAUCER_LIT, SAUCER_UNLIT, SAUCER_HOLE, GOAL_LIT]],
+    ["saucer", [SAUCER_LIT, SAUCER_UNLIT, SAUCER_HOLE, SAUCER_WAVE, GOAL_LIT]],
   ] as const)(
     "without its %s the table shows the other new parts and none of that",
     (kind, own) => {
