@@ -140,8 +140,9 @@ export type FullTablePart = (typeof FULL_TABLE_PARTS)[number];
 export type FullTableCounts = Readonly<Record<FullTablePart, number>>;
 
 /**
- * The columns before those of the parts. The closed recording has them too, so a new one
- * would have to be a part, or one of `MISSION_STATE_COLUMNS`.
+ * The columns before those of the parts. The closed recordings `full-table` and `mission-game`
+ * have them too, so never add, remove or move one. What is new becomes a part in
+ * `FULL_TABLE_PARTS`, which no closed recording reads.
  */
 const FIXED_COLUMNS: readonly string[] = [
   "ballId",
@@ -233,7 +234,7 @@ function key(code: string): KeyEventLike {
  * or when the game does not end. Whether every part happened is for the caller to ask:
  * see `requireEveryPart`. The rows have the columns `fullTableColumns(parts)`, and with
  * `missionState` those of `MISSION_STATE_COLUMNS` behind them.
- * The closed recording plays with `missionRules` false (10 D-34).
+ * The closed recording `full-table` plays with `missionRules` false (10 D-34).
  */
 export function playFullTable(
   frameMs: number,

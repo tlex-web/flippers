@@ -41,7 +41,8 @@ vi.setConfig({ testTimeout: 30_000 });
  * - Read from the stored file: every mission starts, but only Stoke the Coils gets hits and is
  *   completed. No mission runs for more than 6 of its 40 s, so there is no last second, no grace
  *   and no time-out. The rank ends at 2, so no bonus is multiplied by 3 or more, and no mission
- *   is completed a second time. `missions.test.ts` and `missions.table.test.ts` test the rules.
+ *   is completed a second time. Each mission is offered once, so no failed one comes back from
+ *   the end of the queue. `missions.test.ts` and `missions.table.test.ts` test the rules.
  *
  * `replay-targets.test.ts` compares the same table with the mission rules off.
  */

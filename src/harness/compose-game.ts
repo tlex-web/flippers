@@ -72,8 +72,9 @@ export interface ComposeOptions {
   readonly targetRules?: boolean;
   /**
    * Whether the missions, the ranks and what they bring run (10 D-34). Default: true. Off in
-   * every replay of a closed recording set. Off means: no mission, every hold 120 steps, no
-   * targets, spins or orbits in the bonus, no multiplier and no best rank written.
+   * every replay of the sets `v1.1` and `v1.1-targets`, on in the one of `v1.1-missions`. Off
+   * means: no mission, every hold 120 steps, no targets, spins or orbits in the bonus, no
+   * multiplier and no best rank written.
    * It is also off with `targetRules: false` and on a table without a saucer, because only a
    * catch starts a mission.
    */

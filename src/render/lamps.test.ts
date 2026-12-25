@@ -2335,7 +2335,7 @@ function makeMissionGame(options: ComposeOptions = {}, start = true) {
   const { world, session, lamps } = g;
   const { missions, targets } = g.game;
   const CUP = RESERVED_SPACE.saucer.center;
-  /** One step in which the world also reports `events`, each made by a ball of its own. */
+  /** One step in which the world reports `events` alone, each made by a ball of its own. */
   const stepWith = (...events: Pick<CollisionEvent, "elementKind" | "elementId">[]): void => {
     vi.spyOn(world, "drainEvents").mockReturnValueOnce(
       events.map((e) => ({

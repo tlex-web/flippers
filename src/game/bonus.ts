@@ -11,9 +11,9 @@
  * which `ReactiveElements` calls only for registered, live hits. A rollover adds
  * a rollover and, when it completed the bank of 3, a bank; a lane adds an
  * inlane; bumpers and slingshots never count. Targets, spinner turns and orbits
- * count only with `countParts`, because the closed recordings play without them
- * (10 D-34). The session resets the counters on every serve, so they never carry
- * between balls.
+ * count only with `countParts`, because the recordings of the sets `v1.1` and
+ * `v1.1-targets` play without them (10 D-34). The session resets the counters on
+ * every serve, so they never carry between balls.
  *
  * Tally (D-11): `BonusTally.snapshot()` copies the counters into at most six
  * rows, in the order rollovers, inlanes, banks, targets, spins, orbits, keeping

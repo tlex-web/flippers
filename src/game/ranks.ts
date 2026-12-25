@@ -16,11 +16,12 @@
  *
  * Read in the constructor, and written on the step of a promotion that beats the best, so
  * closing the tab does not lose it. It is read again right before that write, because another
- * tab may have stored a better one since (10-REVIEW-ROUND1, R1-WR-02). The stored text can be changed by anyone at the
- * keyboard: anything but one such digit counts as none, before it becomes a number. `getItem`
- * and `setItem` each run in a try/catch of their own. A failure is silent, the value in memory
- * stands and play goes on, as with the high score (`high-score.ts`). `main.ts` guards the
- * `window.localStorage` getter itself and passes null when it throws.
+ * tab may have stored a better one since (10-REVIEW-ROUND1, R1-WR-02). The stored text can be
+ * changed by anyone at the keyboard: anything but one such digit counts as none, before it
+ * becomes a number. `getItem` and `setItem` each run in a try/catch of their own. A failure is
+ * silent, the value in memory stands and play goes on, as with the high score
+ * (`high-score.ts`). `main.ts` guards the `window.localStorage` getter itself and passes null
+ * when it throws.
  *
  * Each field names how long it lives (D-14): game or page. Allocation-free after
  * construction.

@@ -900,5 +900,5 @@ const missionGame: ReplayScenario = {
   },
 };
 
-/** The scenarios with the mission rules. Neither closed set has one of them. */
+/** The scenarios with the mission rules: those of the closed set `v1.1-missions`. */
 export const MISSION_SCENARIOS: readonly ReplayScenario[] = [missionGame];
