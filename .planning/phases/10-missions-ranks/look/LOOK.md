@@ -65,3 +65,116 @@ By hand in the code of the day, not by reverting a commit: later plans may have 
 | UI-07 | `index.html`, `#hud-diag`; `src/sandbox/main.ts`, the debug branch | No `hidden` in the markup, so it shows on every page with a side panel | `hidden` in the markup, and `?debug=1` removes it | `apply-view.test.ts`, "UI acceptance 24: ..." |
 | UI-08 | `src/render/effects.ts`, `SAUCER_CATCH_RING_M`; `src/render/table-renderer.ts`, `drawParticles`; `src/render/palette.ts`, `SAUCER_WAVE` | `1.3 * BALL_RADIUS_M`, drawn in `SAUCER_LIT` `#1f6bff` | `1.8 * BALL_RADIUS_M`, drawn in `SAUCER_WAVE` `#8fb8ff` | `particles.test.ts`, "a catch in the saucer leaves one ring ..."; `table-renderer.test.ts`, "the ring of a catch grows from 0.18 to 0.36 m ..."; `save-post.test.ts`, "the ring of a catch"; `palette.test.ts` |
 | UI-09 | `src/render/table-renderer.ts`, `drawSpinner`, `tracePlate` and `PLATE_TURNING_GROW_M` | `edge = spinning * (1 - lit)`, both outlines on one path | `edge = spinning`, and the copper path is `0.02 * lit` m larger on every side | `table-renderer.test.ts`, "10 D-32: with reduced motion a lit plate that spins ..." |
+
+## What a frame costs (UI contract, acceptance 26)
+
+Measured on 2026-12-25 in headless Chrome 159.0.8154.113 on this computer: Intel Core i7-1260P, Intel Iris Xe Graphics (driver 32.0.101.7026), 32 GB, Windows 11 Pro, plugged in, power plan "Balanced". The limit is 0.5 ms (10 D-38).
+
+```
+node .planning/phases/10-missions-ranks/look/shots.mjs --ref WORK --pairs together,together-goals
+node .planning/phases/10-missions-ranks/look/shots.mjs --ref WORK --pairs together,together-sweep
+node .planning/phases/10-missions-ranks/look/shots.mjs --ref WORK --pairs together,together-every-lamp
+node .planning/phases/10-missions-ranks/look/shots.mjs --ref WORK --pairs together,together
+node .planning/phases/10-missions-ranks/look/shots.mjs --ref WORK --bench together
+```
+
+`together` is the busy moment of Phase 9: a cleared bank, the plate turning, the cup warning, a bumper hit, two bats, the save ring and a nudge. `together-goals` has both orbit goals lit besides. `together-sweep` has four lamps of the lap: chevrons 401 and 402, rollover 402 and the spinner's goal, all at full light. In the lap at most two are at full light at a time. The window is 1440 x 900.
+
+median of the paired differences: 0.17 / 0.33 ms (goals, ratio 1 / 2), 0.34 / 0.42 ms (sweep, ratio 1 / 2)
+
+The final code was measured twice with a load of 41 to 61 %, and this is the higher of the two. The other one gave 0.10 / 0.14 and 0.32 / 0.38. A third run of the sweep, with 88 % load, gave 0.61 / 0.43: see "What was too dear".
+
+**The computer was not quiet.** An Android emulator and browser tests of another project ran on it for the whole afternoon. The runs waited for a moment with less load. The load during each comparison is given below. Under more load every number grows, the differences too, so these are upper bounds of what a quiet computer would show.
+
+### All runs
+
+Ten pairs for each comparison and pixel ratio. A run has 160 frames, each number is the median of a run in ms. The two runs of a pair take turns, 10 frames each.
+
+**Goals, second measurement** (load 37 to 96 %, mean 61 %)
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `together` | 7.52 | 7.52 | 7.54 | 7.41 | 7.88 | 9.68 | 8.68 | 8.90 | 7.73 | 6.80 | |
+| 1 | `together-goals` | 7.84 | 7.66 | 7.54 | 7.24 | 8.38 | 9.86 | 8.83 | 9.14 | 7.97 | 6.84 | |
+| 1 | difference | 0.31 | 0.14 | -0.00 | -0.18 | 0.50 | 0.19 | 0.15 | 0.25 | 0.24 | 0.04 | **0.17** |
+| 2 | `together` | 11.50 | 7.85 | 12.59 | 11.07 | 9.59 | 8.29 | 8.31 | 7.22 | 8.70 | 8.02 | |
+| 2 | `together-goals` | 12.02 | 8.27 | 13.18 | 11.61 | 9.54 | 8.37 | 8.61 | 7.58 | 8.59 | 8.20 | |
+| 2 | difference | 0.52 | 0.42 | 0.59 | 0.53 | -0.05 | 0.07 | 0.30 | 0.36 | -0.11 | 0.18 | **0.33** |
+
+**Sweep, second measurement** (load 32 to 73 %, mean 48 %)
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `together` | 6.61 | 6.26 | 5.75 | 7.86 | 6.61 | 7.33 | 7.08 | 6.89 | 6.20 | 7.35 | |
+| 1 | `together-sweep` | 6.77 | 6.35 | 6.09 | 8.10 | 7.06 | 7.80 | 7.50 | 7.26 | 6.55 | 7.49 | |
+| 1 | difference | 0.16 | 0.09 | 0.33 | 0.24 | 0.44 | 0.47 | 0.42 | 0.37 | 0.35 | 0.14 | **0.34** |
+| 2 | `together` | 8.15 | 8.50 | 8.41 | 10.10 | 11.16 | 8.20 | 8.29 | 8.27 | 8.09 | 8.06 | |
+| 2 | `together-sweep` | 8.72 | 8.85 | 8.80 | 10.19 | 11.87 | 8.58 | 8.73 | 9.03 | 8.44 | 8.71 | |
+| 2 | difference | 0.57 | 0.36 | 0.39 | 0.09 | 0.71 | 0.38 | 0.44 | 0.76 | 0.35 | 0.65 | **0.42** |
+
+**Goals, first measurement** (load 36 to 81 %, mean 54 %)
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `together` | 7.27 | 6.89 | 7.75 | 9.16 | 10.30 | 9.17 | 8.37 | 7.39 | 7.28 | 6.99 | |
+| 1 | `together-goals` | 7.42 | 7.17 | 7.70 | 9.08 | 10.34 | 8.84 | 8.65 | 7.63 | 7.19 | 7.39 | |
+| 1 | difference | 0.15 | 0.28 | -0.05 | -0.07 | 0.05 | -0.33 | 0.28 | 0.24 | -0.09 | 0.40 | **0.10** |
+| 2 | `together` | 7.27 | 8.72 | 11.36 | 10.76 | 8.73 | 8.26 | 8.66 | 8.29 | 7.97 | 7.76 | |
+| 2 | `together-goals` | 7.29 | 9.16 | 11.78 | 11.02 | 8.54 | 8.30 | 8.78 | 8.21 | 8.12 | 8.17 | |
+| 2 | difference | 0.02 | 0.44 | 0.43 | 0.26 | -0.19 | 0.05 | 0.13 | -0.07 | 0.15 | 0.42 | **0.14** |
+
+**Sweep, first measurement** (load 24 to 72 %, mean 41 %)
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `together` | 6.03 | 5.56 | 5.48 | 5.59 | 5.76 | 5.73 | 5.50 | 5.71 | 4.11 | 5.95 | |
+| 1 | `together-sweep` | 6.44 | 5.76 | 5.65 | 5.86 | 6.18 | 6.05 | 5.83 | 5.72 | 4.43 | 6.31 | |
+| 1 | difference | 0.41 | 0.20 | 0.16 | 0.27 | 0.41 | 0.32 | 0.32 | 0.01 | 0.32 | 0.36 | **0.32** |
+| 2 | `together` | 5.90 | 5.77 | 5.75 | 7.30 | 6.31 | 8.39 | 9.81 | 9.19 | 9.32 | 9.28 | |
+| 2 | `together-sweep` | 6.03 | 6.03 | 6.20 | 7.27 | 6.52 | 9.20 | 10.12 | 9.88 | 9.79 | 9.84 | |
+| 2 | difference | 0.13 | 0.26 | 0.45 | -0.03 | 0.21 | 0.81 | 0.31 | 0.69 | 0.47 | 0.56 | **0.38** |
+
+### Two controls
+
+| Comparison | Ratio 1 | Ratio 2 | Load, mean | What it says |
+|---|---|---|---|---|
+| `together` with itself | -0.05 | -0.06 | 50 % | Nothing is found where there is nothing |
+| `together` with all 14 lamps that are dark in it | 0.84 | 0.70 | 37 % | A cost is found where there is one, about 0.06 ms for a lamp |
+
+### What was too dear, and what was done
+
+The first measurements were over the limit for the sweep. Two things were changed, and the pictures stay the same: with every lamp lit they are the same byte for byte at all three sizes, and in the middle of a fade a color differs by at most 2 of 255.
+
+1. **The diamond of a goal lamp is baked on resize** (`fca7205`). A closed stroke was the dearest mark of a lamp. In a test page with 40 of each at once, on the loaded computer, one took 160 millionths of a second, a baked picture 32.
+2. **All lenses are drawn first, then all glows, then all hot-spots** (`ab238cb`). Before, each lamp changed the compositing twice. In the same test page this saved about a quarter of lens and glow.
+
+| Code | Sweep, ratio 1 / 2 | `together` alone, ratio 1 / 2 | Load, mean |
+|---|---|---|---|
+| Before | 0.61 / 0.62 | 8.2 / 12.2 | 92 % |
+| Before | 0.59 / not usable: the graphics card kept every run at 11.8 | 6.6 / 11.8 | 46 % |
+| Before | 0.39 / 0.78 | 8.4 / 9.9 | 58 % |
+| Diamond baked | 0.39 / 0.43 | 5.4 / 6.4 | 35 % |
+| Diamond baked | 0.73 / 0.48 | 9.3 / 10.3 | 75 % |
+| Diamond baked | 0.62 / 0.48 | 7.1 / 10.6 | 65 % |
+| Both | 0.61 / 0.43 | 12.7 / 15.4 | 88 % |
+| **Both** | **0.32 / 0.38** | **5.7 / 7.8** | **40 %** |
+| **Both** | **0.34 / 0.42** | **6.7 / 8.3** | **48 %** |
+
+These are all sweep comparisons made with the present method. With 88 % load, where a frame takes more than twice as long, ratio 1 is still over the limit. The goals were never over it: 0.01 to 0.31 at ratio 1 and 0.11 to 0.40 at ratio 2 in the five measurements before the final code.
+
+The first method ran the two scenes one after the other, as the plan describes. It could not answer: the medians of `together` alone jumped between 4 and 12 ms from run to run.
+
+### The four numbers for Phase 11: only the medians can be used
+
+600 frames of `together`, with the one pixel that is read back, as in Phase 9. Six runs with the final code, sorted by load:
+
+| Load, mean | Ratio 1, median / 99th percentile | Ratio 2, median / 99th percentile | The reading alone, 99th percentile, ratio 1 / 2 |
+|---|---|---|---|
+| **27 %** | **3.98 / 11.29** | **4.42 / 11.62** | 9.89 / 10.00 |
+| 31 % | 5.33 / 16.28 | 5.40 / 16.40 | 14.64 / 3.41 |
+| 32 % | 4.55 / 14.98 | 5.70 / 16.44 | 12.55 / 16.80 |
+| 49 % | 6.77 / 21.46 | 9.38 / 18.46 | 18.18 / 16.85 |
+| 55 % | 8.45 / 21.76 | 9.51 / 20.76 | 12.65 / 12.44 |
+| 60 % | 7.53 / 14.50 | 9.48 / 16.72 | 8.33 / 11.31 |
+
+On a quiet computer Phase 9 had 3.82 / 6.37 and 5.09 / 8.04. The medians of the first row are close to that. **The 99th percentiles say nothing about the game here:** reading one pixel without drawing anything already took 3 to 18 ms at that share, and 3.3 in Phase 9. So whether a frame stays under 6.9 ms is not answered. Phase 11 should run `--bench together` again on a quiet computer before it changes anything. The pairs above do not have this problem, because both scenes meet the same load.

@@ -278,6 +278,8 @@ const SCENES = {
   // Four lamps of the lap that follow one another: chevrons 401 and 402, rollover 402 and the
   // spinner's goal. In the lap at most two of them are at full light, so this is an upper bound.
   "together-sweep": togetherWith([4, 5, 2, GOAL.spinner]),
+  // To see that the comparison finds a cost when there is one: all 14 lamps that are dark in it.
+  "together-every-lamp": togetherWith(EVERY_LAMP),
 };
 
 const layers = {
@@ -374,9 +376,16 @@ async function bench(name, scene) {
   return lines;
 }
 
+/** A scene by its name. `together+4+5` is `together` with the lamps 4 and 5 lit besides. */
+function sceneOf(name) {
+  const [first, ...more] = name.split("+");
+  return more.length > 0 ? togetherWith(more.map(Number)) : SCENES[first];
+}
+
 const PAIRS = 10;
-/** Frames of one run of a pair. */
-const PAIR_FRAMES = 240;
+/** One run of a pair is timed for BLOCKS x BLOCK_FRAMES frames. */
+const BLOCKS = 16;
+const BLOCK_FRAMES = 10;
 const middle = (values) => {
   const sorted = values.toSorted((a, b) => a - b);
   const half = sorted.length >> 1;
@@ -384,27 +393,40 @@ const middle = (values) => {
 };
 
 /**
- * What the second scene costs more than the first (10 D-38): PAIRS pairs of runs, one after the
- * other in this one browser, and the median of the differences between their medians. Every other
- * pair begins with the second scene, so that a computer that gets slower meets both the same.
+ * What the second scene costs more than the first (10 D-38): PAIRS pairs of runs in this one
+ * browser, and the median of the differences between their medians. The two runs of a pair take
+ * turns, a block of frames each. One after the other they met a different computer whenever
+ * another program woke up, and the median of ten differences then moved by 0.6 ms from one
+ * measurement to the next (10-12), which is more than the limit.
  */
 async function comparePairs(names) {
   const lines = [drawnBy()];
   const list = (values) => values.map((v) => v.toFixed(2)).join(" ");
   for (const dpr of [1, 2]) {
-    const stages = [];
-    for (const name of names) stages.push(await stage(SCENES[name], ...WIDE, dpr, TIMED));
+    const works = [];
+    for (const name of names) {
+      const { ctx, draw } = await stage(sceneOf(name), ...WIDE, dpr, TIMED);
+      works.push(() => (draw(), ctx.getImageData(0, 0, 1, 1)));
+    }
+    for (const work of works) await time(work, 1);
     const medians = [[], []];
     for (let pair = 0; pair < PAIRS; pair++) {
-      for (const which of pair % 2 ? [1, 0] : [0, 1]) {
-        const { ctx, draw } = stages[which];
-        const at = await time(() => (draw(), ctx.getImageData(0, 0, 1, 1)), PAIR_FRAMES);
-        medians[which].push(at(0.5));
+      const took = [[], []];
+      for (let block = 0; block < BLOCKS; block++) {
+        for (const which of [0, 1]) {
+          for (let i = 0; i < BLOCK_FRAMES; i++) {
+            const start = performance.now();
+            works[which]();
+            took[which].push(performance.now() - start);
+            await new Promise((done) => setTimeout(done));
+          }
+        }
       }
+      for (const which of [0, 1]) medians[which].push(middle(took[which]));
     }
     const differences = medians[1].map((median, pair) => median - medians[0][pair]);
     lines.push(
-      `pixel ratio ${dpr}, medians of ${PAIR_FRAMES} frames in ms`,
+      `pixel ratio ${dpr}, medians of ${BLOCKS * BLOCK_FRAMES} frames in ms`,
       `  ${names[0]}: ${list(medians[0])}`,
       `  ${names[1]}: ${list(medians[1])}`,
       `  differences: ${list(differences)}`,
@@ -426,7 +448,7 @@ if (timed) {
   try {
     const wanted = pairs.length > 0 ? pairs : [timed];
     if (pairs.length === 1 || pairs.length > 2) throw new Error("--pairs takes two scenes");
-    if (!wanted.every((name) => SCENES[name])) throw new Error("there is no such scene");
+    if (!wanted.every(sceneOf)) throw new Error("there is no such scene");
     lines.push(
       ...(pairs.length > 0 ? await comparePairs(pairs) : await bench(timed, SCENES[timed])),
     );

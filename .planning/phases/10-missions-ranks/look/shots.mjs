@@ -19,10 +19,10 @@
 // With --bench it takes no picture but the time: the scene is drawn 600 times for a
 // window of 1440 x 900 at pixel ratio 1 and 2, each time to the end, and one line per pixel
 // ratio gives the median and the 99th percentile in ms. With --pairs it compares two scenes in
-// one browser: ten pairs of runs of 240 frames each, the second scene first in every other pair.
-// It gives the median of each run, the ten differences (second scene less first) and their
-// median. Other programs that use the graphics card, another browser above all, can double the
-// times: run it alone.
+// one browser: ten pairs of runs of 160 frames each, the two runs of a pair in turns. It gives
+// the median of each run, the ten differences (second scene less first) and their median.
+// `together+4+5` is `together` with the lamps 4 and 5 lit besides. Other programs that use the
+// graphics card, another browser above all, can double the times: run it alone.
 //
 // Exits 1 when a scene threw or a picture is missing or empty. Both servers listen on
 // 127.0.0.1 only. Chrome and the servers are stopped and the folder is deleted at the end.
