@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 import indexHtml from "../../index.html?raw";
+import { BONUS_MAX_ROWS } from "../game/bonus";
 import {
   BANK_CLEAR_POINTS,
   ORBIT_POINTS,
@@ -168,6 +169,70 @@ describe("index.html narrow-viewport HUD bar (06.4; GAME-01)", () => {
 
   it("has no width-based media query (the layout switch is measured)", () => {
     expect(style).not.toMatch(/@media[^{]*width/);
+  });
+});
+
+/**
+ * The bonus panel (10-04, 10 D-26 to D-28): a slot for every row a tally can have, the rank
+ * row under them, and TOTAL on a line of its own.
+ */
+describe("index.html bonus panel (10-04; BONUS-01)", () => {
+  /** The markup of the panel, each tag on one line. */
+  const panel = indexHtml
+    .slice(indexHtml.indexOf('<div id="hud-bonus" '), indexHtml.indexOf('<div id="hud-diag"'))
+    .replace(/\s+/g, " ")
+    .replace(/ >/g, ">");
+
+  it("has a hidden slot with label and value for each row, then the rank row, then TOTAL", () => {
+    expect([...panel.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "hud-bonus",
+      ...Array.from({ length: BONUS_MAX_ROWS }, (_, i) => [
+        `hud-bonus-row-${i}`,
+        `hud-bonus-label-${i}`,
+        `hud-bonus-value-${i}`,
+      ]).flat(),
+      "hud-bonus-rank-row",
+      "hud-bonus-rank",
+      "hud-bonus-multiplier",
+      "hud-bonus-total-row",
+      "hud-bonus-total",
+    ]);
+    const slots = panel.match(/<div id="hud-bonus-(?:row-\d|rank-row)"[^>]*>/g) ?? [];
+    expect(slots).toHaveLength(BONUS_MAX_ROWS + 1);
+    for (const slot of slots) expect(slot).toMatch(/ hidden data-revealed="false">$/);
+  });
+
+  it("stays silent: the panel is aria-hidden and has no live region", () => {
+    expect(panel).toMatch(/^<div id="hud-bonus"[^>]* aria-hidden="true">/);
+    expect(panel).not.toMatch(/aria-live|role=/);
+  });
+
+  it("keeps the hidden rule for every line of the panel that sets a display", () => {
+    expect(style).toMatch(
+      /\.hud-bonus\[hidden\],\s*\.hud-bonus-row\[hidden\]\s*\{\s*display:\s*none/,
+    );
+    const lines = panel.match(/<div id="hud-bonus-[^>]*>/g) ?? [];
+    expect(lines).toHaveLength(BONUS_MAX_ROWS + 2);
+    for (const line of lines) expect(line).toMatch(/class="hud-bonus-row[ "]/);
+  });
+
+  it("sets the rank row in bold lantern white, a color of its own", () => {
+    expect(style).toMatch(/:root\s*\{[^}]*--goal:\s*#fff1d6;/);
+    const rank = /^\s*\.hud-bonus-rank-row\s*\{([^}]*)\}/m.exec(style)?.[1];
+    expect(rank).toMatch(/font-weight:\s*700;/);
+    expect(rank).toMatch(/color:\s*var\(--goal\);/);
+    expect(panel).toMatch(/id="hud-bonus-rank-row" class="hud-bonus-row hud-bonus-rank-row"/);
+  });
+
+  it("gives TOTAL a flex line of its own, outside the columns of the rows", () => {
+    const total = /^\s*\.hud-bonus-total\s*\{([^}]*)\}/m.exec(style)?.[1];
+    expect(total).toMatch(/display:\s*flex;/);
+    expect(total).toMatch(/justify-content:\s*space-between;/);
+    expect(total).toMatch(/[\s;{]gap:\s*12px;/);
+    // Same weight as .hud-bonus-row, which sets a grid, so it has to come after it.
+    expect(style.search(/^\s*\.hud-bonus-total\s*\{/m)).toBeGreaterThan(
+      style.search(/^\s*\.hud-bonus-row\s*\{/m),
+    );
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import type { FlipperController, FlipperPhase } from "../control/flipper-controller";
 import type { PlungerController } from "../control/plunger-controller";
-import { bonusDurationSteps } from "../game/bonus";
+import { BONUS_MAX_ROWS, bonusDurationSteps } from "../game/bonus";
 import type { GameSession, GameSessionOptions } from "../game/game-session";
 import type { Missions } from "../game/missions";
 import type { ReactiveElements, RuleHooks } from "../game/reactive-elements";
@@ -34,7 +34,7 @@ import {
   RESERVED_SPACE,
   SAUCER_RADIUS_M,
 } from "../table/spec";
-import { formatScore, HudView, NEW_BEST_STATUS_STEPS, type TextSink } from "../ui/hud";
+import { BonusView, formatScore, HudView, NEW_BEST_STATUS_STEPS, type TextSink } from "../ui/hud";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
 // this file alone gets 30 s (05-REVIEW IN-07; the fast suites keep the default).
@@ -773,6 +773,30 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
     g.world.holdBall(id, x, y);
   }
 
+  /** Show the tally of `g` in a panel from now on. Returns what it says. */
+  function watchPanel(g: Game) {
+    const attrs = { setAttribute: () => {}, removeAttribute: () => {} };
+    const labels = Array.from({ length: BONUS_MAX_ROWS }, () => new CountingSink());
+    const [name, multiplier, total, value] = [0, 1, 2, 3].map(() => new CountingSink());
+    if (!name || !multiplier || !total || !value) throw new Error("no sinks");
+    const view = new BonusView(
+      attrs,
+      labels.map(() => attrs),
+      labels,
+      labels.map(() => value),
+      attrs,
+      total,
+      { row: attrs, name, multiplier },
+    );
+    view.update(g.session);
+    g.onFrame = () => view.update(g.session);
+    return () => ({
+      rows: labels.map((label) => label.textContent ?? ""),
+      rank: `${name.textContent} ${multiplier.textContent}`,
+      total: total.textContent,
+    });
+  }
+
   /** Two of the three drop targets, each hit on its face. */
   const hitTarget = (index: 0 | 1): CollisionEvent =>
     contact("target", 720 + index, { x: 0.07, y: [2.28, 2.51][index] ?? NaN });
@@ -827,9 +851,16 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
       expect(tally).toMatchObject({ rows: 1, places: 2, multiplier: 2, total: 4000 });
       expect([tally.kinds[0], tally.counts[0], tally.values[0]]).toEqual(["targets", 2, 2000]);
       const before = g.session.getScore();
+      const panel = watchPanel(g);
       if (press) g.input.handleKeyDown(KEY_Z);
       expect(finishTally(g)).toBe(lasts);
       expect(g.session.getScore()).toBe(before + 4000);
+      // What the player reads is what the player gets.
+      expect(panel()).toEqual({
+        rows: ["TARGETS × 2", "", "", "", "", ""],
+        rank: "WICKHAND × 2",
+        total: formatScore(g.session.getScore() - before),
+      });
       expect(g.session.getBall()).toBe(2);
       // Once only. The next thing that pays is the cup, into which ball 2 falls.
       for (let i = 0; !g.session.isBallHeld(); i++) {

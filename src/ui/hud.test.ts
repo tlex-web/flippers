@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { BonusCounters, BonusTally } from "../game/bonus";
+import { BONUS_MAX_ROWS, bonusDurationSteps, BonusCounters, BonusTally } from "../game/bonus";
 import type { GameState } from "../game/game-session";
 import { MISSIONS, NO_MISSION } from "../game/missions";
 import { MAX_RANK } from "../game/ranks";
@@ -782,48 +782,67 @@ class FakeBonusSource implements BonusSource {
   getBonusElapsed(): number {
     return this.elapsed;
   }
-  /** Enter the bonus state with these counters (elapsed 0). */
-  enter(rollovers: number, inlanes: number, banks: number): void {
-    const c = new BonusCounters();
-    c.rollovers = rollovers;
-    c.inlanes = inlanes;
-    c.banks = banks;
-    this.tally.snapshot(c);
+  /** Enter the bonus state with these counts, in the order of the rows (elapsed 0). */
+  enter(...counts: number[]): void {
+    this.enterAt(1, ...counts);
+  }
+  /** The same at rank `rank`. */
+  enterAt(rank: number, ...counts: number[]): void {
+    const c = new BonusCounters(true);
+    const kinds = ["rollovers", "inlanes", "banks", "targets", "spins", "orbits"] as const;
+    kinds.forEach((kind, i) => (c[kind] = counts[i] ?? 0));
+    this.tally.snapshot(c, rank);
     this.state = "bonus";
     this.elapsed = 0;
   }
 }
 
-/** A bonus view over fake sinks: the overlay, 3 rows (label, value) and TOTAL. */
-function makeBonusView(): {
+/** A bonus view over fake sinks: the overlay, `slots` rows (label, value), rank row and TOTAL. */
+function makeBonusView(slots = BONUS_MAX_ROWS): {
   view: BonusView;
   overlay: FakeAttrSink;
   rows: FakeAttrSink[];
   labels: CountingSink[];
   values: CountingSink[];
+  rankRow: FakeAttrSink;
+  rank: CountingSink;
+  multiplier: CountingSink;
   totalRow: FakeAttrSink;
   total: CountingSink;
   writes: () => number;
 } {
   const overlay = new FakeAttrSink();
-  const rows = [new FakeAttrSink(), new FakeAttrSink(), new FakeAttrSink()];
-  const labels = [new CountingSink(), new CountingSink(), new CountingSink()];
-  const values = [new CountingSink(), new CountingSink(), new CountingSink()];
+  const rows = Array.from({ length: slots }, () => new FakeAttrSink());
+  const labels = rows.map(() => new CountingSink());
+  const values = rows.map(() => new CountingSink());
+  const rankRow = new FakeAttrSink();
+  const rank = new CountingSink();
+  const multiplier = new CountingSink();
   const totalRow = new FakeAttrSink();
   const total = new CountingSink();
   const writes = (): number =>
     overlay.calls +
     totalRow.calls +
     total.writes +
+    rankRow.calls +
+    rank.writes +
+    multiplier.writes +
     rows.reduce((n, r) => n + r.calls, 0) +
     labels.reduce((n, s) => n + s.writes, 0) +
     values.reduce((n, s) => n + s.writes, 0);
   return {
-    view: new BonusView(overlay, rows, labels, values, totalRow, total),
+    view: new BonusView(overlay, rows, labels, values, totalRow, total, {
+      row: rankRow,
+      name: rank,
+      multiplier,
+    }),
     overlay,
     rows,
     labels,
     values,
+    rankRow,
+    rank,
+    multiplier,
     totalRow,
     total,
     writes,
@@ -856,16 +875,16 @@ describe("BonusView overlay (plan 06-06 Task 1, 06-UI-SPEC bonus overlay, D-12)"
     expect(overlay.hidden).toBe(true);
   });
 
-  it("rows ROLLOVERS 3 and BANKS 1 get labels, the third row is hidden, and at elapsed 0 only row 0 is revealed", () => {
+  it("rows ROLLOVERS 3 and LANE SETS 1 get labels, the other rows are hidden, and at elapsed 0 only row 0 is revealed", () => {
     const { view, rows, labels, totalRow } = makeBonusView();
     const src = new FakeBonusSource();
     src.enter(3, 0, 1);
     view.update(src);
     expect(labels[0]?.textContent).toBe("ROLLOVERS × 3");
-    expect(labels[1]?.textContent).toBe("BANKS × 1");
+    expect(labels[1]?.textContent).toBe("LANE SETS × 1");
     expect(rows[0]?.hidden).toBe(false);
     expect(rows[1]?.hidden).toBe(false);
-    expect(rows[2]?.hidden).toBe(true);
+    expect(rows.slice(2).map((r) => r.hidden)).toEqual([true, true, true, true]);
     expect(rows[0]?.revealed).toBe("true");
     expect(rows[1]?.revealed).toBe("false");
     expect(totalRow.revealed).toBe("false");
@@ -903,13 +922,13 @@ describe("BonusView overlay (plan 06-06 Task 1, 06-UI-SPEC bonus overlay, D-12)"
     expect(values[1]?.textContent).toBe("5,000");
   });
 
-  it("an all-zero tally hides all three item rows and shows TOTAL 0 revealed from elapsed 0", () => {
+  it("an all-zero tally hides every item row and shows TOTAL 0 revealed from elapsed 0", () => {
     const { view, overlay, rows, totalRow, total } = makeBonusView();
     const src = new FakeBonusSource();
     src.enter(0, 0, 0);
     view.update(src);
     expect(overlay.hidden).toBe(false);
-    expect(rows.map((r) => r.hidden)).toEqual([true, true, true]);
+    expect(rows.map((r) => r.hidden)).toEqual(rows.map(() => true));
     expect(totalRow.revealed).toBe("true");
     expect(total.textContent).toBe("0");
   });
@@ -946,6 +965,135 @@ describe("BonusView overlay (plan 06-06 Task 1, 06-UI-SPEC bonus overlay, D-12)"
       view.update(src);
     }
     expect(writes()).toBe(first);
+  });
+});
+
+/** The words of the table in 10-UI-SPEC.md, "Bonus panel", in its order. */
+const ROW_WORDS = ["ROLLOVERS", "INLANES", "LANE SETS", "TARGETS", "SPINS", "ORBITS"];
+
+describe("BonusView: six rows and the rank row (10-04, BONUS-01, 10 D-26 to D-28)", () => {
+  const TALLIES = [1, 2, 3, 4, 5].flatMap((rank) =>
+    [0, 1, 2, 3, 4, 5, 6].map((rows) => ({ rank, rows })),
+  );
+
+  it.each(TALLIES)("UI acceptance 10: rank $rank, $rows rows", ({ rank, rows: n }) => {
+    const {
+      view,
+      rows,
+      labels,
+      values,
+      rankRow,
+      rank: name,
+      multiplier,
+      ...rest
+    } = makeBonusView();
+    const src = new FakeBonusSource();
+    src.enterAt(rank, ...ROW_WORDS.map((_, i) => (i < n ? i + 1 : 0)));
+    const hasRank = rank >= 2 && n > 0;
+    const duration = bonusDurationSteps(src.tally.places, false);
+    expect(duration).toBeLessThanOrEqual(456);
+
+    /** The step on which each line was first seen, from top to bottom. */
+    const seen: Record<string, number> = {};
+    for (src.elapsed = 0; src.elapsed < duration; src.elapsed++) {
+      view.update(src);
+      const lines: [string, FakeAttrSink][] = rows.map((row, i) => [
+        labels[i]?.textContent ?? `slot ${i}`,
+        row,
+      ]);
+      lines.push([`${name.textContent} ${multiplier.textContent}`, rankRow]);
+      lines.push(["TOTAL", rest.totalRow]);
+      for (const [line, row] of lines) {
+        if (row.hidden || row.revealed !== "true") continue;
+        seen[line] ??= src.elapsed;
+      }
+      // Laid out from the first step, so that nothing moves.
+      expect(rows.map((row) => row.hidden)).toEqual(rows.map((_, i) => i >= n));
+      expect(rankRow.hidden).toBe(!hasRank);
+    }
+
+    const expected = ROW_WORDS.slice(0, n).map((word, i): [string, number] => [
+      `${word} × ${i + 1}`,
+      48 * i,
+    ]);
+    const RANKS = ["STOWAWAY", "WICKHAND", "LAMPWRIGHT", "SKYKEEPER", "DAWNWARDEN"];
+    if (hasRank) expected.push([`${RANKS[rank - 1]} × ${rank}`, 48 * n]);
+    expected.push(["TOTAL", 48 * (n + (hasRank ? 1 : 0))]);
+    expect(Object.entries(seen)).toEqual(expected);
+
+    // None is dropped: the values on the panel, times the rank, are the total on it.
+    const parse = (text: string | null): number => Number((text ?? "").replace(/,/g, ""));
+    const sum = values.slice(0, n).reduce((acc, value) => acc + parse(value.textContent), 0);
+    expect(parse(rest.total.textContent)).toBe(sum * rank);
+    expect(parse(rest.total.textContent)).toBe(src.tally.total);
+  });
+
+  it("the rank row counts nothing up: its texts are written once, and shown together", () => {
+    const { view, rankRow, rank, multiplier } = makeBonusView();
+    const src = new FakeBonusSource();
+    src.enterAt(4, 0, 0, 0, 2);
+    for (src.elapsed = 0; src.elapsed < 216; src.elapsed++) {
+      view.update(src);
+      expect([rank.textContent, multiplier.textContent]).toEqual(["SKYKEEPER", "× 4"]);
+      expect(rankRow.revealed).toBe(src.elapsed >= 48 ? "true" : "false");
+    }
+    expect([rank.writes, multiplier.writes]).toEqual([1, 1]);
+  });
+
+  it("a tally without a rank row after one with it hides the row, and the next one starts afresh", () => {
+    const { view, rankRow, rank, totalRow } = makeBonusView();
+    const src = new FakeBonusSource();
+    src.enterAt(2, 1);
+    src.elapsed = 100;
+    view.update(src);
+    expect([rankRow.hidden, rankRow.revealed, totalRow.revealed]).toEqual([false, "true", "true"]);
+    src.enterAt(1, 1);
+    src.elapsed = 48;
+    view.update(src);
+    expect([rankRow.hidden, totalRow.revealed]).toEqual([true, "true"]);
+    src.enterAt(3, 1);
+    view.update(src);
+    expect([rankRow.hidden, rankRow.revealed, totalRow.revealed]).toEqual([
+      false,
+      "false",
+      "false",
+    ]);
+    expect(rank.textContent).toBe("LAMPWRIGHT");
+  });
+
+  it("with reduced motion each value stands at once, and every time is the same", () => {
+    const trace = (reducedMotion: boolean) => {
+      const { view, rows, values, rankRow, totalRow } = makeBonusView();
+      const src = new FakeBonusSource();
+      src.enterAt(5, 1, 2, 3, 4, 5, 6);
+      const steps: string[] = [];
+      for (src.elapsed = 0; src.elapsed < 456; src.elapsed++) {
+        view.update(src, reducedMotion);
+        steps.push([...rows, rankRow, totalRow].map((r) => r.revealed).join());
+        if (!reducedMotion) continue;
+        rows.forEach((row, i) => {
+          const full = formatScore(src.tally.values[i] ?? NaN);
+          expect(values[i]?.textContent).toBe(row.revealed === "true" ? full : "0");
+        });
+      }
+      return steps;
+    };
+    expect(trace(true)).toEqual(trace(false));
+  });
+
+  it("throws when it has fewer slots than a tally can have rows", () => {
+    expect(() => makeBonusView(3)).toThrow("6 rows");
+    expect(() => makeBonusView(5)).toThrow("6 rows");
+    expect(() => makeBonusView(6)).not.toThrow();
+  });
+
+  it("no label says BANKS any more, and the drop bank keeps its word (10 D-28)", () => {
+    const { view, labels } = makeBonusView();
+    const src = new FakeBonusSource();
+    src.enter(1, 1, 1, 1, 1, 1);
+    view.update(src);
+    expect(labels.map((label) => label.textContent)).toEqual(ROW_WORDS.map((w) => `${w} × 1`));
+    expect(statusText("bankCleared", BANK_CLEAR_POINTS)).toBe("BANK CLEARED 12,000");
   });
 });
 

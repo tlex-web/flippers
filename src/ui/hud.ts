@@ -52,7 +52,7 @@
  * testable in Vitest's node environment.
  */
 
-import { rowRevealed, rowShownValue, type BonusRowKind } from "../game/bonus";
+import { BONUS_MAX_ROWS, rowRevealed, rowShownValue, type BonusRowKind } from "../game/bonus";
 import { BALLS_PER_GAME, type GameSession, type GameState } from "../game/game-session";
 import { MISSIONS, type MissionKind, type Missions } from "../game/missions";
 import type { TableTargets } from "../game/table-targets";
@@ -517,11 +517,21 @@ export class HudView {
 /** What the bonus overlay reads. `GameSession` satisfies it. */
 export type BonusSource = Pick<GameSession, "getState" | "getBonusTally" | "getBonusElapsed">;
 
-/** The overlay label word for each row kind (06-UI-SPEC copywriting). */
+/** The rank row of the bonus overlay: its line, the name of the rank and the multiplier. */
+export interface BonusRankRow {
+  readonly row: AttrSink;
+  readonly name: TextSink;
+  readonly multiplier: TextSink;
+}
+
+/**
+ * The overlay label word for each row kind (06-UI-SPEC copywriting). A lane set is all three top
+ * lanes lit: "bank" means the drop targets (10 D-28).
+ */
 const BONUS_ROW_WORD: Readonly<Record<BonusRowKind, string>> = {
   rollovers: "ROLLOVERS",
   inlanes: "INLANES",
-  banks: "BANKS",
+  banks: "LANE SETS",
   targets: "TARGETS",
   spins: "SPINS",
   orbits: "ORBITS",
@@ -529,7 +539,7 @@ const BONUS_ROW_WORD: Readonly<Record<BonusRowKind, string>> = {
 
 /**
  * A bonus row label: `ROLLOVERS × 3` (U+00D7 with a space each side). The form
- * is the same for every n, so n = 1 reads `BANKS × 1` (no plural change).
+ * is the same for every n, so n = 1 reads `LANE SETS × 1` (no plural change).
  */
 export function bonusRowLabel(kind: BonusRowKind, count: number): string {
   return `${BONUS_ROW_WORD[kind]} × ${count}`;
@@ -551,16 +561,20 @@ const ON = 1;
  *   `data-revealed="false"` (CSS `visibility: hidden`), so a partial reveal never
  *   reflows the panel; unused rows carry `hidden`. Row i is revealed at elapsed
  *   48 i and counts linearly from 0 to its value over its 48 steps
- *   (`rowRevealed`, `rowShownValue` from `game/bonus.ts`). TOTAL is revealed
- *   after the last row at full value; its text is written at the full total
- *   from the first step, so the value column is sized before anything shows.
+ *   (`rowRevealed`, `rowShownValue` from `game/bonus.ts`).
+ * - The rank row stands under them when the bonus is multiplied (10 D-26): the name of
+ *   the rank, which is the multiplier, and `× 2` to `× 5`. It takes the next turn of
+ *   48 steps, label and value together, and nothing in it counts up. Else it is `hidden`.
+ * - TOTAL is revealed after the last of these at full value, the one that is credited;
+ *   its text is written from the first step, so the panel is sized before anything shows.
  * - `reducedMotion`: a revealed row shows its final value at once; the reveal
  *   timing is the rule's and does not change.
  *
  * Write-on-change per row (T-6-11): it caches each row's included flag, label
- * inputs, shown integer and revealed flag, plus the overlay visibility and the
- * TOTAL, and touches the DOM (and formats a string) only when one changes.
- * Text-only: it assigns `textContent`, never markup.
+ * inputs, shown integer and revealed flag, plus the overlay visibility, the rank row
+ * and the TOTAL, and touches the DOM (and formats a string) only when one changes.
+ * Text-only: it assigns `textContent`, never markup. The constructor throws with fewer
+ * slots than a tally can have rows, or a row would be missing without a word.
  */
 export class BonusView {
   private readonly overlay: AttrSink;
@@ -569,6 +583,7 @@ export class BonusView {
   private readonly values: readonly TextSink[];
   private readonly totalRow: AttrSink;
   private readonly total: TextSink;
+  private readonly rank: BonusRankRow | null;
 
   /** Overlay visibility last written (UNKNOWN until the first update). */
   private visible = UNKNOWN;
@@ -582,6 +597,9 @@ export class BonusView {
   /** Per row: `data-revealed` as last written. */
   private readonly revealed: number[];
   private totalRevealed = UNKNOWN;
+  /** The multiplier the rank row was last written for: 1 while it is `hidden`. */
+  private multiplier = UNKNOWN;
+  private rankRevealed = UNKNOWN;
   /** The TOTAL integer last written (-1 before any). */
   private totalValue = -1;
 
@@ -592,13 +610,18 @@ export class BonusView {
     values: readonly TextSink[],
     totalRow: AttrSink,
     total: TextSink,
+    rank: BonusRankRow | null = null,
   ) {
+    if (Math.min(rows.length, labels.length, values.length) < BONUS_MAX_ROWS) {
+      throw new Error(`the bonus overlay needs slots for ${BONUS_MAX_ROWS} rows`);
+    }
     this.overlay = overlay;
     this.rows = rows;
     this.labels = labels;
     this.values = values;
     this.totalRow = totalRow;
     this.total = total;
+    this.rank = rank;
     const n = rows.length;
     this.included = new Array<number>(n).fill(UNKNOWN);
     this.labelKind = new Array<BonusRowKind | null>(n).fill(null);
@@ -661,9 +684,13 @@ export class BonusView {
       }
     }
 
-    // TOTAL: revealed after the last item row (at elapsed 48 * rows; at once
-    // for an all-zero tally), always at its full value.
-    const totalOn = rowRevealed(rowCount, elapsed) ? ON : OFF;
+    if (this.rank !== null) {
+      this.updateRank(this.rank, tally.multiplier, rowRevealed(rowCount, elapsed));
+    }
+
+    // TOTAL: revealed after the last row, the rank row included (at once for an
+    // all-zero tally), always at its full value.
+    const totalOn = rowRevealed(tally.places, elapsed) ? ON : OFF;
     if (totalOn !== this.totalRevealed) {
       this.totalRow.setAttribute("data-revealed", totalOn === ON ? "true" : "false");
       this.totalRevealed = totalOn;
@@ -672,6 +699,24 @@ export class BonusView {
       this.total.textContent = formatScore(tally.total);
       this.totalValue = tally.total;
     }
+  }
+
+  /** The rank row: hidden at x 1, else the rank whose number is the multiplier. */
+  private updateRank(rank: BonusRankRow, multiplier: number, isRevealed: boolean): void {
+    if (multiplier !== this.multiplier) {
+      if (multiplier > 1) {
+        rank.name.textContent = RANK_NAMES[multiplier - 1] ?? "";
+        rank.multiplier.textContent = `× ${multiplier}`;
+        rank.row.removeAttribute("hidden");
+      } else {
+        rank.row.setAttribute("hidden", "");
+      }
+      this.multiplier = multiplier;
+    }
+    const on = isRevealed ? ON : OFF;
+    if (multiplier <= 1 || on === this.rankRevealed) return;
+    rank.row.setAttribute("data-revealed", isRevealed ? "true" : "false");
+    this.rankRevealed = on;
   }
 
   /** Write row i's `data-revealed` only when it changed. */

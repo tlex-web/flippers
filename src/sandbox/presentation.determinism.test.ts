@@ -4,7 +4,7 @@ import { CueFeedback, CueQueue, CUE_KINDS, type CueKind } from "../app/cue-queue
 import { AudioEngine } from "../audio/audio-engine";
 import { FakeAudioContext } from "../audio/test/fake-audio-context";
 import { isRestingInZone } from "../control/plunger-controller";
-import { bonusDurationSteps } from "../game/bonus";
+import { BONUS_MAX_ROWS, bonusDurationSteps } from "../game/bonus";
 import type { GameState, SaveKind } from "../game/game-session";
 import {
   composeGame,
@@ -365,13 +365,28 @@ function play(
     ? new HudView(hudScore, hudBall, hudStatus, hudBest, hudBest, hudHint, targets)
     : null;
   const bonusOverlay = new CountingElement();
-  const bonusRows = [new CountingElement(), new CountingElement(), new CountingElement()];
-  const bonusLabels = [new CountingElement(), new CountingElement(), new CountingElement()];
-  const bonusValues = [new CountingElement(), new CountingElement(), new CountingElement()];
+  const slots = (): CountingElement[] =>
+    Array.from({ length: BONUS_MAX_ROWS }, () => new CountingElement());
+  const bonusRows = slots();
+  const bonusLabels = slots();
+  const bonusValues = slots();
+  const bonusRank = {
+    row: new CountingElement(),
+    name: new CountingElement(),
+    multiplier: new CountingElement(),
+  };
   const bonusTotalRow = new CountingElement();
   const bonusTotal = new CountingElement();
   const bonusView = presented
-    ? new BonusView(bonusOverlay, bonusRows, bonusLabels, bonusValues, bonusTotalRow, bonusTotal)
+    ? new BonusView(
+        bonusOverlay,
+        bonusRows,
+        bonusLabels,
+        bonusValues,
+        bonusTotalRow,
+        bonusTotal,
+        bonusRank,
+      )
     : null;
 
   const loop = new FixedStepLoop(world);
@@ -630,7 +645,7 @@ function play(
   }
 
   let bonusWrites = bonusOverlay.attrWrites + bonusTotalRow.attrWrites + bonusTotal.writes;
-  for (const sinks of [bonusRows, bonusLabels, bonusValues]) {
+  for (const sinks of [bonusRows, bonusLabels, bonusValues, Object.values(bonusRank)]) {
     for (const s of sinks) bonusWrites += s.attrWrites + s.writes;
   }
 

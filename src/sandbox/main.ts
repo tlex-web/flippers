@@ -93,6 +93,7 @@ import { PlanckWorld } from "../physics/planck-world";
 import { CueFeedback, CueQueue } from "../app/cue-queue";
 import { AudioEngine } from "../audio/audio-engine";
 import { AudioUnlock } from "../audio/audio-unlock";
+import { BONUS_MAX_ROWS } from "../game/bonus";
 import { HighScore, type StorageLike } from "../game/high-score";
 import { BestRank } from "../game/ranks";
 import { composeGame } from "../harness/compose-game";
@@ -358,27 +359,22 @@ function main(): void {
     { missions, rank: requireTextSink("hud-rank"), mission: requireTextSink("hud-mission") },
   );
   // End-of-ball bonus overlay (06-UI-SPEC, D-12): the tally row by row, shown
-  // only in the bonus state; each row, label, value and TOTAL written only when
-  // it changes. The elements satisfy both the attribute and the text sinks.
+  // only in the bonus state; each row, label, value, the rank row and TOTAL written
+  // only when it changes. The elements satisfy both the attribute and the text sinks.
+  const bonusSlots = (part: "row" | "label" | "value"): HTMLElement[] =>
+    Array.from({ length: BONUS_MAX_ROWS }, (_, i) => requireElement(`hud-bonus-${part}-${i}`));
   const bonusView = new BonusView(
     requireElement("hud-bonus"),
-    [
-      requireElement("hud-bonus-row-0"),
-      requireElement("hud-bonus-row-1"),
-      requireElement("hud-bonus-row-2"),
-    ],
-    [
-      requireElement("hud-bonus-label-0"),
-      requireElement("hud-bonus-label-1"),
-      requireElement("hud-bonus-label-2"),
-    ],
-    [
-      requireElement("hud-bonus-value-0"),
-      requireElement("hud-bonus-value-1"),
-      requireElement("hud-bonus-value-2"),
-    ],
+    bonusSlots("row"),
+    bonusSlots("label"),
+    bonusSlots("value"),
     requireElement("hud-bonus-total-row"),
     requireElement("hud-bonus-total"),
+    {
+      row: requireElement("hud-bonus-rank-row"),
+      name: requireElement("hud-bonus-rank"),
+      multiplier: requireElement("hud-bonus-multiplier"),
+    },
   );
   // Reduced motion (D-18): read once here, updated by one change listener; the
   // frame reads only the boolean (T-6-12). The count-up and the bonus row

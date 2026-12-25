@@ -45,9 +45,9 @@
  *   kickback's grace, `getReserveCount()` up by more than `getSaveCount()`)
  *   pushes the sting too, so the re-served ball never sounds lost (06-REVIEW
  *   WR-01);
- * - `"bonusTick"`: once per increase of `revealedRowCount(rows, elapsed)`
- *   while in a non-forfeit `"bonus"` tally with rows > 0, so one tick per item
- *   row reveal (the first on the drain step, after the drain cue), none per
+ * - `"bonusTick"`: once per increase of `revealedRowCount(places, elapsed)`
+ *   while in `"bonus"`, so one tick per reveal of an item row (the first on the
+ *   drain step, after the drain cue) and one for the rank row (10 D-26), none per
  *   counted step and none for TOTAL (D-25); the count resets outside the bonus
  *   state, so the next ball's tally ticks from row 0 again;
  * - `"gameOver"`: the state became game-over from another state (its drain
@@ -165,7 +165,7 @@ export class PresentationObserver {
   private prevCatches = 0;
   private prevWarns = 0;
   private prevEjects = 0;
-  /** Bonus tally rows revealed at the previous observe (0 outside a tickable tally). */
+  /** Bonus tally rows, the rank row included, revealed at the previous observe (0 outside a tickable tally). */
   private prevRevealed: number;
   /** Per watched flipper (same index as flipperIds), preallocated once. */
   private readonly prevCoilOn: number[];
@@ -367,13 +367,11 @@ export class PresentationObserver {
   }
 
   /**
-   * Item rows of the tally in progress revealed so far: 0 outside `"bonus"`,
-   * for a forfeit and for an all-zero tally (nothing to tick).
+   * Rows of the tally in progress revealed so far, the rank row included: 0 outside
+   * `"bonus"`, and for a forfeit and an all-zero tally, which have none (nothing to tick).
    */
   private revealedRows(state: GameState): number {
     if (state !== "bonus") return 0;
-    const tally = this.session.getBonusTally();
-    if (tally.forfeit || tally.rows <= 0) return 0;
-    return revealedRowCount(tally.rows, this.session.getBonusElapsed());
+    return revealedRowCount(this.session.getBonusTally().places, this.session.getBonusElapsed());
   }
 }

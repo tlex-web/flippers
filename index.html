@@ -26,6 +26,8 @@
         --text-muted: #8892b0;
         --label: #7f8bd6;
         --status: #f72585;
+        /* Lantern white (10-UI-SPEC): the mission and the rank. */
+        --goal: #fff1d6;
         /* WALL (#4cc9f0) at 0.45: the score glow and the bonus TOTAL glow. */
         --accent-glow: rgba(76, 201, 240, 0.45);
         --mono: ui-monospace, Menlo, Consolas, monospace;
@@ -331,10 +333,11 @@
       /* End-of-ball bonus overlay (06-UI-SPEC, D-11, D-12): centered over the
          table while the drained ball's tally runs; the .hud frame. Hidden from
          assistive tech (the status line announces BONUS n once). Rows are
-         subgrids of one two-column grid, so labels and values line up. Every
-         included row is laid out from the first step and only made visible on
-         its reveal, so the panel never resizes during the tally; nowrap and
-         tabular-nums make a long value widen the panel instead of wrapping. */
+         subgrids of one two-column grid, so labels and values line up; TOTAL,
+         with its large number, is a line of its own. Every included row is laid
+         out from the first step and only made visible on its reveal, so the panel
+         never resizes during the tally; nowrap and tabular-nums make a long value
+         widen the panel instead of wrapping. */
       .hud-bonus {
         position: fixed;
         top: 50%;
@@ -384,7 +387,17 @@
         text-align: right;
         font-variant-numeric: tabular-nums;
       }
+      /* The rank and what it multiplies the bonus by (10 D-26). */
+      .hud-bonus-rank-row {
+        font-weight: 700;
+        color: var(--goal);
+      }
+      /* A flex line, or its 32px number would widen the value column of every row. It is a
+         .hud-bonus-row too, so the [hidden] rule above holds for it. */
       .hud-bonus-total {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
         border-top: 1px solid var(--frame);
         padding-top: 8px;
         margin-top: 8px;
@@ -456,6 +469,27 @@
         <div id="hud-bonus-row-2" class="hud-bonus-row" hidden data-revealed="false">
           <span id="hud-bonus-label-2"></span>
           <span id="hud-bonus-value-2" class="hud-bonus-value"></span>
+        </div>
+        <div id="hud-bonus-row-3" class="hud-bonus-row" hidden data-revealed="false">
+          <span id="hud-bonus-label-3"></span>
+          <span id="hud-bonus-value-3" class="hud-bonus-value"></span>
+        </div>
+        <div id="hud-bonus-row-4" class="hud-bonus-row" hidden data-revealed="false">
+          <span id="hud-bonus-label-4"></span>
+          <span id="hud-bonus-value-4" class="hud-bonus-value"></span>
+        </div>
+        <div id="hud-bonus-row-5" class="hud-bonus-row" hidden data-revealed="false">
+          <span id="hud-bonus-label-5"></span>
+          <span id="hud-bonus-value-5" class="hud-bonus-value"></span>
+        </div>
+        <div
+          id="hud-bonus-rank-row"
+          class="hud-bonus-row hud-bonus-rank-row"
+          hidden
+          data-revealed="false"
+        >
+          <span id="hud-bonus-rank"></span>
+          <span id="hud-bonus-multiplier" class="hud-bonus-value"></span>
         </div>
         <div id="hud-bonus-total-row" class="hud-bonus-row hud-bonus-total" data-revealed="false">
           <span>TOTAL</span>

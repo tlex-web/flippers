@@ -107,14 +107,17 @@ class FakeSession implements ObserverSession {
   /**
    * Drain the ball as the session does: the drain counter rises and the state
    * enters "bonus" at elapsed 0 with a tally of these counters (a forfeit when
-   * `forfeit`); the ball number is unchanged.
+   * `forfeit`); the ball number is unchanged. `parts` counts for targets, spins and orbits each.
    */
-  drain(rollovers = 0, inlanes = 0, banks = 0, forfeit = false): void {
-    const c = new BonusCounters();
+  drain(rollovers = 0, inlanes = 0, banks = 0, forfeit = false, parts = 0, rank = 1): void {
+    const c = new BonusCounters(true);
     c.rollovers = rollovers;
     c.inlanes = inlanes;
     c.banks = banks;
-    this.tally.snapshot(c);
+    c.targets = parts;
+    c.spins = parts;
+    c.orbits = parts;
+    this.tally.snapshot(c, rank);
     if (forfeit) this.tally.markForfeit();
     this.drains++;
     this.state = "bonus";
@@ -597,7 +600,25 @@ describe("PresentationObserver: bonus row ticks (06-06, D-25)", () => {
     expect(ticks).toEqual([48, 96]);
   });
 
-  it("an all-zero tally pushes no bonusTick", () => {
+  it("six rows at rank 5 push seven, the rank row's last, and TOTAL pushes none (10 D-26)", () => {
+    const r = rig("playing", 1);
+    r.session.drain(1, 1, 1, false, 1, 5);
+    expect(step(r)).toEqual(["drain", "bonusTick"]);
+    const ticks = [0];
+    for (let e = 1; e <= 456; e++) {
+      r.session.elapsed = e;
+      for (const kind of step(r)) {
+        expect(kind).toBe("bonusTick");
+        ticks.push(e);
+      }
+    }
+    expect(ticks).toEqual([0, 48, 96, 144, 192, 240, 288]);
+  });
+
+  it("an all-zero tally pushes no bonusTick, whatever the rank", () => {
+    const top = rig("playing", 1);
+    top.session.drain(0, 0, 0, false, 0, 5);
+    expect(step(top)).toEqual(["drain"]);
     const r = rig("playing", 1);
     r.session.drain(0, 0, 0);
     expect(step(r)).toEqual(["drain"]);
