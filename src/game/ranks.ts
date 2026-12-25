@@ -41,6 +41,8 @@ export class Ranks {
   private readonly best: BestRankSink;
   /** Lives for a game, and after it until the next start: 0 before the first one. */
   private rank = 0;
+  /** Lives for a game: whether its first jackpot has promoted. */
+  private jackpot = false;
   /** Lives as long as the page. Only goes up. */
   private promotions = 0;
 
@@ -48,9 +50,10 @@ export class Ranks {
     this.best = best;
   }
 
-  /** A new game: Stowaway again. */
+  /** A new game: Stowaway again, and its first jackpot promotes again. */
   reset(): void {
     this.rank = 1;
+    this.jackpot = false;
   }
 
   /** Go up by one rank. Returns whether there was one left; before the first game there is none. */
@@ -60,6 +63,16 @@ export class Ranks {
     this.promotions++;
     this.best.submit(this.rank);
     return true;
+  }
+
+  /**
+   * A jackpot: the first one of a game promotes (D-24). Returns whether it did. Nothing in the
+   * game calls this before Phase 11, which brings the jackpot.
+   */
+  onJackpot(): boolean {
+    if (this.jackpot) return false;
+    this.jackpot = true;
+    return this.promote();
   }
 
   /** The rank of this game, or of the last one: 1 to `MAX_RANK`, 0 before the first game. */
