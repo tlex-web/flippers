@@ -4,6 +4,7 @@
 **Status:** Ready for planning
 **Mode:** `--auto`. Claude picked the recommended option for every question. The user has not confirmed any decision below that does not name an earlier source.
 **Decided by the user:** 2026-12-25, after this file was written, in the words "Keep the key and the session": the high-score key stays (D-41) and so do the play sessions (D-40).
+**Adjusted after research:** 2026-12-25, by Claude, from the measurements in `10-RESEARCH.md`: D-08, D-10, D-11, D-20, D-26, D-29 and D-37. Where the research file quotes an older wording, this file wins.
 
 <domain>
 ## Phase Boundary
@@ -31,12 +32,12 @@ Points, times and counts are starting values in `src/game/tuning.ts`, to be tune
 
 ### What counts
 - **D-07:** Only what scores counts, through the same switch report the score uses: a bumper hit, a paid turn of the spinner, a target that falls, a paid orbit. There is no second definition of a hit. One shot can count several times (three targets are three).
-- **D-08:** Goals are 10 bumper hits, 20 spins, 5 targets and 3 orbits, as MISS-02 has them. The bank stays as it stands when Clear the Shutters starts.
+- **D-08:** Goals start at 10 bumper hits, 20 spins, **2 targets** and 3 orbits. MISS-02 says about 5 targets, but only 1 of 707 measured starts reached 5; 12 to 31% reach 2. The user was told this number on 2026-12-25 and has not answered. The first play session asks about it, and MISS-02 is reworded only after that answer. 20 spins stay, though a player who does not aim finishes them in 8% of starts; 15 is the fallback if the first play session finds them too hard. The bank stays as it stands when Clear the Shutters starts.
 - **D-09:** Research measures how often each mission can be finished by aimed play, before the counts are fixed. There is reason to doubt some of them: of 144 starts per bat, 19 pay the right orbit and 12 the left; 11% of right-bat flips drop a target; and the bot's ball lasts about 12 s against a 40 s timer. A count may be lowered to make a mission possible. Report each change to the user with its number.
 
 ### Timer and endings
-- **D-10:** Each mission has 40 s. The clock starts when the saucer sends the ball off. It stands still while the ball is held, on the plunger, or in the chute after a ball save, and runs again when the ball clears the chute, the same test that starts the ball save.
-- **D-11:** "Held" is read from the ball's role in the ledger, not from the saucer. The lit time of the spinner uses the same signal, which settles that row of the Phase 9 ledger. Phase 11 can then freeze the mission clock with the same input.
+- **D-10:** Each mission has 40 s. The clock starts when the saucer sends the ball off. It stands still while the ball is held, on the plunger, or in the chute after a ball save, and runs again when the ball clears the chute, the same test that starts the ball save. A ball in play that drops back into the open chute keeps its role until it rests, so the clock runs on for about 1.1 s there. That is accepted.
+- **D-11:** "Held" is read from the ball's role in the ledger, not from the saucer. There are two questions to the ledger. "Is a ball held" stops the spinner's lit time, which settles that row of the Phase 9 ledger. "Does the mission clock run" (a ball is in play and none is held) also stops on the plunger and in the chute; the spinner's light runs on there, as Phase 9 decided. Phase 11 can then freeze the mission clock with the same input.
 - **D-12:** One tick per second sounds in the last 5 s. At zero a hidden grace of 2 s follows: the display shows 0, and shots still count and can complete the mission. A catch during the grace ends the old mission as failed and starts the next one.
 - **D-13:** Time-out, a lost ball, a tilt and a ball given up by ball search all end the mission as failed. It costs the progress and nothing else, and the saucer is lit again at once. A ball save, by kickback or re-serve, keeps the mission, its progress and its time. A completion on the same step as the drain counts.
 - **D-14:** Every mission is driven to each ending in a test: completion, time-out, drain, tilt, give-up, game over. The state must be idle afterwards, and a second game must start clean. Each piece of new state names its lifetime: ball, game or stored.
@@ -47,7 +48,7 @@ Points, times and counts are starting values in `src/game/tuning.ts`, to be tune
 - **D-17:** Mission name, count and time left get a row of their own with a fixed height, never the status line. In play the row is never empty: without a mission it reads `SHOOT THE SAUCER`. Time is shown in whole seconds, rounded up.
 - **D-18:** The status line and screen readers get only the start, completion, rank-up and failure of a mission, never the count or the clock. Texts stay within 23 characters. `MISSION DONE 125,000` fits, `MISSION COMPLETE 125,000` does not.
 - **D-19:** The rank is always visible during play. After a game the HUD shows the rank reached and the best rank. Before the first game it shows the best rank, if there is one above Stowaway.
-- **D-20:** The new lines must not widen the side panel, because its width decides between side and bar layout. The bar grows by one row at most and keeps its height in every state. Nothing clips or covers the table at 320, 345 and 375 px, tested with the longest mission, rank `DAWNWARDEN`, an 8-digit score and `MUTED` showing.
+- **D-20:** The new lines must not widen the side panel, because its width decides between side and bar layout. They make it higher (about 382 px), so the choice of layout looks at the height as well. The bar grows by one row at most and keeps its height in every state. Nothing clips or covers the table at 320, 345 and 375 px, tested with the longest mission, rank `DAWNWARDEN`, an 8-digit score and `MUTED` showing.
 
 ### Payoff, points and ranks
 - **D-21:** A mission pays 50,000 plus 25,000 for each different mission already completed in this game, so 50,000 to 125,000. A repeat pays 50,000.
@@ -57,12 +58,12 @@ Points, times and counts are starting values in `src/game/tuning.ts`, to be tune
 - **D-25:** The best rank gets its own key, `flippers.bestrank.v1`, read and written with the same guards as the high score. Anything but a known rank counts as none. It is saved at the promotion and not at game over, so closing the tab does not lose it. — **Reversibility:** costly — renaming the key or its format later drops every saved rank unless code reads the old one.
 
 ### End-of-ball bonus
-- **D-26:** The total is multiplied by the rank at the drain, 1x to 5x. The multiplier has its own row above TOTAL from 2x on, so a tally at Stowaway looks and lasts as it does today. A tilt still forfeits everything.
+- **D-26:** The total is multiplied by the rank at the drain, 1x to 5x. The multiplier has its own row above TOTAL from 2x on, so there is no multiplier row at Stowaway. A tally there still gets longer when the ball earned one of the rows of D-27: at most 456 steps with every row and the multiplier, against 264 today. A bat press skips it as before. A tilt still forfeits everything.
 - **D-27:** Targets, spins and orbits join the bonus as rows of their own, shown only when the ball had any: 1,000 per target, 100 per spin, 2,000 per orbit.
 - **D-28:** The row `BANKS` means the three top lanes and is renamed, because the table now has a drop bank. The UI contract picks the word.
 
 ### Inherited look findings
-- **D-29:** Bar layout: 06.4 IN-01 (score and Mute overflow below about 345 px), the bar hint at 320 and 345 px, and 06.4 WR-01 (the boot-call test that proves nothing) are settled with the new HUD rows.
+- **D-29:** Bar layout: 06.4 IN-01 (score and Mute overflow below about 345 px, and after a game with an 8-digit score at 345 and 375 px too, because the high score shares Mute's column), the bar hint at 320 and 345 px (measured: it fits, so only a test is needed), and 06.4 WR-01 (the boot-call test that proves nothing) are settled with the new HUD rows.
 - **D-30:** UI-06: a short landscape window gets a narrow HUD column beside the table, not a bar above it, so the table can use the full height.
 - **D-31:** UI-07: the FPS readout shows only with `?debug=1`.
 - **D-32:** UI-08: the ring of a saucer catch runs from 0.18 to 0.36 m in a lighter blue, with the distance to the raised bats checked again. UI-09: with reduced motion, a lit spinner that turns gets an outline just outside its teal one.
@@ -72,7 +73,7 @@ Points, times and counts are starting values in `src/game/tuning.ts`, to be tune
 - **D-34:** The rules of this phase, the new bonus rows and the longer hold included, sit behind one switch in `composeGame()`, like `targetRules`. With it off, both closed sets of recordings stay bit-identical. No recording, stored table or approved value is written over. — **Reversibility:** costly — Phases 11 and 12 prove their changes the same way.
 - **D-35:** Inserts are lamps, not table elements, so `TABLE_SPEC` does not change here. The task of giving the set `v1.1-targets` its own element list goes on to Phase 11, as the Phase 9 ledger allows. If a plan does add an element, that task comes first.
 - **D-36:** After the user's approval a new set is recorded once: a whole game with a mission completed, one failed, a rank-up and a multiplied bonus. Phases 11 and 12 need it to show that a one-ball game has not changed.
-- **D-37:** Scripted players check the points: one that does nothing, one that repeats a single shot and one that aims at the lit shot. The aiming one must score clearly best, and the idle one must hardly ever complete a mission.
+- **D-37:** Scripted players check the points: one that does nothing, one that repeats a single shot and one that aims at the lit shot. The aiming one must score clearly more per game than the idle one and the one that only shoots bumpers, and the idle one must hardly ever complete a mission. A player who only shoots the saucer scores more per game (606,000 against 367,000), because the ball comes back under control and lasts longer; it does so today as well. Against that player the check compares points per minute in play, where the two are about equal. The rules do not change for it in this phase. Name it to the user at the first play session, and look at it again in Phase 11, when the jackpot comes to the saucer.
 - **D-38:** Frame cost is measured again with all inserts blinking. At pixel ratio 2 it is already over the 144 Hz limit (8.04 ms against 6.9 ms), and Phase 11 owns that. This phase must not add noticeably to it.
 
 ### Process
