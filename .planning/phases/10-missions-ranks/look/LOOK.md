@@ -29,9 +29,11 @@ Names are `<before|after>-<id>-<what>-<width>x<height>.png`.
 | UI-08 | `ui-08-3-steps`, `ui-08-8-steps`, `ui-08-14-steps` at 1440x900 and 345x700 | After 3 and 8 steps the ring lies on the cup's own blue ring and cannot be told from it | A light blue ring outside the cup's ring, at a distance that grows. After 14 steps it is faint, because it fades |
 | UI-09 | `ui-09-rest`, `ui-09-turning`, `ui-09-lit-rest`, `ui-09-lit-turning` at 1440x900 and 345x700, with reduced motion | `lit-rest` and `lit-turning` are the same picture, byte for byte | The turning one has a copper line around the teal one. The other three are unchanged, byte for byte |
 | Bar becomes column | `window-900x700-mission` | A bar over the whole width | A column at the left, and a larger table |
+| Bonus panel (`edb6c3c`), added in 10-14 | `bonus-six-rows` at 900x700 and 320x568 | 35 px left of the table's middle, and 4 px over the bar in the smallest window | In the middle of the table, and 8 px below the bar |
 
 Notes on the pairs:
 
+- The bonus panel is not one of the six changes of D-29 to D-32. Its "before" is not `823fa0b`, which has no tally with six rows, but `50780cb`, the commit before the panel was moved. The user never played that state. Made with `hud-widths.mjs --ref 50780cb --tag after --shots <folder outside the repo>` and copied under the name `before-`.
 - Window, moment and texts are the same in both pictures of a pair. The old page has no place for rank, best rank and mission, so there they are missing, not left out.
 - The page is the real one, but its texts are written by the tool and no game runs. So the table behind the HUD shows the lap of the attract mode, not the blinking goal of the mission.
 - The high score glows after a new best. That glow pulses for 2 s by the browser's clock, so `in-01` can differ a little from one run to the next. All other pictures came out the same byte for byte in two runs.
@@ -65,6 +67,7 @@ By hand in the code of the day, not by reverting a commit: later plans may have 
 | UI-07 | `index.html`, `#hud-diag`; `src/sandbox/main.ts`, the debug branch | No `hidden` in the markup, so it shows on every page with a side panel | `hidden` in the markup, and `?debug=1` removes it | `apply-view.test.ts`, "UI acceptance 24: ..." |
 | UI-08 | `src/render/effects.ts`, `SAUCER_CATCH_RING_M`; `src/render/table-renderer.ts`, `drawParticles`; `src/render/palette.ts`, `SAUCER_WAVE` | `1.3 * BALL_RADIUS_M`, drawn in `SAUCER_LIT` `#1f6bff` | `1.8 * BALL_RADIUS_M`, drawn in `SAUCER_WAVE` `#8fb8ff` | `particles.test.ts`, "a catch in the saucer leaves one ring ..."; `table-renderer.test.ts`, "the ring of a catch grows from 0.18 to 0.36 m ..."; `save-post.test.ts`, "the ring of a catch"; `palette.test.ts` |
 | UI-09 | `src/render/table-renderer.ts`, `drawSpinner`, `tracePlate` and `PLATE_TURNING_GROW_M` | `edge = spinning * (1 - lit)`, both outlines on one path | `edge = spinning`, and the copper path is `0.02 * lit` m larger on every side | `table-renderer.test.ts`, "10 D-32: with reduced motion a lit plate that spins ..." |
+| Bonus panel | `index.html`, the rules `#sandbox[data-hud="bar"] .hud-bonus` and `#sandbox[data-hud="column"] .hud-bonus`; `src/sandbox/main.ts`, `applyView`, the three `setProperty` calls | No rule for the bar, and `left: min(0px, 100% - 288px - 16px)` in the column (`git show 50780cb:index.html`) | Moved clear of the bar, and centered on the table by `--table-width`, `--table-height` and `--bar-height` | `hud-layout.test.ts`, "moves down in a low window with a bar ..." and "is centered on the table in the column layout ..."; `apply-view.test.ts`, "tells the CSS of the bonus panel ..."; `hud-widths.mjs` |
 
 ## What a frame costs (UI contract, acceptance 26)
 
