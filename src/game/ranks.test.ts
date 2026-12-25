@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { HISCORE_KEY, type StorageLike } from "./high-score";
-import { Missions } from "./missions";
+import { MISSIONS, Missions } from "./missions";
 import { BestRank, BESTRANK_KEY, MAX_RANK, parseBestRank, Ranks, type BestRankSink } from "./ranks";
 
 /**
@@ -262,10 +262,12 @@ describe("BestRank: a storage that fails never stops the game (10 D-25, T-10-04)
   function playTo3(best: BestRankSink): Missions {
     const missions = new Missions({ award: () => {} }, new Ranks(best));
     missions.onGameStart();
-    missions.onSwitch("saucer");
-    for (let i = 0; i < 10; i++) missions.onSwitch("bumper");
-    missions.onSwitch("saucer");
-    for (let i = 0; i < 20; i++) missions.onSwitch("spinner");
+    for (let done = 0; done < 2; done++) {
+      missions.onSwitch("saucer");
+      const mission = MISSIONS[missions.getMission()];
+      if (!mission) throw new Error("no mission started");
+      for (let i = 0; i < mission.goal; i++) missions.onSwitch(mission.counts);
+    }
     return missions;
   }
 
