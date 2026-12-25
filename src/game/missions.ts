@@ -1,7 +1,8 @@
 /**
- * Missions: what the player is asked to shoot (plan 10-02, MISS-01, MISS-02, MISS-05).
+ * Missions: what the player is asked to shoot (plans 10-02 and 10-03, MISS-01, MISS-02,
+ * MISS-04, MISS-05).
  *
- * A pure module: no world, no clock, no random source. `composeGame` attaches it to the
+ * A pure module: no world, no wall clock, no random source. `composeGame` attaches it to the
  * session behind the table's targets, so it hears the same scored switches as the score
  * (D-07), and calls `tick()` once per fixed step.
  *
@@ -9,30 +10,47 @@
  *   is decided in `saucerUse()` alone (D-01).
  * - The running mission counts one kind of switch up to its goal (`MISSIONS`). The hit that
  *   reaches the goal completes it in the same call: points through the gate, then the
- *   promotion. A drain of the same step is worked through later, in `session.service()`, so
- *   such a completion still counts (D-13).
- * - A lost ball and a tilt fail the running mission: its progress is gone and nothing else.
+ *   promotion.
+ * - A mission has `MISSION_CLOCK_STEPS`. The clock counts only the steps on which the session
+ *   says that it runs, so it stands while the ball is held, on the plunger, or in the chute at
+ *   a launch or after a ball save (D-10). A hidden grace of `MISSION_GRACE_STEPS` follows, in
+ *   which hits still count and the display shows 0. Then the time is out (D-12).
+ * - A catch in the grace fails the old mission, which is no time-out, and starts the next one.
+ *   A catch before that is a plain one (D-06).
+ * - A time-out, a lost ball and a tilt fail the running mission: its progress is gone and
+ *   nothing else. All of them go through `fail()`, which does nothing without a running
+ *   mission, so that each mission ends once. A ball given up by the ball search needs no rule:
+ *   the search runs only after a tilt, which has ended the mission already.
  *   A failed mission goes to the back of the queue, a completed one leaves it. When all four
  *   are done, the queue is full again in the first order, so there is always a goal (D-03,
  *   D-04). A ball save changes nothing.
  * - The first completion of a mission in a game promotes and pays more for each other one done
  *   before it. A repeat pays `MISSION_POINTS` and promotes nobody (D-21, D-24).
  *
+ * Order of a step: nudge and tilt, `session.tick()`, `tick()` here, the contacts, the targets,
+ * the drain. So a time-out comes before the hits of its step, and a hit on the last counted
+ * step still counts. A completion comes before the drain of its step and counts (D-13). After a
+ * tilt nothing completes, also on the step of the tilt.
+ *
  * Counters only go up, over a new game too, so that a reader can keep the last value and
- * compare. Ages count step ends: 0 at the end of the event's own step. `tick()` comes at the
- * top of a step, before its hits.
+ * compare. Ages count step ends: 0 at the end of the event's own step, and they go on while the
+ * clock stands. Those of a start and a time-out end with the ball. That of a completion goes on
+ * into the tally and the next ball. A tilt and game over end all three.
  *
  * Each field names how long it lives (D-14): ball, game or page. Allocation-free after
  * construction.
  */
 
+import { FIXED_DT } from "../physics/constants";
 import type { SessionTargets } from "./game-session";
 import type { Ranks } from "./ranks";
 import type { RulesGate, SwitchKind } from "./reactive-elements";
 import {
   MISSION_CABLE_ORBITS,
+  MISSION_CLOCK_STEPS,
   MISSION_COILS_HITS,
   MISSION_DYNAMO_SPINS,
+  MISSION_GRACE_STEPS,
   MISSION_POINTS,
   MISSION_SHUTTERS_TARGETS,
   MISSION_STEP_POINTS,
@@ -62,6 +80,9 @@ export const MISSIONS: readonly Mission[] = [
 /** The number that stands for no mission. */
 export const NO_MISSION = -1;
 
+/** Fixed steps in a second, a whole number. */
+const STEPS_PER_SECOND = Math.round(1 / FIXED_DT);
+
 /** What a catch in the saucer is used for. */
 export type SaucerUse = "lock" | "mission" | "plain";
 
@@ -82,6 +103,8 @@ export class Missions implements SessionTargets {
   private running = false;
   /** Lives for a ball: how many of the running mission's switches were hit. */
   private progress = 0;
+  /** Lives for a ball: counted steps until the time is out, the grace included. 0 without one. */
+  private countdown = 0;
 
   /**
    * Lives for a game: the numbers of the missions still to do, the next one first. The first
@@ -101,57 +124,73 @@ export class Missions implements SessionTargets {
   private lastAward = 0;
   /** Lives for a game: whether the latest completion promoted. */
   private promoted = false;
-  /** Lives for a game: step ends since the latest start, -1 before any. */
+  /** Lives for a ball: step ends since the latest start, or -1. */
   private startAge = -1;
-  /** Lives for a game: step ends since the latest completion, -1 before any. */
+  /** Lives for a ball: step ends since the latest time-out, or -1. */
+  private timeOutAge = -1;
+  /** Lives for a game, but not past a tilt: step ends since the latest completion, or -1. */
   private completionAge = -1;
 
   /** Live as long as the page. */
   private starts = 0;
   private completions = 0;
   private fails = 0;
+  private timeOuts = 0;
 
   constructor(gate: Pick<RulesGate, "award">, ranks: Ranks) {
     this.gate = gate;
     this.ranks = ranks;
   }
 
-  /** One fixed step, at its top: the ages go on. */
-  tick(): void {
+  /**
+   * One fixed step, at its top: the ages go on, and with `clockRuns` the time of the running
+   * mission too (`GameSession.isMissionClockRunning()`).
+   */
+  tick(clockRuns: boolean): void {
     if (this.startAge >= 0) this.startAge++;
+    if (this.timeOutAge >= 0) this.timeOutAge++;
     if (this.completionAge >= 0) this.completionAge++;
+    if (!clockRuns || !this.running) return;
+    this.countdown--;
+    if (this.countdown > 0) return;
+    this.fail();
+    this.timeOuts++;
+    this.timeOutAge = 0;
   }
 
   /** A new game: everything that lives for a game or a ball starts afresh. */
   onGameStart(): void {
-    this.running = false;
-    this.progress = 0;
+    this.stop();
     this.fillQueue();
     this.done.fill(false);
     this.doneCount = 0;
     this.lastCompleted = NO_MISSION;
     this.lastAward = 0;
     this.promoted = false;
-    this.startAge = -1;
-    this.completionAge = -1;
+    this.endAges();
     this.ranks.reset();
   }
 
   onServe(): void {}
 
-  /** The ball save brought the ball back: mission and progress stay (D-13). */
+  /** The ball save brought the ball back: mission, progress and time stay (D-13). */
   onReServe(): void {}
 
   onBallLost(): void {
     this.fail();
+    this.startAge = -1;
+    this.timeOutAge = -1;
   }
 
   onTilt(): void {
     this.fail();
+    this.endAges();
   }
 
   /** Rank and last completion stay for the HUD. The lost ball has ended the mission already. */
-  onGameOver(): void {}
+  onGameOver(): void {
+    this.endAges();
+  }
 
   /**
    * A scored switch, passed on by the session. First the running mission, then the catch: a
@@ -165,13 +204,16 @@ export class Missions implements SessionTargets {
     }
     if (kind !== "saucer") return;
     // Nothing lights the lock before Phase 11.
-    if (saucerUse(false, !this.running) === "mission") this.start();
+    if (saucerUse(false, !this.running || this.isInGrace()) !== "mission") return;
+    this.fail();
+    this.start();
   }
 
   /** Start the mission at the head of the queue. */
   private start(): void {
     this.running = true;
     this.progress = 0;
+    this.countdown = MISSION_CLOCK_STEPS + MISSION_GRACE_STEPS;
     this.starts++;
     this.startAge = 0;
   }
@@ -180,8 +222,7 @@ export class Missions implements SessionTargets {
   private complete(): void {
     const mission = this.takeHead();
     if (this.queued === 0) this.fillQueue();
-    this.running = false;
-    this.progress = 0;
+    this.stop();
 
     const first = this.done[mission] === false;
     this.lastAward = MISSION_POINTS + (first ? MISSION_STEP_POINTS * this.doneCount : 0);
@@ -202,9 +243,21 @@ export class Missions implements SessionTargets {
     const mission = this.takeHead();
     this.queue[this.queued] = mission;
     this.queued++;
+    this.stop();
+    this.fails++;
+  }
+
+  /** No mission runs any more, whatever ended it. */
+  private stop(): void {
     this.running = false;
     this.progress = 0;
-    this.fails++;
+    this.countdown = 0;
+  }
+
+  private endAges(): void {
+    this.startAge = -1;
+    this.timeOutAge = -1;
+    this.completionAge = -1;
   }
 
   /** Take the first mission out of the queue; the others move up in place. */
@@ -231,6 +284,24 @@ export class Missions implements SessionTargets {
     return this.progress;
   }
 
+  /**
+   * Fixed steps left on the clock of the running mission, 0 in the grace and without a
+   * mission. `MISSION_CLOCK_STEPS` up to the step in which the ball leaves the saucer.
+   */
+  getStepsLeft(): number {
+    return Math.max(0, this.countdown - MISSION_GRACE_STEPS);
+  }
+
+  /** `getStepsLeft()` in whole seconds, rounded up. The one place that rounds them (D-17). */
+  getSecondsLeft(): number {
+    return Math.ceil(this.getStepsLeft() / STEPS_PER_SECOND);
+  }
+
+  /** Whether the clock of the running mission is at 0 and its hits still count (D-12). */
+  isInGrace(): boolean {
+    return this.running && this.countdown <= MISSION_GRACE_STEPS;
+  }
+
   /** The rank of this game or the last one: 1 to 5, 0 before the first game. */
   getRank(): number {
     return this.ranks.getRank();
@@ -251,9 +322,14 @@ export class Missions implements SessionTargets {
     return this.completions;
   }
 
-  /** Missions failed since construction. */
+  /** Missions failed since construction, those whose time ran out included. */
   getFailCount(): number {
     return this.fails;
+  }
+
+  /** Missions whose grace ran out since construction. A catch in the grace is none. */
+  getTimeOutCount(): number {
+    return this.timeOuts;
   }
 
   /** Promotions since construction, that of a jackpot included. */
@@ -276,12 +352,23 @@ export class Missions implements SessionTargets {
     return this.promoted;
   }
 
-  /** Step ends since the latest start in this game: 0 at the end of its own step, -1 before any. */
+  /**
+   * Step ends since the latest start on this ball: 0 at the end of its own step, -1 before any,
+   * after the ball and after a tilt.
+   */
   getStartAge(): number {
     return this.startAge;
   }
 
-  /** Step ends since the latest completion in this game, counted like `getStartAge()`. */
+  /** Step ends since the latest time-out on this ball, counted like `getStartAge()`. */
+  getTimeOutAge(): number {
+    return this.timeOutAge;
+  }
+
+  /**
+   * Step ends since the latest completion in this game, counted like `getStartAge()`. It goes on
+   * into the next ball, and is -1 after a tilt and after the game.
+   */
   getCompletionAge(): number {
     return this.completionAge;
   }

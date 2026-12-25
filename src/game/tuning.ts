@@ -499,6 +499,18 @@ export const MISSION_SHUTTERS_TARGETS = 2;
 /** Paid orbit shots that complete Trace the Cable (D-08). */
 export const MISSION_CABLE_ORBITS = 3;
 
+/** Fixed steps on the clock of a mission, from the eject on (4800 = 40 s at 120 Hz, D-10). */
+export const MISSION_CLOCK_STEPS = 4800;
+
+/**
+ * Fixed steps after the clock in which hits still count, while the display shows 0 (240 = 2 s
+ * at 120 Hz, D-12).
+ */
+export const MISSION_GRACE_STEPS = 240;
+
+/** How many of the last seconds of the clock tick and are shown as low (D-12). */
+export const MISSION_LAST_SECONDS = 5;
+
 /** Points for a completed mission, and all that a repeat in the same game pays (D-21). */
 export const MISSION_POINTS = 50000;
 

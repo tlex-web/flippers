@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import { MISSIONS, Missions, NO_MISSION, saucerUse } from "./missions";
 import { BestRank, Ranks } from "./ranks";
 import type { SwitchKind } from "./reactive-elements";
+import { MISSION_CLOCK_STEPS, MISSION_GRACE_STEPS, MISSION_LAST_SECONDS } from "./tuning";
 
 /**
- * The rules of the four missions by themselves (plan 10-02, MISS-01, MISS-02, MISS-05): what
- * counts, the queue, the points, and what ends a mission for good. That a hit on the table
- * reaches them is in game-e2e.test.ts.
+ * The rules of the four missions by themselves (plans 10-02 and 10-03, MISS-01, MISS-02,
+ * MISS-04, MISS-05): what counts, the queue, the points, the clock, and what ends a mission for
+ * good. That a hit on the table reaches them is in game-e2e.test.ts, and every ending in the
+ * real game in missions.table.test.ts.
  */
 
 /** Every kind of switch. A new one fails tsc until it is here. */
@@ -67,7 +69,11 @@ function makeRig() {
     }
     return seen;
   };
-  return { missions, ranks, awards, hit, catchBall, startMission, finish, queue };
+  /** Let the clock run for `steps` steps. */
+  const run = (steps: number): void => {
+    for (let i = 0; i < steps; i++) missions.tick(true);
+  };
+  return { missions, ranks, awards, hit, catchBall, startMission, finish, queue, run };
 }
 
 /** The same, in a started game. */
@@ -289,6 +295,166 @@ describe("Missions: what ends one, and what does not (10 D-13)", () => {
   });
 });
 
+/** Length of the clock and of the grace in steps, written out: a changed value has to show here. */
+const CLOCK = 4800;
+const GRACE = 240;
+
+describe("Missions: the clock and the grace (10 D-10, D-12, MISS-04)", () => {
+  /** A game in which Stoke the Coils lacks one hit, before the first step of its clock. */
+  function lackingOne() {
+    const rig = makeGame();
+    rig.catchBall();
+    rig.hit("bumper", 9);
+    return rig;
+  }
+
+  it("has 40 s, 2 s of grace and warns for 5 s", () => {
+    expect([MISSION_CLOCK_STEPS, MISSION_GRACE_STEPS, MISSION_LAST_SECONDS]).toEqual([
+      CLOCK,
+      GRACE,
+      5,
+    ]);
+  });
+
+  it("starts at 4800 steps, and the first step on which it runs makes it 4799", () => {
+    const { missions, catchBall, run } = makeGame();
+    expect([missions.getStepsLeft(), missions.getSecondsLeft()]).toEqual([0, 0]);
+    catchBall();
+    expect([missions.getStepsLeft(), missions.getSecondsLeft()]).toEqual([CLOCK, 40]);
+    run(1);
+    expect([missions.getStepsLeft(), missions.getSecondsLeft()]).toEqual([CLOCK - 1, 40]);
+  });
+
+  it("shows the seconds rounded up on every step, 0 only in the grace", () => {
+    const { missions, catchBall, run } = makeGame();
+    catchBall();
+    /** The step count at which each second came up. */
+    const cameUp: number[][] = [];
+    let shown = 0;
+    for (let left = CLOCK; left > 0; left--) {
+      expect(missions.getStepsLeft()).toBe(left);
+      expect(missions.isInGrace()).toBe(false);
+      if (missions.getSecondsLeft() !== shown) {
+        shown = missions.getSecondsLeft();
+        cameUp.push([shown, left]);
+      }
+      run(1);
+    }
+    expect(cameUp).toEqual(Array.from({ length: 40 }, (_, i) => [40 - i, CLOCK - 120 * i]));
+    // Five of them are the last seconds, 5 down to 1.
+    expect(cameUp.filter(([second = 0]) => second <= MISSION_LAST_SECONDS)).toEqual([
+      [5, 600],
+      [4, 480],
+      [3, 360],
+      [2, 240],
+      [1, 120],
+    ]);
+    expect([missions.getStepsLeft(), missions.getSecondsLeft()]).toEqual([0, 0]);
+    expect(missions.isInGrace()).toBe(true);
+  });
+
+  it("the grace lasts 240 steps, and on the step after it the mission has failed", () => {
+    const { missions, catchBall, run, queue } = makeGame();
+    catchBall();
+    run(CLOCK - 1);
+    expect([missions.isInGrace(), missions.getSecondsLeft()]).toEqual([false, 1]);
+    for (let step = 1; step <= GRACE; step++) {
+      run(1);
+      expect([missions.isInGrace(), missions.getMission()], `step ${step}`).toEqual([true, 0]);
+      expect(missions.getSecondsLeft()).toBe(0);
+    }
+    expect([missions.getTimeOutCount(), missions.getTimeOutAge()]).toEqual([0, -1]);
+    run(1);
+    expect([missions.isInGrace(), missions.getMission()]).toEqual([false, NO_MISSION]);
+    expect([missions.getTimeOutCount(), missions.getTimeOutAge()]).toEqual([1, 0]);
+    expect(missions.getFailCount()).toBe(1);
+    run(3 * CLOCK);
+    expect([missions.getTimeOutCount(), missions.getFailCount()]).toEqual([1, 1]);
+    expect(missions.getTimeOutAge()).toBe(3 * CLOCK);
+    expect(queue()).toEqual([1, 2, 3, 0]);
+  });
+
+  it.each([
+    ["the last step of the clock", CLOCK - 1, true],
+    ["the first step of the grace", CLOCK, true],
+    ["the last step of the grace", CLOCK + GRACE - 1, true],
+    ["the step after the grace", CLOCK + GRACE, false],
+  ])("a hit on %s", (_, steps, completes) => {
+    const { missions, awards, hit, run } = lackingOne();
+    run(steps);
+    hit("bumper");
+    expect(awards).toEqual(completes ? [50_000] : []);
+    expect(missions.getTimeOutCount()).toBe(completes ? 0 : 1);
+    expect([missions.getMission(), missions.getProgress()]).toEqual([NO_MISSION, 0]);
+    run(CLOCK);
+    expect(missions.getTimeOutCount()).toBe(completes ? 0 : 1);
+  });
+
+  it.each([
+    ["the clock", 100],
+    ["the grace", CLOCK + 100],
+  ])("a standing clock changes no count in %s, but the ages go on", (_, steps) => {
+    const { missions, run } = lackingOne();
+    run(steps);
+    const left = [missions.getStepsLeft(), missions.isInGrace()];
+    for (let i = 0; i < 2 * CLOCK; i++) missions.tick(false);
+    expect([missions.getStepsLeft(), missions.isInGrace()]).toEqual(left);
+    expect([missions.getMission(), missions.getProgress()]).toEqual([0, 9]);
+    expect(missions.getStartAge()).toBe(steps + 2 * CLOCK);
+    // It ends on the same counted step as without the pause.
+    run(CLOCK + GRACE - steps - 1);
+    expect(missions.getTimeOutCount()).toBe(0);
+    run(1);
+    expect(missions.getTimeOutCount()).toBe(1);
+  });
+
+  it("a catch while the clock runs changes nothing", () => {
+    const { missions, catchBall, run } = lackingOne();
+    run(100);
+    catchBall();
+    expect([missions.getMission(), missions.getProgress()]).toEqual([0, 9]);
+    expect([missions.getStepsLeft(), missions.getStartCount()]).toEqual([CLOCK - 100, 1]);
+  });
+
+  it("a catch in the grace fails the old mission, without a time-out, and starts the next", () => {
+    const { missions, catchBall, run, queue } = lackingOne();
+    run(CLOCK);
+    catchBall();
+    expect([missions.getFailCount(), missions.getTimeOutCount()]).toEqual([1, 0]);
+    expect(missions.getTimeOutAge()).toBe(-1);
+    expect([missions.getMission(), missions.getProgress()]).toEqual([1, 0]);
+    expect([missions.getStepsLeft(), missions.isInGrace()]).toEqual([CLOCK, false]);
+    missions.onBallLost();
+    expect(queue()).toEqual([2, 3, 0, 1]);
+  });
+
+  it("with one mission left in the queue, that catch starts the same one again", () => {
+    const { missions, hit, catchBall, startMission, finish, run } = makeGame();
+    for (const mission of [0, 1, 2]) {
+      startMission(mission);
+      finish();
+    }
+    catchBall();
+    hit("orbit", 2);
+    run(CLOCK);
+    catchBall();
+    expect([missions.getMission(), missions.getProgress()]).toEqual([3, 0]);
+    expect([missions.getStepsLeft(), missions.getFailCount()]).toEqual([CLOCK, 1]);
+  });
+
+  it.each(["onBallLost", "onTilt"] as const)(
+    "%s on the step of the time-out fails it once",
+    (call) => {
+      const { missions, catchBall, run, queue } = makeGame();
+      catchBall();
+      run(CLOCK + GRACE);
+      missions[call]();
+      expect([missions.getFailCount(), missions.getTimeOutCount()]).toEqual([1, 1]);
+      expect(queue()).toEqual([1, 2, 3, 0]);
+    },
+  );
+});
+
 describe("Missions: counters and ages for the readers", () => {
   it("before anything happened there is no last completion and no age", () => {
     const { missions } = makeRig();
@@ -297,25 +463,70 @@ describe("Missions: counters and ages for the readers", () => {
     expect(missions.getLastCompleted()).toBe(NO_MISSION);
     expect(missions.getLastAward()).toBe(0);
     expect(missions.wasPromoted()).toBe(false);
-    missions.tick();
+    missions.tick(false);
     expect([missions.getStartAge(), missions.getCompletionAge()]).toEqual([-1, -1]);
   });
 
   it("an age is 0 at the end of its own step and goes on, also when the mission is over", () => {
     const { missions, catchBall, finish } = makeGame();
     const ages = () => [missions.getStartAge(), missions.getCompletionAge()];
-    missions.tick();
+    missions.tick(false);
     catchBall();
     expect(ages()).toEqual([0, -1]);
-    missions.tick();
-    missions.tick();
+    missions.tick(false);
+    missions.tick(false);
     expect(ages()).toEqual([2, -1]);
     finish();
     expect(ages()).toEqual([2, 0]);
-    missions.tick();
+    missions.tick(false);
     expect(ages()).toEqual([3, 1]);
     catchBall();
     expect(ages()).toEqual([0, 1]);
+  });
+});
+
+describe("Missions: how long the ages live (10 UI contract, status line)", () => {
+  /** A game with a completion 30 steps, a time-out 20 steps and a start 10 steps ago. */
+  function withAges() {
+    const rig = makeGame();
+    const { missions, catchBall, finish, run } = rig;
+    catchBall();
+    finish();
+    catchBall();
+    run(CLOCK + GRACE);
+    run(10);
+    catchBall();
+    run(10);
+    const ages = () => [
+      missions.getStartAge(),
+      missions.getTimeOutAge(),
+      missions.getCompletionAge(),
+    ];
+    expect(ages()).toEqual([10, 20, CLOCK + GRACE + 20]);
+    return { missions, ages };
+  }
+
+  it("a lost ball ends start and time-out, and the completion goes on", () => {
+    const { missions, ages } = withAges();
+    missions.onBallLost();
+    missions.tick(false);
+    missions.onServe();
+    missions.tick(false);
+    expect(ages()).toEqual([-1, -1, CLOCK + GRACE + 22]);
+  });
+
+  it.each(["onTilt", "onGameOver", "onGameStart"] as const)("%s ends all three", (call) => {
+    const { missions, ages } = withAges();
+    missions[call]();
+    missions.tick(false);
+    expect(ages()).toEqual([-1, -1, -1]);
+  });
+
+  it("a ball save ends none", () => {
+    const { missions, ages } = withAges();
+    const before = ages();
+    missions.onReServe();
+    expect(ages()).toEqual(before);
   });
 });
 
@@ -328,6 +539,7 @@ describe("Missions: a second game (10 D-14)", () => {
       missions.getStartCount(),
       missions.getCompletionCount(),
       missions.getFailCount(),
+      missions.getTimeOutCount(),
       missions.getPromotionCount(),
       awards.length,
     ];
@@ -336,11 +548,12 @@ describe("Missions: a second game (10 D-14)", () => {
       counts: counts().map((n, i) => n - (from[i] ?? 0)),
       mission: missions.getMission(),
       progress: missions.getProgress(),
+      clock: [missions.getStepsLeft(), missions.isInGrace()],
       rank: missions.getRank(),
       lastCompleted: missions.getLastCompleted(),
       lastAward: missions.getLastAward(),
       promoted: missions.wasPromoted(),
-      ages: [missions.getStartAge(), missions.getCompletionAge()],
+      ages: [missions.getStartAge(), missions.getTimeOutAge(), missions.getCompletionAge()],
     });
   }
 
@@ -350,7 +563,7 @@ describe("Missions: a second game (10 D-14)", () => {
     const read = reader(rig);
     const seen: unknown[] = [];
     const note = (): void => {
-      missions.tick();
+      missions.tick(true);
       seen.push(read());
     };
     missions.onGameStart();
@@ -371,7 +584,7 @@ describe("Missions: a second game (10 D-14)", () => {
     expect(first).toHaveLength(12);
 
     const rig = makeGame();
-    const { missions, ranks, hit, startMission, finish, queue } = rig;
+    const { missions, ranks, hit, startMission, finish, queue, run } = rig;
     ranks.onJackpot();
     startMission(2);
     finish();
@@ -379,6 +592,7 @@ describe("Missions: a second game (10 D-14)", () => {
     finish();
     startMission(0);
     hit("bumper", 7);
+    run(CLOCK);
     missions.onBallLost();
     missions.onGameOver();
     // Left behind: a queue out of order, two missions done, rank 4 and a jackpot.

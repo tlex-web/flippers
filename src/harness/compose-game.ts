@@ -331,14 +331,15 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       // ignored by the session); a new game turns every rollover light off (R12).
       // Then each latched nudge (R9): the session applies it only while playing
       // and outside the cooldown, as a velocity impulse at the top of this step.
-      // Then the session clock advances one fixed step, and the missions' after it: before
-      // this step's hits, and after a nudge that tilts.
+      // Then the session clock advances one fixed step, and after it that of the missions,
+      // when the session says that it runs: before this step's hits, and after a nudge that
+      // tilts.
       if (gameEdges.start && session.onStart()) reactive.resetLights();
       if (gameEdges.nudgeLeft) session.onNudge("left");
       if (gameEdges.nudgeRight) session.onNudge("right");
       if (gameEdges.nudgeUp) session.onNudge("up");
       session.tick();
-      if (missionRules) missions.tick();
+      if (missionRules) missions.tick(session.isMissionClockRunning());
     },
 
     // Every simulated step's events reach the listeners as exactly one batch, so

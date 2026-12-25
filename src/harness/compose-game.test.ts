@@ -12,7 +12,7 @@ import type { FlipperSide } from "../input/flipper-input";
 import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
-import { PLUNGER_REST, V11_TABLE_SPEC } from "../table/spec";
+import { PLUNGER_REST, RESERVED_SPACE, SAUCER_RADIUS_M, V11_TABLE_SPEC } from "../table/spec";
 import {
   composeGame,
   NO_FLIPPER_EDGES,
@@ -91,7 +91,7 @@ describe("composeGame: the order of one fixed step", () => {
       "session.onNudge(right)",
       "session.onNudge(up)",
       "session.tick()",
-      "missions.tick()",
+      "missions.tick(false)",
     ]);
 
     calls.length = 0;
@@ -120,7 +120,7 @@ describe("composeGame: the order of one fixed step", () => {
       "plunger.applyEdges(false,false,false,false,-1)",
       "plunger.update()",
       "session.tick()",
-      "missions.tick()",
+      "missions.tick(false)",
     ]);
   });
 
@@ -234,6 +234,58 @@ describe("composeGame: the session tells the targets first, then the missions (1
     session.onSwitch("saucer", 750);
     for (let i = 0; i < bumpers; i++) session.onSwitch("bumper", 200);
     expect(writes).toEqual(stored);
+  });
+});
+
+describe("composeGame: the session says when the clock of a mission runs (10 D-10, MISS-04)", () => {
+  const { center } = RESERVED_SPACE.saucer;
+  /** 1 cm outside the capture radius, right above the cup: the ball falls in by itself. */
+  const ABOVE_CUP = { x: center.x, y: center.y - SAUCER_RADIUS_M - 0.01 };
+
+  function serveAt(spawn: Vec2, options: ComposeOptions = {}) {
+    const world = new PlanckWorld();
+    const game = composeGame(world, { spawn, ...options });
+    const step = (): void => {
+      game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+      world.step(FIXED_DT);
+      game.afterStep();
+    };
+    const until = (done: () => boolean, cap: number): void => {
+      for (let i = 0; !done(); i++) {
+        if (i >= cap) throw new Error(`not done after ${cap} steps`);
+        step();
+      }
+    };
+    start(game);
+    return { game, step, until };
+  }
+
+  it("the clock stands for the whole hold, and the first step after the eject takes one", () => {
+    const { game, step, until } = serveAt(ABOVE_CUP);
+    const { missions, session } = game;
+    until(() => session.isBallHeld(), 60);
+    let held = 0;
+    for (; session.isBallHeld(); held++) {
+      if (held > 1200) throw new Error("the ball never left the cup");
+      expect([missions.getStepsLeft(), missions.getSecondsLeft()]).toEqual([4800, 40]);
+      step();
+    }
+    expect(held).toBeGreaterThanOrEqual(120);
+    // The step of the eject counted nothing yet.
+    expect(missions.getStepsLeft()).toBe(4800);
+    step();
+    expect(missions.getStepsLeft()).toBe(4799);
+  });
+
+  it("control: a clock that always runs has lost the hold by then", () => {
+    const { game, step, until } = serveAt(ABOVE_CUP);
+    const { missions, session } = game;
+    const tick = missions.tick.bind(missions);
+    missions.tick = () => tick(true);
+    until(() => session.isBallHeld(), 60);
+    for (let i = 0; i < 100; i++) step();
+    expect(session.isBallHeld()).toBe(true);
+    expect(missions.getStepsLeft()).toBe(4700);
   });
 });
 
