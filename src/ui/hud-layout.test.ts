@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
+import { JSDOM } from "jsdom";
 import { describe, it, expect, vi } from "vitest";
 
 import indexHtml from "../../index.html?raw";
 import { BONUS_MAX_ROWS } from "../game/bonus";
-import { MISSIONS } from "../game/missions";
+import { MISSIONS, NO_MISSION } from "../game/missions";
 import {
   BANK_CLEAR_POINTS,
   MISSION_POINTS,
@@ -15,7 +16,21 @@ import {
 import { FlipperInput } from "../input/flipper-input";
 import { PlungerInput } from "../input/plunger-input";
 import { HUD_BAR_GAP_CSS } from "../render/view-transform";
-import { HINT_READY_ATTR, RANK_NAMES, statusText, type StatusCode } from "./hud";
+import {
+  ballText,
+  bestRankText,
+  bestText,
+  HINT_READY_ATTR,
+  LOW_TIME_ATTR,
+  MISSION_NAMES,
+  missionCountText,
+  missionText,
+  missionTimeText,
+  RANK_NAMES,
+  rankText,
+  statusText,
+  type StatusCode,
+} from "./hud";
 
 /**
  * Narrow-viewport HUD bar (06.4, GAME-01): main.ts sets data-hud="bar" on
@@ -92,6 +107,14 @@ function hintBody(): string {
   return m?.[1] ?? "";
 }
 
+/** The declarations of the first block that `re` captures, by property. */
+function declarations(re: RegExp): Readonly<Record<string, string>> {
+  const body = (re.exec(style)?.[1] ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
+  return Object.fromEntries(
+    [...body.matchAll(/([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]?.trim()]),
+  );
+}
+
 /** The first number captured by `re` in the style block (NaN when absent). */
 function num(re: RegExp): number {
   return Number(re.exec(style)?.[1]);
@@ -114,22 +137,85 @@ describe("index.html narrow-viewport HUD bar (06.4; GAME-01)", () => {
     expect(style).toMatch(/^\s*\.hud\s*\{[^}]*position:\s*fixed/m);
   });
 
-  it("lays the bar out as a 3-row grid: label/aux, score/mute, status/status", () => {
+  it("UI acceptance 4: the bar has exactly four rows, and nothing in a fifth", () => {
     expect(style).toMatch(barRule(String.raw`\.hud`, String.raw`display:\s*grid`));
     expect(style).toMatch(
       barRule(
         String.raw`\.hud`,
-        String.raw`grid-template-areas:\s*"label\s+aux"\s*"score\s+mute"\s*"status\s+status"`,
+        String.raw`grid-template-areas:\s*"rank\s+rank"\s*"score\s+mute"\s*"mission\s+mission"\s*"status\s+status";`,
       ),
     );
-    expect(style).toMatch(barRule(String.raw`\.hud-label`, String.raw`grid-area:\s*label`));
-    expect(style).toMatch(barRule(String.raw`\.hud-score`, String.raw`grid-area:\s*score`));
+    const cells: Readonly<Record<string, string>> = {
+      "hud-rank-line": "rank",
+      "hud-score": "score",
+      "hud-controls": "mute",
+      "hud-mission-line": "mission",
+      "hud-status": "status",
+      "hud-hint": "status",
+    };
+    for (const [name, area] of Object.entries(cells)) {
+      expect(style).toMatch(barRule(String.raw`\.${name}`, String.raw`grid-area:\s*${area};`));
+    }
+    // Whatever else stands in the panel is out of the grid: hidden, or taken out of the flow.
+    const markup = indexHtml.slice(indexHtml.indexOf('<div id="hud" '));
+    const { document } = new JSDOM(markup.slice(0, markup.indexOf('<div id="hud-bonus" '))).window;
+    const panel = document.querySelector("#hud");
+    const others = [...(panel?.children ?? [])]
+      .map((el) => el.classList[0] ?? el.tagName)
+      .filter((name) => !(name in cells));
+    expect(others).toEqual(["hud-label", "visually-hidden", "hud-controls-note"]);
   });
 
-  it("shares the aux cell between ball and best, each with a min-height", () => {
-    for (const sel of [String.raw`\.hud-ball`, String.raw`\.hud-best`]) {
-      expect(style).toMatch(barRule(sel, String.raw`grid-area:\s*aux`));
-      expect(style).toMatch(barRule(sel, String.raw`min-height:`));
+  it("takes the SCORE label out of view in the bar, but leaves it to assistive tech", () => {
+    const label = String.raw`\.hud-label`;
+    for (const decl of [
+      String.raw`position:\s*absolute`,
+      String.raw`width:\s*1px`,
+      String.raw`height:\s*1px`,
+      String.raw`margin:\s*-1px`,
+      String.raw`overflow:\s*hidden`,
+      String.raw`clip-path:\s*inset\(50%\)`,
+    ]) {
+      expect(style).toMatch(barRule(label, decl));
+    }
+    expect(style).not.toMatch(barRule(label, String.raw`(?:display:\s*none|visibility:)`));
+    expect(indexHtml).toMatch(/<div class="hud-label">SCORE<\/div>/);
+  });
+
+  it("UI acceptance 4: each row has one height in every state, 122.8 px for the bar", () => {
+    /** Font size times line height of a base rule, with what the bar changes. */
+    const height = (name: string): number => {
+      const base = declarations(
+        new RegExp(String.raw`^      (?:[^{}]*,\s*)?\.${name}(?:,[^{]*)?\s*\{([^}]*)\}`, "m"),
+      );
+      const bar = declarations(new RegExp(String.raw`${BAR}\s+\.${name}\s*\{([^}]*)\}`));
+      const size = Number.parseFloat(bar["font-size"] ?? base["font-size"] ?? "");
+      const line = Number(bar["line-height"] ?? base["line-height"]);
+      expect(size * line, name).toBeGreaterThan(0);
+      return size * line;
+    };
+    expect(height("hud-rank-line")).toBe(20);
+    expect(height("hud-mission-line")).toBe(20);
+    expect(height("hud-score")).toBeCloseTo(33.6, 9);
+    expect(height("hud-status")).toBeCloseTo(19.2, 9);
+    // An empty line keeps its height by a reserve of the same size. The score is never empty.
+    const lines = /^ {6}\.hud-rank-line,\s*\.hud-mission-line\s*\{([^}]*)\}/m.exec(style)?.[1];
+    expect(lines).toMatch(/line-height:\s*1\.25;/);
+    expect(lines).toMatch(/min-height:\s*1\.25em;/);
+    expect(lines).toMatch(/white-space:\s*nowrap;/);
+    expect(style).toMatch(/^\s*\.hud-status\s*\{[^}]*min-height:\s*1\.2em;/m);
+    // Padding 8 + 8, border 1 + 1, three gaps of 4, which the bar takes from the base rule.
+    expect(style).toMatch(/^ {6}\.hud\s*\{[^}]*row-gap:\s*4px;/m);
+    expect(style).not.toMatch(barRule(String.raw`\.hud`, String.raw`row-gap:`));
+    expect(style).toMatch(barRule(String.raw`\.hud`, String.raw`padding:\s*8px 12px;`));
+    const rows = ["hud-rank-line", "hud-score", "hud-mission-line", "hud-status"].map(height);
+    expect(rows.reduce((sum, h) => sum + h, 16 + 2 + 3 * 4)).toBeCloseTo(122.8, 9);
+  });
+
+  it("no rule of the bar hides a line or a cell of it", () => {
+    for (const [, selector = "", body = ""] of style.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+      if (!/display:\s*none/.test(body)) continue;
+      expect(selector).not.toMatch(/hud-(?:rank|ball|best|mission|score|status)/);
     }
   });
 
@@ -200,6 +286,49 @@ describe("index.html rank line and mission line (10-05; MISS-03, RANK-02)", () =
       "hud-controls",
       "hud-controls-mute",
     ]);
+  });
+
+  it("lie each in one grid cell over the full width, not in the columns of score and Mute", () => {
+    expect(style).toMatch(/^ {6}\.hud-rank-line,\s*\.hud-mission-line\s*\{[^}]*display:\s*grid;/m);
+    expect(style).toMatch(
+      /^ {6}\.hud-rank,\s*\.hud-ball,\s*\.hud-best-rank\s*\{[^}]*grid-area:\s*1 \/ 1;/m,
+    );
+    expect(style).toMatch(/^ {6}\.hud-ball,\s*\.hud-best-rank\s*\{[^}]*justify-self:\s*end;/m);
+    expect(style).toMatch(
+      /\.hud-mission-line\s*\{[^}]*grid-template-columns:\s*1fr auto auto;\s*column-gap:\s*12px;/,
+    );
+    expect(style).toMatch(
+      /\.hud-rank-line,\s*\.hud-mission-line\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/,
+    );
+    expect(style).toMatch(/^ {6}\.hud-mission,\s*\.hud-best\s*\{[^}]*grid-area:\s*1 \/ 1;/m);
+  });
+
+  it("have the colors of the contract, and the low time neither moves nor blinks", () => {
+    const color = (name: string): string | undefined => {
+      const rules = [...style.matchAll(/^ {6}((?:\.[\w-]+,\s*)*\.[\w-]+)\s*\{([^}]*)\}/gm)];
+      return rules
+        .filter(([, selector]) => selector?.split(/,\s*/).includes(`.${name}`))
+        .map(([, , body]) => /[\s;{]color:\s*([^;]+);/.exec(body ?? "")?.[1])
+        .filter((c) => c !== undefined)
+        .at(-1);
+    };
+    expect(["hud", "hud-ball", "hud-best-rank", "hud-best", "hud-mission"].map(color)).toEqual([
+      "var(--text)",
+      "var(--text-soft)",
+      "var(--text-soft)",
+      "var(--text-soft)",
+      "var(--goal)",
+    ]);
+    // Rank, count and time take the color of the panel.
+    expect(["hud-rank", "hud-mission-count", "hud-mission-time"].map(color)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(LOW_TIME_ATTR).toBe("data-low");
+    // Weight and color, and nothing else: a monospace bold is as wide as the regular one.
+    const low = new RegExp(String.raw`\.hud-mission-time\[${LOW_TIME_ATTR}="true"\]\s*\{([^}]*)\}`);
+    expect(declarations(low)).toEqual({ "font-weight": "700", color: "var(--status)" });
   });
 
   it("are never announced: the page has two live regions, status line and mute (T-10-14)", () => {
@@ -517,6 +646,51 @@ describe("side panel width after the 12 px floor (06.4.1.1 D-07)", () => {
       const reserve = reserveN * (r * statusPx + statusEm * statusPx);
       expect(labelWidth, `ch = ${r}em`).toBeLessThan(reserve);
     }
+  });
+
+  it("keeps the longest rank line, mission line and high score narrower than the status reserve", () => {
+    const status = declarations(BASE_STATUS);
+    const lines = declarations(/^ {6}\.hud-rank-line,\s*\.hud-mission-line\s*\{([^}]*)\}/m);
+    expect([status["font-size"], lines["font-size"]]).toEqual(["16px", "16px"]);
+    expect(style).not.toMatch(
+      /\.hud-(?:rank|ball|best|mission)[^{}]*\{[^}]*(?:min-width|letter-spacing)/,
+    );
+    const GAP = 12;
+    /** The cells of a line at their longest, each two of them with a gap between them. */
+    const LONGEST: Readonly<Record<string, readonly string[]>> = {
+      "rank in a game": [rankText("playing", 5), ballText("playing", 3)],
+      "ranks after a game": [rankText("game-over", 5), bestRankText("game-over", 5)],
+      // Empty cells take no width, but their gaps do.
+      "high score": [bestText("game-over", 99_999_999), "", ""],
+      saucer: [missionText("playing", 1, NO_MISSION), "", ""],
+      ...Object.fromEntries(
+        MISSIONS.map(({ goal }, m) => [
+          MISSION_NAMES[m],
+          [missionText("playing", 1, m), missionCountText(m, goal), missionTimeText(m, 40)],
+        ]),
+      ),
+    };
+    expect(LONGEST["CRANK THE DYNAMO"]).toEqual(["CRANK THE DYNAMO", "20/20", "40s"]);
+    expect(LONGEST["CLEAR THE SHUTTERS"]).toEqual(["CLEAR THE SHUTTERS", "2/2", "40s"]);
+    expect(LONGEST["rank in a game"]).toEqual(["RANK DAWNWARDEN", "BALL 3 / 3"]);
+    expect(LONGEST["ranks after a game"]).toEqual(["DAWNWARDEN", "BEST DAWNWARDEN"]);
+    for (const r of [0.5, 0.6, 0.7]) {
+      const reserve = 23 * (r + 0.12) * 16;
+      for (const [line, cells] of Object.entries(LONGEST)) {
+        const width = cp(cells.join("")) * r * 16 + (cells.length - 1) * GAP;
+        expect(width, `${line}, ch = ${r}em`).toBeLessThan(reserve);
+      }
+    }
+    // The bar at 320 px: 8 + 8 margin, 12 + 12 padding, 1 + 1 border. Up to 0.63 em per character.
+    for (const cells of Object.values(LONGEST)) {
+      const width = cp(cells.join("")) * 0.63 * 16 + (cells.length - 1) * GAP;
+      expect(width, cells.join(" ")).toBeLessThanOrEqual(320 - 42);
+    }
+  });
+
+  it("sets the score at 28 px in the bar and at 32 px in the side panel", () => {
+    expect(style).toMatch(/^\s*\.hud-score\s*\{[^}]*font-size:\s*32px;/m);
+    expect(style).toMatch(barRule(String.raw`\.hud-score`, String.raw`font-size:\s*28px;`));
   });
 
   it("keeps the Windows note out of the panel's intrinsic width (contain: inline-size)", () => {

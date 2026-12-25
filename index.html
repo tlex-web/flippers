@@ -59,13 +59,16 @@
           0 0 60px rgba(0, 0, 0, 0.6);
       }
       /* Narrow layout (06.4): main.ts sets data-hud="bar" when the side panel
-         would cover the canvas. The HUD becomes a 3-row bar above the table:
-         SCORE label and ball or high score; the score and the Mute key with its
-         MUTED marker; the status line. Every row keeps one height in every game
-         state (ball and best can both be empty in attract), so the bar never
-         changes height without a resize and the table never moves. The keyboard
-         list (except the Mute row, kept by its .hud-controls-mute class), the
-         Windows note and the dev readout are hidden. */
+         would cover the canvas. The HUD becomes a bar of four rows above the table
+         (10 D-20): the rank line; the score, at 28px, and the Mute key with its
+         MUTED marker; the mission line; the status line or the hint. The rank and
+         the mission line lie across both columns, or the best rank would be pushed
+         out at 320px. Every row keeps one height in every game state, empty or not:
+         20, 33.6, 20 and 19.2px, each from its own line height, so the bar is 122.8px
+         high in every font, never changes without a resize, and the table never
+         moves. The SCORE label is out of view but still read out. The keyboard list
+         (except the Mute row, kept by its .hud-controls-mute class), the Windows note
+         and the dev readout are hidden. */
       #sandbox[data-hud="bar"] {
         flex-direction: column;
         gap: 8px; /* = HUD_BAR_GAP_CSS */
@@ -79,37 +82,35 @@
         display: grid;
         grid-template-columns: 1fr auto;
         grid-template-areas:
-          "label aux"
+          "rank rank"
           "score mute"
+          "mission mission"
           "status status";
         column-gap: 12px;
-        row-gap: 4px;
         align-items: center;
       }
+      /* The way of .visually-hidden, for this layout only. */
       #sandbox[data-hud="bar"] .hud-label {
-        grid-area: label;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      #sandbox[data-hud="bar"] .hud-rank-line {
+        grid-area: rank;
       }
       #sandbox[data-hud="bar"] .hud-score {
         grid-area: score;
+        font-size: 28px; /* 32px does not fit beside MUTED at 320px */
       }
-      #sandbox[data-hud="bar"] .hud-ball,
-      #sandbox[data-hud="bar"] .hud-best {
-        grid-area: aux;
-        justify-self: end;
-        margin-top: 0;
-        line-height: 1.25;
-        min-height: 1.25em;
-      }
-      /* No room for them in the bar yet: 10-05 gives every line its place. */
-      #sandbox[data-hud="bar"] :is(.hud-rank, .hud-best-rank, [class^="hud-mission"]) {
-        display: none;
-      }
-      #sandbox[data-hud="bar"] :is(.hud-rank-line, .hud-mission-line) {
-        display: contents;
+      #sandbox[data-hud="bar"] .hud-mission-line {
+        grid-area: mission;
       }
       #sandbox[data-hud="bar"] .hud-status {
         grid-area: status;
-        line-height: 1.2; /* text height = its min-height: 1.2em */
+        line-height: 1.2; /* as in the base rule: its min-height: 1.2em */
         min-width: auto; /* the bar row spans the full width; keep the 06.4 behavior */
       }
       /* Bar-mode control hint (06.4.1; ready-only per 06.4.1.1 D-01, D-03):
@@ -149,12 +150,15 @@
       #sandbox[data-hud="bar"] .hud-diag {
         display: none;
       }
-      /* Score HUD (GAME-01): system-font DOM text, crisp at any canvas fit. */
+      /* Score HUD (GAME-01): system-font DOM text, crisp at any canvas fit. One column of
+         lines, each with a line height of its own, so the panel has one size in every state. */
       .hud {
         position: fixed;
         top: 16px;
         left: 16px;
         padding: 12px 16px;
+        display: grid;
+        row-gap: 4px;
         background: var(--panel-bg);
         border: 1px solid var(--frame);
         border-radius: 8px;
@@ -167,11 +171,13 @@
       }
       .hud-label {
         font-size: 12px;
+        line-height: 1.5;
         letter-spacing: 0.28em;
         color: var(--label);
       }
       .hud-score {
         font-size: 32px;
+        line-height: 1.2;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
@@ -184,7 +190,6 @@
       .hud-rank-line,
       .hud-mission-line {
         display: grid;
-        margin-top: 4px;
         font-size: 16px;
         line-height: 1.25;
         min-height: 1.25em;
@@ -249,6 +254,7 @@
          below is the only other live region); min-height keeps the panel from
          jumping when it empties. */
       .hud-status {
+        line-height: 1.2;
         min-height: 1.2em;
         /* 06.4 WR-02: reserve the longest status ("GAME OVER · PRESS ENTER",
            23 code points, statusText in src/ui/hud.ts) so the side panel is
@@ -270,7 +276,7 @@
         grid-template-columns: auto auto;
         column-gap: 12px;
         row-gap: 4px;
-        margin: 10px 0 0;
+        margin: 6px 0 0; /* 10px with the row gap */
         font-size: 12px;
         line-height: 1.5;
         color: var(--text-muted);
@@ -328,7 +334,7 @@
          the width the six rows set and never widens the panel over the table. */
       .hud-controls-note {
         contain: inline-size;
-        margin: 8px 0 0;
+        margin: 4px 0 0; /* 8px with the row gap */
         font-size: 12px;
         line-height: 1.6;
         color: var(--text-muted);

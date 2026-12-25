@@ -1,6 +1,6 @@
 /**
- * Game HUD (GAME-01, GAME-02, GAME-03): a DOM text overlay with three lines,
- * the running score, the ball number and the game status.
+ * Game HUD (GAME-01, GAME-02, GAME-03, MISS-03, RANK-02): a DOM text overlay with the
+ * running score, the rank line, the mission line and the game status.
  *
  * DOM text, not canvas text, so it stays crisp at any display fit (canvas text
  * rendered at about 3.4 px once the table was fitted to the viewport, G-04-6).
