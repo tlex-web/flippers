@@ -95,7 +95,7 @@ Open v1.0 review rows and gate-robustness gaps (see `milestones/v1.0-MILESTONE-A
 
 Settled during phase discussion, not blocking the roadmap:
 
-- Whether the new score scale needs a fresh high-score key: decide once mission points are set
+- Whether the new score scale needs a fresh high-score key: no, the user keeps `flippers.hiscore.v1` (2026-12-25, Phase 10 D-41)
 - Whether ball search should also run during live play (today only while tilted): only if the trap sweep cannot match v1.0
 - The 50% target in BALL-02 is met: on the table that ships, 83 of 152 flips from the root of the bat clear the slingshot (55%). On the v1.0 layout the candidate sizes cleared 17 to 32%
 

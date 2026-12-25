@@ -64,7 +64,7 @@ No advisor agents were started: `.planning/research/` already covers these areas
 
 | Option | Description | Selected |
 |--------|-------------|----------|
-| High-score key left to the user, proposal: keep it | The roadmap gives this decision to the user | ✓ |
+| High-score key left to the user, proposal: keep it | The roadmap gives this decision to the user. Later the same day the user wrote "Keep the key and the session": the key stays, and so do the play sessions | ✓ |
 | Start a new key now | Phase 11 changes the scale again | |
 
 ## Inherited look findings

@@ -3,6 +3,7 @@
 **Gathered:** 2026-12-25
 **Status:** Ready for planning
 **Mode:** `--auto`. Claude picked the recommended option for every question. The user has not confirmed any decision below that does not name an earlier source.
+**Decided by the user:** 2026-12-25, after this file was written, in the words "Keep the key and the session": the high-score key stays (D-41) and so do the play sessions (D-40).
 
 <domain>
 ## Phase Boundary
@@ -76,8 +77,8 @@ Points, times and counts are starting values in `src/game/tuning.ts`, to be tune
 
 ### Process
 - **D-39 [informational]:** The UI contract (`/gsd-ui-phase 10`) comes before planning, as the roadmap asks.
-- **D-40 [informational]:** The user plays twice: once when missions, HUD and ranks work, to judge counts, timers and whether it is clear what to shoot, and once at the end with everything in, at 60 and 144 Hz. Neither answer may be filled in automatically. An automatic chain stops there and waits for the user's own words.
-- **D-41 [informational]:** The user decides whether the high score needs a fresh key, at the first play session and with typical scores before and after in hand. Proposal: keep `flippers.hiscore.v1`. An old record is simply beaten, and jackpots will move the scale again in Phase 11.
+- **D-40 [informational]:** *Confirmed by the user, 2026-12-25.* The user plays twice: once when missions, HUD and ranks work, to judge counts, timers and whether it is clear what to shoot, and once at the end with everything in, at 60 and 144 Hz. Neither answer may be filled in automatically. An automatic chain stops there and waits for the user's own words.
+- **D-41 [informational]:** *User decision, 2026-12-25:* the high score keeps its key, `flippers.hiscore.v1`. It is not asked again at a play session. An old record is simply beaten, and jackpots will move the scale again in Phase 11.
 - **D-42 [informational]:** Review rounds are capped when planning. Every finding is fixed, rejected with a reason or handed to a named phase before the phase closes.
 
 ### Claude's Discretion
