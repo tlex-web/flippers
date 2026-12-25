@@ -13,6 +13,7 @@ import { PlanckWorld } from "../physics/planck-world";
 import type { Segment, Vec2 } from "../physics/types";
 import { DRAIN_Y } from "../table/spec";
 import {
+  LAMP_COUNT,
   LAMP_GOAL_BANK,
   LAMP_GOAL_BUMPERS,
   LAMP_GOAL_ORBIT_740,
@@ -370,6 +371,25 @@ describe.each([4.6, 4.35])("the glow of every new lamp, with the cup at y %f (09
       );
       for (const [name, gap] of Object.entries(gaps)) {
         expect(gap, `lamp ${lamp.lamp}: ${name}`).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+/** The renderer draws every lens before the first glow, which only looks the same if this holds. */
+describe("the glow of every lamp there is (10-12)", () => {
+  const shapes = buildLampShapes(elements);
+
+  it("reaches no other lamp's lens", () => {
+    expect(shapes).toHaveLength(LAMP_COUNT);
+    for (const lamp of shapes) {
+      const glow = Math.max(lamp.haloRadius, lamp.haloSwellRadius ?? 0);
+      for (const other of shapes) {
+        if (other === lamp) continue;
+        // A glow as long as a bar is measured from all along the bar.
+        const from = lamp.haloHalfSpan > 0 ? spine : [{ x: lamp.cx, y: lamp.haloCy }];
+        const gap = Math.min(...from.map((p) => toLens(p, other))) - glow;
+        expect(gap, `lamp ${lamp.lamp} to lamp ${other.lamp}`).toBeGreaterThan(0);
       }
     }
   });

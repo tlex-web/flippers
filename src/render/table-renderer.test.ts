@@ -2218,6 +2218,31 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     expect(styledCalls(rig.rec, "fillStyle", LAMP_HOTSPOT, "fill")).toBe(filled.length);
   });
 
+  it("draws all lenses, then all glows, then all hot-spots, so the compositing changes twice for any number of lamps (10-12)", () => {
+    const rig = makeRig();
+    const { rec } = rig;
+    rig.renderer.draw(frameOf(rig.world, { lamps: allLampsAt(1) }));
+    const at = (calls: readonly CallEntry[]) => calls.map((c) => rec.log.indexOf(c));
+    const glows = at(lampHaloDraws(rig));
+    // The bar of the ball save has three pieces.
+    expect(glows).toHaveLength(LAMP_SHAPES.length + 2);
+    const [first, last] = [Math.min(...glows), Math.max(...glows)];
+    const lensColors = LAMP_SHAPES.map((s) => s.lit);
+    const paints = rec.log.flatMap((e, i) => {
+      if (e.kind !== "call" || (e.name !== "fill" && e.name !== "stroke")) return [];
+      return [{ i, color: stateAt(rec, i, `${e.name}Style`, "") as string }];
+    });
+    const spots = paints.filter(({ color }) => color === LAMP_HOTSPOT).map(({ i }) => i);
+    expect(Math.min(...spots)).toBeGreaterThan(last);
+    const lenses = paints.filter(({ i, color }) => i < first && lensColors.includes(color));
+    expect(lenses.length + goalLensDraws(rig).length).toBe(LAMP_SHAPES.length);
+    expect(Math.max(...goalLensDraws(rig).map((d) => d.at))).toBeLessThan(first);
+    const changes = rec.log.slice(first, last).filter((e) => e.name === "globalCompositeOperation");
+    expect(changes).toEqual([]);
+    expect(stateAt(rec, first, "globalCompositeOperation", "")).toBe("lighter");
+    expect(stateAt(rec, Math.min(...spots), "globalCompositeOperation", "")).toBe("source-over");
+  });
+
   it("a post at age 0 (rise start, flash 1): after the flash pass and before the bats, a dim SAVE_LIT bar at 0.7 of its size, a 0.02 m SAVE_LIT rim, and the ring's SAVE_LIT halo under lighter", () => {
     const rig = makeRig();
     // The drawn bar reads the sensor's own field (T-6-21).

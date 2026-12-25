@@ -429,6 +429,8 @@ export class TableRenderer {
   private lampHalos: (Layer | null)[] = [];
   /** Side of each sprite in `lampHalos` (device px). */
   private lampHaloSides: number[] = [];
+  /** Per lamp shape, its level in this frame (reused), 0 for one that is not drawn. */
+  private readonly lampLevels: Float64Array;
   /** Per lamp shape, its baked lens, or null for one that is drawn as a path. */
   private lampLenses: (BakedLens | null)[] = [];
   private flashLit = false;
@@ -461,6 +463,7 @@ export class TableRenderer {
     const colors: string[] = [];
     const colorR: number[] = [];
     this.lampHaloSlot = new Int32Array(this.lampShapes.length);
+    this.lampLevels = new Float64Array(this.lampShapes.length);
     for (let i = 0; i < this.lampShapes.length; i++) {
       const s = this.lampShapes[i];
       if (!s) continue;
@@ -734,59 +737,71 @@ export class TableRenderer {
   }
 
   /**
-   * The lamp pass (D-21): for every lamp shape above FLASH_EPS, its lens in the
-   * lit color at globalAlpha L (a goal's is a baked picture), its baked halo under "lighter" at
-   * L, then the hot-spot at 0.8 * L (none on a closed ring), each source-over except the halo.
+   * The lamp pass (D-21) for every lamp shape above FLASH_EPS: first every lens in its lit color
+   * at globalAlpha L (a goal's is a baked picture), then every baked halo under "lighter" at L,
+   * then the hot-spots at 0.8 * L (none on a closed ring) and the hole of the cup, source-over.
+   * One kind of mark after the other, because each change between them costs time (10-12). No
+   * glow reaches another lamp's lens, so the pixels are those of one lamp after the other.
    * Index loops over the precomputed vertex arrays; nothing allocated. Ends source-over
    * at alpha 1.
    */
   private drawLamps(lamps: LampReader, alpha: number, reduced: boolean): void {
     const ctx = this.ctx;
     const shapes = this.lampShapes;
+    const levels = this.lampLevels;
     let drew = false;
+
+    // 1. The lenses.
     for (let i = 0; i < shapes.length; i++) {
       const s = shapes[i];
-      if (!s) continue;
-      const level = lamps.level(s.lamp, alpha);
-      if (!(level > FLASH_EPS)) continue;
-      const l = level < 1 ? level : 1;
+      const level = s ? lamps.level(s.lamp, alpha) : 0;
+      const l = level > FLASH_EPS ? (level < 1 ? level : 1) : 0;
+      levels[i] = l;
+      if (!s || l === 0) continue;
+      if (!drew) ctx.globalCompositeOperation = "source-over";
       drew = true;
-
-      // 1. The lens.
-      ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = l;
       const lens = this.lampLenses[i];
       if (lens) {
         ctx.drawImage(lens.canvas, lens.x, lens.y, lens.w, lens.h);
-      } else {
-        this.traceLamp(s, ctx);
-        if (s.style === "stroke") {
-          ctx.strokeStyle = s.lit;
-          ctx.lineWidth = s.lineWidth;
-          ctx.lineCap = "round";
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = s.lit;
-          ctx.fill();
-        }
+        continue;
       }
+      this.traceLamp(s, ctx);
+      if (s.style === "stroke") {
+        ctx.strokeStyle = s.lit;
+        ctx.lineWidth = s.lineWidth;
+        ctx.lineCap = "round";
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = s.lit;
+        ctx.fill();
+      }
+    }
+    if (!drew) return;
 
-      // 2. The halo.
+    // 2. The halos.
+    const swell = reduced ? 0 : lamps.saucerSwell(alpha);
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < shapes.length; i++) {
+      const s = shapes[i];
+      const l = levels[i] ?? 0;
       const slot = this.lampHaloSlot[i] ?? -1;
       const halo = this.lampHalos[slot];
-      if (halo) {
-        const swell = reduced ? 0 : lamps.saucerSwell(alpha);
-        const hr = s.haloRadius + ((s.haloSwellRadius ?? s.haloRadius) - s.haloRadius) * swell;
-        ctx.globalCompositeOperation = "lighter";
-        if (s.haloHalfSpan > 0) this.drawBarHalo(slot, s.cx, s.haloCy, s.haloHalfSpan, hr);
-        else ctx.drawImage(halo.canvas, s.cx - hr, s.haloCy - hr, 2 * hr, 2 * hr);
-        ctx.globalCompositeOperation = "source-over";
-      }
+      if (!s || l === 0 || !halo) continue;
+      const hr = s.haloRadius + ((s.haloSwellRadius ?? s.haloRadius) - s.haloRadius) * swell;
+      ctx.globalAlpha = l;
+      if (s.haloHalfSpan > 0) this.drawBarHalo(slot, s.cx, s.haloCy, s.haloHalfSpan, hr);
+      else ctx.drawImage(halo.canvas, s.cx - hr, s.haloCy - hr, 2 * hr, 2 * hr);
+    }
+    ctx.globalCompositeOperation = "source-over";
 
+    // 3. The hot-spots, and the hole over the glow of its ring. A closed ring has no hot-spot:
+    // along the save's bar it read as a white streak (phase 9, UI-04).
+    for (let i = 0; i < shapes.length; i++) {
+      const s = shapes[i];
+      const l = levels[i] ?? 0;
+      if (!s || l === 0) continue;
       if (s.lamp === LAMP_SAUCER) this.drawHole(s.cx, s.cy);
-
-      // 3. The hot-spot. A closed ring has none: along the save's bar it read as a
-      // white streak (phase 9, UI-04).
       if (s.style === "stroke" && s.closed) continue;
       ctx.globalAlpha = LAMP_HOTSPOT_ALPHA * l;
       if (s.style === "stroke") {
@@ -815,10 +830,7 @@ export class TableRenderer {
         ctx.fill();
       }
     }
-    if (drew) {
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = "source-over";
-    }
+    ctx.globalAlpha = 1;
   }
 
   /**
