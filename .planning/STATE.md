@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 10
 current_phase_name: Missions & Ranks
 status: executing
-stopped_at: Completed 10-11-PLAN.md
-last_updated: "2026-12-25T13:47:06.339Z"
+stopped_at: Completed 10-12-PLAN.md
+last_updated: "2026-12-25T20:06:21.635Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 10 execution started
-state_head: 7ba9bf102bad6f53e5dbd048dfe0047200b59244
+state_head: 1514d4ff6dc7b693893407591d4e2fb124b5653d
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 65
-  completed_plans: 62
+  completed_plans: 63
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 10 (Missions & Ranks) — EXECUTING
-Plan: 12 of 14
+Plan: 13 of 14
 Status: Ready to execute
 Last activity: 2026-12-25 — Phase 10 execution started
 
@@ -219,6 +219,7 @@ Progress: [█████░░░░░] 50%
 | Phase 10 P09 | 2h 35min | 3 tasks | 49 files |
 | Phase 10 P10 | 31min | 2 tasks | 7 files |
 | Phase 10 P11 | 80min | 3 tasks | 7 files |
+| Phase 10 P12 | 6h 15min | 3 tasks | 18 files |
 
 ## Accumulated Context
 
@@ -385,6 +386,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 10]: 10-10: The proof game with missions is seed 1402 (7,761 steps); the set v1.1-missions is open and has a seed and parts of its own
 - [Phase 10]: 10-11: Without room for the side panel the HUD is a bar or a column, whichever leaves the larger table; barOrColumn() gives back the layout with its table
 - [Phase 10]: 10-11: The bonus panel finds the table's left edge as the second grid track of #sandbox, without a third layout read
+- [Phase 10]: 10-12: Goal diamonds are baked on resize and lamps are drawn lens by lens, glow by glow, hot-spot by hot-spot; the sweep was over the 0.5 ms limit before
+- [Phase 10]: 10-12: Frame costs of two scenes are compared in runs that take turns; the 99th percentile at pixel ratio 2 still needs a quiet computer (Phase 11)
 
 ### Pending Todos
 
@@ -438,8 +441,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T13:47:02.785Z
-Stopped at: Completed 10-11-PLAN.md
+Last session: 2026-12-25T20:06:17.463Z
+Stopped at: Completed 10-12-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
