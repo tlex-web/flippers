@@ -23,8 +23,8 @@
  * Lit spinner (plan 09-06, COMBO-01, D-10): either inlane lights it for
  * `SPINNER_LIT_STEPS`, and a turn then pays `SPINNER_LIT_POINTS`. A lost ball or a tilt
  * ends that at once. A ball that the ball save brings back is the same ball and keeps it.
- * While the saucer holds a ball the lit time stands still, but a plate that turns goes on
- * turning and paying (plan 09-17, D-19).
+ * While a ball is held the lit time stands still, but a plate that turns goes on turning and
+ * paying (plan 09-17, D-19). Whether one is held is the session's to say (`HoldRules`).
  *
  * Orbits (plan 09-06, ORB-01, D-11): a ball that goes up over the line of either orbit
  * lane pays `ORBIT_POINTS`, in the same order as a turn, if `Orbits` says so: after a bat
@@ -125,6 +125,11 @@ const NO_TARGET_FEEDBACK: TargetFeedback = Object.freeze({
   onOrbit(): void {},
 });
 
+/** Who knows whether a ball is held: the session, which keeps the list of balls (10 D-11). */
+export interface HoldRules {
+  isBallHeld(): boolean;
+}
+
 /**
  * What happens to the turns of a plate: paid as they come, kept until the launched ball is
  * in the field, or lost because that ball fell back into the chute or another ball was served.
@@ -191,6 +196,7 @@ export class TableTargets implements SessionTargets {
   private readonly gate: RulesGate;
   private readonly hooks: RuleHooks;
   private readonly feedback: TargetFeedback;
+  private readonly holds: HoldRules;
   private readonly paths = new BallPaths();
   private readonly spinners: SpinnerRule[] = [];
   /** The plate the getters answer for: the first spinner's, or one that never turns. */
@@ -213,6 +219,8 @@ export class TableTargets implements SessionTargets {
   /**
    * `router`: the bus that names the bat contacts, or null to hear none. `composeGame`
    * gives null when these rules are switched off.
+   * `holds`: who says whether a ball is held. Default: the own saucer, for a caller without a
+   * session.
    */
   constructor(
     world: TargetsWorld,
@@ -220,11 +228,13 @@ export class TableTargets implements SessionTargets {
     gate: RulesGate,
     hooks: RuleHooks,
     feedback: TargetFeedback = NO_TARGET_FEEDBACK,
+    holds?: HoldRules,
   ) {
     this.world = world;
     this.gate = gate;
     this.hooks = hooks;
     this.feedback = feedback;
+    this.holds = holds ?? { isBallHeld: () => this.isHolding() };
     for (const el of world.getElements()) {
       if (el.kind === "spinner") {
         this.spinners.push({
@@ -283,6 +293,9 @@ export class TableTargets implements SessionTargets {
     for (let i = 0; i < this.targets.length; i++) if (this.targets[i]?.id === id) return i;
     return -1;
   }
+
+  /** Nothing to do: these rules start afresh at every serve, the first one included. */
+  onGameStart(): void {}
 
   /**
    * A new ball, which no bat has touched. The lit time ended with the ball before it. It
@@ -497,7 +510,7 @@ export class TableTargets implements SessionTargets {
       // Read before the step: the plate may stop in the same step as its last turn.
       const rate = rule.plate.getRate();
       // The eject comes later in this service, so the lit time stands still for the whole hold.
-      const turns = rule.plate.step(this.isHolding());
+      const turns = rule.plate.step(this.holds.isBallHeld());
       if (rule.turnsAre === "paid") {
         const lit = rule.plate.isLit();
         for (let t = 0; t < turns; t++) this.paySpin(rule.id, rate, lit);

@@ -231,10 +231,12 @@ export type SessionPlunger = Pick<PlungerController, "getPhase">;
 /**
  * Rules that have to know what the session knows, in the step it happens (plan 09-06).
  * Each call comes when the session has done its own part, so its getters already show the
- * new state. Implementations must not allocate per call and must not call the session's
+ * new state; `onGameStart()` says itself what it comes before. Implementations must not allocate per call and must not call the session's
  * step functions.
  */
 export interface SessionTargets {
+  /** A new game, after the reset of score and skill shot and before its first ball is served. */
+  onGameStart(): void;
   /** A new ball is on the plunger: game start and every next ball, not a re-serve. */
   onServe(): void;
   /** The ball save brought the same ball back to the plunger. */
@@ -482,6 +484,7 @@ export class GameSession implements RulesGate, RuleHooks {
         this.skill.reset();
         this.lastSkillStep = -1;
         this.lastSkillValue = 0;
+        this.targets?.onGameStart();
         this.serveBall();
         return true;
       case "playing":
@@ -1135,6 +1138,26 @@ export class GameSession implements RulesGate, RuleHooks {
   /** What ball `id` is doing, or null for a ball the session does not track. */
   getBallRole(id: BallId): BallRole | null {
     return this.ledger.roleOf(id);
+  }
+
+  /** Whether a ball is held, tilted or not. It stops the spinner's lit time (10 D-11). */
+  isBallHeld(): boolean {
+    return this.ledger.firstWithRole("held") !== NO_BALL;
+  }
+
+  /**
+   * Whether the clock of a mission runs (10 D-10, D-11): while playing, with a ball in play
+   * and none held. So it stands on the plunger, on the way up the chute and after a re-serve
+   * until the ball clears the chute.
+   * A ball in play that drops back into the open chute keeps its role until it rests on the
+   * plunger, so the clock runs on for about 1.1 s there. That is accepted (D-10).
+   */
+  isMissionClockRunning(): boolean {
+    return (
+      this.state === "playing" &&
+      !this.isBallHeld() &&
+      this.ledger.firstWithRole("inPlay") !== NO_BALL
+    );
   }
 
   /** The current ball number: 0 before the first game, then 1..BALLS_PER_GAME. */

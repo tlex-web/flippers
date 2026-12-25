@@ -2237,6 +2237,131 @@ describe("GameSession: the clocks stand still while a ball is held (09-17, D-19)
 });
 
 /**
+ * The two questions of 10 D-11, asked at every place a ball can be. The list of balls answers
+ * both. "Held" also stops the spinner's light, the clock of the missions stops more often.
+ */
+describe("GameSession: is a ball held, and does the mission clock run (10 D-10, D-11)", () => {
+  const BALL = FIRST_ID;
+  const IN_FIELD = { x: 1.4, y: 2 };
+  const asked = (r: Rig) => ({
+    held: r.session.isBallHeld(),
+    runs: r.session.isMissionClockRunning(),
+  });
+  const NEITHER = { held: false, runs: false };
+  const RUNS = { held: false, runs: true };
+  const HELD = { held: true, runs: false };
+
+  /** Put every ball at (x, y), moving unless `still`, and let one tick see it there. */
+  function tickAt(r: Rig, { x, y }: { x: number; y: number }, still = false): void {
+    r.setBallX(x);
+    r.setBallY(y);
+    r.setBallVx(still ? 0 : 1);
+    r.tick(1);
+  }
+
+  /** A started game with its ball in the field. */
+  function inPlay(options: GameSessionOptions = NO_SAVE, extra: readonly BallId[] = []): Rig {
+    const r = makeRig(options, extra);
+    r.session.onStart();
+    tickAt(r, IN_FIELD);
+    return r;
+  }
+
+  it("neither before the first game, in the tally or after the last ball", () => {
+    const r = makeRig(NO_SAVE);
+    expect(asked(r)).toEqual(NEITHER);
+    r.session.onStart();
+    for (let ball = 1; ball <= BALLS_PER_GAME; ball++) {
+      tickAt(r, IN_FIELD);
+      expect(asked(r)).toEqual(RUNS);
+      r.step(drainOf(r.session.activeBallId));
+      expect(r.session.getState()).toBe("bonus");
+      expect(asked(r)).toEqual(NEITHER);
+      finishBonus(r);
+    }
+    expect(r.session.getState()).toBe("game-over");
+    expect(asked(r)).toEqual(NEITHER);
+  });
+
+  it("the clock stands on the plunger and on the way up the chute, and runs once it is clear", () => {
+    const r = makeRig(NO_SAVE);
+    r.session.onStart();
+    expect(asked(r)).toEqual(NEITHER);
+    tickAt(r, SPAWN, true);
+    expect(asked(r), "at rest on the plunger").toEqual(NEITHER);
+    tickAt(r, { x: SPAWN.x, y: 2 });
+    expect(asked(r), "on its way up").toEqual(NEITHER);
+    tickAt(r, { x: CHUTE_X - BALL_RADIUS_M, y: 0.5 });
+    expect(asked(r), "still touching the line of the chute wall").toEqual(NEITHER);
+    tickAt(r, { x: CHUTE_X - BALL_RADIUS_M - 1e-9, y: 0.5 });
+    expect(asked(r), "clear of the chute").toEqual(RUNS);
+  });
+
+  it("a ball in play that falls back into the open chute keeps it running until it rests", () => {
+    const r = inPlay();
+    tickAt(r, { x: SPAWN.x, y: 2 });
+    expect(asked(r), "falling").toEqual(RUNS);
+    tickAt(r, SPAWN);
+    expect(asked(r), "bouncing on the plunger").toEqual(RUNS);
+    tickAt(r, SPAWN, true);
+    expect(asked(r), "at rest").toEqual(NEITHER);
+  });
+
+  it("the clock stands after a re-serve until the ball has cleared the chute again", () => {
+    const r = inPlay({}); // the default save, started by the ball in the field
+    r.step(drainOf(BALL));
+    expect(r.session.getReserveCount()).toBe(1);
+    expect(asked(r)).toEqual(NEITHER);
+    tickAt(r, SPAWN, true);
+    expect(asked(r)).toEqual(NEITHER);
+    tickAt(r, { x: SPAWN.x, y: 2 });
+    expect(asked(r)).toEqual(NEITHER);
+    tickAt(r, IN_FIELD);
+    expect(asked(r)).toEqual(RUNS);
+  });
+
+  it("a ball is held from onHold() to onRelease(), and the clock stands for just that time", () => {
+    const r = inPlay();
+    r.session.onHold(BALL);
+    for (let i = 0; i < 120; i++) {
+      expect(asked(r)).toEqual(HELD);
+      r.tick(1);
+    }
+    expect(asked(r)).toEqual(HELD);
+    r.session.onRelease(BALL);
+    expect(asked(r)).toEqual(RUNS);
+  });
+
+  it("a tilt stops the clock for the rest of the ball, and a held ball stays held", () => {
+    const r = inPlay();
+    nudgeTimes(r, 4);
+    expect(r.session.getState()).toBe("tilted");
+    expect(asked(r)).toEqual(NEITHER);
+    r.session.onHold(BALL);
+    expect(asked(r)).toEqual(HELD);
+    r.session.onRelease(BALL);
+    expect(asked(r)).toEqual(NEITHER);
+  });
+
+  it("a ball the session does not track is never held", () => {
+    const r = inPlay(NO_SAVE, [77]);
+    r.session.onHold(77);
+    expect(asked(r)).toEqual(RUNS);
+  });
+
+  it("a held ball stops the clock for a second one in play, and one on the plunger does not", () => {
+    const r = inPlay();
+    (r.session as unknown as { feedBall(): void }).feedBall();
+    expect(r.session.getBallRole(BALL + 1)).toBe("plunger");
+    expect(asked(r)).toEqual(RUNS);
+    r.tick(1);
+    expect(r.session.getBallRole(BALL + 1)).toBe("inPlay");
+    r.session.onHold(BALL);
+    expect(asked(r)).toEqual(HELD);
+  });
+});
+
+/**
  * What the list is for: more than one ball (09 D-20). The game never feeds a second ball, so
  * these cases call the session's private `feedBall()` to get one.
  */
@@ -2314,7 +2439,7 @@ describe("GameSession with a second ball in the list (09-12, D-20)", () => {
 });
 
 /**
- * The rules of the new targets, told by the session (plan 09-06): six direct
+ * The rules of the new targets, told by the session (plan 09-06): seven direct
  * calls, each in the step it happens and after the session's own work, so that a rule
  * never reacts a step late.
  */
@@ -2328,6 +2453,7 @@ describe("GameSession tells the rules of the targets (09-06)", () => {
       heard.push(`${what}: ${session.getState()}, ball ${session.activeBallId}, bats ${bats}`);
     };
     const targets: SessionTargets = {
+      onGameStart: () => note(`game start at ${r.session.getScore()}`),
       onServe: () => note("serve"),
       onReServe: () => note("re-serve"),
       onBallLost: () => note("lost"),
@@ -2350,6 +2476,7 @@ describe("GameSession tells the rules of the targets (09-06)", () => {
     const heard = listenTo(r);
     startAndDrain(r, BALLS_PER_GAME);
     expect(heard).toEqual([
+      "game start at 0: game-over, ball -1, bats off",
       "serve: playing, ball 10, bats on",
       "lost: bonus, ball -1, bats off",
       "serve: playing, ball 11, bats on",
@@ -2358,6 +2485,27 @@ describe("GameSession tells the rules of the targets (09-06)", () => {
       "lost: bonus, ball -1, bats off",
       "game over: game-over, ball -1, bats off",
     ]);
+  });
+
+  it("tells a second game before its first serve, with the score and the ball number fresh", () => {
+    const r = makeRig(NO_SAVE);
+    const heard = listenTo(r);
+    startAndDrain(r, BALLS_PER_GAME - 1);
+    r.session.award(700);
+    drainAndFinish(r);
+    expect(r.session.getState()).toBe("game-over");
+    expect(r.session.getScore()).toBe(700);
+    expect(r.session.getBall()).toBe(BALLS_PER_GAME);
+    heard.length = 0;
+    expect(r.session.onStart()).toBe(true);
+    expect(heard).toEqual([
+      "game start at 0: game-over, ball -1, bats off",
+      "serve: playing, ball 13, bats on",
+    ]);
+    expect(r.session.getBall()).toBe(1);
+    // Refused in the middle of a game, so nobody is told.
+    expect(r.session.onStart()).toBe(false);
+    expect(heard).toHaveLength(2);
   });
 
   it("tells a lost ball in the service() of its drain, not in the dispatch before", () => {

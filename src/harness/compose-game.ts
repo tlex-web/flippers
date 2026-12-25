@@ -219,13 +219,14 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   const reactive = new ReactiveElements(rulesWorld, router, session, options.feedback, hooks);
   // The targets hear the bats on the bus, and the session tells them of a serve, a lost
   // ball, a tilt and each switch in the same step (09-06). Without their rules they hear
-  // neither.
+  // neither. They ask the session whether a ball is held (10 D-11).
   const targets = new TableTargets(
     rulesWorld,
     targetRules ? router : null,
     session,
     hooks,
     options.targetFeedback,
+    session,
   );
   if (targetRules) session.attachTargets(targets);
 

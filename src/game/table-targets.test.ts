@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
 import {
@@ -1632,6 +1632,60 @@ describe("TableTargets: the spinner while a ball is held (09-17, D-10, D-19)", (
     const steps = paidOn(true);
     expect(steps).toHaveLength(5);
     expect(steps).toEqual(paidOn(false));
+  });
+
+  /** The real game, its world standing still, so that no ball is caught or lost. */
+  function litGame() {
+    const world = new PlanckWorld({ table: TABLE_SPEC });
+    const game = composeGame(world);
+    // The control: the same rules without a word from the session ask their own saucer.
+    const alone = new TableTargets(world, null, game.session, game.session);
+    const run = (steps: number): void => {
+      for (let i = 0; i < steps; i++) {
+        game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+        game.afterStep();
+        alone.service();
+      }
+    };
+    game.session.onStart();
+    run(1);
+    game.session.onSwitch("lane", 500);
+    alone.onSwitch("lane");
+    const lamps = () => [game.targets.getSpinnerLampPhase(), alone.getSpinnerLampPhase()];
+    return { world, game, run, lamps };
+  }
+
+  it("the lit time stands still for a ball that the session holds without the saucer (10 D-11)", () => {
+    const { game, run, lamps } = litGame();
+    const { session, targets } = game;
+    run(SPINNER_LIT_STEPS - 100);
+    expect(lamps()).toEqual(["blink", "blink"]);
+    session.onHold(session.activeBallId);
+    run(300);
+    expect(targets.isHolding()).toBe(false);
+    expect(lamps()).toEqual(["blink", "off"]);
+    session.onRelease(session.activeBallId);
+    run(100);
+    expect(lamps()[0]).toBe("blink");
+    run(1);
+    expect(lamps()[0]).toBe("off");
+  });
+
+  it("the lit time runs on after a re-serve, while the ball waits on the plunger (10 D-11)", () => {
+    const { world, game, run, lamps } = litGame();
+    const { session } = game;
+    const first = session.activeBallId;
+    world.holdBall(first, 1.4, 2); // clear of the chute: the ball save starts
+    run(10);
+    const drain: CollisionEvent = { ...contact("wall"), ballId: first, elementKind: "drain" };
+    vi.spyOn(world, "drainEvents").mockReturnValueOnce([drain]);
+    run(1);
+    expect(session.getReserveCount()).toBe(1);
+    run(SPINNER_LIT_STEPS - 11);
+    expect(session.getBallRole(session.activeBallId)).toBe("plunger");
+    expect(lamps()).toEqual(["blink", "blink"]);
+    run(1);
+    expect(lamps()).toEqual(["off", "off"]);
   });
 });
 
