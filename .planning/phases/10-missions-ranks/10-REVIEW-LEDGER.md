@@ -1,0 +1,12 @@
+# Phase 10: What became of the review findings
+
+This file holds round 1 of the review, plan 10-13. Its findings are in `10-REVIEW-ROUND1.md`, with ids that start with `R1-`.
+`10-REVIEW-DISPOSITION.md` belongs to the automatic review after the last plan alone. This plan never writes there, and that review never writes here. It is the second round, and there is no third one (10 D-42).
+
+## Round 1
+
+Reviewed on `73409d5`. 7 findings: none critical, 2 warnings, 5 notes.
+
+| Id | Severity | Disposition | Commit, reason or phase |
+|---|---|---|---|
+| R1-WR-01 | warning | fixed | The commit of this row. The scenario `mission-game` has five more columns: number of the mission, hits, steps left, in the grace or not, and rank. Four tests in `replay-scenarios.test.ts`, "a mission engine that is broken in one place plays another game", failed before: a clock that always runs, no grace, and a failed mission that stays first changed no cell at all, and a mission that starts with a hit showed only by its result. The set `v1.1-missions` is still open, and nothing was recorded. The columns of the two closed sets are unchanged |

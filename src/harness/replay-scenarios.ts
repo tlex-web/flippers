@@ -52,6 +52,7 @@ import {
   type RulesWorld,
 } from "./compose-game";
 import {
+  MISSION_STATE_COLUMNS,
   V11_MISSIONS_PARTS,
   V11_MISSIONS_SEED,
   V11_TARGETS_PARTS,
@@ -882,17 +883,18 @@ export const TARGET_SCENARIOS: readonly ReplayScenario[] = [fullTable];
  * promotion and a multiplied bonus happen in it, beside the twelve parts of Phase 9. It plays
  * the table that ships unless given another one, and throws on a table without the parts.
  *
- * It is the game of the set `v1.1-missions`, with the seed and the parts stored for it.
+ * It is the game of the set `v1.1-missions`, with the seed and the parts stored for it. Behind
+ * the parts each row has what the missions show: which one runs, its hits, its time and the rank.
  */
 const missionGame: ReplayScenario = {
   name: "mission-game",
   balls: [BALL_RADIUS_M],
-  columns: fullTableColumns(V11_MISSIONS_PARTS),
+  columns: [...fullTableColumns(V11_MISSIONS_PARTS), ...MISSION_STATE_COLUMNS],
   cadences: RENDER_RATES,
   run(frameMs, table = TABLE_SPEC) {
     const missionRules = true;
     const [seed, parts] = [V11_MISSIONS_SEED, V11_MISSIONS_PARTS];
-    const played = playFullTable(frameMs, seed, table, parts, missionRules);
+    const played = playFullTable(frameMs, seed, table, parts, missionRules, true);
     requireEveryPart(played, parts);
     return played.rows;
   },

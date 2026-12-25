@@ -28,6 +28,7 @@
  */
 
 import { isRestingInZone } from "../control/plunger-controller";
+import type { Missions } from "../game/missions";
 import { MISSION_START_HOLD_STEPS, NUDGE_COOLDOWN_STEPS } from "../game/tuning";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
@@ -116,12 +117,31 @@ export const FULL_TABLE_PARTS = [
   "longHolds",
 ] as const;
 
+/**
+ * What the missions show at the end of each step, as columns behind the parts. The counts among
+ * the parts say only how many missions there were. A clock that runs in the saucer, or a queue in
+ * another order, need not change one of them (10-REVIEW-ROUND1, R1-WR-01).
+ *
+ * `recordings/v1.1-missions/mission-game.txt` has these columns. Once it is recorded, never add,
+ * remove or move one. No other recording has them.
+ */
+const MISSION_STATE: Readonly<Record<string, (missions: Missions) => number>> = {
+  /** Number of the running mission, or -1. */
+  mission: (missions) => missions.getMission(),
+  missionHits: (missions) => missions.getProgress(),
+  missionStepsLeft: (missions) => missions.getStepsLeft(),
+  missionInGrace: (missions) => (missions.isInGrace() ? 1 : 0),
+  rank: (missions) => missions.getRank(),
+};
+/** The names of these columns, in their order. */
+export const MISSION_STATE_COLUMNS: readonly string[] = Object.keys(MISSION_STATE);
+
 export type FullTablePart = (typeof FULL_TABLE_PARTS)[number];
 export type FullTableCounts = Readonly<Record<FullTablePart, number>>;
 
 /**
  * The columns before those of the parts. The closed recording has them too, so a new one
- * would have to be a part.
+ * would have to be a part, or one of `MISSION_STATE_COLUMNS`.
  */
 const FIXED_COLUMNS: readonly string[] = [
   "ballId",
@@ -212,7 +232,8 @@ function key(code: string): KeyEventLike {
  *
  * Throws when the session's balls are not the balls on the table after a step (09 D-20),
  * or when the game does not end. Whether every part happened is for the caller to ask:
- * see `requireEveryPart`. The rows have the columns `fullTableColumns(parts)`.
+ * see `requireEveryPart`. The rows have the columns `fullTableColumns(parts)`, and with
+ * `missionState` those of `MISSION_STATE_COLUMNS` behind them.
  * The closed recording plays with `missionRules` false (10 D-34).
  */
 export function playFullTable(
@@ -221,6 +242,7 @@ export function playFullTable(
   table: TableSpec = TABLE_SPEC,
   parts: readonly FullTablePart[] = FULL_TABLE_PARTS,
   missionRules = true,
+  missionState = false,
 ): FullTableGame {
   const rng = mulberry32(seed);
   const world = new PlanckWorld({ table });
@@ -376,6 +398,7 @@ export function playFullTable(
   }
 
   const [left, right] = hands as [BatHand, BatHand];
+  const states = missionState ? Object.values(MISSION_STATE) : [];
   const rows: number[][] = [];
   let stepsLeft = STEPS_AFTER_GAME;
   drive(
@@ -417,6 +440,7 @@ export function playFullTable(
         targets.getLastSweepValue(),
         targets.getSweepAge(),
         ...parts.map((part) => counts[part]),
+        ...states.map((of) => of(missions)),
       ]);
       return session.getState() !== "game-over" || stepsLeft-- > 0;
     },

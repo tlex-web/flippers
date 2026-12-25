@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GameSession } from "../game/game-session";
 import { Missions } from "../game/missions";
 import { TableTargets } from "../game/table-targets";
+import { MISSION_GRACE_STEPS } from "../game/tuning";
 import { BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import { V11_TABLE_SPEC } from "../table/spec";
@@ -193,6 +194,90 @@ describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
           expect(scenario.balls).toEqual([BALL_RADIUS_M]);
         },
       );
+
+      /**
+       * Once this game is recorded, it is the proof that a game with one ball has not changed
+       * (10 D-36). So it has to show what the engine of the missions does on each step, and not
+       * only how many missions there were (10-REVIEW-ROUND1, R1-WR-01).
+       */
+      describe("a mission engine that is broken in one place plays another game", () => {
+        /** What the breaks reach into. */
+        interface Engine {
+          running: boolean;
+          progress: number;
+          countdown: number;
+          fails: number;
+          tick(clockRuns: boolean): void;
+          start(): void;
+          fail(): void;
+          stop(): void;
+        }
+        const engine = Missions.prototype as unknown as Engine;
+        const [{ columns, run } = missing()] = MISSION_SCENARIOS;
+        function missing(): never {
+          throw new Error("no scenario with the mission rules");
+        }
+        /** The columns that differ in the first row that does, or none. */
+        function changedColumns(before: readonly number[][], now: readonly number[][]): string[] {
+          expect(now.length).toBeGreaterThan(0);
+          const row = before.findIndex((cells, i) =>
+            cells.some((c, k) => !Object.is(c, now[i]?.[k])),
+          );
+          return row < 0
+            ? []
+            : columns.filter((_, k) => !Object.is(before[row]?.[k], now[row]?.[k]));
+        }
+
+        it.each<[string, string, () => void]>([
+          [
+            "its clock runs always, also in the saucer and on the plunger",
+            "missionStepsLeft",
+            () => {
+              const tick = engine.tick;
+              vi.spyOn(engine, "tick").mockImplementation(function (this: Engine) {
+                tick.call(this, true);
+              });
+            },
+          ],
+          [
+            "it has no grace",
+            "missionStepsLeft",
+            () => {
+              const start = engine.start;
+              vi.spyOn(engine, "start").mockImplementation(function (this: Engine) {
+                start.call(this);
+                this.countdown -= MISSION_GRACE_STEPS;
+              });
+            },
+          ],
+          [
+            "a mission starts with a hit",
+            "missionHits",
+            () => {
+              const start = engine.start;
+              vi.spyOn(engine, "start").mockImplementation(function (this: Engine) {
+                start.call(this);
+                this.progress = 1;
+              });
+            },
+          ],
+          [
+            "a failed mission stays first in the queue",
+            "mission",
+            () => {
+              vi.spyOn(engine, "fail").mockImplementation(function (this: Engine) {
+                if (!this.running) return;
+                this.stop();
+                this.fails++;
+              });
+            },
+          ],
+        ])("%s", (_, column, breakIt) => {
+          const before = run(1000 / 60);
+          breakIt();
+          expect(changedColumns(before, run(1000 / 60))).toContain(column);
+        });
+      });
 
       it.each(MISSION_SCENARIOS)("$name throws on a table without the parts", (scenario) => {
         expect(() => scenario.run(1000 / 60, V11_TABLE_SPEC)).toThrow(
