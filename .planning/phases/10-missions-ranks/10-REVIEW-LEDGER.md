@@ -13,3 +13,4 @@ Reviewed on `73409d5`. 7 findings: none critical, 2 warnings, 5 notes.
 | R1-WR-02 | warning | fixed | The commit of this row. `BestRank.submit()` reads the stored rank again before it writes, and never puts a worse one over it. "a second page never puts a worse rank over the one this browser has by now" in `ranks.test.ts` failed before: `expected '2' to be '4'`. Key and format are the same. The high score has the same gap since Phase 6 and goes to the backlog, see the last table |
 | R1-IN-04 | info | fixed | The commit of this row. `src/harness/table-with-hits.ts` has the table and the made-up hit, and all four files use them. The same 354 tests pass as before |
 | R1-IN-03 | info | fixed | The commit of this row. `playTo3()` takes what to hit and how often from `MISSIONS` |
+| R1-IN-02 | info | fixed | The commit of this row, comments only |

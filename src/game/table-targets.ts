@@ -52,10 +52,11 @@
  * caught, at any speed and from any side. Aim alone decides (D-14). The test is the distance
  * of its way in this step, because a shot can jump over the cup within one step. The ball
  * lies in the cup for `SAUCER_HOLD_STEPS`, or longer when the catch started a mission
- * (`HoldRules`, 10 D-05), and then goes off to the left bat, the same every time (D-17). It is not caught again until it has left. All of this is mechanics, so it
- * runs in every state of the game: a ball held at a tilt comes out as usual (D-19). A catch
- * pays `SAUCER_POINTS` and is a switch only while the game is live (D-18). It always takes
- * back the bat touch of the orbits, so their lamps are dark while the ball lies in the cup.
+ * (`HoldRules`, 10 D-05), and then goes off to the left bat, the same every time (D-17). It
+ * is not caught again until it has left. All of this is mechanics, so it runs in every state of
+ * the game: a ball held at a tilt comes out as usual (D-19). A catch pays `SAUCER_POINTS` and
+ * is a switch only while the game is live (D-18). It always takes back the bat touch of the
+ * orbits, so their lamps are dark while the ball lies in the cup.
  *
  * What the session knows reaches this class as `SessionTargets`: `composeGame` attaches
  * it, and the session calls it in the step it happens.
@@ -457,8 +458,8 @@ export class TableTargets implements SessionTargets {
   /**
    * One step of the saucer: count down and send the held ball off, or catch one that passed
    * over the cup: the world, then the list of balls, then points and the rule hook, and last
-   * the length of the hold, which the hook may have changed. Comes after everything else that looks at the balls' ways, because it puts a ball somewhere
-   * else.
+   * the length of the hold, which the hook may have changed. Comes after everything else that
+   * looks at the balls' ways, because it puts a ball somewhere else.
    */
   private serviceSaucer(cup: Cup, balls: readonly BallState[]): void {
     const held = this.saucer.getHeldBallId();

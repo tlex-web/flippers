@@ -233,8 +233,8 @@ export type SessionPlunger = Pick<PlungerController, "getPhase">;
 /**
  * Rules that have to know what the session knows, in the step it happens (plan 09-06).
  * Each call comes when the session has done its own part, so its getters already show the
- * new state; `onGameStart()` says itself what it comes before. Implementations must not allocate per call and must not call the session's
- * step functions.
+ * new state; `onGameStart()` says itself what it comes before. Implementations must not
+ * allocate per call and must not call the session's step functions.
  */
 export interface SessionTargets {
   /** A new game, after the reset of score and skill shot and before its first ball is served. */

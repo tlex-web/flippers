@@ -81,10 +81,11 @@
  * warning nothing: its light is the lamp's (09-19).
  *
  * Read-only by construction (T-05-16): it holds only `Pick<>` getter slices of
- * the session, the plunger, the flipper controller, the targets and the missions, never a world handle, and writes only scalars
- * into the cue ring, the flash sink and the effects sink. No allocation, no closures, no DOM, no
- * engine import (type-only imports, plus `fanfareRings`, the plain `SKILL_SHOT_MAX_POINTS` and
- * `MISSION_LAST_SECONDS` tuning constants and the pure `revealedRowCount` schedule).
+ * the session, the plunger, the flipper controller, the targets and the missions, never a
+ * world handle, and writes only scalars into the cue ring, the flash sink and the effects
+ * sink. No allocation, no closures, no DOM, no engine import (type-only imports, plus
+ * `fanfareRings`, the plain `SKILL_SHOT_MAX_POINTS` and `MISSION_LAST_SECONDS` tuning
+ * constants and the pure `revealedRowCount` schedule).
  */
 
 import { fanfareRings, type CueQueue, type FlashSink, type ObserverFx } from "../app/cue-queue";
@@ -194,7 +195,10 @@ export class PresentationObserver {
   private prevCompletions = 0;
   private prevTimeOuts = 0;
   private prevSeconds = 0;
-  /** Bonus tally rows, the rank row included, revealed at the previous observe (0 outside a tickable tally). */
+  /**
+   * Bonus tally rows, the rank row included, revealed at the previous observe (0 outside a
+   * tickable tally).
+   */
   private prevRevealed: number;
   /** Per watched flipper (same index as flipperIds), preallocated once. */
   private readonly prevCoilOn: number[];

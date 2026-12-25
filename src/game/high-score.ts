@@ -5,8 +5,9 @@
  * Storage contract (D-15, costly to change): the best is stored as a decimal
  * integer string under the single versioned key `HISCORE_KEY`
  * (`flippers.hiscore.v1`). Besides it only the best rank is persisted (`ranks.ts`, a
- * key of its own): no identifiers, no timestamps, no play history. Renaming or reformatting the key later orphans
- * every saved best unless migration code reads the old key.
+ * key of its own): no identifiers, no timestamps, no play history. Renaming or
+ * reformatting the key later orphans every saved best unless migration code reads the
+ * old key.
  *
  * Read once, written rarely (D-16): the constructor reads the key exactly once
  * (at boot); `submit()` writes it only when a final score beats the best, which

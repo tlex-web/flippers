@@ -225,8 +225,8 @@ export type StatusCode =
 
 /**
  * How long a transient status holds (SKILL SHOT, BALL SAVED, BANK CLEARED, SWEEP, ORBIT and
- * the four of the missions), in fixed physics steps: 180 steps = 1.5 s at 120 Hz. Counted on the step clocks of the rules, never the
- * wall clock, so it freezes on tab blur.
+ * the four of the missions), in fixed physics steps: 180 steps = 1.5 s at 120 Hz. Counted on
+ * the step clocks of the rules, never the wall clock, so it freezes on tab blur.
  */
 export const STATUS_TRANSIENT_STEPS = 180;
 
@@ -383,7 +383,7 @@ export class HudView {
   /** The missions with their cells (optional: without them none of these is written). */
   private readonly missions: HudMissionLines | null;
 
-  /** Whether any line has been written; false so the first update writes all three. */
+  /** Whether any line has been written; false so the first update writes all of them. */
   private written = false;
 
   /** The count-up chase value (a float; the line shows it rounded). */

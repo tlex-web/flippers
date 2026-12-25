@@ -1,7 +1,8 @@
 /**
  * The one composition of the game (09 D-34, 07 IN-10): flipper controller,
  * plunger, collision bus, flipper gate, session, reactive elements, the targets
- * of Phase 9 and the missions of Phase 10, in the order the browser needs, plus the bodies of the two fixed-step hooks.
+ * of Phase 9 and the missions of Phase 10, in the order the browser needs, plus the
+ * bodies of the two fixed-step hooks.
  *
  * `src/sandbox/main.ts` and every test that plays a whole game build it here, so
  * a part that is wired here is in all of them. What needs a device stays with the
