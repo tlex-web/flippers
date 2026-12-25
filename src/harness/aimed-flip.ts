@@ -19,6 +19,24 @@ export const FLIP_PLACES: readonly number[] = Array.from({ length: 48 }, (_, i) 
 /** How fast the ball rolls toward the tip when the bat flips (m/s). */
 export const FLIP_ROLLS: readonly number[] = [0, 1, 2];
 
+/** A shot of the probes of orbits and missions: the bat is held as a player does (steps, 0.2 s). */
+export const SHOT_HOLD_STEPS = 24;
+/** Its longest flight (steps, 10 s). It ends before that at the next bat touch or the drain. */
+export const SHOT_FLIGHT_STEPS = 1200;
+
+/**
+ * Least number of paid orbit shots of the 144 starts of each bat, on the far lane. The
+ * research paid 109 of 549 up the right lane and 64 of 549 up the left one (09-RESEARCH,
+ * "4. Orbits"), and half of that share is 14.3 and 8.4. Measured here at 0.10 m: 19 and 12, so
+ * the room is 4 and 3 shots. Before the cup it was 21 and 15: it catches 2 and 3 of these
+ * shots (D-13). Without guide and cup the 0.12 m ball gives 13 and 11, the 0.09 m ball 19 and
+ * 19, and those need half of 13 and 11. With both they give 12 and 10, and 15 and 14 (09-16).
+ */
+export const FAR_ORBIT_FLOORS =
+  BALL_RADIUS_M === 0.1
+    ? { rightFromLeftBat: 15, leftFromRightBat: 9 }
+    : { rightFromLeftBat: 6, leftFromRightBat: 5 };
+
 /** Steps both bats droop before the ball is placed. */
 const SETTLE_STEPS = 30;
 /** A flight has left the bat this far above the hinge (meters). */

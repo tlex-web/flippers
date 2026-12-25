@@ -84,3 +84,19 @@ The lap of light after a finished mission stays as it was. The goal lamps light 
 ### Handed on
 
 Nothing. The user asked for nothing that is too big for this plan.
+
+## Shots
+
+2026-12-25, `src/harness/mission-shots.test.ts`, on the tuned rules with the 0.10 m ball. A ball rolls along a bat, which flips once: 48 places times 3 speeds are 144 starts for each bat. 132 of them leave the bat; at the root there is no room for a ball. The bats do not aim. Counted is what `onSwitch` reports, which is what the missions hear. A flight ends at the next touch of a bat, in the drain or in the cup.
+
+| Shot | For | Left bat | Right bat | Floor, left and right |
+|---|---|---|---|---|
+| Bumper hit | Stoke the Coils | 91 flips (69%), 155 hits | 86 (65%), 152 hits | 45 and 43 |
+| Paid spin | Crank the Dynamo | 20 (15%), 161 spins | 10 (8%), 49 spins | 10 and 5 |
+| Fallen target | Clear the Shutters | 10 (8%), 11 targets | 9 (7%), 10 targets | 5 and 4 |
+| Paid orbit | Trace the Cable | 19 (14%), the right lane | 12 (9%), the left lane | 15 and 9, those of `orbit-shots.test.ts` |
+| Catch in the saucer | Starts every mission | 38 (29%) | 37 (28%) | 19 and 18 |
+
+Every shot can be made from both bats. A good spin from the left bat gives 8 turns on average, so 15 spins are about two of them. The rarest shot is the target: 7 to 8 of 100 flips without aim.
+
+Control: with all three targets down no flip drops one, and the row of the target fails.

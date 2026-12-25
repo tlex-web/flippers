@@ -10,7 +10,14 @@ import { PlanckWorld } from "../physics/planck-world";
 import { resolve } from "../table/resolve";
 import { TABLE_SPEC } from "../table/spec";
 import { reportActivity } from "./activity";
-import { aimedFlip, FLIP_PLACES, FLIP_ROLLS } from "./aimed-flip";
+import {
+  aimedFlip,
+  FAR_ORBIT_FLOORS,
+  FLIP_PLACES,
+  FLIP_ROLLS,
+  SHOT_FLIGHT_STEPS,
+  SHOT_HOLD_STEPS,
+} from "./aimed-flip";
 import {
   composeGame,
   NO_FLIPPER_EDGES,
@@ -55,23 +62,6 @@ const ORBIT_LINES: readonly { readonly id: number; readonly line: LevelLine }[] 
  * ------------------------------------------------------------------------- */
 
 const FLIPS = FLIP_PLACES.length * FLIP_ROLLS.length;
-/**
- * Least number of paid shots of the 144 starts. The research paid 109 of 549 up the right
- * lane and 64 of 549 up the left one (09-RESEARCH, "4. Orbits"), and half of that share is
- * 14.3 and 8.4. Measured here at 0.10 m: 19 and 12, so the room is 4 and 3 shots. Before
- * the cup it was 21 and 15: it catches 2 and 3 of these shots (D-13). Without guide and cup
- * the 0.12 m ball gives 13 and 11, the 0.09 m ball 19 and 19, and those need half of 13 and
- * 11. With both they give 12 and 10, and 15 and 14 (09-16).
- */
-const LEAST_PAID = IS_SHIPPED_BALL
-  ? { rightFromLeftBat: 15, leftFromRightBat: 9 }
-  : { rightFromLeftBat: 6, leftFromRightBat: 5 };
-
-/** The bat is held this long (steps, 0.2 s), as a player does. */
-const HOLD_BAT_STEPS = 24;
-/** Longest flight (steps, 10 s). A flight ends before that at the next bat touch or the drain. */
-const FLIGHT_STEPS = 1200;
-
 /** Always live, points ignored: which passes pay is counted, not how much. */
 const LIVE: RulesGate = { isLive: () => true, award: () => undefined };
 
@@ -96,8 +86,8 @@ function shotsFrom(bat: 0 | 1, places: readonly number[]): Shots {
         bat,
         place,
         roll,
-        maxSteps: FLIGHT_STEPS,
-        releaseAfter: HOLD_BAT_STEPS,
+        maxSteps: SHOT_FLIGHT_STEPS,
+        releaseAfter: SHOT_HOLD_STEPS,
         rules: (world, router) => {
           // The session passes each registered switch on to the targets. There is none here.
           const hooks: RuleHooks = {
@@ -185,8 +175,8 @@ describe("orbit shots from the bats", () => {
       },
       ["flights", "rightFromLeftBat", "leftFromRightBat"],
     );
-    expect(left.right).toBeGreaterThanOrEqual(LEAST_PAID.rightFromLeftBat);
-    expect(right.left).toBeGreaterThanOrEqual(LEAST_PAID.leftFromRightBat);
+    expect(left.right).toBeGreaterThanOrEqual(FAR_ORBIT_FLOORS.rightFromLeftBat);
+    expect(right.left).toBeGreaterThanOrEqual(FAR_ORBIT_FLOORS.leftFromRightBat);
     // The near lane is reached off a bumper or a sling only, so it pays nothing. Without
     // that condition in the rule it is 3 for the left bat and 8 for the right one.
     expect([left.left, right.right]).toEqual([0, 0]);
