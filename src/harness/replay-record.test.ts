@@ -7,6 +7,7 @@ import {
   decodeRecording,
   describeDifference,
   encodeRecording,
+  filesOfOtherCommits,
   openRecordingSet,
   recordingSetFiles,
   requireSameRecording,
@@ -235,6 +236,28 @@ describe("a file that is there already (R1-IN-13)", () => {
   ])("throws on a file %s", (_what, text, message) => {
     expect(text).not.toBe(good);
     expect(() => check(text)).toThrow(message);
+  });
+});
+
+describe("the commits of a set (09-REVIEW IN-04)", () => {
+  const at = (commit?: string): string =>
+    encodeRecording({ ...BASE, meta: commit === undefined ? META : { ...META, commit } });
+  const files = (...commits: (string | undefined)[]): Map<string, string> =>
+    new Map(commits.map((commit, i) => [`${i}.txt`, at(commit)]));
+
+  it("are one: nothing has to go, whatever this run played", () => {
+    expect(filesOfOtherCommits(files("a", "a", "a"), "a")).toEqual([]);
+    expect(filesOfOtherCommits(files("a", "a"), "b")).toEqual([]);
+    expect(filesOfOtherCommits(new Map(), "a")).toEqual([]);
+  });
+
+  it("are two or more: every file that this run's commit did not make is named", () => {
+    expect(filesOfOtherCommits(files("a", "b", "a"), "b")).toEqual(["0.txt", "2.txt"]);
+    expect(filesOfOtherCommits(files("a", "b"), "c")).toEqual(["0.txt", "1.txt"]);
+    expect(filesOfOtherCommits(files("a", undefined), "a")).toEqual(["1.txt"]);
+    expect(filesOfOtherCommits(files("a", "a and changes"), "a")).toEqual(["1.txt"]);
+    const crlf = new Map([...files("a", "b")].map(([f, text]) => [f, text.replace(/\n/g, "\r\n")]));
+    expect(filesOfOtherCommits(crlf, "a")).toEqual(["1.txt"]);
   });
 });
 

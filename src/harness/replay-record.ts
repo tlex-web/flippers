@@ -318,6 +318,20 @@ export function requireSameRecording(text: string, fresh: Recording, frameHz: nu
   if (diff) throw new Error(describeDifference(fresh.scenario, frameHz, diff));
 }
 
+/**
+ * The recordings that have to be deleted and made again, by file name, or an empty list when
+ * all of `texts` name one commit (09-REVIEW IN-04). `requireSameRecording` keeps a file of an
+ * earlier commit, but a set names one. When there are two, only those of `played`, the commit
+ * of this run, can stay. Reads the header alone; a file without a commit counts as another one.
+ */
+export function filesOfOtherCommits(texts: ReadonlyMap<string, string>, played: string): string[] {
+  const commits = new Map(
+    [...texts].map(([file, text]) => [file, /^# commit=(.*?)\r?$/m.exec(text)?.[1]]),
+  );
+  if (new Set(commits.values()).size < 2) return [];
+  return [...commits].filter(([, commit]) => commit !== played).map(([file]) => file);
+}
+
 /** A failure message: the scenario, the rate, the row, and each field with both values. */
 export function describeDifference(
   name: string,

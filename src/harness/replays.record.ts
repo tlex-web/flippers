@@ -7,6 +7,7 @@ import {
   compareRecording,
   describeDifference,
   encodeRecording,
+  filesOfOtherCommits,
   openRecordingSet,
   recordingSetFiles,
   requireSameRecording,
@@ -34,8 +35,12 @@ import { REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
  * differs (R1-IN-13). At the end the folder must hold every file of the set and no other
  * (R2-IN-04), also after a run filtered with `-t`. Such a run compares only what it plays,
  * so the last run before the commit has to be one without a filter: when that ends without
- * an error, the set is whole and of one state. A filter that matches nothing plays nothing
- * and checks nothing.
+ * an error, the set is whole, of one state and of one commit. A filter that matches nothing
+ * plays nothing and checks nothing.
+ *
+ * A run that goes on after another commit, even one that touched only documents, fails at
+ * the end and names the files of the earlier commit (09-REVIEW IN-04). Delete those that are
+ * not in the repo yet and run it again.
  *
  * A trial run writes to the folder named in `REPLAY_TRIAL_FOLDER` instead. That
  * folder must lie outside the repo, so a trial can never leave a recording here. Links are
@@ -179,11 +184,25 @@ afterAll(() => {
   const there = fs.existsSync(FOLDER) ? fs.readdirSync(FOLDER) : [];
   const missing = SET_FILES.filter((file) => !there.includes(file));
   const strange = there.filter((file) => !SET_FILES.includes(file));
-  if (missing.length === 0 && strange.length === 0) return;
-  throw new Error(
-    `${SET.name} is not whole in ${FOLDER}: missing ${missing.join(", ") || "none"}, ` +
-      `not of the set ${strange.join(", ") || "none"}`,
+  const recordings = there.filter((file) => file.endsWith(".txt") && SET_FILES.includes(file));
+  const others = filesOfOtherCommits(
+    new Map(recordings.map((file) => [file, fs.readFileSync(`${FOLDER}/${file}`, "utf8")])),
+    COMMIT,
   );
+  const faults: string[] = [];
+  if (missing.length > 0 || strange.length > 0) {
+    faults.push(
+      `${SET.name} is not whole in ${FOLDER}: missing ${missing.join(", ") || "none"}, ` +
+        `not of the set ${strange.join(", ") || "none"}`,
+    );
+  }
+  if (others.length > 0) {
+    faults.push(
+      `${SET.name} names more than one commit in ${FOLDER}: delete ${others.join(", ")} ` +
+        `and record again, this run played ${COMMIT}`,
+    );
+  }
+  if (faults.length > 0) throw new Error(faults.join("\n"));
 });
 
 describe(`record the missing replays of ${SET.name} and check the others`, () => {
