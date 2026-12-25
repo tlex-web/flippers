@@ -6,11 +6,11 @@ import {
   NO_GAME_EDGES,
   NO_PLUNGER_EDGES,
 } from "../harness/compose-game";
+import { madeUpHit, TableWithHits } from "../harness/table-with-hits";
 import type { GameEdges } from "../input/game-input";
 import type { PlungerEdges } from "../input/plunger-input";
-import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
-import { PlanckWorld } from "../physics/planck-world";
-import type { BallState, CollisionEvent, Vec2 } from "../physics/types";
+import { FIXED_DT } from "../physics/constants";
+import type { BallState, Vec2 } from "../physics/types";
 import { CHUTE_TOP_Y, CHUTE_X, RESERVED_SPACE, SAUCER_RADIUS_M } from "../table/spec";
 import { MISSIONS, NO_MISSION } from "./missions";
 import type { SwitchKind } from "./reactive-elements";
@@ -55,8 +55,6 @@ const CUP = RESERVED_SPACE.saucer.center;
 const ABOVE: Vec2 = { x: CUP.x, y: CUP.y - SAUCER_RADIUS_M - 0.01 };
 /** On the way there, so that the ball comes from above. */
 const FAR_ABOVE: Vec2 = { x: CUP.x, y: 3.5 };
-/** The id of a ball that is not on the table, for hits that no ball made. */
-const NOBODY = 999;
 /** Steps after which a ball sent off is clear of the cup. */
 const CLEAR_OF_CUP = 40;
 /** Longest tally with room to spare, and longest way to a tilt. */
@@ -64,32 +62,6 @@ const TALLY_CAP = 1200;
 const TILT_CAP = 4 * NUDGE_COOLDOWN_STEPS;
 /** Three waits of 240 still steps, with a kick after the first two, and some room. */
 const GIVE_UP_CAP = 800;
-
-/** The real table, which can also report hits that no ball made. */
-class TableWithHits extends PlanckWorld {
-  readonly hits: CollisionEvent[] = [];
-
-  override drainEvents(): readonly CollisionEvent[] {
-    return [...super.drainEvents(), ...this.hits.splice(0)];
-  }
-}
-
-function event(
-  elementKind: CollisionEvent["elementKind"],
-  elementId: number,
-  point: Vec2 = { x: 1, y: 1 },
-  ballId = NOBODY,
-): CollisionEvent {
-  return {
-    type: elementKind === "flipper" ? "ball-flipper" : "ball-wall",
-    ballId,
-    elementKind,
-    elementId,
-    point,
-    center: { x: point.x + BALL_RADIUS_M, y: point.y },
-    normalImpulse: 5 * ballMass(BALL_RADIUS_M),
-  };
-}
 
 const BUMPERS = [200, 201, 202];
 /** Two of the three targets, so that the bank never falls. */
@@ -165,7 +137,7 @@ function makeGame(ballSaveSteps = 0) {
     world.holdBall(id, x, y);
   };
   const drain = (): void => {
-    world.hits.push(event("drain", 600, undefined, session.activeBallId));
+    world.hits.push(madeUpHit("drain", 600, undefined, session.activeBallId));
   };
 
   /** Let the ball fall into the cup from above, wherever it is, at the end of the catch's step. */
@@ -211,15 +183,15 @@ function makeGame(ballSaveSteps = 0) {
       const keys: Keys = { game: { nudgeUp: also.nudgeOn?.includes(n) ?? false } };
       if (n === also.drainOn) drain();
       if (counts === "bumper" && n % 10 === 1) {
-        world.hits.push(event("bumper", BUMPERS[hits++ % BUMPERS.length] ?? -1));
+        world.hits.push(madeUpHit("bumper", BUMPERS[hits++ % BUMPERS.length] ?? -1));
       } else if (counts === "target" && n % 10 === 1) {
         // A bat touch before each target, or two of them were a sweep.
         const { id, y } = TARGETS.find((t) => targets.isTargetUp(t.id)) ?? { id: -1, y: 0 };
-        world.hits.push(event("flipper", 0), event("target", id, { x: 0.07, y }));
+        world.hits.push(madeUpHit("flipper", 0), madeUpHit("target", id, { x: 0.07, y }));
       } else if (counts === "orbit" || counts === "spinner") {
         // On two steps in ten: the first brings the ball, the second takes it over the line.
         if (n % 10 === 1) {
-          if (counts === "orbit") world.hits.push(event("flipper", 0));
+          if (counts === "orbit") world.hits.push(madeUpHit("flipper", 0));
           if (counts === "orbit") visit(0.35, 1.75, 5, keys);
           else visit(2.55, 1.6, 12, keys);
           return;
@@ -641,7 +613,7 @@ describe("two endings on one step (10 D-13)", () => {
 function save(g: Game, how: "post" | "plunger"): void {
   const { session, world } = g;
   if (how === "post") {
-    world.hits.push(event("post", 610, { x: 1.45, y: 5 }, session.activeBallId));
+    world.hits.push(madeUpHit("post", 610, { x: 1.45, y: 5 }, session.activeBallId));
   } else g.drain();
   g.step();
   expect([session.getSaveCount(), session.getState()]).toEqual([1, "playing"]);

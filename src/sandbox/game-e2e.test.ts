@@ -10,6 +10,7 @@ import { BestRank } from "../game/ranks";
 import type { ReactiveElements, RuleHooks } from "../game/reactive-elements";
 import type { TableTargets } from "../game/table-targets";
 import { composeGame, type ComposeOptions } from "../harness/compose-game";
+import { madeUpHit, TableWithHits } from "../harness/table-with-hits";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
@@ -705,33 +706,6 @@ describe("HUD walk-through (GAME-01..03): the HUD follows a real game from boot 
   });
 });
 
-/** The real table, which can also report hits that no ball made. */
-class TableWithHits extends PlanckWorld {
-  readonly hits: CollisionEvent[] = [];
-
-  override drainEvents(): readonly CollisionEvent[] {
-    return [...super.drainEvents(), ...this.hits.splice(0)];
-  }
-}
-
-/** A contact as the engine reports it, by default of a ball that is not on the table. */
-function contact(
-  elementKind: CollisionEvent["elementKind"],
-  elementId: number,
-  point = { x: 1, y: 1 },
-  ballId: BallId = 0,
-): CollisionEvent {
-  return {
-    type: "ball-wall",
-    ballId,
-    elementKind,
-    elementId,
-    point,
-    center: { x: point.x + BALL_RADIUS_M, y: point.y },
-    normalImpulse: 1,
-  };
-}
-
 /** An element whose attributes nobody looks at. */
 const NO_ATTRS = { setAttribute: () => {}, removeAttribute: () => {} };
 
@@ -774,7 +748,7 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
     /** One step with a hit on the next bumper in it, after 10 steps in which it re-arms. */
     const hitNextBumper = (): void => {
       runSteps(g, FRAME_120_HZ, 10);
-      world.hits.push(contact("bumper", BUMPERS[hits++ % BUMPERS.length] ?? -1));
+      world.hits.push(madeUpHit("bumper", BUMPERS[hits++ % BUMPERS.length] ?? -1));
       runSteps(g, FRAME_120_HZ, 1);
     };
     return { g, world, rank, mission, count, hitNextBumper };
@@ -817,7 +791,7 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
 
   /** Two of the three drop targets, each hit on its face. */
   const hitTarget = (index: 0 | 1): CollisionEvent =>
-    contact("target", 720 + index, { x: 0.07, y: [2.28, 2.51][index] ?? NaN });
+    madeUpHit("target", 720 + index, { x: 0.07, y: [2.28, 2.51][index] ?? NaN });
   const DRAIN_ID = 600;
 
   it("a catch starts it, nine hits leave it running, and the tenth pays and promotes in its step", () => {
@@ -864,7 +838,7 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
         world.hits.push(hitTarget(index));
         runSteps(g, FRAME_120_HZ, 10);
       }
-      world.hits.push(contact("drain", DRAIN_ID, undefined, g.session.activeBallId));
+      world.hits.push(madeUpHit("drain", DRAIN_ID, undefined, g.session.activeBallId));
       runSteps(g, FRAME_120_HZ, 1);
 
       expect(g.session.getState()).toBe("bonus");
@@ -901,8 +875,8 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
     runSteps(g, FRAME_120_HZ, 10);
     expect(g.missions.getRank()).toBe(1);
     // The drain is reported first, and the hit that completes the mission after it.
-    world.hits.push(contact("drain", DRAIN_ID, undefined, g.session.activeBallId));
-    world.hits.push(contact("bumper", BUMPERS[0] ?? -1));
+    world.hits.push(madeUpHit("drain", DRAIN_ID, undefined, g.session.activeBallId));
+    world.hits.push(madeUpHit("bumper", BUMPERS[0] ?? -1));
     runSteps(g, FRAME_120_HZ, 1);
     expect(g.missions.getRank()).toBe(2);
     expect(g.session.getState()).toBe("bonus");
@@ -998,7 +972,7 @@ describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK
     /** Until the cup has sent the ball off. */
     const eject = (): void => until(() => !g.session.isBallHeld(), 300, "eject");
     const drain = (): void => {
-      world.hits.push(contact("drain", 600, undefined, g.session.activeBallId));
+      world.hits.push(madeUpHit("drain", 600, undefined, g.session.activeBallId));
       step();
     };
     return {
@@ -1037,7 +1011,7 @@ describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK
     step(CLEAR_OF_CUP);
     park();
     const bumper = (n: number): void => {
-      world.hits.push(contact("bumper", [200, 201, 202][n % 3] ?? -1));
+      world.hits.push(madeUpHit("bumper", [200, 201, 202][n % 3] ?? -1));
       step(10);
     };
     for (let n = 0; n < 9; n++) bumper(n);
@@ -1204,7 +1178,7 @@ describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK
     step(CLEAR_OF_CUP);
     park();
     for (let n = 0; n < 9; n++) {
-      world.hits.push(contact("bumper", [200, 201, 202][n % 3] ?? -1));
+      world.hits.push(madeUpHit("bumper", [200, 201, 202][n % 3] ?? -1));
       step(10);
     }
     expect(g.missions.getProgress()).toBe(9);
@@ -1225,7 +1199,7 @@ describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK
     park();
     for (let n = 0; n < 10; n++) {
       if (n === 9) until(() => g.missions.getStartAge() > 200, 200, "start message over");
-      world.hits.push(contact("bumper", [200, 201, 202][n % 3] ?? -1));
+      world.hits.push(madeUpHit("bumper", [200, 201, 202][n % 3] ?? -1));
       step(n === 9 ? 1 : 10);
     }
     expect(g.missions.getCompletionAge()).toBe(0);

@@ -6,10 +6,10 @@ import {
   NO_GAME_EDGES,
   NO_PLUNGER_EDGES,
 } from "../harness/compose-game";
+import { madeUpHit, TableWithHits } from "../harness/table-with-hits";
 import type { InputEdges } from "../input/flipper-input";
 import type { GameEdges } from "../input/game-input";
-import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
-import { PlanckWorld } from "../physics/planck-world";
+import { BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import type { BallState, CollisionEvent, Vec2 } from "../physics/types";
 import { RESERVED_SPACE, SAUCER_RADIUS_M } from "../table/spec";
 import type { GameSessionOptions } from "./game-session";
@@ -57,28 +57,9 @@ const TILT_NUDGES = 4;
 /** Steps a bat gets to rise. A raise takes about 3. */
 const RAISE_STEPS = 5;
 
-/** The real table, which can also report hits that no ball made. */
-class TableWithHits extends PlanckWorld {
-  readonly hits: CollisionEvent[] = [];
-
-  override drainEvents(): readonly CollisionEvent[] {
-    return [...super.drainEvents(), ...this.hits.splice(0)];
-  }
-}
-
-/** A hit at 5 m/s on the front of drop target `id`. */
-function hitOn(id: number): CollisionEvent {
-  const point = { x: 0.07, y: 2.28 + (id - 720) * 0.23 };
-  return {
-    type: "ball-wall",
-    ballId: 0,
-    elementKind: "target",
-    elementId: id,
-    point,
-    center: { x: point.x + BALL_RADIUS_M, y: point.y },
-    normalImpulse: 5 * ballMass(BALL_RADIUS_M),
-  };
-}
+/** A hit on the front of drop target `id`. */
+const hitOn = (id: number): CollisionEvent =>
+  madeUpHit("target", id, { x: 0.07, y: 2.28 + (id - 720) * 0.23 });
 
 interface Keys {
   readonly flippers?: Partial<InputEdges>;

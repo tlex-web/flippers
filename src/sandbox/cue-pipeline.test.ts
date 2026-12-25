@@ -31,10 +31,11 @@ import {
   NO_PLUNGER_EDGES,
 } from "../harness/compose-game";
 import { mulberry32 } from "../harness/prng";
+import { madeUpHit, TableWithHits } from "../harness/table-with-hits";
 import type { GameEdges } from "../input/game-input";
-import { ballMass, BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
+import { FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { CollisionEvent } from "../physics/types";
+import type { BallId, CollisionEvent } from "../physics/types";
 import { EffectsTracker } from "../render/effects";
 import { LAMP_SWEEP_ORDER, LampTracker } from "../render/lamps";
 import { SPARK_BUMPER } from "../render/particles";
@@ -510,25 +511,10 @@ describe("impact particles on the real table (PLSH-02, D-19, plan 06-12)", () =>
   });
 });
 
-/** The real table, which can also report hits that no ball made. */
-class TableWithHits extends PlanckWorld {
-  readonly hits: CollisionEvent[] = [];
-
-  override drainEvents(): readonly CollisionEvent[] {
-    return [...super.drainEvents(), ...this.hits.splice(0)];
-  }
-
-  /** Report a hit of `ballId` on an element with the next batch. */
-  hit(elementKind: CollisionEvent["elementKind"], elementId: number, y = 1, ballId = -1): void {
-    this.hits.push({
-      type: elementKind === "flipper" ? "ball-flipper" : "ball-wall",
-      ballId,
-      elementKind,
-      elementId,
-      point: { x: 0.07, y },
-      center: { x: 0.07 + BALL_RADIUS_M, y },
-      normalImpulse: 5 * ballMass(BALL_RADIUS_M),
-    });
+class Table extends TableWithHits {
+  /** Report a hit on an element with the next batch, of `ballId` or of a ball that is not there. */
+  hit(kind: CollisionEvent["elementKind"], elementId: number, y = 1, ballId?: BallId): void {
+    this.hits.push(madeUpHit(kind, elementId, { x: 0.07, y }, ballId));
   }
 }
 
@@ -547,7 +533,7 @@ const MISSION_CUES: readonly CueKind[] = [
  * With `attach: false` the feedback does not know of the missions, which is a control.
  */
 function missionGame({ missionRules = true, attach = true } = {}) {
-  const world = new TableWithHits();
+  const world = new Table();
   const cues = new CueQueue();
   const flash = new SpyFlash();
   const effects = new EffectsTracker(world.getElements());
