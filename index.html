@@ -450,13 +450,22 @@
         width: 288px;
         padding: 16px;
       }
-      /* In the column layout it starts at the table's left edge, which is where the second track
-         of #sandbox begins. Where the window ends too soon for its width and 16px, it moves left
-         over the column. */
+      /* In a low window with a bar all its rows would reach over the bar. It then moves down,
+         just far enough to keep 8px clear: to where the table begins. Bar, gap and table with its
+         1px border are centered in the window together. main.ts sets the three sizes. */
+      #sandbox[data-hud="bar"] .hud-bonus {
+        transform: translate(
+          -50%,
+          max(-50%, (var(--bar-height) + 8px - var(--table-height) - 2px) / 2)
+        );
+      }
+      /* In the column layout it is centered on the table. On a table narrower than itself it
+         starts at the table's left edge, which is where the second track of #sandbox begins.
+         Where the window ends too soon for its width and 16px, it moves left over the column. */
       #sandbox[data-hud="column"] .hud-bonus {
         position: absolute;
         grid-column: 2 / -1;
-        left: min(0px, 100% - 288px - 16px);
+        left: min(max(0px, (var(--table-width) + 2px - 288px) / 2), 100% - 288px - 16px);
         transform: translateY(-50%);
       }
       .hud-bonus[hidden],

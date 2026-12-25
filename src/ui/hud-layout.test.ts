@@ -521,6 +521,9 @@ describe("index.html bonus panel beside bar and column (10-11; BONUS-01)", () =>
     ]);
   });
 
+  /** What the bar has for itself. */
+  const bar = declarations(new RegExp(String.raw`(?<!,\s*)${BAR}\s+\.hud-bonus\s*\{([^}]*)\}`));
+
   it("has its middle at half the window's height in all three layouts", () => {
     expect([side["position"], side["top"], side["left"], side["transform"]]).toEqual([
       "fixed",
@@ -528,20 +531,28 @@ describe("index.html bonus panel beside bar and column (10-11; BONUS-01)", () =>
       "50%",
       "translate(-50%, -50%)",
     ]);
-    // Only the column places it anew, in the box of #sandbox, which is as high as the window.
-    expect(style).not.toMatch(
-      new RegExp(String.raw`${BAR}\s+\.hud-bonus\s*\{[^}]*(?:top|left|position|transform):`),
-    );
+    expect([bar["top"], bar["left"], bar["position"]]).toEqual([undefined, undefined, undefined]);
+    // The column places it anew, in the box of #sandbox, which is as high as the window.
     expect([column["top"], column["transform"]]).toEqual([undefined, "translateY(-50%)"]);
     const box = declarations(new RegExp(String.raw`${COLUMN}\s*\{([^}]*)\}`));
     expect(box["position"]).toBe("relative");
   });
 
-  it("starts at the table's left edge in the column layout, and moves left where the window ends", () => {
+  it("moves down in a low window with a bar, just far enough to keep 8 px clear of it", () => {
+    // The table and its border of 1 px begin 8 px below the bar, and bar, gap and table together
+    // are centered in the window: this is where the table begins, seen from the window's middle.
+    const top = `(var(--bar-height) + ${HUD_BAR_GAP_CSS}px - var(--table-height) - 2px) / 2`;
+    const transform = bar["transform"]?.replace(/\s+/g, " ").replace("( ", "(").replace(" )", ")");
+    expect(transform).toBe(`translate(-50%, max(-50%, ${top}))`);
+  });
+
+  it("is centered on the table in the column layout, starts at the edge of a narrower one, and moves left where the window ends", () => {
     // The columns from the table on: 0 is the table's edge, 100% the window's.
     expect(column["position"]).toBe("absolute");
     expect(column["grid-column"]).toBe("2 / -1");
-    expect(column["left"]).toBe("min(0px, 100% - 288px - 16px)");
+    const centered = "max(0px, (var(--table-width) + 2px - 288px) / 2)";
+    expect(column["left"]).toBe(`min(${centered}, 100% - 288px - 16px)`);
+    expect(style).toMatch(/#stage\s*\{[^}]*border:\s*1px solid/);
   });
 });
 

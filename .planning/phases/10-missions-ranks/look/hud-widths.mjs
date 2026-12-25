@@ -16,8 +16,10 @@
 // - no text passes the inner edge of its panel, is cut off, or touches another text;
 // - HUD panel and canvas have the place and size of the other states of that window, lie inside
 //   it and do not overlap;
-// - the bonus panel is inside the window, its middle at half the height, and in the column
-//   layout it starts at the table or ends 16 px before the window's edge.
+// - the bonus panel is inside the window. Its middle is at half the height, or under a bar that
+//   reaches so far down, its upper edge is 8 px below the bar. In the column layout it is
+//   centered on a table that is at least as wide as it is; at a narrower table it starts at the
+//   table's left edge or ends 16 px before the window's edge.
 // At the end each tab is resized and set back, and HUD and canvas must be where they were.
 //
 // Prints one line for each window and font, one line for each problem, and at last
@@ -58,6 +60,7 @@ const WINDOWS = [
   [1440, 900],
   [1024, 768],
   [768, 1024],
+  [900, 700],
   [812, 375],
   [375, 812],
   [345, 700],
@@ -507,11 +510,27 @@ async function setUpPage(font, bonusRows) {
         problems.push(`the bonus panel reads ${shown.join(", ")}`);
       }
       if (!inWindow(tally)) problems.push("the bonus panel leaves the window");
-      if (Math.abs((tally.top + tally.bottom) / 2 - vh / 2) > 0.6) {
+      const clear = tally.top - panel.bottom;
+      if (layout === "bar" && clear < 7.9) {
+        problems.push(
+          clear < 0
+            ? `the bonus panel lies ${px(-clear)} over the bar`
+            : `the bonus panel is only ${px(clear)} below the bar`,
+        );
+      }
+      const low = (tally.top + tally.bottom) / 2 - vh / 2;
+      if (Math.abs(low) > 0.6 && !(layout === "bar" && low > 0 && Math.abs(clear - 8) <= 0.1)) {
         problems.push("the middle of the bonus panel is not at half the window's height");
+      }
+      const wide = table.right - table.left >= tally.right - tally.left;
+      const aside = (tally.left + tally.right) / 2 - (table.left + table.right) / 2;
+      if (layout === "column" && wide && Math.abs(aside) > 0.6) {
+        const side = aside < 0 ? "left" : "right";
+        problems.push(`the bonus panel is ${px(Math.abs(aside))} ${side} of the table's middle`);
       }
       if (
         layout === "column" &&
+        !wide &&
         Math.abs(tally.left - table.left) > 0.1 &&
         !(tally.left < table.left && Math.abs(tally.right - (vw - 16)) <= 0.1)
       ) {
@@ -668,7 +687,7 @@ async function measureWindow(chrome, errors, address, font, [width, height]) {
   result.line =
     `${at}: ${first.layout}, HUD ${size(first.hud)}, canvas ${size(first.canvas)}` +
     ` at x ${first.canvas.left.toFixed(1)}, bonus ${size(result.bonus)}` +
-    ` at x ${result.bonus.left.toFixed(1)}, ${result.pages} states`;
+    ` at ${result.bonus.left.toFixed(1)}, ${result.bonus.top.toFixed(1)}, ${result.pages} states`;
   await chrome.send("Target.closeTarget", { targetId });
   return result;
 }

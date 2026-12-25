@@ -56,6 +56,24 @@ function layoutReadViolations(src: string): string[] {
   return out;
 }
 
+/** What the CSS of the bonus panel needs to know of the table that is drawn (10-12). */
+function placeViolations(src: string, html: string): string[] {
+  const body = applyViewBody(stripComments(src));
+  const values = {
+    "--table-width": "view.cssW",
+    "--table-height": "view.cssH",
+    "--bar-height": "barHeight",
+  };
+  const out: string[] = [];
+  const drawn = body.indexOf("tr.resize(view);");
+  for (const [name, value] of Object.entries(values)) {
+    const set = `sandbox.style.setProperty("${name}", \`\${${value}}px\`);`;
+    if (body.indexOf(set) < drawn || drawn < 0) out.push(`${name} not set from ${value}`);
+    if (!html.includes(`var(${name})`)) out.push(`${name} not used`);
+  }
+  return out;
+}
+
 /** The three layouts in the order in which applyView tries them, each measured as it needs. */
 function orderingViolations(src: string): string[] {
   const body = applyViewBody(stripComments(src));
@@ -70,7 +88,7 @@ function orderingViolations(src: string): string[] {
   }
   const bar = body.indexOf('setAttribute("data-hud", "bar")');
   const choice =
-    /const \{ layout, view \} = barOrColumn\(\s*bounds,\s*vw,\s*vh,\s*dpr,\s*panel\.right,\s*hud\.getBoundingClientRect\(\)\.height,?\s*\);/.exec(
+    /const barHeight = hud\.getBoundingClientRect\(\)\.height;\s*const \{ layout, view \} = barOrColumn\(\s*bounds,\s*vw,\s*vh,\s*dpr,\s*panel\.right,\s*barHeight,?\s*\);/.exec(
       body,
     );
   if (bar < 0) out.push("bar not set");
@@ -189,6 +207,10 @@ describe("applyView DOM glue (raw-source guard)", () => {
     expect(attributeViolations(mainSrc, indexHtml)).toEqual([]);
   });
 
+  it("tells the CSS of the bonus panel the size of table and bar", () => {
+    expect(placeViolations(mainSrc, indexHtml)).toEqual([]);
+  });
+
   it("runs on boot, resize and dpr change, never from the frame", () => {
     expect(invocationViolations(mainSrc)).toEqual([]);
   });
@@ -245,6 +267,14 @@ describe("applyView DOM glue (raw-source guard)", () => {
       expect(orderingViolations(m("tr.resize(view);", "tr.resize(full);"))).toEqual([
         "table not sized for its layout",
       ]);
+    });
+    it("the size of another table given to the CSS, or none", () => {
+      expect(placeViolations(m("${view.cssW}px", "${full.cssW}px"), indexHtml)).toEqual([
+        "--table-width not set from view.cssW",
+      ]);
+      expect(
+        placeViolations(m('"--bar-height"', '"--bar"'), indexHtml.replaceAll("--table-height", "")),
+      ).toEqual(["--table-height not used", "--bar-height not set from barHeight"]);
     });
     it("column never set", () => {
       const s = m('if (layout === "column") sandbox.setAttribute("data-hud", "column");', "");

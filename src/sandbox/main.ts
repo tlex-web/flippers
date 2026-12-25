@@ -332,16 +332,14 @@ function main(): void {
       sandbox.setAttribute("data-hud", "bar");
       // The bar's height, not its bottom: the bottom depends on the stale canvas. The column
       // needs no read, it is as wide as the side panel.
-      const { layout, view } = barOrColumn(
-        bounds,
-        vw,
-        vh,
-        dpr,
-        panel.right,
-        hud.getBoundingClientRect().height,
-      );
+      const barHeight = hud.getBoundingClientRect().height;
+      const { layout, view } = barOrColumn(bounds, vw, vh, dpr, panel.right, barHeight);
       if (layout === "column") sandbox.setAttribute("data-hud", "column");
       tr.resize(view);
+      // The CSS places the bonus panel over the table with these.
+      sandbox.style.setProperty("--table-width", `${view.cssW}px`);
+      sandbox.style.setProperty("--table-height", `${view.cssH}px`);
+      sandbox.style.setProperty("--bar-height", `${barHeight}px`);
     };
     applyView();
     window.addEventListener("resize", applyView);
