@@ -123,6 +123,59 @@ function invocationViolations(src: string): string[] {
   return out;
 }
 
+/** UI-07 (10 D-31): the readout is hidden in the markup, and only `?debug=1` shows it. */
+function readoutViolations(src: string, html: string): string[] {
+  const code = stripComments(src);
+  const out: string[] = [];
+  const tag = /<div id="hud-diag"[^>]*>/.exec(html)?.[0] ?? "";
+  if (!/\shidden(?=[\s>])/.test(tag)) out.push("readout not hidden in the markup");
+  if (/\.hud-diag[^{}]*\{[^}]*display:(?!\s*none)/.test(html)) out.push("css shows the readout");
+  if (!code.includes('const debug = new URLSearchParams(location.search).get("debug") === "1";')) {
+    out.push("debug mode not ?debug=1");
+  }
+  const show = 'requireElement("hud-diag").removeAttribute("hidden");';
+  const branch = code.indexOf("if (debug) {");
+  if (branch < 0 || !braceBlock(code, code.indexOf("{", branch)).includes(show)) {
+    out.push("not shown in debug mode");
+  }
+  if (count(code, show) > 1 || count(code, '"hud-diag"') !== 2) {
+    out.push("touched outside debug mode");
+  }
+  return out;
+}
+
+describe("UI acceptance 24: the FPS readout shows only with ?debug=1 (UI-07)", () => {
+  const show = 'requireElement("hud-diag").removeAttribute("hidden");';
+
+  it("is hidden in the markup, and only the debug branch of main.ts shows it", () => {
+    expect(readoutViolations(mainSrc, indexHtml)).toEqual([]);
+  });
+
+  it("fails when hidden is taken out of the markup", () => {
+    const html = indexHtml.replace(/(<div id="hud-diag"[^>]*) hidden/, "$1");
+    expect(html).not.toBe(indexHtml);
+    expect(readoutViolations(mainSrc, html)).toEqual(["readout not hidden in the markup"]);
+  });
+
+  it("fails when the readout is shown outside the debug branch, too or instead", () => {
+    expect(mainSrc).toContain(show);
+    const boot = "  requestAnimationFrame(frame);\n}\n";
+    expect(mainSrc).toContain(boot);
+    const too = mainSrc.replace(boot, `  ${show}\n${boot}`);
+    expect(readoutViolations(too, indexHtml)).toEqual(["touched outside debug mode"]);
+    const instead = mainSrc.replace(show, "").replace(boot, `  ${show}\n${boot}`);
+    expect(readoutViolations(instead, indexHtml)).toEqual(["not shown in debug mode"]);
+  });
+
+  it("fails when any query shows it, or a rule of its own beats hidden", () => {
+    expect(readoutViolations(mainSrc.replace(' === "1";', " !== null;"), indexHtml)).toEqual([
+      "debug mode not ?debug=1",
+    ]);
+    const html = indexHtml.replace("</style>", ".hud-diag { display: block; }</style>");
+    expect(readoutViolations(mainSrc, html)).toEqual(["css shows the readout"]);
+  });
+});
+
 describe("applyView DOM glue (raw-source guard)", () => {
   it("layout reads happen only inside applyView, exactly twice (T-06.4-02)", () => {
     expect(layoutReadViolations(mainSrc)).toEqual([]);

@@ -111,6 +111,7 @@
       #sandbox[data-hud="column"] {
         display: grid;
         grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
+        position: relative; /* the bonus panel is placed in it */
       }
       #sandbox[data-hud="column"] #stage {
         grid-area: 1 / 2;
@@ -183,6 +184,15 @@
         grid-area: mute;
         justify-self: end;
         margin: 0;
+        display: flex; /* in a grid, the empty column of a dropped word would keep its gap */
+        align-items: center;
+      }
+      /* Mute [M] with the sound on, [M] MUTED with it off (06.4 IN-01): both words beside an
+         8-digit score do not fit at 320px. The side panel keeps all its labels. */
+      #sandbox:is([data-hud="bar"], [data-hud="column"])
+        .hud-controls:has(.hud-mute:not(:empty))
+        > dt {
+        display: none;
       }
       #sandbox[data-hud="bar"] .hud-controls > :not(.hud-controls-mute),
       #sandbox[data-hud="column"] .hud-controls > :not(.hud-controls-mute) {
@@ -384,7 +394,8 @@
         color: var(--text-muted);
       }
       /* Diagnosis readout (G-04-6): DOM text, legible at any canvas fit. A
-         developer readout, so it is hidden from assistive tech. */
+         developer readout: hidden until ?debug=1 shows it (UI-07), and always
+         hidden from assistive tech. No display here, or hidden would lose. */
       .hud-diag {
         position: fixed;
         left: 16px;
@@ -431,6 +442,22 @@
         line-height: 1.5;
         white-space: nowrap;
         pointer-events: none;
+      }
+      /* Bar and column: one width for every tally. */
+      #sandbox[data-hud="bar"] .hud-bonus,
+      #sandbox[data-hud="column"] .hud-bonus {
+        box-sizing: border-box;
+        width: 288px;
+        padding: 16px;
+      }
+      /* In the column layout it starts at the table's left edge, which is where the second track
+         of #sandbox begins. Where the window ends too soon for its width and 16px, it moves left
+         over the column. */
+      #sandbox[data-hud="column"] .hud-bonus {
+        position: absolute;
+        grid-column: 2 / -1;
+        left: min(0px, 100% - 288px - 16px);
+        transform: translateY(-50%);
       }
       .hud-bonus[hidden],
       .hud-bonus-row[hidden] {
@@ -577,7 +604,7 @@
           <span id="hud-bonus-total" class="hud-bonus-value"></span>
         </div>
       </div>
-      <div id="hud-diag" class="hud-diag" aria-hidden="true"></div>
+      <div id="hud-diag" class="hud-diag" aria-hidden="true" hidden></div>
     </main>
     <script type="module" src="/src/sandbox/main.ts"></script>
   </body>

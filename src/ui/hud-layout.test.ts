@@ -244,6 +244,35 @@ describe("index.html narrow-viewport HUD bar (06.4; GAME-01)", () => {
     );
   });
 
+  it("06.4 IN-01: bar and column drop the word Mute while MUTED shows, and the side panel does not", () => {
+    const word = /([^{}]*:has\(\.hud-mute:not\(:empty\)\)[^{}]*)\{([^}]*)\}/g;
+    const rules = [...style.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(word)];
+    // One rule, held to the two layouts: without its first part it hides every label of the list.
+    expect(rules.map(([, selector]) => selector?.trim().replace(/\s+/g, " "))).toEqual([
+      '#sandbox:is([data-hud="bar"], [data-hud="column"]) .hud-controls:has(.hud-mute:not(:empty)) > dt',
+    ]);
+    expect(rules[0]?.[2]?.trim()).toBe("display: none;");
+    // The cell is a flex row: in the grid of the list, the column of the word would stay.
+    for (const rule of [barRule, columnRule]) {
+      expect(style).toMatch(rule(String.raw`\.hud-controls`, String.raw`display:\s*flex;`));
+    }
+    expect(style).toMatch(/^ {6}\.hud-controls\s*\{[^}]*display:\s*grid;/m);
+    // MuteView writes the marker, and nothing else may stand in it.
+    expect(indexHtml).toContain('<span id="hud-mute" class="hud-mute"></span>');
+  });
+
+  it("the score and MUTED fit side by side at 320 px, up to 0.63 em per character", () => {
+    const score = declarations(new RegExp(String.raw`${BAR}\s+\.hud-score\s*\{([^}]*)\}`));
+    const mute = declarations(/^\s*\.hud-mute\s*\{([^}]*)\}/m);
+    const [scorePx, spacing] = [score["font-size"], mute["letter-spacing"]].map((v = "") =>
+      Number.parseFloat(v),
+    ) as [number, number];
+    // Key cap: one letter at 12 px, at least 1.2em, padding 4 + 4, border 1 + 1. Then 4 + 4.
+    const cap = Math.max(0.63 * 12, 1.2 * 12) + 10;
+    const muted = cap + 8 + 5 * (0.63 + spacing) * 12;
+    expect(cp("99,999,999") * 0.63 * scorePx + 12 + muted).toBeLessThanOrEqual(320 - 42);
+  });
+
   it("hides the Windows note and the dev readout", () => {
     expect(style).toMatch(barRule(String.raw`\.hud-controls-note`, String.raw`display:\s*none`));
     expect(style).toMatch(barRule(String.raw`\.hud-diag`, String.raw`display:\s*none`));
@@ -464,6 +493,55 @@ describe("index.html bonus panel (10-04; BONUS-01)", () => {
     expect(style.search(/^\s*\.hud-bonus-total\s*\{/m)).toBeGreaterThan(
       style.search(/^\s*\.hud-bonus-row\s*\{/m),
     );
+  });
+});
+
+/** The place and size of the bonus panel in each layout (10-11, 10-UI-SPEC, "Bonus panel"). */
+describe("index.html bonus panel beside bar and column (10-11; BONUS-01)", () => {
+  const side = declarations(/^ {6}\.hud-bonus\s*\{([^}]*)\}/m);
+  /** What the column has for itself: the last block for it, after the one it shares. */
+  const column = declarations(
+    new RegExp(String.raw`(?<!,\s*)${COLUMN}\s+\.hud-bonus\s*\{([^}]*)\}`),
+  );
+
+  it("is 288 px wide with its border and has 16 px of padding", () => {
+    for (const rule of [barRule, columnRule]) {
+      for (const decl of [
+        String.raw`box-sizing:\s*border-box;`,
+        String.raw`[\s;{]width:\s*288px;`,
+        String.raw`padding:\s*16px;`,
+      ]) {
+        expect(style).toMatch(rule(String.raw`\.hud-bonus`, decl));
+      }
+    }
+    expect([side["min-width"], side["padding"], side["width"]]).toEqual([
+      "240px",
+      "16px 24px",
+      undefined,
+    ]);
+  });
+
+  it("has its middle at half the window's height in all three layouts", () => {
+    expect([side["position"], side["top"], side["left"], side["transform"]]).toEqual([
+      "fixed",
+      "50%",
+      "50%",
+      "translate(-50%, -50%)",
+    ]);
+    // Only the column places it anew, in the box of #sandbox, which is as high as the window.
+    expect(style).not.toMatch(
+      new RegExp(String.raw`${BAR}\s+\.hud-bonus\s*\{[^}]*(?:top|left|position|transform):`),
+    );
+    expect([column["top"], column["transform"]]).toEqual([undefined, "translateY(-50%)"]);
+    const box = declarations(new RegExp(String.raw`${COLUMN}\s*\{([^}]*)\}`));
+    expect(box["position"]).toBe("relative");
+  });
+
+  it("starts at the table's left edge in the column layout, and moves left where the window ends", () => {
+    // The columns from the table on: 0 is the table's edge, 100% the window's.
+    expect(column["position"]).toBe("absolute");
+    expect(column["grid-column"]).toBe("2 / -1");
+    expect(column["left"]).toBe("min(0px, 100% - 288px - 16px)");
   });
 });
 

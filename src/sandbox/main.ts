@@ -86,7 +86,7 @@
  *
  * The diagnosis readout (FPS, physics Hz, KE) is DOM text in `#hud-diag`
  * (`DiagView`, written only when a throttled number changes); with the canvas
- * contact markers it is a DIAGNOSIS tool only:
+ * contact markers it is a DIAGNOSIS tool only, shown with `?debug=1` (10 D-31):
  * it asserts nothing about pass/fail. The tunnel-proof gates stay headless
  * (`npm run soak`).
  */
@@ -292,6 +292,8 @@ function main(): void {
     debugRenderer = dr;
     dr.resize(world);
     window.addEventListener("resize", () => dr.resize(world));
+    // The FPS readout is for debugging only (UI-07): the markup hides it.
+    requireElement("hud-diag").removeAttribute("hidden");
   } else {
     // The background is opaque, so the visible context needs no alpha channel.
     const ctx = canvas.getContext("2d", { alpha: false });
