@@ -170,3 +170,33 @@ A mean beyond its other limit fails as well: then D-37 may still hold, but the r
 **What it can miss.** A shift of around 15% in the points of a player: the limits lie 15% from the mean of the aiming player and 14% from the one of the bumpers, and a real shift of just that size is noticed in about half of the cases. At worst a run passes in which aiming pays 0.96 times what the bumpers pay. Idle and the saucer do not have this gap: their ratios hold at the limits too (at least 7.2 and at most 1.11).
 
 **What it can report without cause.** The games are seeded, so the same code always gives the same result. A change that moves the ball a little without changing the points shuffles the games, and each mean then falls outside in about 1 of 20 cases. Then measure the reference again with 400 games and look at the ratios; do not move a limit.
+
+## Session 2
+
+2026-12-25, plan 10-14. Played commit: `09a0d46`, whose source is that of `4aaec88`. Served by `play-session.mjs 2`: "Flippers", the build as the deployed page would have it, "Flippers, short missions", and "Flippers before" (`823fa0b`), with a page that shows the frame rate and a page with seven changed looks before and after.
+
+Rates: 60 and 144 Hz, both named by the user.
+
+Motion: the Windows setting "Animation effects" was read as on when the servers were started. The user said nothing about it, and not how many games were played on which build.
+
+The user got the seven questions below. The last sentence was: "Do you approve this game, and may I record it as the fixed reference that Phases 11 and 12 are compared with?" The reply, word for word, the whole of it:
+
+> approved 60 and 144, looks and feels ok, no stutter and clear objectives, table looks cleaner and missions more easy to find
+
+| Question | Answer |
+|---|---|
+| 1. Does a finished mission feel like a payoff (points, fanfare, running light)? | Not commented |
+| 2. A new rank and the bonus it multiplies: noticed, and worth going for? | Not commented |
+| 3. Do the five sounds fit: mission start, tick, mission done, rank up, time up? | Not commented, as in session 1 |
+| 4. `MISSION DONE` and `RANK UP` cover `BONUS n` for up to three seconds: fine? | Not commented |
+| 5. Do all seven looks stay? | "looks and feels ok": all stay |
+| 6a. Are 15 spins right? | Not commented |
+| 6b. Is the table calmer without the dark diamonds, and is the goal still found at once? | "clear objectives, table looks cleaner and missions more easy to find" |
+| 6c. Are the white flashes in the running light fine? | Not commented |
+| 7. Bats, plunger and ball: still the approved game? Any stutter? | "feels ok, no stutter" |
+
+The user approved the game as a whole with the uncommented points in it. That is no judgment of any one of them: nobody has said that the sounds fit or that 15 spins are right. The number of targets was answered in session 1 and not asked again.
+
+Changed looks: all stay
+
+Final verdict: approved at 60 and 144 Hz, "approved 60 and 144, looks and feels ok, no stutter and clear objectives, table looks cleaner and missions more easy to find"
