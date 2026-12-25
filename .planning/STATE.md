@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 10
 current_phase_name: Missions & Ranks
 status: executing
-stopped_at: Completed 10-01-PLAN.md
-last_updated: "2026-12-25T03:27:10.775Z"
+stopped_at: Completed 10-02-PLAN.md
+last_updated: "2026-12-25T03:45:17.611Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 10 execution started
-state_head: f75c25edf450941169af7de019524356c15f5e86
+state_head: fb2bbb971cae0d711b8736fa5802f2adddc04f4e
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 65
-  completed_plans: 52
+  completed_plans: 53
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 10 (Missions & Ranks) — EXECUTING
-Plan: 2 of 14
+Plan: 3 of 14
 Status: Ready to execute
 Last activity: 2026-12-25 — Phase 10 execution started
 
@@ -209,6 +209,7 @@ Progress: [█████░░░░░] 50%
 | Phase 09 P24 | 60min | 2 tasks | 40 files |
 | Phase 09 P25 | 55min | 3 tasks | 30 files |
 | Phase 10 P01 | 10min | 2 tasks | 10 files |
+| Phase 10 P02 | 14min | 3 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -354,6 +355,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 10]: missionRules in composeGame() is on by default and off without targetRules or without a saucer; every scenario of both closed sets passes false, and a test asks each for the option, because full-table still matched without it (10-01).
 - [Phase 10]: Whether a ball is held and whether the mission clock runs are questions to GameSession, answered from the ledger; the spinner's lit time asks the session, not the saucer (10-01).
 - [Phase 10]: SessionTargets.onGameStart() comes before the first serve, with score 0 and ball 1 set and the state still game-over (10-01).
+- [Phase 10]: Missions completes and pays inside onSwitch(), attached to the session behind the targets; the running mission is the head of the queue until it ends (10-02).
+- [Phase 10]: A new game sets the last completion, its award and all ages back; only the counters live as long as the page (10-02).
+- [Phase 10]: Rank 0 means no game yet or no mission rules, and both HUD lines are empty then; the best rank is stored as one digit under flippers.bestrank.v1 at the promotion (10-02).
 
 ### Pending Todos
 
@@ -407,8 +411,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T03:27:09.354Z
-Stopped at: Completed 10-01-PLAN.md
+Last session: 2026-12-25T03:45:16.606Z
+Stopped at: Completed 10-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
