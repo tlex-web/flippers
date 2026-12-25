@@ -5,10 +5,16 @@ reviewed: 2026-12-25T20:20:53Z
 depth: deep
 diff_base: 823fa0b
 reviewed_commit: 73409d5
-groups_done: rules, harness
-files_reviewed: 58
+groups_done: rules, harness, presentation
+files_reviewed: 88
 files_reviewed_list:
+  - index.html
   - scripts/check.mjs
+  - src/app/cue-queue.test.ts
+  - src/app/cue-queue.ts
+  - src/audio/audio-engine.test.ts
+  - src/audio/recipes.test.ts
+  - src/audio/recipes.ts
   - src/game/bonus.test.ts
   - src/game/bonus.ts
   - src/game/game-session.test.ts
@@ -66,13 +72,37 @@ files_reviewed_list:
   - src/harness/replay-scenarios.ts
   - src/harness/replays.record.ts
   - src/harness/scripted-game.ts
+  - src/render/effects.ts
+  - src/render/lamps.test.ts
+  - src/render/lamps.ts
+  - src/render/palette.test.ts
+  - src/render/palette.ts
+  - src/render/particles.test.ts
+  - src/render/particles.ts
+  - src/render/save-post.test.ts
+  - src/render/static-layer.test.ts
+  - src/render/static-layer.ts
+  - src/render/table-renderer.test.ts
+  - src/render/table-renderer.ts
+  - src/render/view-transform.test.ts
+  - src/render/view-transform.ts
+  - src/sandbox/apply-view.test.ts
+  - src/sandbox/cue-pipeline.test.ts
+  - src/sandbox/game-e2e.test.ts
+  - src/sandbox/main.ts
+  - src/sandbox/presentation-observer.test.ts
+  - src/sandbox/presentation-observer.ts
+  - src/sandbox/presentation.determinism.test.ts
+  - src/ui/hud-layout.test.ts
+  - src/ui/hud.test.ts
+  - src/ui/hud.ts
 findings:
   critical: 0
   warning: 2
-  info: 4
-  total: 6
+  info: 5
+  total: 7
   necessity: 0
-status: in_progress
+status: issues_found
 ---
 
 # Phase 10: Code Review, Round 1
@@ -182,3 +212,70 @@ The places Phase 9 listed (R1-IN-02 there) are still as they were.
 - **`check.mjs`** asks for every activity line that the new gates and probes print.
 - **36 more whole games** of the aiming, saucer and bumpers players (seeds 201 to 212, 493,107 steps) with the real lamps attached: on each step no mission outside play, starts equal completions plus failures plus the running one, a hold of 180 just when a mission starts, the clock never faster than one per step, and no goal lamp in attract. 0 exceptions, 89 missions started, 35 completed, 4 out of time.
 - **Hits without a ball in play.** Over 25 games the turning plate added a spin to Crank the Dynamo twice while the ball lay in the cup, one spin each. The clock stands then. That is the rule of D-07 (what scores counts) and a gift of one spin in 15.
+
+## Presentation, compared with the UI contract
+
+Every row of the contract that this phase adds was compared with the code, value by value:
+
+| What | Compared with | Result |
+|---|---|---|
+| Five cues: tones, starts, levels, envelopes, peak, cap, priority | "Sound Contract" | The same |
+| The rules for when a cue sounds, is skipped or is heard over a fanfare | "Rules" there | The same |
+| Six goal lamps: place, shape, line, glow, color, no dark lens | "Goal lamps" | The same |
+| When they blink, in nine states | "When they blink" | The same |
+| The lap: order, 6, 12 and 120 steps, what ends it, step 108, and 120 with reduced motion | "Payoff: the lamp sweep" | The same |
+| Eleven states of rank line, mission line and status line | "What each state shows" | The same |
+| Status texts, their order and their lengths | "Status line", "Copywriting Contract" | The same. The longest new one has 20 characters |
+| Six bonus rows, rank row, TOTAL, their steps, words and places in three layouts | "Bonus panel" | The same |
+| Side panel, bar and column, and the choice between them | "HUD Contract" | The same |
+| UI-06 to UI-09, IN-01, WR-01 | "Inherited Fixes" | The same |
+
+`hud-widths.mjs` measured the page of today again: `272 pages measured, 0 problems`, exit 0. The pictures of 10-12 were not opened again, and nobody listened to the sounds.
+
+What 10-12 changed beyond its plan was read with special care, and nothing is wrong with it:
+
+- **The baked diamond** (`fca7205`). The picture lies on whole device pixels, is baked again on each resize and each change of the pixel ratio, and has room for the whole line and its smooth edge.
+- **Lenses, then glows, then hot-spots** (`ab238cb`). The picture only stays the same if no glow reaches another lamp's lens. `save-post.test.ts` checks that for all 19 lamps against all others, with the glow of the saucer at its widest. The hole of the cup is painted over all glows now; only the glow of its own ring reaches it.
+- **Three sizes for the CSS** (`edb6c3c`). They are set after each fit of the table in both layouts that use them. The side layout does not read them.
+
+### R1-IN-05: A test of the lamps asks 30,000 questions and runs out of time on a busy computer
+
+**File:** `src/render/lamps.test.ts`, `follow()`, used by "the blink keeps its pace to the end of the grace ..."
+**Severity:** information. **Proven.**
+**Issue:** the test follows one mission through its 5,040 steps and calls `expect` for each of six lamps on each step, every time with a new text for its message. Alone it takes 0.30 to 0.37 s, far from its limit of 5 s. In the full checks of 10-11 and 10-12 it took 7.3 and 7.8 s beside other programs and failed, and 3.1 s once when it passed. 30,000 such calls alone take 0.18 s here, so they are about half of the test. Its neighbor "only adds light" was changed for the same reason in 10-06.
+**Why it matters:** a check that fails for no reason of the game costs a second run of nine minutes.
+**Fix:** collect the differences and expect once that there are none. The same lamps, steps and tolerance.
+
+`trap-sweep.test.ts` is **no finding.** Its slowest test, "holds more than 6 of 150 balls for every seed", takes 3.4 s alone and has a limit of 60 s. It reached the limit once, in a check in which the whole suite took 428 s instead of 97. It has to drop 450 balls, and only a longer limit would help against such a load. A limit of more than a minute would hide a test that hangs.
+
+### What was checked and holds
+
+- No value is wrong for a frame: `HudView`, `BonusView` and the lamps read the state at the end of the same step.
+- No cue can sound twice: each one comes from a counter that only goes up, and the observer takes its snapshot when it is built. None can be lost, apart from a full ring of 64 cues in one frame.
+- `draw()` makes no gradient, blur, filter, string, closure or layer. `update()` of lamps and observer allocates nothing.
+- Texts reach the page through `textContent` only. Nothing from the storage is shown before it has been matched against its pattern.
+- No live region for rank, count or clock.
+- With reduced motion score, cues and times are the same.
+
+## Controls
+
+Each rule was broken once more in a scratch copy of `73409d5`, and the tests that guard it ran there. All of them failed, for the reason they name.
+
+| Control | Command | This run | For its own reason |
+|---|---|---|---|
+| An engine that hears the hits of a step after `session.service()` | `vitest run src/game/missions.table.test.ts` | 4 of 184 fail: "the completing hit on the step of the drain" for each mission, `[1, 0, 1, 0]` for `[1, 1, 0, 0]` | Yes: the completion is lost, the mission counts as failed |
+| A mission clock that ignores the role `held` | the same, with `game-session`, `compose-game` and `saucer.table` | 98 of 487 fail, first `expected { held: true, runs: true } to deeply equal { held: true, runs: false }`, then `4426 to be 4446` | Yes: 20 steps of a hold are gone |
+| A mission that ends on a re-serve | `missions.table`, `missions` | 45 of 233 fail, all with the ball on the plunger or in the chute after a save | Yes: mission -1 and 0 hits for 9 |
+| The `full-table` replay with the mission rules on | `replay-targets`, `replay-scenarios` | 4 fail: the replay at 60, 120 and 144 Hz from row 1958 on, and the test of the switch | Yes: `holdLeft` 180 for 120 at the first catch |
+| The boot call of `applyView()` removed | `apply-view` | 4 of 29 fail, `[ 'no boot call' ]` | Yes. The other three are mutation tests that no longer find their place |
+| Scenarios without the switch (10-01) | `replay-scenarios`, `replay-v11`, `replay-targets` | 3 fail: `game`, `nudge`, `ball-search`: "the option missionRules: expected true to be false" | Yes. As in 10-01 the replays themselves stay green, because no ball in them is caught |
+| A new game without the reset (10-02) | `missions`, `missions.table` | 83 of 233 fail, `[2, 0]` for `[1, 0]`: rank 2 at the start of a game | Yes |
+| `countParts` left on (10-04) | `replay-targets`, `compose-game` | 6 fail, the replay from row 5393 on, the tally that got longer | Yes |
+| The missions read only while playing (10-05) | `hud`, `game-e2e` | 4 fail: `MISSION DONE 50,000` for 10 steps instead of 180 | Yes |
+| The feedback without missions (10-07) | `cue-queue`, `cue-pipeline` | 3 fail: `158 steps later: expected [ 'orbit' ] to deeply equal []`. Without the line in `main.ts` test (x) fails | Yes |
+| The bank down in the shot probe (10-09) | `mission-shots` | 1 fails: `"targetLeft" is 0, so this run proves nothing` | Yes |
+| The players without mission points and multiplier (10-09) | the five aiming files with `vitest.gate.config.ts` | exit 1: `aiming: score 245421 is beyond its floor of 341381`, `perMinute 173824 is beyond its floor of 256044`. The numbers of 10-09 to the last digit | Yes |
+| A seed without a completed mission (10-10), 1412 for 1402 | `full-table-game`, `replay-scenarios` | 2 fail: `no missionsCompleted, rankUps, multipliedTallies` | Yes |
+| `hud-widths.mjs --ref 823fa0b` (10-11) | `node .../look/hud-widths.mjs --ref 823fa0b` | exit 1, `272 pages measured, 285 problems`, `"MUTED" ends 71.7 px beyond the right edge` at 345 x 700 | Yes |
+
+One more for the code of 10-12: with the diamond baked 200 px beside its place, 1 of 103 tests in `table-renderer.test.ts` fails and names the place.
