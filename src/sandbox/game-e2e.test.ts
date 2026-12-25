@@ -8,6 +8,7 @@ import { HighScore } from "../game/high-score";
 import type { Missions } from "../game/missions";
 import { BestRank } from "../game/ranks";
 import type { ReactiveElements, RuleHooks } from "../game/reactive-elements";
+import type { TableTargets } from "../game/table-targets";
 import { composeGame, type ComposeOptions } from "../harness/compose-game";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
@@ -107,6 +108,7 @@ interface Game {
   readonly session: GameSession;
   readonly reactive: ReactiveElements;
   readonly missions: Missions;
+  readonly targets: TableTargets;
   readonly plunger: PlungerController;
   readonly plungerInput: PlungerInput;
   readonly gameInput: GameInput;
@@ -148,6 +150,7 @@ function makeGame(
     session,
     reactive,
     missions,
+    targets,
     leftFlipperId,
     rightFlipperId,
     beforeStep,
@@ -187,6 +190,7 @@ function makeGame(
     session,
     reactive,
     missions,
+    targets,
     plunger,
     plungerInput,
     gameInput,
@@ -941,6 +945,9 @@ describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK
     const world = new TableWithHits();
     const g = makeGame(options, undefined, compose, world);
     const other = new CountingSink();
+    const status = new CountingSink();
+    /** What the status line said, in order, each with the step on which it came. */
+    const said: [string, number][] = [];
     const [rank, ball, bestRank, mission, best, count, time] = Array.from(
       { length: 7 },
       () => new CountingSink(),
@@ -954,8 +961,12 @@ describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK
       removeAttribute: () => void (low = false),
     };
     const lines = { missions: g.missions, rank, bestRank, mission, count, time, timeAttr };
-    const hud = new HudView(other, ball, other, best, null, null, null, lines);
-    g.onFrame = () => hud.update(g.session);
+    const hud = new HudView(other, ball, status, best, null, null, g.targets, lines);
+    g.onFrame = () => {
+      hud.update(g.session);
+      const text = status.textContent ?? "";
+      if (text !== said.at(-1)?.[0]) said.push([text, g.session.getStep()]);
+    };
     const step = (n = 1): void => runSteps(g, FRAME_120_HZ, n);
     const until = (done: () => boolean, cap: number, what: string): void => {
       for (let i = 0; !done(); i++) {
@@ -993,6 +1004,8 @@ describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK
     return {
       g,
       world,
+      status,
+      said,
       time,
       isLow: () => low,
       step,
@@ -1175,6 +1188,104 @@ describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK
     expect(waits).toBe(GRACE);
     expect(shown()[1]).toBe("SHOOT THE SAUCER |");
     expect(isLow()).toBe(false);
+  });
+
+  /** Each text with the steps it stood for, the last one up to step `end`. */
+  const lengths = (said: readonly [string, number][], end: number): [string, number][] =>
+    said.map(([text, step], i) => [text, (said[i + 1]?.[1] ?? end) - step]);
+
+  it("the status line hears of start and time-out only, never of count or clock (T-10-14, 10 D-18)", () => {
+    const { g, world, said, step, until, park, catchBall, eject } = walk(NO_SAVE);
+    pressEnter(g);
+    step(SETTLE_STEPS);
+    catchBall();
+    const start = said.length - 1;
+    eject();
+    step(CLEAR_OF_CUP);
+    park();
+    for (let n = 0; n < 9; n++) {
+      world.hits.push(contact("bumper", [200, 201, 202][n % 3] ?? -1));
+      step(10);
+    }
+    expect(g.missions.getProgress()).toBe(9);
+    until(() => g.missions.getTimeOutCount() === 1, CLOCK + GRACE + 1, "time-out");
+    step(400);
+    const texts = lengths(said.slice(start), g.session.getStep());
+    expect(texts.map(([text]) => text)).toEqual(["HIT 10 BUMPERS", "", "TIME UP", ""]);
+    expect([texts[0]?.[1], texts[2]?.[1]]).toEqual([180, 180]);
+  });
+
+  it("UI acceptance 9: completed just before the ball is lost, MISSION DONE and RANK UP go on over the tally and the next ball", () => {
+    const { g, world, said, step, until, park, catchBall, eject, drain } = walk(NO_SAVE);
+    pressEnter(g);
+    step(SETTLE_STEPS);
+    catchBall();
+    eject();
+    step(CLEAR_OF_CUP);
+    park();
+    for (let n = 0; n < 10; n++) {
+      if (n === 9) until(() => g.missions.getStartAge() > 200, 200, "start message over");
+      world.hits.push(contact("bumper", [200, 201, 202][n % 3] ?? -1));
+      step(n === 9 ? 1 : 10);
+    }
+    expect(g.missions.getCompletionAge()).toBe(0);
+    const done = said.length - 1;
+    step(9);
+    drain();
+    expect(g.session.getState()).toBe("bonus");
+    const tally = finishTally(g);
+    expect(tally).toBeLessThan(170);
+    expect([g.session.getState(), g.session.getBall()]).toEqual(["playing", 2]);
+    step(500);
+    expect(g.session.getBall()).toBe(2);
+    const texts = lengths(said.slice(done), g.session.getStep()).slice(0, 2);
+    expect(texts).toEqual([
+      ["MISSION DONE 50,000", 180],
+      ["RANK UP WICKHAND", 180],
+    ]);
+    expect(said.at(-1)?.[0]).toBe("");
+  });
+
+  it.each([
+    ["a tilt on ball 1", 1, "TILT", "playing"],
+    ["the end of the game", 3, "NEW HIGH SCORE", "game-over"],
+  ])("%s ends MISSION DONE and RANK UP for good", (_, on, text, after) => {
+    const { g, said, step, drain } = walk(NO_SAVE);
+    pressEnter(g);
+    for (let ball = 1; ball < on; ball++) {
+      step(SETTLE_STEPS);
+      drain();
+      finishTally(g);
+    }
+    step(SETTLE_STEPS);
+    g.session.onSwitch("saucer", 750);
+    for (let n = 0; n < 10; n++) g.session.onSwitch("bumper", 200);
+    step();
+    expect(said.at(-1)?.[0]).toBe("MISSION DONE 50,000");
+    const done = g.session.getStep();
+    if (text === "TILT") {
+      for (let i = 0; g.session.getState() !== "tilted"; i++) {
+        if (i > 4 * NUDGE_SPACING_STEPS) throw new Error("no tilt");
+        g.gameInput.handleKeyDown(KEY_X);
+        g.gameInput.handleKeyUp(KEY_X);
+        step();
+      }
+    } else {
+      drain();
+      expect(said.at(-1)?.[0]).toBe("MISSION DONE 50,000");
+      finishTally(g);
+    }
+    const from = said.length - 1;
+    expect(said[from]?.[0]).toBe(text);
+    if (text === "TILT") {
+      drain();
+      finishTally(g);
+      // Ball 2 is there while RANK UP would still have its time.
+      expect(g.session.getStep()).toBeLessThan(done + 350);
+    }
+    step(500);
+    expect(said.slice(from).map(([t]) => t)).not.toContain("RANK UP WICKHAND");
+    expect(g.session.getState()).toBe(after);
   });
 
   it("with the mission rules off, both lines show ball and high score and nothing else", () => {

@@ -7,6 +7,8 @@ import { MAX_RANK } from "../game/ranks";
 import {
   BANK_CLEAR_POINTS,
   MISSION_LAST_SECONDS,
+  MISSION_POINTS,
+  MISSION_STEP_POINTS,
   ORBIT_POINTS,
   SWEEP_TWO_POINTS,
 } from "../game/tuning";
@@ -163,6 +165,11 @@ class FakeMissions implements HudMissions {
   seconds = 0;
   rank = 1;
   bestRank = 0;
+  startAge = -1;
+  completionAge = -1;
+  timeOutAge = -1;
+  award = 0;
+  promoted = false;
   getMission(): number {
     return this.mission;
   }
@@ -177,6 +184,21 @@ class FakeMissions implements HudMissions {
   }
   getBestRank(): number {
     return this.bestRank;
+  }
+  getStartAge(): number {
+    return this.startAge;
+  }
+  getCompletionAge(): number {
+    return this.completionAge;
+  }
+  getTimeOutAge(): number {
+    return this.timeOutAge;
+  }
+  getLastAward(): number {
+    return this.award;
+  }
+  wasPromoted(): boolean {
+    return this.promoted;
   }
 }
 
@@ -1464,41 +1486,78 @@ describe("HudView ORBIT row (09-10, D-24, 09-UI-SPEC status line rank 8)", () =>
   });
 });
 
-describe("HudView BANK CLEARED and SWEEP rows (09-15, D-24, 09-UI-SPEC status line ranks 6 and 7)", () => {
+describe("HudView status line, highest first (09-15, 10-05, 09 D-24, 10 D-18, D-22, 10-UI-SPEC)", () => {
   /** What a frame reads, set by one message or by several on top of each other. */
   interface Moment {
     readonly src: FakeSource;
     readonly targets: FakeTargets;
+    readonly missions: FakeMissions;
+  }
+
+  /** The missions with a sink for all of their cells, which are tested elsewhere. */
+  function linesOf(missions: FakeMissions) {
+    const cell = new CountingSink();
+    return {
+      missions,
+      rank: cell,
+      bestRank: cell,
+      mission: cell,
+      count: cell,
+      time: cell,
+      timeAttr: new FakeAttrSink(),
+    };
   }
 
   /** A session on ball 1 at step 5000, with no message. */
   function moment(): Moment {
     const src = new FakeSource();
     Object.assign(src, { state: "playing", ball: 1, played: true, step: 5000 });
-    return { src, targets: new FakeTargets() };
+    return { src, targets: new FakeTargets(), missions: new FakeMissions() };
   }
 
   /** The status line of a new view at that moment. */
-  function shown({ src, targets }: Moment): string | null {
+  function shown({ src, targets, missions }: Moment): string | null {
     const status = new CountingSink();
     const sink = new CountingSink();
-    new HudView(sink, sink, status, null, null, null, targets).update(src);
+    new HudView(sink, sink, status, null, null, null, targets, linesOf(missions)).update(src);
     return status.textContent;
   }
 
   /**
-   * Every message of the status line, highest first (09-UI-SPEC, "Status line, highest
+   * Every message of the status line, highest first (10-UI-SPEC, "Status line, highest
    * first"), and what brings it up. BALL SAVED and SKILL SHOT share a rank: the newer one.
+   * MISSION DONE and RANK UP are two ages of one completion, and stand in play and in a tally.
    */
   const RANKS: readonly (readonly [string, (m: Moment) => void])[] = [
     ["TILT", ({ src }) => (src.state = "tilted")],
     ["TILT · NO BONUS", ({ src }) => Object.assign(src, { state: "bonus", bonusForfeit: true })],
-    ["BONUS 8,000", ({ src }) => Object.assign(src, { state: "bonus", bonusTotal: 8000 })],
     [
       "NEW HIGH SCORE",
       ({ src }) =>
         Object.assign(src, { state: "game-over", best: 9, newBest: true, gameOverStep: 4990 }),
     ],
+    [
+      "DROP 2 TARGETS",
+      ({ src, missions }) => {
+        src.state = "playing";
+        Object.assign(missions, { mission: 2, startAge: 179, seconds: 40 });
+      },
+    ],
+    [
+      "MISSION DONE 125,000",
+      ({ src, missions }) => {
+        if (src.state === "game-over") src.state = "playing";
+        Object.assign(missions, { completionAge: 179, award: 125_000, promoted: true, rank: 5 });
+      },
+    ],
+    [
+      "RANK UP DAWNWARDEN",
+      ({ src, missions }) => {
+        if (src.state === "game-over") src.state = "playing";
+        Object.assign(missions, { completionAge: 180, award: 125_000, promoted: true, rank: 5 });
+      },
+    ],
+    ["BONUS 8,000", ({ src }) => Object.assign(src, { state: "bonus", bonusTotal: 8000 })],
     [
       "BALL SAVED",
       ({ src }) => Object.assign(src, { state: "playing", saveCount: 1, saveStep: 4990 }),
@@ -1512,6 +1571,13 @@ describe("HudView BANK CLEARED and SWEEP rows (09-15, D-24, 09-UI-SPEC status li
           skillStep: 4980,
           skillValue: 10_000,
         }),
+    ],
+    [
+      "TIME UP",
+      ({ src, missions }) => {
+        src.state = "playing";
+        missions.timeOutAge = 0;
+      },
     ],
     [
       "BANK CLEARED 12,000",
@@ -1555,7 +1621,7 @@ describe("HudView BANK CLEARED and SWEEP rows (09-15, D-24, 09-UI-SPEC status li
     expect(shown(moment())).toBe("");
   });
 
-  it("of every two messages the higher one shows, whichever is newer", () => {
+  it("UI acceptance 9: of every two messages the higher one shows, whichever is newer", () => {
     let pairs = 0;
     for (const [i, [text, set]] of RANKS.entries()) {
       for (const [lower, setLower] of RANKS.slice(i + 1)) {
@@ -1566,7 +1632,7 @@ describe("HudView BANK CLEARED and SWEEP rows (09-15, D-24, 09-UI-SPEC status li
         pairs++;
       }
     }
-    expect(pairs).toBe(55);
+    expect(pairs).toBe(105);
     // And with all of them set at once, from the lowest to the highest.
     const m = moment();
     for (const [text, set] of [...RANKS].reverse()) {
@@ -1618,6 +1684,103 @@ describe("HudView BANK CLEARED and SWEEP rows (09-15, D-24, 09-UI-SPEC status li
     const m = moment();
     m.targets.sweepValue = 5000;
     expect(shown(m)).toBe("");
+  });
+
+  it("no text of the missions is longer than 20 characters, whatever a code can carry", () => {
+    expect(MISSIONS.map((_, m) => statusText("missionStarted", m))).toEqual([
+      "HIT 10 BUMPERS",
+      "MAKE 20 SPINS",
+      "DROP 2 TARGETS",
+      "SHOOT 3 ORBITS",
+    ]);
+    const awards = MISSIONS.map((_, done) => MISSION_POINTS + done * MISSION_STEP_POINTS);
+    expect(awards.map((points) => statusText("missionDone", points))).toEqual([
+      "MISSION DONE 50,000",
+      "MISSION DONE 75,000",
+      "MISSION DONE 100,000",
+      "MISSION DONE 125,000",
+    ]);
+    expect([2, 3, 4, 5].map((rank) => statusText("rankUp", rank))).toEqual([
+      "RANK UP WICKHAND",
+      "RANK UP LAMPWRIGHT",
+      "RANK UP SKYKEEPER",
+      "RANK UP DAWNWARDEN",
+    ]);
+    expect(statusText("missionTimeUp", 0)).toBe("TIME UP");
+    // Numbers that name nothing.
+    for (const n of [-1, 0, 6, 1.5]) expect(statusText("rankUp", n)).toBe("");
+    for (const n of [-1, 4, 1.5]) expect(statusText("missionStarted", n)).toBe("");
+  });
+
+  it("UI acceptance 9: the start message covers a completion, a save and a skill shot, and each shows what is left of it", () => {
+    const m = moment();
+    const { src, missions } = m;
+    Object.assign(missions, { mission: 1, award: 75_000, promoted: true, rank: 3 });
+    const texts: string[] = [];
+    // The completion is 60 steps older than the start, the save 90 younger, the skill shot 100.
+    for (let age = 0; age < 500; age++) {
+      Object.assign(missions, { startAge: age, completionAge: age + 60 });
+      Object.assign(src, { step: 5000 + age });
+      if (age >= 90) Object.assign(src, { saveCount: 1, saveStep: 5090 });
+      if (age >= 100) Object.assign(src, { skillCount: 1, skillStep: 5100, skillValue: 5000 });
+      const text = shown(m) ?? "";
+      if (!texts.at(-1)?.startsWith(`${text}:`)) texts.push(`${text}:${age}`);
+    }
+    expect(texts).toEqual(["MAKE 20 SPINS:0", "RANK UP LAMPWRIGHT:180", ":300"]);
+    // The save and the skill shot, with no completion in the way.
+    Object.assign(missions, { startAge: 180, completionAge: -1 });
+    Object.assign(src, { step: 5180, saveStep: 5110, skillStep: 5100 });
+    expect(shown(m)).toBe("BALL SAVED");
+    src.step = 5290;
+    expect(shown(m)).toBe("");
+    Object.assign(src, { step: 5279, saveStep: -1 });
+    expect(shown(m)).toBe("SKILL SHOT 5,000");
+  });
+
+  it("a completion shows for 180 steps, and only a promotion for 180 more, each written once", () => {
+    for (const state of ["playing", "bonus"] as const) {
+      for (const promoted of [true, false]) {
+        const { src, targets, missions } = moment();
+        Object.assign(src, { state, bonusTotal: 8000 });
+        const status = new CountingSink();
+        const sink = new CountingSink();
+        const lines = linesOf(missions);
+        const view = new HudView(sink, sink, status, null, null, null, targets, lines);
+        Object.assign(missions, { award: 50_000, promoted, rank: 2 });
+        const after = state === "bonus" ? "BONUS 8,000" : "";
+        for (let age = 0; age < 400; age++) {
+          missions.completionAge = age;
+          view.update(src);
+          const text =
+            age < 180 ? "MISSION DONE 50,000" : promoted && age < 360 ? "RANK UP WICKHAND" : after;
+          expect(status.textContent, `${state}, age ${age}`).toBe(text);
+        }
+        expect(status.writes).toBe(promoted ? 3 : 2);
+      }
+    }
+  });
+
+  it("a tilt, its forfeit and game over hide all four, and the tally those that end with the ball", () => {
+    const m = moment();
+    const { src, missions } = m;
+    Object.assign(missions, { mission: 0, startAge: 5, timeOutAge: 5 });
+    src.state = "bonus";
+    expect(shown(m)).toBe("BONUS 0");
+    Object.assign(missions, { completionAge: 5, award: 50_000 });
+    src.bonusForfeit = true;
+    expect(shown(m)).toBe("TILT · NO BONUS");
+    src.state = "tilted";
+    expect(shown(m)).toBe("TILT");
+    src.state = "game-over";
+    expect(shown(m)).toBe("GAME OVER · PRESS ENTER");
+  });
+
+  it("the instruction goes with its mission: once that is over, nothing asks for its hits", () => {
+    const m = moment();
+    Object.assign(m.missions, { mission: 0, startAge: 100 });
+    expect(shown(m)).toBe("HIT 10 BUMPERS");
+    Object.assign(m.missions, { mission: NO_MISSION, completionAge: 0, award: 50_000 });
+    expect(shown(m)).toBe("MISSION DONE 50,000");
   });
 
   it("a sweep that clears the bank shows the bank, then what is left of its own 180 steps", () => {

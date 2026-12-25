@@ -3,8 +3,11 @@ import { describe, it, expect, vi } from "vitest";
 
 import indexHtml from "../../index.html?raw";
 import { BONUS_MAX_ROWS } from "../game/bonus";
+import { MISSIONS } from "../game/missions";
 import {
   BANK_CLEAR_POINTS,
+  MISSION_POINTS,
+  MISSION_STEP_POINTS,
   ORBIT_POINTS,
   SKILL_SHOT_MAX_POINTS,
   SWEEP_THREE_POINTS,
@@ -12,7 +15,7 @@ import {
 import { FlipperInput } from "../input/flipper-input";
 import { PlungerInput } from "../input/plunger-input";
 import { HUD_BAR_GAP_CSS } from "../render/view-transform";
-import { HINT_READY_ATTR, statusText, type StatusCode } from "./hud";
+import { HINT_READY_ATTR, RANK_NAMES, statusText, type StatusCode } from "./hud";
 
 /**
  * Narrow-viewport HUD bar (06.4, GAME-01): main.ts sets data-hud="bar" on
@@ -34,11 +37,21 @@ function barRule(sel: string, decl: string): RegExp {
   return new RegExp(String.raw`${BAR}\s+${sel}(?:\s*,[^{]*)?\s*\{[^}]*${decl}`);
 }
 
+/** The number of code points in `s` (what a reader counts as characters). */
+const cp = (s: string): number => [...s].length;
+
+/** The place of the longest of `texts`. */
+const longest = (texts: readonly string[]): number => {
+  const lengths = texts.map(cp);
+  return lengths.indexOf(Math.max(...lengths));
+};
+
 /**
  * The worst-case value for every status code (06.4 WR-02). Exhaustive, so a
  * new StatusCode fails tsc here until its worst case is listed. Fixed texts
  * take 0; the skill shot is capped; BONUS has no cap, but 9,999,999,999,999
- * renders as 23 code points and any reachable bonus is far below it.
+ * renders as 23 code points and any reachable bonus is far below it. For a
+ * list of texts the value is the number of the longest one.
  */
 const WORST: Record<StatusCode, number> = {
   none: 0,
@@ -54,10 +67,11 @@ const WORST: Record<StatusCode, number> = {
   orbit: ORBIT_POINTS,
   bankCleared: BANK_CLEAR_POINTS,
   sweep: SWEEP_THREE_POINTS,
+  missionStarted: longest(MISSIONS.map((_, mission) => statusText("missionStarted", mission))),
+  missionDone: MISSION_POINTS + MISSION_STEP_POINTS * (MISSIONS.length - 1),
+  rankUp: longest(RANK_NAMES) + 1,
+  missionTimeUp: 0,
 };
-
-/** The number of code points in `s` (what a reader counts as characters). */
-const cp = (s: string): number => [...s].length;
 
 /** A synthetic keydown with a spied `preventDefault` (the src/input test idiom). */
 function ev(code: string, repeat = false) {
@@ -388,6 +402,12 @@ describe("side panel status reserve (06.4.1; 06.4 WR-02)", () => {
 
   it("finds the widest status at its worst case: 23 code points", () => {
     expect(widest).toBe(23);
+  });
+
+  it("has a text for the worst case of each code, at most 20 characters for the missions", () => {
+    const codes = ["missionStarted", "missionDone", "rankUp", "missionTimeUp"] as const;
+    // HIT 10 BUMPERS, MISSION DONE 125,000, RANK UP DAWNWARDEN, TIME UP.
+    expect(codes.map((c) => cp(statusText(c, WORST[c])))).toEqual([14, 20, 18, 7]);
   });
 
   it("reserves calc(N * (1ch + Xem)) with N the widest status", () => {

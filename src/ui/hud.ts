@@ -27,15 +27,9 @@
  *   `SHOOT THE SAUCER` (`missionText`, `missionCountText`, `missionTimeText`), and after a game
  *   the best line in the place of the name. `data-low="true"` on the time marks its last
  *   `MISSION_LAST_SECONDS`, down to the end of the mission. Neither line is announced;
- * - status: one message at a time, resolved by the 06-UI-SPEC priority table
- *   (TILT, then TILT · NO BONUS for a forfeit hold, then BONUS <total> for the
- *   whole tally, then NEW HIGH SCORE for `NEW_BEST_STATUS_STEPS` after a game
- *   over that set a new best, then SKILL SHOT <value> or BALL SAVED for
- *   `STATUS_TRANSIENT_STEPS` fixed steps after an award or a save (the newer of the two
- *   wins), then, each for as long, BANK CLEARED 12,000 and SWEEP 5,000 (09-15) and
- *   ORBIT 5,000 (09-10), then the attract and game-over prompts, then WARNING, else empty;
- *   `StatusCode`, `statusText`). It is the only HUD line announced to assistive tech;
- *   the score changes too often to announce. The mute announcer (`MuteView`'s
+ * - status: one message at a time, the highest one of the table at `StatusCode`
+ *   (`statusText`). It is the only HUD line announced to assistive tech; the score and the
+ *   time of a mission change too often to announce. The mute announcer (`MuteView`'s
  *   second sink, a visually hidden live region) is the page's other one.
  * - hint (optional, 06.4.1.1 D-01, D-03): no text; an `AttrSink` on the bar
  *   hint that gets `data-ready="true"` (`HINT_READY_ATTR`) only while playing
@@ -113,10 +107,19 @@ export type HudTargets = Pick<
   "getOrbitAge" | "getClearAge" | "getSweepAge" | "getLastSweepValue"
 >;
 
-/** What the HUD reads from the missions (10-02, 10-05): numbers, and never a step number. */
+/** What the HUD reads from the missions (10-02, 10-05): numbers, and ages as in `HudTargets`. */
 export type HudMissions = Pick<
   Missions,
-  "getMission" | "getProgress" | "getSecondsLeft" | "getRank" | "getBestRank"
+  | "getMission"
+  | "getProgress"
+  | "getSecondsLeft"
+  | "getRank"
+  | "getBestRank"
+  | "getStartAge"
+  | "getCompletionAge"
+  | "getTimeOutAge"
+  | "getLastAward"
+  | "wasPromoted"
 >;
 
 /**
@@ -181,21 +184,38 @@ export function ballText(state: GameState, ball: number): string {
 }
 
 /**
- * What the status line shows, resolved from the 06-UI-SPEC priority table
- * (highest wins): 1 `tilt`, 2 `tiltNoBonus` (a forfeit hold), 3 `bonus` (the
- * whole tally), 4 `newHighScore` (`NEW_BEST_STATUS_STEPS` after a game over
- * that set a new best), 5 `skillShot` / `ballSaved` (the newer of the two),
- * 6 `bankCleared` and 7 `sweep` (09-15), 8 `orbit` (09-10), 9 `attract` / `gameOver` (the
- * prompts), 10 `warning`, 11 `none`.
+ * What the status line shows, highest first (10-UI-SPEC, "Status line, highest first"). Each
+ * lasts `STATUS_TRANSIENT_STEPS` where nothing else is said.
+ *
+ *  1. `tilt`, then `tiltNoBonus` for the forfeit hold;
+ *  2. `newHighScore`, `NEW_BEST_STATUS_STEPS` after a game over that set a new best;
+ *  3. `missionStarted`: what to hit, for the whole hold of the ball. The one text the player
+ *     needs at that moment, so only a tilt covers it. It goes with its mission;
+ *  4. `missionDone`, in play and in the tally, and on into the next ball;
+ *  5. `rankUp`, for as long after it, only with a promotion;
+ *  6. `bonus`, the whole tally, or what 4 and 5 leave of it: the total also stands in the panel;
+ *  7. `ballSaved` or `skillShot`, the newer of the two;
+ *  8. `missionTimeUp`;
+ *  9. `bankCleared`, then `sweep`, then `orbit`;
+ * 10. `attract` and `gameOver`, the prompts;
+ * 11. `warning`;
+ * 12. `none`: empty, and the bar hint when the ball is on the plunger.
+ *
+ * A covered message shows for what is left of its own time, or not at all: nothing queues. 3, 7,
+ * 8 and 9 end with the ball, and a tilt and game over end every one from 3 to 9.
  */
 export type StatusCode =
   | "none"
   | "tilt"
   | "tiltNoBonus"
-  | "bonus"
   | "newHighScore"
+  | "missionStarted"
+  | "missionDone"
+  | "rankUp"
+  | "bonus"
   | "skillShot"
   | "ballSaved"
+  | "missionTimeUp"
   | "bankCleared"
   | "sweep"
   | "orbit"
@@ -204,8 +224,8 @@ export type StatusCode =
   | "warning";
 
 /**
- * How long a transient status (SKILL SHOT, BALL SAVED, BANK CLEARED, SWEEP, ORBIT) holds, in fixed physics steps:
- * 180 steps = 1.5 s at 120 Hz. Counted on the step clocks of the rules, never the
+ * How long a transient status holds (SKILL SHOT, BALL SAVED, BANK CLEARED, SWEEP, ORBIT and
+ * the four of the missions), in fixed physics steps: 180 steps = 1.5 s at 120 Hz. Counted on the step clocks of the rules, never the
  * wall clock, so it freezes on tab blur.
  */
 export const STATUS_TRANSIENT_STEPS = 180;
@@ -219,10 +239,10 @@ export const NEW_BEST_STATUS_STEPS = 360;
 /**
  * The status line text for a resolved code. `value` is used only by codes that
  * carry a number (`skillShot`: the points just paid, 5,000 to 25,000; `bankCleared`,
- * `sweep` and `orbit`: what that award paid, without the others; `bonus`: the tally
- * total, known at the drain); built from fixed strings and `formatScore` only (T-6-06).
- * The longest text is the 23-character game-over prompt; SKILL SHOT 25,000 is 17 and
- * BANK CLEARED 12,000 is 19.
+ * `sweep`, `orbit` and `missionDone`: what that award paid, without the others; `bonus`: the
+ * tally total, known at the drain; `missionStarted`: the number of the mission; `rankUp`: the
+ * rank); built from fixed strings and `formatScore` only (T-6-06).
+ * The longest text is the 23-character game-over prompt; MISSION DONE 125,000 is 20.
  */
 export function statusText(code: StatusCode, value: number): string {
   switch (code) {
@@ -234,6 +254,14 @@ export function statusText(code: StatusCode, value: number): string {
       return `BONUS ${formatScore(value)}`;
     case "newHighScore":
       return "NEW HIGH SCORE";
+    case "missionStarted":
+      return MISSION_ORDERS[value] ?? "";
+    case "missionDone":
+      return `MISSION DONE ${formatScore(value)}`;
+    case "rankUp":
+      return RANK_NAMES[value - 1] === undefined ? "" : `RANK UP ${RANK_NAMES[value - 1]}`;
+    case "missionTimeUp":
+      return "TIME UP";
     case "skillShot":
       return `SKILL SHOT ${formatScore(value)}`;
     case "ballSaved":
@@ -265,16 +293,24 @@ export function bestText(state: GameState, best: number): string {
   return state === "game-over" && best > 0 ? `HIGH SCORE ${formatScore(best)}` : "";
 }
 
-/** The words for each mission. A new kind in `MISSIONS` fails tsc until it has one. */
-const MISSION_NAME: Readonly<Record<MissionKind, string>> = {
-  coils: "STOKE THE COILS",
-  dynamo: "CRANK THE DYNAMO",
-  shutters: "CLEAR THE SHUTTERS",
-  cable: "TRACE THE CABLE",
+/**
+ * The words for each mission: its name, and what to hit, around the number from `tuning.ts`. A
+ * new kind in `MISSIONS` fails tsc until it has them.
+ */
+const MISSION_WORDS: Readonly<
+  Record<MissionKind, { readonly name: string; readonly order: (goal: number) => string }>
+> = {
+  coils: { name: "STOKE THE COILS", order: (goal) => `HIT ${goal} BUMPERS` },
+  dynamo: { name: "CRANK THE DYNAMO", order: (goal) => `MAKE ${goal} SPINS` },
+  shutters: { name: "CLEAR THE SHUTTERS", order: (goal) => `DROP ${goal} TARGETS` },
+  cable: { name: "TRACE THE CABLE", order: (goal) => `SHOOT ${goal} ORBITS` },
 };
 
 /** The names of the missions, by mission number. */
-export const MISSION_NAMES: readonly string[] = MISSIONS.map((m) => MISSION_NAME[m.kind]);
+export const MISSION_NAMES: readonly string[] = MISSIONS.map((m) => MISSION_WORDS[m.kind].name);
+
+/** What to hit in each mission, by mission number: the text of its start. */
+const MISSION_ORDERS: readonly string[] = MISSIONS.map((m) => MISSION_WORDS[m.kind].order(m.goal));
 
 /** The names of the ranks, rank 1 first (10 D-24). */
 export const RANK_NAMES: readonly string[] = [
@@ -326,8 +362,8 @@ export function missionTimeText(mission: number, seconds: number): string {
 }
 
 /**
- * Whether an award of the new targets is still shown, by its age in step ends: 0 at the end of
- * its own step, -1 before any award of this ball and once the ball is lost.
+ * Whether an award of the new targets or an event of the missions is still shown, by its age in
+ * step ends: 0 at the end of its own step, -1 before any and once the rules have ended it.
  */
 function isFresh(age: number): boolean {
   return age >= 0 && age < STATUS_TRANSIENT_STEPS;
@@ -449,11 +485,10 @@ export class HudView {
 
     if (this.missions !== null) this.updateMissions(this.missions, state, first);
 
-    // Status priority (06-UI-SPEC): 1 TILT, 2 TILT · NO BONUS, 3 BONUS,
-    // 4 NEW HIGH SCORE (for NEW_BEST_STATUS_STEPS after the game over that set
-    // it), 5 SKILL SHOT / BALL SAVED (the newer of the two inside its window
-    // wins), 6 BANK CLEARED, 7 SWEEP, 8 ORBIT, 9 prompts, 10 WARNING, 11 empty. A sweep
-    // that clears the bank shows the bank (09 D-24). The bonus total is fixed for the
+    // The order is the table at `StatusCode`: 1 TILT, TILT · NO BONUS, 2 NEW HIGH SCORE,
+    // 3 what to hit, 4 MISSION DONE, 5 RANK UP, 6 BONUS, 7 SKILL SHOT / BALL SAVED (the newer
+    // of the two), 8 TIME UP, 9 BANK CLEARED, SWEEP, ORBIT, 10 prompts, 11 WARNING, 12 empty.
+    // A sweep that clears the bank shows the bank (09 D-24). The bonus total is fixed for the
     // whole tally, so BONUS is written (and announced) once.
     const now = src.getStep();
     const skillStep = src.getLastSkillStep();
@@ -475,26 +510,45 @@ export class HudView {
     const bankOn = targets !== null && isFresh(targets.getClearAge());
     const sweepOn = targets !== null && isFresh(targets.getSweepAge());
     const orbitOn = targets !== null && isFresh(targets.getOrbitAge());
+    // The missions are read in the tally too: many are completed just before the ball is lost,
+    // and nobody would ever read the promotion.
+    const missions = state === "playing" || state === "bonus" ? this.missions?.missions : undefined;
+    const mission = missions?.getMission() ?? NO_MISSION;
+    const startOn =
+      state === "playing" && mission !== NO_MISSION && isFresh(missions?.getStartAge() ?? -1);
+    const timeUpOn = state === "playing" && isFresh(missions?.getTimeOutAge() ?? -1);
+    const doneAge = missions?.getCompletionAge() ?? -1;
     let code: StatusCode;
     let value = 0;
     if (state === "tilted") {
       code = "tilt";
     } else if (state === "bonus" && src.isBonusForfeit()) {
       code = "tiltNoBonus";
-    } else if (state === "bonus") {
-      code = "bonus";
-      value = src.getBonusTotal();
     } else if (
       state === "game-over" &&
       newBest &&
       now < src.getGameOverStep() + NEW_BEST_STATUS_STEPS
     ) {
       code = "newHighScore";
+    } else if (startOn) {
+      code = "missionStarted";
+      value = mission;
+    } else if (missions !== undefined && isFresh(doneAge)) {
+      code = "missionDone";
+      value = missions.getLastAward();
+    } else if (missions?.wasPromoted() && isFresh(doneAge - STATUS_TRANSIENT_STEPS)) {
+      code = "rankUp";
+      value = missions.getRank();
+    } else if (state === "bonus") {
+      code = "bonus";
+      value = src.getBonusTotal();
     } else if (saveOn && (!skillOn || saveStep > skillStep)) {
       code = "ballSaved";
     } else if (skillOn) {
       code = "skillShot";
       value = src.getLastSkillValue();
+    } else if (timeUpOn) {
+      code = "missionTimeUp";
     } else if (bankOn) {
       code = "bankCleared";
       value = BANK_CLEAR_POINTS;
