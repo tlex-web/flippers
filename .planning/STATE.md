@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 10
 current_phase_name: Missions & Ranks
 status: executing
-stopped_at: Phase 10 UI-SPEC approved
-last_updated: "2026-12-25T03:13:59.436Z"
+stopped_at: Completed 10-01-PLAN.md
+last_updated: "2026-12-25T03:27:10.775Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 10 execution started
-state_head: 73daabc342927b790333d4a2821c01bc38078713
+state_head: f75c25edf450941169af7de019524356c15f5e86
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 65
-  completed_plans: 51
+  completed_plans: 52
   percent: 50
 ---
 
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 10 (Missions & Ranks) — EXECUTING
-Plan: 1 of 14
-Status: Executing Phase 10
+Plan: 2 of 14
+Status: Ready to execute
 Last activity: 2026-12-25 — Phase 10 execution started
 
 Progress: [█████░░░░░] 50%
@@ -208,6 +208,7 @@ Progress: [█████░░░░░] 50%
 | Phase 09 P23 | 26min | 3 tasks | 1 files |
 | Phase 09 P24 | 60min | 2 tasks | 40 files |
 | Phase 09 P25 | 55min | 3 tasks | 30 files |
+| Phase 10 P01 | 10min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -350,6 +351,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 09]: 09-25: user decision, session 2, 2026-12-24: the full table is approved at 60 and at 144 Hz and the five look fixes stay ("approved 60 and 144, look ok"); points the user was asked about and did not mention are recorded as not commented
 - [Phase 09]: 09-25: the approved full table is on record in recordings/v1.1-targets, made on 2f7602f and compared bit for bit by replay-targets.test.ts; both sets are closed; before the first new element in TABLE_SPEC this set needs a frozen list of its own
 - [Phase 09]: 09-25: review round 2 (0 critical, 0 warnings, 6 notes): 5 fixed in tests and recorder, R2-IN-01 (a slow pass over the spinner decides who gets the turns that are left) goes to Phase 11 with its failing test in 09-REVIEW-LEDGER.md
+- [Phase 10]: missionRules in composeGame() is on by default and off without targetRules or without a saucer; every scenario of both closed sets passes false, and a test asks each for the option, because full-table still matched without it (10-01).
+- [Phase 10]: Whether a ball is held and whether the mission clock runs are questions to GameSession, answered from the ledger; the spinner's lit time asks the session, not the saucer (10-01).
+- [Phase 10]: SessionTargets.onGameStart() comes before the first serve, with score 0 and ball 1 set and the state still game-over (10-01).
 
 ### Pending Todos
 
@@ -403,9 +407,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T02:41:26.027Z
-Stopped at: Phase 10 UI-SPEC approved
-Resume file: .planning/phases/10-missions-ranks/10-UI-SPEC.md
+Last session: 2026-12-25T03:27:09.354Z
+Stopped at: Completed 10-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
