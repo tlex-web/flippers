@@ -667,15 +667,15 @@ Not applicable: no library or practice outside the repo changes here. `.planning
 | A5 | The four-row sketch is a good layout | HUD fit | The UI contract decides |
 | A6 | Best rank stored as a digit | Seams | Costly to change later (D-25). Settle it in the plan |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Shutters with 2 or 3 targets?**
    - Known: 5 is out of reach, 3 is reached by 2 to 7%, 2 by 12 to 31%.
    - Unclear: how good the user is at this shot.
-   - Recommendation: start with 2, report it with the number, ask at the first play session.
+   - **RESOLVED:** start with 2 (D-08). The user was told the number on 2026-12-25; the first play session (10-08) asks.
 2. **Is it fine that a safe saucer loop scores best?**
    - Known: it does so today, and per minute it is no better than aiming.
-   - Recommendation: change nothing in this phase, tell the user, and look at it again when the jackpot comes to the saucer in Phase 11.
+   - **RESOLVED:** nothing changes in this phase (D-37). The first play session names it to the user, and Phase 11 looks at it again with the jackpot.
 
 The high-score key is settled (D-41) and both play sessions are confirmed (D-40). Neither is open.
 

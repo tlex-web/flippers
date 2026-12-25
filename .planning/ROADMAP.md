@@ -315,7 +315,53 @@ Plans:
     - UI-06: short landscape windows leave a very small table: at 812 x 375 the canvas is 136 x 256 px and the ball about 7 px across. Older than Phase 8 (the layout is from 06.4); the smaller ball makes it matter more.
     - UI-07: the developer readout (FPS, PHYS, KE) shows on the production page in side-panel layouts. Older than Phase 8.
 
-**Plans**: TBD
+**Plans**: 14 plans in 14 waves
+
+They run one after the other: each is checked on the whole tree, so a half-finished file of a second plan would turn the check of the first one red. The user plays twice: in 10-08, as soon as missions, HUD, ranks, lamps and sounds work, and in 10-14 at the end. Code review has at most two rounds: 10-13, and the automatic one after 10-14.
+
+Plans:
+**Wave 1**
+- [ ] 10-01-PLAN.md — The switch for the mission rules, off in every recorded scenario; held ball, clock and new game as questions to the session [wave 1]
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 10-02-PLAN.md — One mission from the cup to score, rank and HUD, then all four with their queue; best rank in the browser [wave 2]
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 10-03-PLAN.md — 40 seconds, grace, the longer hold, and every mission to every ending [wave 3]
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 10-04-PLAN.md — The bonus counts targets, spins and orbits and is multiplied by the rank [wave 4]
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 10-05-PLAN.md — Rank line, mission line and status line in side panel and bar [wave 5]
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 10-06-PLAN.md — Six goal lamps and the sweep after a completion [wave 6]
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 10-07-PLAN.md — Five sounds, one headline at a time [wave 7]
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 10-08-PLAN.md — Play session 1: is the goal clear, do counts and time fit (the user decides) [wave 8]
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 10-09-PLAN.md — What session 1 decided; seeded flips for every shot; four scripted players [wave 9]
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 10-10-PLAN.md — A whole game with missions at three render rates, and an open recording set for it [wave 10]
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 10-11-PLAN.md — Column layout, choice by width and height, 06.4 IN-01 and WR-01, UI-06, UI-07, the page measured [wave 11]
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 10-12-PLAN.md — UI-08 and UI-09, pictures before and after, frame cost [wave 12]
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 10-13-PLAN.md — Code review round 1, all controls once more, every finding with an end [wave 13]
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 10-14-PLAN.md — Play session 2 at 60 and 144 Hz (the user approves), recording and close [wave 14]
+
 **UI hint**: yes
 
 ### Phase 11: Lock, Multiball & Jackpot
