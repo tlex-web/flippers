@@ -21,7 +21,7 @@ No fix changed how the game plays, sounds or scores. One thing can look differen
 
 The last full check, `npm run check -- --build --sizes` on `4aaec88`, the last commit that touches source, ended with exit 0, soak included.
 
-**The fixes had no second reader yet.** Round 1 did not read them. The automatic review after 10-14 does, because `10-REVIEW.md` was committed before the first one.
+**The fixes had no second reader in round 1.** The automatic review after 10-14 read them, because `10-REVIEW.md` was committed before the first one: see the last section.
 
 ## Items other phases handed over
 
@@ -57,16 +57,21 @@ Every row that an earlier phase gave to Phase 10. The first ten stand in `09-REV
 | Phase 11 | **What a frame costs at pixel ratio 2** (T-09-32, D-38). Phase 9: 99th percentile 8.04 ms, the limit for 144 Hz is 6.9. The lamps of this phase add 0.17 ms at ratio 1 and 0.33 at ratio 2 for the goals, and 0.34 and 0.42 for the lap (medians, the limit was 0.5). The 99th percentile could not be measured, because the computer was busy: of the whole frame only the medians count, 3.98 and 4.42 ms. On a quiet computer run `node .planning/phases/10-missions-ranks/look/shots.mjs --ref WORK --bench together` three times, then lower the cost or ask the user to accept it. All numbers are in `look/LOOK.md`, "What a frame costs" |
 | Phase 11 | **Each place that assumes one ball.** The table in `10-REVIEW-ROUND1.md`, R1-IN-01, for the missions, and R1-IN-02 of Phase 9 for the targets. The one that is easy to miss: with two balls in play and none held `isMissionClockRunning()` says yes, but the timer has to be frozen in multiball |
 | Phase 11 | The start message stands for the whole hold only because the hold is 180 steps long, and the climb of the saucer's ring can meet the lap of light only with two balls (10-05, 10-06) |
-| Phase 11 | **What the recorded game does not show.** In `mission-game` only Stoke the Coils gets hits, and no mission runs for more than 6 of its 40 s: no last second, no grace, no time-out, no rank above 2. So the equal replay does not prove that a change to these parts left the one-ball game alone. `missions.test.ts` and `missions.table.test.ts` do that. The list is in the header of `replay-missions.test.ts` |
+| Phase 11 | **What the recorded game does not show.** In `mission-game` only Stoke the Coils gets hits, and no mission runs for more than 6 of its 40 s: no last second, no grace, no time-out, no rank above 2. Each mission is offered once, so no failed one comes back from the end of the queue (10-REVIEW IN-02). So the equal replay does not prove that a change to these parts left the one-ball game alone. `missions.test.ts` and `missions.table.test.ts` do that. The list is in the header of `replay-missions.test.ts` |
 | Phase 11 | Still open from Phase 9: whose turns a turning plate pays (R2-IN-01 there, with its failing test and the fix). It decides now also who gets the spins of Crank the Dynamo |
+| Phase 11 | **The tilt `WARNING` is the last text of the status line** (10-UI-REVIEW E-1, read in the code, `hud.ts:563`). It stands for 120 steps, and a mission's start message, `MISSION DONE` and `RANK UP` can cover it for all of them. The warning sound is heard all the same. The order is the one of the UI contract, so a change needs the user's yes. Multiball brings more texts to that line: settle its place there. Proposed: right behind the new high score |
 | Phase 12 | **The entry of First Light in `saucerUse()`** (D-01), at a place in that order |
 | Phase 12 | **Higher mission values after the finale**: `MISSION_POINTS` and `MISSION_STEP_POINTS` in `tuning.ts`, and what a repeat pays (D-21) |
 | Backlog | `trap-sweep.test.ts`, "holds more than 6 of 150 balls for every seed", ran out of its 60 s once on a very busy computer (3.4 s alone). If it happens again, split it by seed |
 | Backlog | `loop.tabblur.test.ts`, "recovers: normal frames after the spike resume clean, bounded stepping", ran out of its 5 s once in the full check of 10-14, while the browser tests of another project used the same cores (0.29 s alone). The next full check on a quiet computer passed. If it happens again, give the file the longer limit that the heavy suites have |
 | Backlog | **The high score has the gap of R1-WR-02.** `HighScore.submit()` compares with what the page read when it was opened. A second tab can store a lower high score over a higher one. The code is from Phase 6 and approved, no decision of this phase names it, and it needs a game over in each tab. The fix is the one of `BestRank.submit()`: read again before the write |
+| Backlog | Parts of the table show through the bonus panel, which is taller now (10-UI-REVIEW V-2). Every row can be read. A less transparent background on `.hud-bonus` alone would do it |
+| Backlog | The mission line looks much like the rank line above it (10-UI-REVIEW V-1). The user found the missions easily. Option: weight 700 on `.hud-mission` |
 
 From the first play session nothing was handed on: 10-MEASUREMENTS.md, "Handed on", says that the user asked for nothing that was too big for 10-09.
 
 ## The automatic review after this phase
 
 **Owner of what the automatic review finds: the session that runs `/gsd-execute-phase 10`.** It is the second and last round. Before that session marks the phase complete, it gives every row in 10-REVIEW-DISPOSITION.md one of three ends: `fixed`, `skipped` with a reason, or `deferred` to Phase 11 or 12 by number. It may fix tests and tools. A finding against a rule, a value, the look, a sound or a recording is not fixed at that point: it goes to a later phase, or to the user at a `blocking-human` stop if it hurts play today. Fixes are not reviewed in a third round.
+
+**What became of it (2026-12-26).** Round 2 read the fixes of round 1 and the recording at `185c74a`: no critical finding, no warning, three notes, all fixed (`dd8fd31`, `2b13376`; 10-REVIEW-DISPOSITION.md). The three audits beside it found one more gap, which is closed: no test had booted `main.ts`, so a best rank without storage passed them all (`7a8824e`, `main-boot.test.ts`). The rows above with 10-UI-REVIEW come from the look audit.
