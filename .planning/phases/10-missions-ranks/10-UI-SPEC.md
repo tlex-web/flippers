@@ -204,13 +204,13 @@ Six new lamps, so `LAMP_COUNT` goes from 13 to 19. Existing lamps keep their mea
 | Drop bank | (0.24, 2.51) | Middle target: 0.17 in front of its face |
 | Left orbit | (0.35, 1.60) | 0.15 above orbit line 740, in the lane |
 | Right orbit | (2.55, 2.50) | 0.75 below orbit line 741, under its arrow |
-| Saucer | (1.45, 4.20) | 0.40 above the cup's center |
+| Saucer | (1.45, 4.15) | 0.45 above the cup's center |
 
 - **The two orbits are not mirrored, on purpose.** Below its arrow the left one would lie almost on the bank's lamp (seen). Now they are 0.92 m apart. The right one cannot go up, because the spinner's lamp is there.
-- Two places differ from [RES]: the bumper lamp moved down to the middle of the triangle, so it belongs to all three. The saucer's went up 0.12 m to clear the ring.
-- Every lamp is placed from its resolved element, never from a copied number [CODE]. Without the element there is no lamp.
-- **Clearances (computed, m).** Saucer diamond to the cup's ring 0.09, its glow 0.06. Bank diamond to the target fronts 0.05, its glow ends at them. Right orbit diamond to its arrow 0.07. Spinner diamond to the plate 0.09. Bumper diamond to the lower bumper 0.12.
-- Free for the lock lamp of Phase 11: x 1.05 to 1.85, y 3.87 to 4.05.
+- Two places differ from [RES]: the bumper lamp moved down to the middle of the triangle, so it belongs to all three. The saucer's went up 0.17 m: `save-post.test.ts` wants every other lens more than 0.30 m from the cup's center, the reach of the cup's largest glow. At 4.15 the diamond ends 0.3075 m from it (computed; the pictures show 4.20).
+- Every lamp is placed from its resolved element, never from a copied number [CODE]. Without the element there is no lamp. Without a saucer there are no goal lamps at all, because nothing can start a mission: the table of v1.1 stays as it is.
+- **Clearances (computed, m).** Saucer diamond to the cup's ring 0.14, its glow 0.11. Bank diamond to the target fronts 0.05, its glow ends at them. Right orbit diamond to its arrow 0.07. Spinner diamond to the plate 0.09. Bumper diamond to the lower bumper 0.12.
+- Free for the lock lamp of Phase 11, beside the diamond and its glow: x 1.05 to 1.28 and 1.62 to 1.85, y 3.87 to 4.30.
 
 ### When they blink [CTX D-16]
 
@@ -442,7 +442,7 @@ Applicable state considerations resolved: 10 covered, 4 backstop, 0 unresolved. 
 - [x] Dimension 2 Visuals: PASS
 - [x] Dimension 3 Color: PASS
 - [x] Dimension 4 Typography: PASS
-- [x] Dimension 5 Spacing: PASS
+- [x] Dimension 5 Spacing: FLAG, accepted (6px)
 - [x] Dimension 6 Registry Safety: PASS
 - [x] Dimension 7 Inventory Provenance: PASS
 
