@@ -14,8 +14,9 @@
  * high score, which keeps its own. Nothing else is stored. Renaming the key or changing its
  * format later drops every saved rank unless code reads the old one.
  *
- * Read once, in the constructor, and written on the step of a promotion that beats the best,
- * so closing the tab does not lose it. The stored text can be changed by anyone at the
+ * Read in the constructor, and written on the step of a promotion that beats the best, so
+ * closing the tab does not lose it. It is read again right before that write, because another
+ * tab may have stored a better one since (10-REVIEW-ROUND1, R1-WR-02). The stored text can be changed by anyone at the
  * keyboard: anything but one such digit counts as none, before it becomes a number. `getItem`
  * and `setItem` each run in a try/catch of their own. A failure is silent, the value in memory
  * stands and play goes on, as with the high score (`high-score.ts`). `main.ts` guards the
@@ -47,16 +48,18 @@ export class BestRank {
   /** Lives as long as the page, and in the storage beyond it. Only ever raised. */
   private best: number;
 
-  /** Reads the stored rank once; a throwing read counts as no value. */
   constructor(storage: StorageLike | null) {
     this.storage = storage;
-    let raw: string | null = null;
+    this.best = this.readStored();
+  }
+
+  /** The stored rank now, 0 for none. A throwing read counts as none (silent, D-25). */
+  private readStored(): number {
     try {
-      raw = storage === null ? null : storage.getItem(BESTRANK_KEY);
+      return parseBestRank(this.storage === null ? null : this.storage.getItem(BESTRANK_KEY));
     } catch {
-      raw = null; // SecurityError and the like: no stored rank (silent, D-25)
+      return 0;
     }
-    this.best = parseBestRank(raw);
   }
 
   /** The best rank, or 0 for none. */
@@ -65,11 +68,14 @@ export class BestRank {
   }
 
   /**
-   * Offer a rank. Returns whether it is a new best: then the value in memory changes first and
-   * the storage is written once. Anything that is no rank changes nothing.
+   * Offer a rank. Returns whether it is a new best, also over what another tab stored by now:
+   * then the value in memory changes first and the storage is written once. Anything that is no
+   * rank changes nothing.
    */
   submit(rank: number): boolean {
     if (!Number.isInteger(rank) || rank > MAX_RANK || rank <= this.best) return false;
+    this.best = Math.max(this.best, this.readStored());
+    if (rank <= this.best) return false;
     this.best = rank;
     if (this.storage !== null) {
       try {

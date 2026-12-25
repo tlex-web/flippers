@@ -197,12 +197,42 @@ describe("BestRank: written at the promotion, and only for a better rank (10 D-2
     expect(new BestRank(storage).getBest()).toBe(3);
   });
 
-  it("reads once, and writes single digits under its own key only", () => {
+  it("a second page never puts a worse rank over the one this browser has by now (R1-WR-02)", () => {
+    const storage = new FakeStorage();
+    // Two tabs, both opened before anything was stored.
+    const first = new Ranks(new BestRank(storage));
+    const second = new Ranks(new BestRank(storage));
+    first.reset();
+    for (let i = 0; i < 3; i++) first.promote();
+    second.reset();
+    second.promote();
+    expect(storage.map.get(BESTRANK_KEY)).toBe("4");
+    expect(second.getBest()).toBe(4);
+    for (let i = 0; i < 3; i++) second.promote();
+    expect(storage.map.get(BESTRANK_KEY)).toBe("5");
+    // The first tab has not heard of it, and has nothing better to offer.
+    expect(first.getBest()).toBe(4);
+    first.promote();
+    expect(storage.sets.map(([, digit]) => digit)).toEqual(["2", "3", "4", "5"]);
+    expect(new BestRank(storage).getBest()).toBe(5);
+  });
+
+  it("what another page wrote is not trusted either: anything but a rank is replaced", () => {
+    const storage = new FakeStorage();
+    const ranks = new Ranks(new BestRank(storage));
+    ranks.reset();
+    storage.map.set(BESTRANK_KEY, "99");
+    ranks.promote();
+    expect([ranks.getBest(), storage.map.get(BESTRANK_KEY)]).toEqual([2, "2"]);
+  });
+
+  it("reads at the start and before each write, and writes single digits under its own key only", () => {
     const storage = new FakeStorage();
     const { missions, ranks } = promoted(storage, 4);
     missions.onGameStart();
     for (let i = 0; i < 4; i++) ranks.promote();
-    expect(storage.getCount).toBe(1);
+    // The second game reached no better rank, so it did not touch the storage.
+    expect(storage.getCount).toBe(1 + 4);
     expect(storage.sets).toEqual(["2", "3", "4", "5"].map((digit) => [BESTRANK_KEY, digit]));
   });
 
