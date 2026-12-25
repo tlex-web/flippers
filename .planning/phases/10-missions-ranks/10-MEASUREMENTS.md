@@ -54,3 +54,33 @@ Look and sound: change, the dark goal diamonds crowd the table: a goal lamp that
 Other changes: none
 
 Session 1 verdict: go on, "yes and yes"
+
+## After session 1
+
+2026-12-25, plan 10-09. One commit for each wish.
+
+| Decision line | Before | After | Commit |
+|---|---|---|---|
+| Clear what to shoot: yes | | | Nothing to change |
+| Shutters count: 2 | `MISSION_SHUTTERS_TARGETS` 2; MISS-02 "about 5 drop targets" | 2; MISS-02 "2 drop targets" | `35bffed` |
+| Spins count: 15 | `MISSION_DYNAMO_SPINS` 20 | 15. MISS-02 still says "about 20 spins": 15 lies inside that "about" | `9dc2437` |
+| Other counts: fine | 10 bumper hits, 3 orbits | The same | Nothing to change |
+| Timer and grace: fine | 40 s, 2 s of grace | The same | Nothing to change |
+| Blinking saucer: fine | Blinks for the whole ball without a mission | The same | Nothing to change |
+| Look and sound: change | A goal lamp that is off showed a dark diamond | It is not drawn at all. In the dark half of its blink its place is empty table | `91b452d` |
+| Other changes: none | | | Nothing to change |
+
+The lap of light after a finished mission stays as it was. The goal lamps light up white on their turn in it and fade to nothing, and with reduced motion the goals of the finished mission are steady for their 120 steps and then gone. The orchestrator decided that; the user has not been asked.
+
+**Seeds.** With 15 spins no test of a whole game needed a new one. `FULL_TABLE_SEED` (287), `SEED_WITHOUT_CLEAR` (519) and the games 2 and 3 of the lamp test still do what their tests ask.
+
+### Open for session 2
+
+- The five sounds of the missions: start, tick, mission done, rank up, time up. Not commented in session 1.
+- 15 spins.
+- The table without the dark diamonds: is it calmer, and is the goal still found at once although nothing marks its place between two blinks?
+- The lap after a finished mission, in which white diamonds appear for a moment at places that are otherwise empty.
+
+### Handed on
+
+Nothing. The user asked for nothing that is too big for this plan.
