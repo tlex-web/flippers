@@ -21,6 +21,8 @@
  *   thump is heard (06-09, D-17, D-25); a cooldown-rejected nudge counts nothing;
  * - `"tilt"`: the state became tilted;
  * - `"warning"`: a false -> true edge of `isWarning()`;
+ * - `"rankUp"` or `"missionDone"` (10-07, 10 D-22): a mission was completed on this step, with or
+ *   without a promotion. Never both;
  * - `"skillShot"` (on the lane the shot went through): once per skill-shot
  *   count increment, at strength value / `SKILL_SHOT_MAX_POINTS` (06-04, D-25;
  *   a new game resets the count, which pushes nothing);
@@ -32,6 +34,10 @@
  * - the saucer (09-19). `"saucerEject"`, `"saucerCatch"` and `"saucerWarn"`: their counts went
  *   up. The warning is the first of the last 60 steps of a hold. All three are heard tilted
  *   or not, because the ball still moves then (D-19);
+ * - the missions (10-07). `"missionStart"`: a catch started one. `"missionFail"`: the grace of
+ *   one ran out. Every other failure is silent: a lost ball has its drain, a tilt its buzzer and
+ *   a catch in the grace its new mission (10 D-23). `"missionTick"`: the shown second became 5,
+ *   4, 3, 2 or 1. None at 0, so none in the grace, and none while the clock stands (10 D-12);
  * - `"drain"` (on the drain element, plus a drain-apron flash): once per
  *   `getDrainCount()` increment, i.e. on the drain step itself, not when the
  *   next ball is served after the bonus tally (06-06, research Pitfall 2);
@@ -71,10 +77,10 @@
  * warning nothing: its light is the lamp's (09-19).
  *
  * Read-only by construction (T-05-16): it holds only `Pick<>` getter slices of
- * the session, the plunger, the flipper controller and the targets, never a world handle, and writes only scalars
+ * the session, the plunger, the flipper controller, the targets and the missions, never a world handle, and writes only scalars
  * into the cue ring, the flash sink and the effects sink. No allocation, no closures, no DOM, no
- * engine import (type-only imports, plus the plain `SKILL_SHOT_MAX_POINTS`
- * tuning constant and the pure `revealedRowCount` schedule).
+ * engine import (type-only imports, plus the plain `SKILL_SHOT_MAX_POINTS` and
+ * `MISSION_LAST_SECONDS` tuning constants and the pure `revealedRowCount` schedule).
  */
 
 import type { CueQueue, FlashSink, ObserverFx } from "../app/cue-queue";
@@ -82,8 +88,9 @@ import type { FlipperController } from "../control/flipper-controller";
 import type { PlungerController } from "../control/plunger-controller";
 import { revealedRowCount } from "../game/bonus";
 import type { GameSession, GameState } from "../game/game-session";
+import type { Missions } from "../game/missions";
 import type { TableTargets } from "../game/table-targets";
-import { SKILL_SHOT_MAX_POINTS, type NudgeDir } from "../game/tuning";
+import { MISSION_LAST_SECONDS, SKILL_SHOT_MAX_POINTS, type NudgeDir } from "../game/tuning";
 
 /** The session getters the observer diffs. */
 export type ObserverSession = Pick<
@@ -125,6 +132,12 @@ export type ObserverTargets = Pick<
   | "getEjectCount"
 >;
 
+/** The read-only counters and the shown second of the missions (10-07). */
+export type ObserverMissions = Pick<
+  Missions,
+  "getStartCount" | "getCompletionCount" | "getTimeOutCount" | "wasPromoted" | "getSecondsLeft"
+>;
+
 /** Where the observer's game events reach the effects (defined in app/cue-queue). */
 export type { ObserverFx };
 
@@ -147,6 +160,8 @@ export class PresentationObserver {
   private readonly fx: ObserverFx | null;
   /** The rules of the new targets (optional: without them nothing of them is heard). */
   private readonly targets: ObserverTargets | null;
+  /** The missions (optional: without them nothing of them is heard). */
+  private readonly missions: ObserverMissions | null;
 
   private prevState: GameState;
   private prevWarning: boolean;
@@ -165,6 +180,10 @@ export class PresentationObserver {
   private prevCatches = 0;
   private prevWarns = 0;
   private prevEjects = 0;
+  private prevStarts = 0;
+  private prevCompletions = 0;
+  private prevTimeOuts = 0;
+  private prevSeconds = 0;
   /** Bonus tally rows, the rank row included, revealed at the previous observe (0 outside a tickable tally). */
   private prevRevealed: number;
   /** Per watched flipper (same index as flipperIds), preallocated once. */
@@ -181,10 +200,12 @@ export class PresentationObserver {
     flipperIds: readonly number[],
     fx: ObserverFx | null = null,
     targets: ObserverTargets | null = null,
+    missions: ObserverMissions | null = null,
   ) {
     this.cues = cues;
     this.fx = fx;
     this.targets = targets;
+    this.missions = missions;
     this.flash = flash;
     this.session = session;
     this.plunger = plunger;
@@ -204,6 +225,7 @@ export class PresentationObserver {
       this.rememberBank(targets);
       this.rememberSaucer(targets);
     }
+    if (missions) this.rememberMissions(missions);
     this.flippers = flippers;
     this.flipperIds = flipperIds;
     this.prevCoilOn = new Array<number>(flipperIds.length);
@@ -268,6 +290,10 @@ export class PresentationObserver {
 
     if (warning && !this.prevWarning) this.cues.push("warning", NO_ELEMENT, 1);
 
+    if (this.missions && this.missions.getCompletionCount() > this.prevCompletions) {
+      this.cues.push(this.missions.wasPromoted() ? "rankUp" : "missionDone", NO_ELEMENT, 1);
+    }
+
     if (skillShots > this.prevSkillShots) {
       const lane = this.session.getLastSkillLane();
       const strength = this.session.getLastSkillValue() / SKILL_SHOT_MAX_POINTS;
@@ -281,6 +307,7 @@ export class PresentationObserver {
       this.observeBank(this.targets);
       this.observeSaucer(this.targets);
     }
+    if (this.missions) this.observeMissions(this.missions);
 
     for (let n = this.prevDrains; n < drains; n++) {
       this.cues.push("drain", this.drainElementId, 1);
@@ -364,6 +391,26 @@ export class PresentationObserver {
     this.prevCatches = targets.getCatchCount();
     this.prevWarns = targets.getWarnCount();
     this.prevEjects = targets.getEjectCount();
+  }
+
+  /** Start, time-out and tick of a mission. Its fanfare is above, at the skill shot. */
+  private observeMissions(missions: ObserverMissions): void {
+    if (missions.getStartCount() > this.prevStarts) this.cues.push("missionStart", NO_ELEMENT, 1);
+    if (missions.getTimeOutCount() > this.prevTimeOuts) {
+      this.cues.push("missionFail", NO_ELEMENT, 1);
+    }
+    const seconds = missions.getSecondsLeft();
+    if (seconds !== this.prevSeconds && seconds > 0 && seconds <= MISSION_LAST_SECONDS) {
+      this.cues.push("missionTick", NO_ELEMENT, 1);
+    }
+    this.rememberMissions(missions);
+  }
+
+  private rememberMissions(missions: ObserverMissions): void {
+    this.prevStarts = missions.getStartCount();
+    this.prevCompletions = missions.getCompletionCount();
+    this.prevTimeOuts = missions.getTimeOutCount();
+    this.prevSeconds = missions.getSecondsLeft();
   }
 
   /**

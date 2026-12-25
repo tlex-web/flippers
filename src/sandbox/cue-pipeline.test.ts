@@ -14,17 +14,30 @@ import { AudioUnlock } from "../audio/audio-unlock";
 import {
   FakeAudioContext,
   FakeGain,
+  FakeOscillator,
   reaches,
   type FakeNode,
 } from "../audio/test/fake-audio-context";
 import { FlipperController } from "../control/flipper-controller";
 import { ReactiveElements, type ReactiveFeedback, type RulesGate } from "../game/reactive-elements";
+import { MISSIONS } from "../game/missions";
+import { BUMPER_POINTS, NUDGE_COOLDOWN_STEPS } from "../game/tuning";
+import {
+  composeGame,
+  NO_FLIPPER_EDGES,
+  NO_GAME_EDGES,
+  NO_PLUNGER_EDGES,
+} from "../harness/compose-game";
 import { mulberry32 } from "../harness/prng";
-import { FIXED_DT } from "../physics/constants";
+import type { GameEdges } from "../input/game-input";
+import { ballMass, BALL_RADIUS_M, FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
+import type { CollisionEvent } from "../physics/types";
 import { EffectsTracker } from "../render/effects";
+import { LAMP_SWEEP_ORDER, LampTracker } from "../render/lamps";
 import { SPARK_BUMPER } from "../render/particles";
 import { FixedStepLoop } from "../sim/loop";
+import { PresentationObserver } from "./presentation-observer";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
 // this file alone gets 30 s (05-REVIEW IN-07; the fast suites keep the default).
@@ -491,5 +504,291 @@ describe("impact particles on the real table (PLSH-02, D-19, plan 06-12)", () =>
     expect(rig.points202.length).toBeGreaterThan(0);
     expect(spy.kicks).toHaveLength(0);
     expect(spy.particles.aliveCount()).toBe(0);
+  });
+});
+
+/** The real table, which can also report hits that no ball made. */
+class TableWithHits extends PlanckWorld {
+  readonly hits: CollisionEvent[] = [];
+
+  override drainEvents(): readonly CollisionEvent[] {
+    return [...super.drainEvents(), ...this.hits.splice(0)];
+  }
+
+  /** Report a hit of `ballId` on an element with the next batch. */
+  hit(elementKind: CollisionEvent["elementKind"], elementId: number, y = 1, ballId = -1): void {
+    this.hits.push({
+      type: elementKind === "flipper" ? "ball-flipper" : "ball-wall",
+      ballId,
+      elementKind,
+      elementId,
+      point: { x: 0.07, y },
+      center: { x: 0.07 + BALL_RADIUS_M, y },
+      normalImpulse: 5 * ballMass(BALL_RADIUS_M),
+    });
+  }
+}
+
+/** The five sounds of the missions. */
+const MISSION_CUES: readonly CueKind[] = [
+  "missionStart",
+  "missionTick",
+  "missionDone",
+  "rankUp",
+  "missionFail",
+];
+
+/**
+ * The game of main.ts with its cues, effects, observer, lamps and audio. Every ball is served
+ * above the cup and falls into it, which starts a mission. `step()` returns the cues of its step.
+ */
+function missionGame(missionRules = true) {
+  const world = new TableWithHits();
+  const cues = new CueQueue();
+  const flash = new SpyFlash();
+  const effects = new EffectsTracker(world.getElements());
+  const feedback = new CueFeedback(cues, flash, effects);
+  const game = composeGame(world, {
+    session: { ballSaveSteps: 0 },
+    spawn: { x: 1.45, y: 4.3 },
+    feedback,
+    targetFeedback: feedback,
+    missionRules,
+  });
+  const { session, targets, missions } = game;
+  const observer = new PresentationObserver(
+    cues,
+    flash,
+    session,
+    game.plunger,
+    600,
+    game.controller,
+    [game.leftFlipperId, game.rightFlipperId],
+    effects,
+    targets,
+    missions,
+  );
+  const lamps = new LampTracker(game.reactive, session, targets, missions);
+  const fake = new FakeAudioContext();
+  const audio = new AudioEngine(() => fake, mulberry32(0x1007));
+  audio.unlock();
+
+  /** Every cue so far: the step it came on, and its kind. */
+  const heard: [number, CueKind][] = [];
+  let n = 0;
+  const step = (keys: Partial<GameEdges> = {}): CueKind[] => {
+    game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, ...keys });
+    world.step(FIXED_DT);
+    game.afterStep();
+    observer.observe();
+    lamps.update();
+    effects.tick();
+    n++;
+    fake.currentTime = n * FIXED_DT;
+    const kinds: CueKind[] = [];
+    for (let i = 0; i < cues.size; i++) kinds.push(cues.at(i)?.kind ?? "bumper");
+    for (const kind of kinds) heard.push([n, kind]);
+    audio.flush(cues);
+    return kinds;
+  };
+  const until = (done: () => boolean, cap: number, what: string): void => {
+    for (let i = 0; !done(); i++) {
+      if (i >= cap) throw new Error(`${what}: not within ${cap} steps`);
+      step();
+    }
+  };
+  /** Hold the ball still in the field, below the cup, where it is in play for the rules. */
+  const park = (): void => world.holdBall(session.activeBallId, 1.45, 5.2);
+  /** Bring the parked ball around the cup, so that it falls into it again. */
+  const catchAgain = (): void => {
+    for (const [x, y] of [
+      [0.8, 5.2],
+      [0.8, 3.5],
+      [1.45, 3.5],
+      [1.45, 4.3],
+    ] as const) {
+      world.holdBall(session.activeBallId, x, y);
+      step();
+      expect(targets.isHolding()).toBe(false);
+    }
+    world.releaseBall(session.activeBallId, 0, 2);
+    until(() => targets.isHolding(), 60, "catch");
+  };
+  /** Wait until the ball is out of the cup, then park it. Returns the step of the eject. */
+  const eject = (): number => {
+    until(() => !targets.isHolding(), 200, "eject");
+    const at = n;
+    for (let i = 0; i < 40; i++) step();
+    park();
+    return at;
+  };
+  /** The cues of the missions, each with the steps since `from`. */
+  const ofMissions = (from = 0): [number, CueKind][] =>
+    heard.flatMap(([at, kind]) => (MISSION_CUES.includes(kind) ? [[at - from, kind]] : []));
+
+  step({ start: true });
+  until(() => targets.isHolding(), 60, "first catch");
+  return {
+    world,
+    session,
+    targets,
+    missions,
+    lamps,
+    fake,
+    heard,
+    step,
+    until,
+    catchAgain,
+    eject,
+    ofMissions,
+    stepCount: () => n,
+  };
+}
+
+describe("the missions on the real table, from the rule to the audio node (10-07)", () => {
+  it("(m) MISS-06: points, promotion, first lamp and fanfare come at the end of one step, and the fanfare is a started source", () => {
+    const g = missionGame();
+    const { session, missions, lamps, fake, world } = g;
+    g.eject();
+    const FIRST_LAMP = LAMP_SWEEP_ORDER[0] ?? -1;
+    const now = () => ({
+      score: session.getScore(),
+      rank: missions.getRank(),
+      completions: missions.getCompletionCount(),
+      lamp: lamps.level(FIRST_LAMP, 1) > 0,
+    });
+    // Balls thrown at the lower bumper, one after the other: every hit is one of the solver.
+    let before = now();
+    let kinds: CueKind[] = [];
+    let id = -1;
+    for (let i = 0; missions.getCompletionCount() === 0; i++) {
+      if (i > 1000) throw new Error("no completion");
+      if (i % 25 === 0) {
+        world.removeBall(id);
+        id = world.addBall({ x: 1.45, y: 2.75, vy: 6 });
+      }
+      before = now();
+      kinds = g.step();
+    }
+    expect(before).toMatchObject({ rank: 1, completions: 0, lamp: false });
+    expect(now()).toEqual({
+      score: before.score + BUMPER_POINTS + 50_000,
+      rank: 2,
+      completions: 1,
+      lamp: true,
+    });
+    expect(kinds).toEqual(["bumper", "rankUp"]);
+
+    // Its highest note, 1047 Hz, stands for the whole sound: no other cue has it here.
+    const last = fake
+      .sources()
+      .filter(
+        (o): o is FakeOscillator =>
+          o instanceof FakeOscillator && o.frequency.events.some((e) => e.value === 1047),
+      );
+    expect(last).toHaveLength(1);
+    const [note] = last;
+    if (!note) throw new Error("no note");
+    expect(note.type).toBe("sawtooth");
+    expect((note.startTime ?? NaN) - fake.currentTime).toBeCloseTo(0.48, 1);
+    expect(fake.reachesDestination(note)).toBe(true);
+    // And only once, however long the text and the lamps go on.
+    for (let i = 0; i < 400; i++) g.step();
+    expect(g.ofMissions().map(([, kind]) => kind)).toEqual(["missionStart", "rankUp"]);
+  });
+
+  it("(n) 10-UI-SPEC acceptance 21: five ticks a second apart in a mission that runs out, then one missionFail", () => {
+    const g = missionGame();
+    expect(g.ofMissions()).toEqual([[g.stepCount(), "missionStart"]]);
+    expect(g.heard.slice(-2).map(([, kind]) => kind)).toEqual(["saucerCatch", "missionStart"]);
+    const out = g.eject();
+    for (let i = 0; i < 6000; i++) g.step();
+    // The clock has 4,800 steps from the eject on. The second 5 is shown from 600 left.
+    expect(g.ofMissions(out)).toEqual([
+      [-180, "missionStart"],
+      [4200, "missionTick"],
+      [4320, "missionTick"],
+      [4440, "missionTick"],
+      [4560, "missionTick"],
+      [4680, "missionTick"],
+      [5040, "missionFail"],
+    ]);
+  });
+
+  it("(o) a held ball stops the clock and its ticks, and they go on after the eject", () => {
+    const g = missionGame();
+    g.eject();
+    g.until(() => g.missions.getSecondsLeft() === 3, 4800, "3 s left");
+    g.catchAgain();
+    const from = g.stepCount();
+    expect(g.missions.getSecondsLeft()).toBe(3);
+    const out = g.eject() - from;
+    expect(out).toBe(120);
+    for (let i = 0; i < 400; i++) g.step();
+    const [first = NaN, second = NaN, ...more] = g
+      .ofMissions(from)
+      .flatMap(([at]) => (at > 0 ? [at] : []));
+    expect(more).toEqual([]);
+    expect(first).toBeGreaterThan(out);
+    expect(second - first).toBe(120);
+  });
+
+  /** A mission with `seconds` left, or in its grace with 0. */
+  function lateInMission(seconds: number) {
+    const g = missionGame();
+    g.eject();
+    const { missions } = g;
+    g.until(() => missions.getSecondsLeft() === seconds, 5000, `${seconds} s left`);
+    for (let i = 0; i < 10; i++) g.step();
+    return { g, from: g.stepCount() };
+  }
+
+  it("(p) acceptance 21: a lost ball has its drain and a tilt its buzzer, with no missionFail and no tick after it", () => {
+    for (const seconds of [3, 0]) {
+      const lost = lateInMission(seconds);
+      lost.g.world.hit("drain", 600, 6, lost.g.session.activeBallId);
+      expect(lost.g.step()).toEqual(["drain"]);
+      expect(lost.g.missions.getFailCount()).toBe(1);
+
+      const tilted = lateInMission(seconds);
+      const { g } = tilted;
+      const kinds: CueKind[] = [];
+      for (let i = 0; g.session.getState() !== "tilted"; i++) {
+        if (i > 4 * NUDGE_COOLDOWN_STEPS) throw new Error("no tilt");
+        kinds.push(...g.step({ nudgeUp: true }));
+      }
+      expect(kinds.at(-1)).toBe("tilt");
+      expect(g.missions.getFailCount()).toBe(1);
+
+      for (const { g: game, from } of [lost, tilted]) {
+        for (let i = 0; i < 50; i++) game.step();
+        expect(game.ofMissions(from).filter(([at]) => at > 0)).toEqual([]);
+        expect(game.missions.getTimeOutCount()).toBe(0);
+      }
+    }
+  });
+
+  it("(q) acceptance 21: a catch in the grace is a missionStart and no missionFail", () => {
+    const { g, from } = lateInMission(0);
+    expect(g.missions.isInGrace()).toBe(true);
+    g.catchAgain();
+    expect(g.missions.getFailCount()).toBe(1);
+    g.eject();
+    for (let i = 0; i < 400; i++) g.step();
+    expect(g.ofMissions(from).flatMap(([at, kind]) => (at > 0 ? [kind] : []))).toEqual([
+      "missionStart",
+    ]);
+  });
+
+  it("(r) without the mission rules the same game has none of the five sounds", () => {
+    const g = missionGame(false);
+    g.eject();
+    for (let i = 0; i < MISSIONS.length * 10; i++) {
+      g.world.hit("bumper", 202, 3.1);
+      for (let k = 0; k < 10; k++) g.step();
+    }
+    for (let i = 0; i < 5200; i++) g.step();
+    expect(g.heard.filter(([, kind]) => kind === "bumper")).toHaveLength(40);
+    expect(g.ofMissions()).toEqual([]);
   });
 });

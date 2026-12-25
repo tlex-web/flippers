@@ -353,6 +353,7 @@ function play(
           [leftFlipperId, rightFlipperId],
           effects,
           targets,
+          missions,
         )
       : null;
   const lamps = presented ? new LampTracker(reactive, session, targets, missions) : null;
@@ -894,6 +895,7 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
       [game.leftFlipperId, game.rightFlipperId],
       effects,
       targets,
+      game.missions,
     );
     const heard: [number, CueKind][] = [];
     let n = -Infinity;
@@ -927,7 +929,7 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
     for (let k = 1; k <= 181; k++) step(k === tiltAt ? { nudgeLeft: true } : {});
     return {
       state: session.getState(),
-      heard: heard.filter(([, kind]) => kind.startsWith("saucer") || kind === "tilt"),
+      heard: heard.filter(([, kind]) => /^saucer|^mission|^tilt$/.test(kind)),
       trauma: trauma.mock.calls.flat(),
       rings: rings.mock.calls.map(([kind]) => kind),
       sparks: sparks.mock.calls.length,
@@ -939,6 +941,7 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
       state: "playing",
       heard: [
         [0, "saucerCatch"],
+        [0, "missionStart"],
         [120, "saucerWarn"],
         [180, "saucerEject"],
       ],
@@ -950,6 +953,7 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
       state: "tilted",
       heard: [
         [0, "saucerCatch"],
+        [0, "missionStart"],
         [10, "tilt"],
         [120, "saucerWarn"],
         [180, "saucerEject"],
@@ -992,6 +996,17 @@ describe("a completed mission, with its goal lamps and its lap of light attached
     // Another ball size takes other ways off the bumper.
     if (BALL_RADIUS_M !== 0.1) return;
     expect(bare.missions).toEqual([expect.any(Number), 1, 2]);
+    // The one completion is the promotion's fanfare, and every start has its sound.
+    const [starts = NaN] = bare.missions;
+    for (const run of runs) {
+      expect(run.presentation?.cues).toMatchObject({
+        rankUp: 1,
+        missionDone: 0,
+        missionStart: starts,
+        missionFail: 0,
+      });
+      expect(run.presentation?.dropped).toBe(0);
+    }
     // With motion the lap went over every lamp. Without it the goals of a mission
     // that never ran stay dark.
     const [normal, , reduced] = runs.map((run) => run.presentation?.litLamps ?? new Set());
@@ -1096,6 +1111,7 @@ describe("a bank that is swept, cleared and raised, with its sounds, glints and 
       [game.leftFlipperId, game.rightFlipperId],
       effects,
       game.targets,
+      game.missions,
     );
     const status = new CountingSink();
     const sink = new CountingSink();
@@ -1241,6 +1257,7 @@ describe("a tilted ball that ball search gives up, with its own sound and ring a
       [game.leftFlipperId, game.rightFlipperId],
       effects,
       game.targets,
+      game.missions,
     );
     const heard: CueKind[] = [];
     let steps = 0;

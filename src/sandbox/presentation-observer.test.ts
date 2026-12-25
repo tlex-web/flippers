@@ -17,6 +17,7 @@ import {
   PresentationObserver,
   type ObserverFlippers,
   type ObserverFx,
+  type ObserverMissions,
   type ObserverPlunger,
   type ObserverSession,
   type ObserverTargets,
@@ -179,6 +180,34 @@ class FakeTargets implements ObserverTargets {
   }
 }
 
+/** Settable counters of the missions (10-07). */
+class FakeMissions implements ObserverMissions {
+  starts = 0;
+  completions = 0;
+  timeOuts = 0;
+  promoted = false;
+  seconds = 0;
+  completionAge = -1;
+  getStartCount(): number {
+    return this.starts;
+  }
+  getCompletionCount(): number {
+    return this.completions;
+  }
+  getTimeOutCount(): number {
+    return this.timeOuts;
+  }
+  wasPromoted(): boolean {
+    return this.promoted;
+  }
+  getSecondsLeft(): number {
+    return this.seconds;
+  }
+  getCompletionAge(): number {
+    return this.completionAge;
+  }
+}
+
 /** Flipper ids the observer watches (left 0, right 1). */
 const FLIPPER_IDS: readonly number[] = [0, 1];
 
@@ -233,6 +262,7 @@ interface Rig {
   flash: SpyFlash;
   fx: SpyFx;
   targets: FakeTargets;
+  missions: FakeMissions;
   observer: PresentationObserver;
 }
 
@@ -246,6 +276,7 @@ function rig(state: GameState = "game-over", ball = 0): Rig {
   const flash = new SpyFlash();
   const fx = new SpyFx();
   const targets = new FakeTargets();
+  const missions = new FakeMissions();
   const observer = new PresentationObserver(
     cues,
     flash,
@@ -256,8 +287,9 @@ function rig(state: GameState = "game-over", ball = 0): Rig {
     FLIPPER_IDS,
     fx,
     targets,
+    missions,
   );
-  return { session, plunger, flippers, cues, flash, fx, targets, observer };
+  return { session, plunger, flippers, cues, flash, fx, targets, missions, observer };
 }
 
 /** Run one observe() and return the kinds it pushed (then clear the ring). */
@@ -1133,6 +1165,99 @@ describe("PresentationObserver: a ball that ball search gives up (09-15, D-33, 0
     observer.observe();
     expect(cues.size).toBe(0);
     expect(fx.calls).toEqual([]);
+  });
+});
+
+describe("PresentationObserver: the missions (10-07, 10 D-12, D-22, D-23)", () => {
+  const whole = { elementId: -1, strength: 1 };
+
+  it("a start, a time-out and each kind of completion are one cue, on no element, without an effect", () => {
+    const cases = [
+      [{ starts: 1 }, "missionStart"],
+      [{ timeOuts: 1 }, "missionFail"],
+      [{ completions: 1, promoted: false, completionAge: 0 }, "missionDone"],
+      [{ completions: 1, promoted: true, completionAge: 0 }, "rankUp"],
+    ] as const;
+    for (const [change, kind] of cases) {
+      const r = rig("playing", 1);
+      Object.assign(r.missions, change);
+      expect(step(r)).toEqual([kind]);
+      expect(r.cues.at(0)).toEqual({ kind, ...whole });
+      expect(step(r), `${kind}, a step later`).toEqual([]);
+      expect(r.fx.calls).toEqual([]);
+      expect(r.flash.records).toEqual([]);
+    }
+  });
+
+  it("a completion without a promotion after one with it is missionDone again", () => {
+    const r = rig("playing", 1);
+    Object.assign(r.missions, { completions: 1, promoted: true });
+    expect(step(r)).toEqual(["rankUp"]);
+    Object.assign(r.missions, { completions: 2, promoted: false });
+    expect(step(r)).toEqual(["missionDone"]);
+  });
+
+  it("the clock ticks when the shown second becomes 5, 4, 3, 2 and 1, once each, and not at 0", () => {
+    const r = rig("playing", 1);
+    const heard: [number, CueKind[]][] = [];
+    for (const seconds of [40, 7, 6, 5, 5, 5, 4, 4, 3, 2, 2, 1, 1, 0, 0]) {
+      r.missions.seconds = seconds;
+      const kinds = step(r);
+      if (kinds.length > 0) heard.push([seconds, kinds]);
+    }
+    expect(heard).toEqual([5, 4, 3, 2, 1].map((s) => [s, ["missionTick"]]));
+  });
+
+  it("a new mission, a completion and a failure change the shown second without a tick", () => {
+    const r = rig("playing", 1);
+    r.missions.seconds = 3;
+    expect(step(r)).toEqual(["missionTick"]);
+    r.missions.seconds = 40;
+    expect(step(r)).toEqual([]);
+    r.missions.seconds = 0;
+    expect(step(r)).toEqual([]);
+  });
+
+  it("order of one step: fanfare, skill shot, saucer, start, time-out, tick, drain", () => {
+    const r = rig("playing", 1);
+    Object.assign(r.session, { skillShots: 1, lastSkillValue: 5000, lastSkillLane: 401 });
+    Object.assign(r.targets, { catches: 1, ejects: 1 });
+    // The age says that this fanfare is long over, so that the skill shot is heard.
+    Object.assign(r.missions, { starts: 1, completions: 1, timeOuts: 1, seconds: 5 });
+    Object.assign(r.missions, { completionAge: 1000 });
+    r.session.drain();
+    expect(step(r)).toEqual([
+      "missionDone",
+      "skillShot",
+      "saucerEject",
+      "saucerCatch",
+      "missionStart",
+      "missionFail",
+      "missionTick",
+      "drain",
+    ]);
+  });
+
+  it("construction snapshots the counters, and without missions nothing of them is heard", () => {
+    const missions = new FakeMissions();
+    Object.assign(missions, { starts: 3, completions: 2, timeOuts: 1, seconds: 4 });
+    for (const given of [missions, null]) {
+      const cues = new CueQueue();
+      const observer = new PresentationObserver(
+        cues,
+        new SpyFlash(),
+        new FakeSession(),
+        new FakePlunger(),
+        DRAIN,
+        new FakeFlippers(),
+        FLIPPER_IDS,
+        null,
+        null,
+        given,
+      );
+      observer.observe();
+      expect(cues.size).toBe(0);
+    }
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { CUE_KINDS, CueQueue, LIT_SPIN_CUE_ID, type CueKind } from "../app/cue-queue";
-import { SAUCER_WARN_STEPS } from "../game/tuning";
+import { MISSION_START_HOLD_STEPS, SAUCER_WARN_STEPS } from "../game/tuning";
 import { FIXED_DT } from "../physics/constants";
 import { TABLE_SPEC } from "../table/spec";
 import { AudioEngine } from "./audio-engine";
@@ -47,6 +47,11 @@ const ELEMENT_ID: Readonly<Record<CueKind, number>> = {
   saucerCatch: -1,
   saucerWarn: -1,
   saucerEject: -1,
+  missionStart: -1,
+  missionTick: -1,
+  missionDone: -1,
+  rankUp: -1,
+  missionFail: -1,
 };
 
 interface Voiced {
@@ -170,8 +175,8 @@ describe("recipes are distinct data over exactly the cue kinds (AUD-01, D-03)", 
   });
 });
 
-describe("every cue kind has a rank for a full voice pool (phase 9, D-25)", () => {
-  /** The two lists of D-25 by name, so a changed rank is a visible change. */
+describe("every cue kind has a rank for a full voice pool (phase 9, D-25; 10 D-22)", () => {
+  /** The two lists by name, so a changed rank is a visible change. */
   const HIGH: readonly CueKind[] = [
     "tilt",
     "drain",
@@ -179,10 +184,12 @@ describe("every cue kind has a rank for a full voice pool (phase 9, D-25)", () =
     "highScore",
     "skillShot",
     "bankClear",
+    "missionDone",
+    "rankUp",
   ];
   const LOW: readonly CueKind[] = ["bumper", "slingshot", "spin"];
 
-  it("the high and low ranks are exactly the lists of D-25, and everything else is middle", () => {
+  it("the high and low ranks are exactly the lists above, and everything else is middle", () => {
     const ranks = Object.fromEntries(CUE_KINDS.map((k) => [k, RECIPES[k].priority]));
     const expected = Object.fromEntries(
       CUE_KINDS.map((k) => [k, HIGH.includes(k) ? "high" : LOW.includes(k) ? "low" : "middle"]),
@@ -193,6 +200,18 @@ describe("every cue kind has a rank for a full voice pool (phase 9, D-25)", () =
   it("all high sounds together never fill the pool, so none of them can push another out (09-15)", () => {
     const caps = CUE_KINDS.filter((k) => RECIPES[k].priority === "high").map((k) => RECIPES[k].cap);
     expect(caps.reduce((sum, cap) => sum + cap, 0)).toBeLessThan(MAX_VOICES);
+  });
+
+  it("10-UI-SPEC acceptance 19: 33 kinds and 33 recipes, no two alike, and the high ones take 8 of 16 voices", () => {
+    expect(CUE_KINDS).toHaveLength(33);
+    expect(Object.keys(RECIPES).sort()).toEqual([...CUE_KINDS].sort());
+    const voices = CUE_KINDS.map((k) =>
+      JSON.stringify(RECIPES[k].layers.map((l) => [l.source, l.wave, l.f0, l.f1, l.filter])),
+    );
+    expect(new Set(voices).size).toBe(33);
+    const caps = HIGH.map((k) => RECIPES[k].cap);
+    expect(caps.reduce((sum, cap) => sum + cap, 0)).toBe(8);
+    expect(MAX_VOICES).toBe(16);
   });
 });
 
@@ -507,6 +526,129 @@ describe('the three sounds of the saucer (09-19, SCOOP-01, 09-UI-SPEC "Sound Con
     expect([puff.source, puff.filter?.type, puff.filter?.f0]).toEqual(["noise", "bandpass", 900]);
     expect(Math.max(lengthOf(body), lengthOf(puff))).toBeCloseTo(0.12, 12);
     expect(rest("saucerEject")).toEqual({ ...common, peak: 0.55, jitterCents: 20 });
+  });
+});
+
+describe('the sounds of the missions (10-07, 10 D-12, D-22, D-23, 10-UI-SPEC "Sound Contract")', () => {
+  /** A tone as the contract writes it: Hz, Hz, start, level in dB, attack, hold, decay. */
+  const tone = ({ f0, f1, offset, gainDb, envelope: e }: LayerSpec): number[] => [
+    f0,
+    f1,
+    offset,
+    gainDb,
+    e.attack,
+    e.hold,
+    e.decay,
+  ];
+  const waves = (kind: CueKind): string[] =>
+    RECIPES[kind].layers.map((l) => `${l.source} ${l.wave}`);
+  const lengthOf = (kind: CueKind): number =>
+    Math.max(
+      ...RECIPES[kind].layers.map(
+        ({ offset, envelope: e }) => offset + e.attack + e.hold + e.decay,
+      ),
+    );
+  /** Everything of a recipe but its layers. No sound of a mission varies in pitch or level. */
+  const rest = (kind: CueKind) => ({ ...RECIPES[kind], layers: undefined });
+  const common = {
+    layers: undefined,
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    levelFromStrength: false,
+  };
+
+  it("a start is two triangle notes, the second one ringing, over a soft sine that rises an octave", () => {
+    expect(waves("missionStart")).toEqual(["osc sine", "osc triangle", "osc triangle"]);
+    expect(RECIPES.missionStart.layers.map(tone)).toEqual([
+      [98, 196, 0, -12, 0.02, 0.2, 0.3],
+      [392, 392, 0.08, 0, 0.004, 0.03, 0.12],
+      [587, 587, 0.22, 0, 0.004, 0.08, 0.36],
+    ]);
+    expect(rest("missionStart")).toEqual({ ...common, peak: 0.35, priority: "middle" });
+  });
+
+  it("a start is over a third of a second before the warning of the saucer", () => {
+    const warnAt = (MISSION_START_HOLD_STEPS - SAUCER_WARN_STEPS) * FIXED_DT;
+    expect(lengthOf("missionStart")).toBeCloseTo(0.66, 2);
+    expect(warnAt - lengthOf("missionStart")).toBeGreaterThan(0.33);
+  });
+
+  it("a tick is one dry triangle note of 0.08 s, more than an octave below the spinner's", () => {
+    expect(waves("missionTick")).toEqual(["osc triangle"]);
+    expect(RECIPES.missionTick.layers.map(tone)).toEqual([[523, 523, 0, 0, 0.001, 0.02, 0.06]]);
+    const slowest = Math.min(RECIPES.spin.layers[0]?.f0 ?? NaN, RECIPES.spin.layers[0]?.f1 ?? NaN);
+    // The spinner's pitch may be lower by its random detune.
+    expect(slowest / semitoneRatio(0.2) / 523).toBeGreaterThan(1.9);
+    expect(lengthOf("missionTick")).toBeCloseTo(0.08, 2);
+    expect(rest("missionTick")).toEqual({ ...common, peak: 0.35, priority: "middle" });
+  });
+
+  it("a completion is four rising notes in the brass of the high score, 0.11 s apart, the last one ringing up to 1.0 s", () => {
+    expect(RECIPES.missionDone.layers.map(tone)).toEqual([
+      [392, 392, 0, -2, 0.004, 0.05, 0.12],
+      [523, 523, 0.11, -2, 0.004, 0.05, 0.12],
+      [659, 659, 0.22, -2, 0.004, 0.05, 0.12],
+      [784, 784, 0.33, -4, 0.004, 0.22, 0.45],
+      [392, 392, 0.33, -12, 0.004, 0.22, 0.45],
+    ]);
+    expect(lengthOf("missionDone")).toBeCloseTo(1.0, 2);
+    expect(rest("missionDone")).toEqual({ ...common, peak: 0.5, priority: "high" });
+  });
+
+  it("a promotion is the same four notes and a fifth above them, ringing up to 1.33 s", () => {
+    const { layers } = RECIPES.rankUp;
+    expect(layers.slice(0, 3)).toEqual(RECIPES.missionDone.layers.slice(0, 3));
+    expect(layers.map(tone)).toEqual([
+      [392, 392, 0, -2, 0.004, 0.05, 0.12],
+      [523, 523, 0.11, -2, 0.004, 0.05, 0.12],
+      [659, 659, 0.22, -2, 0.004, 0.05, 0.12],
+      [784, 784, 0.33, -2, 0.004, 0.05, 0.12],
+      [1047, 1047, 0.48, -3, 0.004, 0.3, 0.55],
+      [523, 523, 0.48, -8, 0.004, 0.3, 0.55],
+    ]);
+    expect(lengthOf("rankUp")).toBeCloseTo(1.33, 2);
+    expect(rest("rankUp")).toEqual({ ...common, peak: 0.5, priority: "high" });
+  });
+
+  it("both fanfares are sawtooths through the low-pass of the high score", () => {
+    const filter = RECIPES.highScore.layers[0]?.filter;
+    for (const l of [...RECIPES.missionDone.layers, ...RECIPES.rankUp.layers]) {
+      expect([l.source, l.wave, l.filter]).toEqual(["osc", "sawtooth", filter]);
+    }
+  });
+
+  it("a time-out is two low triangle notes that fall, quiet and 0.46 s long", () => {
+    expect(waves("missionFail")).toEqual(["osc triangle", "osc triangle"]);
+    expect(RECIPES.missionFail.layers.map(tone)).toEqual([
+      [196, 196, 0, 0, 0.005, 0.04, 0.14],
+      [147, 147, 0.16, 0, 0.005, 0.06, 0.24],
+    ]);
+    expect(lengthOf("missionFail")).toBeCloseTo(0.46, 1);
+    expect(rest("missionFail")).toEqual({ ...common, peak: 0.35, priority: "middle" });
+  });
+
+  it("T-10-19: the approved high-score sound is what it was, to the last number", () => {
+    const note = (freq: number, offset: number): LayerSpec => ({
+      source: "osc",
+      wave: "sawtooth",
+      f0: freq,
+      f1: freq,
+      sweep: 0,
+      filter: { type: "lowpass", f0: 2400, q: 0.9 },
+      gainDb: -2,
+      offset,
+      envelope: { attack: 0.004, hold: 0.05, decay: 0.24 },
+    });
+    expect(RECIPES.highScore).toStrictEqual({
+      peak: 0.45,
+      layers: [note(587, 0), note(740, 0.12), note(880, 0.24)],
+      maxSemitones: 0,
+      jitterCents: 0,
+      cap: 1,
+      priority: "high",
+      levelFromStrength: false,
+    });
   });
 });
 

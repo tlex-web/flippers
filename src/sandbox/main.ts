@@ -219,6 +219,7 @@ function main(): void {
     flipperIds,
     effects,
     targets,
+    missions,
   );
   // Insert lamps (PLSH-04, D-21): the tracker reads the rollover lights and the
   // session's skill-shot getters once per fixed step and fades each lamp level

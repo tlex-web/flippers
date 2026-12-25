@@ -156,8 +156,35 @@ function resetClick(offset: number): LayerSpec {
   };
 }
 
-/** A sawtooth note through a fixed lowpass (the high-score fanfare). */
-function brassNote(freq: number, offset: number): LayerSpec {
+/** A short note of a mission's fanfare: 0.17 s, so it dies away in the one after the next. */
+const MISSION_NOTE_ENV: EnvelopeSpec = { attack: 0.004, hold: 0.05, decay: 0.12 };
+/** The last note of a completed mission: it rings until 1.0 s after the cue. */
+const MISSION_RING_ENV: EnvelopeSpec = { attack: 0.004, hold: 0.22, decay: 0.45 };
+/** The last note of a promotion: it rings until 1.33 s after the cue. */
+const RANK_RING_ENV: EnvelopeSpec = { attack: 0.004, hold: 0.3, decay: 0.55 };
+/** The first note of a mission's start: 0.15 s. */
+const START_NOTE_ENV: EnvelopeSpec = { attack: 0.004, hold: 0.03, decay: 0.12 };
+/** Its second note: it rings until 0.66 s after the cue. */
+const START_RING_ENV: EnvelopeSpec = { attack: 0.004, hold: 0.08, decay: 0.36 };
+/** The low sine under both: 0.52 s, with a soft start and end. */
+const START_SWELL_ENV: EnvelopeSpec = { attack: 0.02, hold: 0.2, decay: 0.3 };
+/** One tick of a mission's last seconds: 0.08 s, dry. */
+const CLOCK_TICK_ENV: EnvelopeSpec = { attack: 0.001, hold: 0.02, decay: 0.06 };
+/** The first note of a time-out: just under 0.19 s. */
+const FAIL_NOTE_ENV: EnvelopeSpec = { attack: 0.005, hold: 0.04, decay: 0.14 };
+/** Its second note: it ends 0.46 s after the cue. */
+const FAIL_END_ENV: EnvelopeSpec = { attack: 0.005, hold: 0.06, decay: 0.24 };
+
+/**
+ * A sawtooth note through a fixed lowpass: the brass of the fanfares. The defaults are the
+ * envelope and the level of the high score's notes, which the user has approved.
+ */
+function brassNote(
+  freq: number,
+  offset: number,
+  envelope: EnvelopeSpec = FANFARE_ENV,
+  gainDb = -2,
+): LayerSpec {
   return {
     source: "osc",
     wave: "sawtooth",
@@ -165,9 +192,9 @@ function brassNote(freq: number, offset: number): LayerSpec {
     f1: freq,
     sweep: 0,
     filter: { type: "lowpass", f0: 2400, q: 0.9 },
-    gainDb: -2,
+    gainDb,
     offset,
-    envelope: FANFARE_ENV,
+    envelope,
   };
 }
 
@@ -864,6 +891,107 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     ],
     maxSemitones: 0,
     jitterCents: 20,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  },
+
+  /**
+   * A catch starts a mission (phase 10, 10-UI-SPEC): a relay closes and a lamp comes on. Two
+   * triangle notes, 392 then 587 Hz, over a soft sine from 98 to 196 Hz. The first note waits
+   * 0.08 s, so that the clonk of the catch on the same step stays clear, and all is over before
+   * the saucer warns of its eject.
+   */
+  missionStart: {
+    peak: 0.35,
+    layers: [
+      {
+        source: "osc",
+        wave: "sine",
+        f0: 98,
+        f1: 196,
+        sweep: 0.52,
+        gainDb: -12,
+        offset: 0,
+        envelope: START_SWELL_ENV,
+      },
+      note("triangle", 392, 0.08, START_NOTE_ENV),
+      note("triangle", 587, 0.22, START_RING_ENV),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  },
+
+  /**
+   * One of the last 5 seconds of a mission (phase 10, D-12): a dry triangle knock at 523 Hz.
+   * More than an octave below the spinner's tick, so a turning plate does not hide it. Quiet,
+   * because it asks for a shot and is none.
+   */
+  missionTick: {
+    peak: 0.35,
+    layers: [note("triangle", 523, 0, CLOCK_TICK_ENV)],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  },
+
+  /**
+   * A mission is completed (phase 10, D-22): a rising fanfare in the brass of the high score,
+   * 392, 523, 659 and 784 Hz, the last note ringing over a soft one an octave lower. It is a
+   * fourth lower than the high score's, one note longer, and quicker.
+   */
+  missionDone: {
+    peak: 0.5,
+    layers: [
+      brassNote(392, 0, MISSION_NOTE_ENV),
+      brassNote(523, 0.11, MISSION_NOTE_ENV),
+      brassNote(659, 0.22, MISSION_NOTE_ENV),
+      brassNote(784, 0.33, MISSION_RING_ENV, -4),
+      brassNote(392, 0.33, MISSION_RING_ENV, -12),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "high",
+    levelFromStrength: false,
+  },
+
+  /**
+   * A mission is completed and the rank goes up (phase 10, D-22): the same four notes as a run
+   * up to 1047 Hz, which rings the longest of all cues over a soft 523 Hz. So a promotion is
+   * heard as the same payoff that goes one step further.
+   */
+  rankUp: {
+    peak: 0.5,
+    layers: [
+      brassNote(392, 0, MISSION_NOTE_ENV),
+      brassNote(523, 0.11, MISSION_NOTE_ENV),
+      brassNote(659, 0.22, MISSION_NOTE_ENV),
+      brassNote(784, 0.33, MISSION_NOTE_ENV),
+      brassNote(1047, 0.48, RANK_RING_ENV, -3),
+      brassNote(523, 0.48, RANK_RING_ENV, -8),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "high",
+    levelFromStrength: false,
+  },
+
+  /**
+   * The time of a mission is out (phase 10, D-23): two low triangle notes that fall, 196 then
+   * 147 Hz, as quiet as a tick. The ball is still in play, so this is a shrug and no loss.
+   */
+  missionFail: {
+    peak: 0.35,
+    layers: [note("triangle", 196, 0, FAIL_NOTE_ENV), note("triangle", 147, 0.16, FAIL_END_ENV)],
+    maxSemitones: 0,
+    jitterCents: 0,
     cap: 1,
     priority: "middle",
     levelFromStrength: false,

@@ -56,9 +56,14 @@ export type CueKind =
   | "ballLost"
   | "saucerCatch"
   | "saucerWarn"
-  | "saucerEject";
+  | "saucerEject"
+  | "missionStart"
+  | "missionTick"
+  | "missionDone"
+  | "rankUp"
+  | "missionFail";
 
-/** All 28 cue kinds, for exhaustive tests. */
+/** All 33 cue kinds, for exhaustive tests. */
 export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "bumper",
   "slingshot",
@@ -88,6 +93,11 @@ export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "saucerCatch",
   "saucerWarn",
   "saucerEject",
+  "missionStart",
+  "missionTick",
+  "missionDone",
+  "rankUp",
+  "missionFail",
 ]);
 
 /** One recorded cue, as the render frame reads it. */
