@@ -315,7 +315,7 @@ Plans:
     - UI-06: short landscape windows leave a very small table: at 812 x 375 the canvas is 136 x 256 px and the ball about 7 px across. Older than Phase 8 (the layout is from 06.4); the smaller ball makes it matter more.
     - UI-07: the developer readout (FPS, PHYS, KE) shows on the production page in side-panel layouts. Older than Phase 8.
 
-**Plans**: 6/14 plans executed in 14 waves
+**Plans**: 7/14 plans executed in 14 waves
 
 They run one after the other: each is checked on the whole tree, so a half-finished file of a second plan would turn the check of the first one red. The user plays twice: in 10-08, as soon as missions, HUD, ranks, lamps and sounds work, and in 10-14 at the end. Code review has at most two rounds: 10-13, and the automatic one after 10-14.
 
@@ -339,7 +339,7 @@ Plans:
 - [x] 10-06-PLAN.md — Six goal lamps and the sweep after a completion [wave 6]
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 10-07-PLAN.md — Five sounds, one headline at a time [wave 7]
+- [x] 10-07-PLAN.md — Five sounds, one headline at a time [wave 7]
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 10-08-PLAN.md — Play session 1: is the goal clear, do counts and time fit (the user decides) [wave 8]
@@ -413,6 +413,6 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 | 7. Updates & Groundwork | 8/8 | Complete    | 2026-12-23 |
 | 8. Smaller Ball & Table Refit | 18/18 | Complete    | 2026-12-24 |
 | 9. New Targets | 25/25 | Complete    | 2026-12-25 |
-| 10. Missions & Ranks | 6/14 | In Progress | - |
+| 10. Missions & Ranks | 7/14 | In Progress | - |
 | 11. Lock, Multiball & Jackpot | 0/TBD | Not started | - |
 | 12. First Light Finale | 0/TBD | Not started | - |

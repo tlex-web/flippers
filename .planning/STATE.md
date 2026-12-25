@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 10
 current_phase_name: Missions & Ranks
 status: executing
-stopped_at: Completed 10-06-PLAN.md
-last_updated: "2026-12-25T05:42:56.668Z"
+stopped_at: Completed 10-07-PLAN.md
+last_updated: "2026-12-25T06:11:19.804Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 10 execution started
-state_head: 18177e3b773565fb3918897f54212a18e48d50f6
+state_head: 34787756d8e1c1be647f70608e904ca593127b6c
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 65
-  completed_plans: 57
+  completed_plans: 58
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 10 (Missions & Ranks) — EXECUTING
-Plan: 7 of 14
+Plan: 8 of 14
 Status: Ready to execute
 Last activity: 2026-12-25 — Phase 10 execution started
 
@@ -214,6 +214,7 @@ Progress: [█████░░░░░] 50%
 | Phase 10 P04 | 15min | 2 tasks | 19 files |
 | Phase 10 P05 | 32min | 3 tasks | 8 files |
 | Phase 10 P06 | 30min | 2 tasks | 9 files |
+| Phase 10 P07 | 27min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -369,6 +370,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 10]: With the mission rules off composeGame() knows no best rank, so the HUD needs no switch of its own (10-05)
 - [Phase 10]: 10-06: a goal's blink starts with a new goal or a new start, because the same mission caught again in its grace has the same lamps
 - [Phase 10]: 10-06: in the climb before an eject the saucer's ring shows the brighter of climb and sweep
+- [Phase 10]: 10-07: for 160 steps from a completion on, orbit, bankClear, sweep and skillShot make no sound, but keep points, lights and texts; highScore always plays
+- [Phase 10]: 10-07: an orbit paid in the step of a completion, but before it, is taken back from the cue queue, because the rules pay the orbit before the turn of the spinner
 
 ### Pending Todos
 
@@ -422,8 +425,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T05:42:55.141Z
-Stopped at: Completed 10-06-PLAN.md
+Last session: 2026-12-25T06:11:18.421Z
+Stopped at: Completed 10-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
