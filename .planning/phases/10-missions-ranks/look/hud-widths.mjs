@@ -2,6 +2,7 @@
 //
 //   node .planning/phases/10-missions-ranks/look/hud-widths.mjs [--ref <commit|WORK>]
 //        [--only <width>x<height>] [--shots <folder>]
+//   node .planning/phases/10-missions-ranks/look/hud-widths.mjs --shots <folder> --tag after
 //
 // Copies the commit, or with WORK (the default) the working tree, into two temporary folders,
 // one for each font: Consolas and Courier New take the place of --mono in index.html. Vite's
@@ -25,6 +26,10 @@
 // Prints one line for each window and font, one line for each problem, and at last
 // "<n> pages measured, <m> problems". Exits 1 with a problem or with a page that was not
 // measured. With --shots each page is also written to <folder>/<font>-<window>-<state>.png.
+//
+// With --tag it measures nothing. It takes the pictures that LOOK.md compares, in Consolas, and
+// writes them to <folder>/<tag>-<id>-<what>-<width>x<height>.png. The page then runs 45 frames of
+// 1/60 s by a clock of its own and stands still, so that both commits show the same moment.
 //
 // The servers listen on 127.0.0.1 only. Chrome and the servers are stopped and the folders are
 // deleted at the end. Nothing is written into the repo.
@@ -180,21 +185,68 @@ const BONUS = [
   ["TOTAL", "1,234,000"],
 ];
 
+/** The pictures of --tag. 823fa0b has no tally with six rows, so there is no "before" of it. */
+const LOOKS = [
+  { name: "in-01-game-over", state: "game-over", windows: ["320x568", "375x812"] },
+  { name: "ui-06-mission", state: "mission-runs", windows: ["812x375"] },
+  { name: "ui-07-readout", state: "mission-runs", windows: ["1440x900"] },
+  { name: "window-900x700-mission", state: "mission-runs", windows: ["900x700"] },
+  {
+    name: "bonus-six-rows",
+    state: "tally",
+    windows: ["320x568", "812x375", "900x700"],
+    later: true,
+  },
+];
+
 const { values: args } = parseArgs({
   options: {
     ref: { type: "string", default: "WORK" },
     only: { type: "string" },
     shots: { type: "string" },
+    tag: { type: "string", default: "" },
   },
 });
-const windows = WINDOWS.filter(([w, h]) => !args.only || args.only === `${w}x${h}`);
+if (args.tag && (!args.shots || !["before", "after"].includes(args.tag))) {
+  console.error("--tag takes before or after, and needs --shots <folder>");
+  process.exit(1);
+}
+const looks = LOOKS.filter(({ later }) => args.tag === "after" || !later);
+const fonts = args.tag ? FONTS.slice(0, 1) : FONTS;
+const windows = WINDOWS.filter(([w, h]) => !args.only || args.only === `${w}x${h}`).filter(
+  ([w, h]) => !args.tag || looks.some((look) => look.windows.includes(`${w}x${h}`)),
+);
 if (windows.length === 0) {
   console.error(`--only takes one of ${WINDOWS.map((w) => w.join("x")).join(", ")}`);
   process.exit(1);
 }
-const expectedPages = windows.length * STATES.length * FONTS.length;
+const expectedPages = args.tag
+  ? looks.flatMap((look) => look.windows.filter((at) => !args.only || args.only === at)).length
+  : windows.length * STATES.length * fonts.length;
 
 /* ---- In the page ---------------------------------------------------------------------- */
+
+/**
+ * Runs in the page before anything of it: time begins with the first frame asked for, goes on by
+ * 1/60 s each frame, and stands still from frame `last` on.
+ */
+function setUpClock(last) {
+  const ask = window.requestAnimationFrame.bind(window);
+  let frame = 0;
+  let running = false;
+  const now = () => (frame * 1000) / 60;
+  performance.now = now;
+  const tick = () => {
+    if (frame < last) frame++;
+    else window.__still = true;
+    ask(tick);
+  };
+  window.requestAnimationFrame = (work) => {
+    if (!running) ask(tick);
+    running = true;
+    return ask(() => work(now()));
+  };
+}
 
 /** Runs in the page once: makes `window.__hud` with `write`, `measure` and `place`. */
 async function setUpPage(font, bonusRows) {
@@ -216,7 +268,8 @@ async function setUpPage(font, bonusRows) {
     time: "hud-mission-time",
     status: "hud-status",
   };
-  const slots = (part) => [0, 1, 2, 3, 4, 5].map((i) => $(`hud-bonus-${part}-${i}`)).filter(Boolean);
+  const slots = (part) =>
+    [0, 1, 2, 3, 4, 5].map((i) => $(`hud-bonus-${part}-${i}`)).filter(Boolean);
 
   // Proof of the font: ten characters at 100 px, in the panel's own font family.
   const probe = document.createElement("span");
@@ -616,7 +669,7 @@ async function connect(url) {
 const same = (a, b) => Object.keys(a).every((side) => Math.abs(a[side] - b[side]) <= 0.1);
 const size = (r) => `${(r.right - r.left).toFixed(1)}x${(r.bottom - r.top).toFixed(1)}`;
 
-/** Open one window with one font, and measure every state in it. */
+/** Open one window with one font, and measure every state in it or take the pictures of --tag. */
 async function measureWindow(chrome, errors, address, font, [width, height]) {
   const at = `${width}x${height} ${font.name}`;
   const result = { at, pages: 0, problems: [], line: "" };
@@ -649,12 +702,35 @@ async function measureWindow(chrome, errors, address, font, [width, height]) {
   await tab("Runtime.enable");
   await tab("Page.enable");
   await resize(width, height); // before the page loads, or it chooses its layout for another window
+  if (args.tag) {
+    await tab("Page.addScriptToEvaluateOnNewDocument", { source: `(${setUpClock})(45)` });
+  }
   await tab("Page.navigate", { url: address });
   // The first frame of main.ts writes the prompt. After it nothing of the page changes by itself.
   const ready = `location.href === ${JSON.stringify(address)} &&
     document.getElementById("hud-status")?.textContent === "PRESS ENTER TO START"`;
   while (!(await ask(ready))) await sleep(50);
   await ask(`(${setUpPage})(${JSON.stringify(font)}, ${JSON.stringify(BONUS)})`);
+
+  const photograph = async (file) => {
+    await frames();
+    const { data } = await tab("Page.captureScreenshot", { format: "png" });
+    writeFileSync(join(resolve(args.shots), file), Buffer.from(data, "base64"));
+  };
+  if (args.tag) {
+    while (!(await ask("window.__still === true"))) await sleep(50);
+    for (const look of looks) {
+      if (!look.windows.includes(`${width}x${height}`)) continue;
+      const state = STATES.find(({ name }) => name === look.state);
+      await ask(`window.__hud.write(${JSON.stringify(state)})`);
+      const file = `${args.tag}-${look.name}-${width}x${height}.png`;
+      await photograph(file);
+      result.line += `${result.line && "\n"}${file}`;
+      result.pages++;
+    }
+    await chrome.send("Target.closeTarget", { targetId });
+    return result;
+  }
 
   const first = await ask("window.__hud.place()");
   for (const state of STATES) {
@@ -669,19 +745,26 @@ async function measureWindow(chrome, errors, address, font, [width, height]) {
     result.problems.push(...page.problems.map((problem) => `${state.name}: ${problem}`));
     result.pages++;
     if (args.shots) {
-      await frames();
-      const { data } = await tab("Page.captureScreenshot", { format: "png" });
-      const file = `${font.name.toLowerCase().replace(" ", "-")}-${width}x${height}-${state.name}.png`;
-      writeFileSync(join(resolve(args.shots), file), Buffer.from(data, "base64"));
+      const name = font.name.toLowerCase().replace(" ", "-");
+      await photograph(`${name}-${width}x${height}-${state.name}.png`);
     }
   }
   // Through both other kinds of window and back.
-  for (const [w, h] of [[1440, 900], [320, 568], [812, 375], [width, height]]) {
+  for (const [w, h] of [
+    [1440, 900],
+    [320, 568],
+    [812, 375],
+    [width, height],
+  ]) {
     await resize(w, h);
     await frames();
   }
   const back = await ask("window.__hud.place()");
-  if (first.layout !== back.layout || !same(first.hud, back.hud) || !same(first.canvas, back.canvas)) {
+  if (
+    first.layout !== back.layout ||
+    !same(first.hud, back.hud) ||
+    !same(first.canvas, back.canvas)
+  ) {
     result.problems.push("after a resize and back the page looks different");
   }
   result.line =
@@ -709,7 +792,7 @@ try {
 
   const addresses = [];
   let source = "";
-  for (const [i, font] of FONTS.entries()) {
+  for (const [i, font] of fonts.entries()) {
     const dir = join(base, `font-${i}`);
     mkdirSync(dir);
     source = fillCopy(dir);
@@ -782,7 +865,7 @@ try {
       errors.get(sessionId)?.push(`the page threw: ${exception?.description ?? text}`);
     });
     return Promise.allSettled(
-      FONTS.flatMap((font, i) =>
+      fonts.flatMap((font, i) =>
         windows.map((window) => measureWindow(chrome, errors, addresses[i], font, window)),
       ),
     );
@@ -796,7 +879,7 @@ try {
     console.log(value.line);
     problems.push(...value.problems.map((problem) => `${value.at}, ${problem}`));
   }
-  console.log(`measured from ${source}`);
+  console.log(`${args.tag ? "taken" : "measured"} from ${source}`);
 } catch (error) {
   problems.push(error instanceof Error ? error.message : String(error));
 } finally {
@@ -813,5 +896,5 @@ try {
 }
 if (pages !== expectedPages) problems.push(`${expectedPages - pages} pages were not measured`);
 for (const problem of problems) console.log(`hud-widths: ${problem}`);
-console.log(`${pages} pages measured, ${problems.length} problems`);
+console.log(`${pages} pages ${args.tag ? "taken" : "measured"}, ${problems.length} problems`);
 process.exit(problems.length > 0 ? 1 : 0);
