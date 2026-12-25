@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 10
 current_phase_name: Missions & Ranks
 status: executing
-stopped_at: Completed 10-07-PLAN.md
-last_updated: "2026-12-25T06:11:19.804Z"
+stopped_at: Completed 10-08-PLAN.md
+last_updated: "2026-12-25T09:15:10.557Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 10 execution started
-state_head: 34787756d8e1c1be647f70608e904ca593127b6c
+state_head: 9f36485f3b11f3de5edcf5771c578d283f5683b2
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 65
-  completed_plans: 58
+  completed_plans: 59
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 10 (Missions & Ranks) — EXECUTING
-Plan: 8 of 14
+Plan: 9 of 14
 Status: Ready to execute
 Last activity: 2026-12-25 — Phase 10 execution started
 
@@ -215,6 +215,7 @@ Progress: [█████░░░░░] 50%
 | Phase 10 P05 | 32min | 3 tasks | 8 files |
 | Phase 10 P06 | 30min | 2 tasks | 9 files |
 | Phase 10 P07 | 27min | 2 tasks | 10 files |
+| Phase 10 P08 | n/a (play session) | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -372,6 +373,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 10]: 10-06: in the climb before an eject the saucer's ring shows the brighter of climb and sweep
 - [Phase 10]: 10-07: for 160 steps from a completion on, orbit, bankClear, sweep and skillShot make no sound, but keep points, lights and texts; highScore always plays
 - [Phase 10]: 10-07: an orbit paid in the step of a completion, but before it, is taken back from the cue queue, because the rules pay the orbit before the turn of the spinner
+- [Phase 10]: 10-08, session 1: go on. 2 targets, 10 bumper hits, 3 orbits, the time and the blinking diamond at the cup stay; the sounds were not commented and are asked again in session 2
+- [Phase 10]: 10-08: 15 spins instead of 20 (the user said 10 or 15, the orchestrator chose 15 and told the user); a goal lamp that is not the current goal is not drawn at all
 
 ### Pending Todos
 
@@ -425,8 +428,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T06:11:18.421Z
-Stopped at: Completed 10-07-PLAN.md
+Last session: 2026-12-25T09:15:04.857Z
+Stopped at: Completed 10-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
