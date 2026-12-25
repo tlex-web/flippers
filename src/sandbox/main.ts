@@ -15,13 +15,14 @@
  * read of world state goes through the `PhysicsWorld` interface; this file never
  * imports the engine (D-05/D-07). The canvas paints no text (D-01): the HUD is DOM.
  *
- * Narrow viewports (06.4, GAME-01): `applyView` measures the HUD panel in its
- * side form. When the fitted canvas would not clear it by `HUD_SIDE_GAP_CSS`,
- * `applyView` sets `data-hud="bar"` on `#sandbox` (index.html turns the panel
- * into a 4-row bar above the table) and fits the table to the height under the
- * measured bar (`heightUnderBar`). The layout reads run only on boot, resize and
- * dpr change, never in the frame. `?debug=1` never calls `applyView` and keeps
- * the side layout.
+ * HUD layouts (06.4, 10 D-20, D-30, GAME-01): `applyView` measures the HUD panel in its
+ * side form and keeps it when it fits beside the centered table and into the height
+ * (`sideHudFits`). Otherwise it measures the HUD as a bar and `barOrColumn` takes what
+ * leaves the larger table: `data-hud="bar"` on `#sandbox`, a 4-row bar above the table, or
+ * `data-hud="column"`, the same lines in a narrow column beside a table of full height, for
+ * short landscape windows (index.html has the rules of both). The two layout reads run
+ * only on boot, resize and dpr change, never in the frame. `?debug=1` never calls
+ * `applyView` and keeps the side layout.
  *
  * `?debug=1` (exact match) selects the old diagnosis renderer (`DebugRenderer`:
  * outlines, velocity arrow, contact markers) instead; any other URL draws the
@@ -114,7 +115,7 @@ import { LampTracker, type LampReader } from "../render/lamps";
 import { MovingParts, type MovingPartsReader } from "../render/moving-parts";
 import type { LayerFactory } from "../render/static-layer";
 import { TableRenderer, type FlashReader, type TargetsView } from "../render/table-renderer";
-import { computeView, heightUnderBar, sideHudClears, tableBounds } from "../render/view-transform";
+import { barOrColumn, computeView, sideHudFits, tableBounds } from "../render/view-transform";
 import type { BallState } from "../physics/types";
 import { DebugRenderer } from "./debug-draw";
 import { PresentationObserver } from "./presentation-observer";
@@ -310,9 +311,9 @@ function main(): void {
     tableRenderer = tr;
     // The world box never changes; the view is recomputed from the display.
     const bounds = tableBounds(world.getElements());
-    // Narrow viewports (06.4): keep the side panel only when the fitted canvas
-    // clears it; otherwise index.html turns the HUD into a bar above the table
-    // and the table is fitted under the measured bar. The only layout reads.
+    // The HUD's place (06.4, 10 D-30): the side panel if it fits beside the centered table and
+    // into the height. Otherwise a bar above the table or a column beside it, whichever leaves
+    // the larger table. These two are the only layout reads.
     const sandbox = requireElement("sandbox");
     const hud = requireElement("hud");
     const applyView = (): void => {
@@ -321,15 +322,24 @@ function main(): void {
       const dpr = window.devicePixelRatio || 1;
       sandbox.setAttribute("data-hud", "side"); // measure the panel in its side form
       const full = computeView(bounds, vw, vh, dpr);
-      if (sideHudClears(full, vw, hud.getBoundingClientRect().right)) {
+      const panel = hud.getBoundingClientRect();
+      if (sideHudFits(full, vw, vh, panel.right, panel.bottom)) {
         tr.resize(full);
         return;
       }
       sandbox.setAttribute("data-hud", "bar");
-      // The bar's height, not its bottom: the bottom depends on the stale canvas.
-      tr.resize(
-        computeView(bounds, vw, heightUnderBar(vh, hud.getBoundingClientRect().height), dpr),
+      // The bar's height, not its bottom: the bottom depends on the stale canvas. The column
+      // needs no read, it is as wide as the side panel.
+      const { layout, view } = barOrColumn(
+        bounds,
+        vw,
+        vh,
+        dpr,
+        panel.right,
+        hud.getBoundingClientRect().height,
       );
+      if (layout === "column") sandbox.setAttribute("data-hud", "column");
+      tr.resize(view);
     };
     applyView();
     window.addEventListener("resize", applyView);

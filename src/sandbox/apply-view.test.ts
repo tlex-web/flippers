@@ -5,7 +5,7 @@ import indexHtml from "../../index.html?raw";
 import mainSrc from "./main.ts?raw";
 
 // Raw-source structural guard for the DOM glue in main.ts (`applyView`, 06.4,
-// T-06.4-02). main.ts boots the DOM and the environment is node, so it cannot
+// 10 D-30, T-06.4-02, T-10-28). main.ts boots the DOM and the environment is node, so it cannot
 // be executed here; the pure predicates are covered in src/render. The checks
 // are functions of a source string so the mutation tests below can prove each
 // guard fails on a plausible regression.
@@ -56,17 +56,32 @@ function layoutReadViolations(src: string): string[] {
   return out;
 }
 
+/** The three layouts in the order in which applyView tries them, each measured as it needs. */
 function orderingViolations(src: string): string[] {
   const body = applyViewBody(stripComments(src));
   const out: string[] = [];
   const side = body.indexOf('setAttribute("data-hud", "side")');
-  const firstRead = body.indexOf("getBoundingClientRect");
-  if (side < 0 || side > firstRead) out.push("side not set before first read");
-  if (!/sideHudClears\([^;]*getBoundingClientRect\(\)\.right/.test(body)) out.push("side path");
+  const panelRead = body.indexOf("const panel = hud.getBoundingClientRect();");
+  if (side < 0 || side > body.indexOf("getBoundingClientRect")) {
+    out.push("side not set before first read");
+  }
+  if (panelRead < 0 || !/sideHudFits\(full, vw, vh, panel\.right, panel\.bottom\)/.test(body)) {
+    out.push("side not chosen by both edges of the panel");
+  }
   const bar = body.indexOf('setAttribute("data-hud", "bar")');
-  const fit = /heightUnderBar\(\s*vh,\s*hud\.getBoundingClientRect\(\)\.height\s*\)/.exec(body);
+  const choice =
+    /const \{ layout, view \} = barOrColumn\(\s*bounds,\s*vw,\s*vh,\s*dpr,\s*panel\.right,\s*hud\.getBoundingClientRect\(\)\.height,?\s*\);/.exec(
+      body,
+    );
   if (bar < 0) out.push("bar not set");
-  if (!fit || fit.index < bar) out.push("bar fit not height-based after bar set");
+  if (!choice || choice.index < bar) out.push("choice not by the bar's height after bar set");
+  const column = body.indexOf(
+    'if (layout === "column") sandbox.setAttribute("data-hud", "column");',
+  );
+  if (column < 0 || !choice || column < choice.index) out.push("column not set by the choice");
+  if (!body.includes("tr.resize(full);") || !body.includes("tr.resize(view);")) {
+    out.push("table not sized for its layout");
+  }
   return out;
 }
 
@@ -74,19 +89,30 @@ function attributeViolations(src: string, html: string): string[] {
   const set = new Set(
     [...stripComments(src).matchAll(/setAttribute\("data-hud", "([^"]+)"\)/g)].map((m) => m[1]),
   );
-  const style = html.slice(html.indexOf("<style"), html.indexOf("</style>"));
-  const used = [...style.matchAll(/#sandbox\[data-hud="([^"]+)"\]/g)].map((m) => m[1]);
+  const style = html
+    .slice(html.indexOf("<style"), html.indexOf("</style>"))
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  // #sandbox[data-hud="bar"] as well as #sandbox:is([data-hud="bar"], [data-hud="column"]).
+  const used = [...style.matchAll(/#sandbox(?:\[data-hud="[^"]+"\]|:is\([^)]*\))/g)].flatMap(
+    ([selector]) => [...selector.matchAll(/\[data-hud="([^"]+)"\]/g)].map((m) => m[1]),
+  );
   const out: string[] = [];
   for (const v of used) if (!set.has(v)) out.push(`css value ${v} never set`);
-  if (!used.includes("bar")) out.push("no bar rule");
-  if (!set.has("bar")) out.push("bar never set");
+  for (const v of ["bar", "column"]) {
+    if (!used.includes(v)) out.push(`no ${v} rule`);
+    if (!set.has(v)) out.push(`${v} never set`);
+  }
   return out;
 }
 
 function invocationViolations(src: string): string[] {
   const code = stripComments(src);
   const out: string[] = [];
-  if (!/^\s*applyView\(\);/m.test(code)) out.push("no boot call");
+  // Right before the listener: the handler of the pixel ratio has a call of its own, which must
+  // not count for the one at boot (06.4 WR-01).
+  if (!/\bapplyView\(\);\s*window\.addEventListener\("resize", applyView\);/.test(code)) {
+    out.push("no boot call");
+  }
   if (!code.includes('addEventListener("resize", applyView)')) out.push("no resize listener");
   const dpr = code.indexOf("const onDprChange");
   if (dpr < 0 || !braceBlock(code, code.indexOf("{", dpr)).includes("applyView()")) {
@@ -102,11 +128,11 @@ describe("applyView DOM glue (raw-source guard)", () => {
     expect(layoutReadViolations(mainSrc)).toEqual([]);
   });
 
-  it("measures in side form first, then fits side by .right and bar by .height", () => {
+  it("asks for the side panel by both its edges, then for bar or column by the bar's height", () => {
     expect(orderingViolations(mainSrc)).toEqual([]);
   });
 
-  it("every index.html data-hud selector value is set by main.ts, and bar has a rule", () => {
+  it("every index.html data-hud selector value is set by main.ts, and bar and column have rules", () => {
     expect(attributeViolations(mainSrc, indexHtml)).toEqual([]);
   });
 
@@ -133,22 +159,77 @@ describe("applyView DOM glue (raw-source guard)", () => {
       );
       expect(layoutReadViolations(s)).not.toEqual([]);
     });
+    it("a layout read moved out of applyView", () => {
+      const read = "const panel = hud.getBoundingClientRect();";
+      const s = m(read, "").replace(
+        "const applyView = (): void => {",
+        `${read}\n    const applyView = (): void => {`,
+      );
+      expect(layoutReadViolations(s)).toEqual(["reads outside applyView"]);
+    });
     it("bar fit using the bottom instead of the height", () => {
       expect(
         orderingViolations(m("getBoundingClientRect().height", "getBoundingClientRect().bottom")),
-      ).not.toEqual([]);
+      ).toEqual(["choice not by the bar's height after bar set", "column not set by the choice"]);
     });
     it("side attribute set after measuring", () => {
       const s = m('sandbox.setAttribute("data-hud", "side");', "");
-      expect(orderingViolations(s)).not.toEqual([]);
+      expect(orderingViolations(s)).toEqual(["side not set before first read"]);
     });
-    it("attribute value renamed in main.ts", () => {
-      const s = mainSrc.replaceAll('"data-hud", "bar"', '"data-hud", "narrow"');
-      expect(attributeViolations(s, indexHtml)).not.toEqual([]);
+    it("side chosen without a look at the height (10 D-20)", () => {
+      const s = m(
+        "sideHudFits(full, vw, vh, panel.right, panel.bottom)",
+        "sideHudClears(full, vw, panel.right)",
+      );
+      expect(orderingViolations(s)).toEqual(["side not chosen by both edges of the panel"]);
     });
-    it("attribute value renamed in index.html", () => {
-      const h = indexHtml.replaceAll('[data-hud="bar"]', '[data-hud="narrow"]');
-      expect(attributeViolations(mainSrc, h)).not.toEqual([]);
+    it("bar measured before it is set", () => {
+      const set = 'sandbox.setAttribute("data-hud", "bar");';
+      const s = m(set, "").replace("tr.resize(view);", `${set}\n      tr.resize(view);`);
+      expect(orderingViolations(s)).toContain("choice not by the bar's height after bar set");
+    });
+    it("the table of the choice left out", () => {
+      expect(orderingViolations(m("tr.resize(view);", "tr.resize(full);"))).toEqual([
+        "table not sized for its layout",
+      ]);
+    });
+    it("column never set", () => {
+      const s = m('if (layout === "column") sandbox.setAttribute("data-hud", "column");', "");
+      expect(orderingViolations(s)).toEqual(["column not set by the choice"]);
+      expect(attributeViolations(s, indexHtml)).toContain("column never set");
+    });
+    it.each(["bar", "column"])("attribute value %s renamed in main.ts", (value) => {
+      const s = m(`"data-hud", "${value}"`, '"data-hud", "narrow"');
+      expect(attributeViolations(s, indexHtml)).toContain(`css value ${value} never set`);
+    });
+    it.each(["bar", "column"])("attribute value %s renamed in index.html", (value) => {
+      const h = indexHtml.replaceAll(`[data-hud="${value}"]`, '[data-hud="narrow"]');
+      expect(attributeViolations(mainSrc, h)).toEqual(
+        expect.arrayContaining(["css value narrow never set", `no ${value} rule`]),
+      );
+    });
+    it("a value in :is() that main.ts never sets", () => {
+      const h = indexHtml.replace(
+        "</style>",
+        '#sandbox:is([data-hud="bar"], [data-hud="wide"]) .hud { top: 0; }</style>',
+      );
+      expect(attributeViolations(mainSrc, h)).toEqual(["css value wide never set"]);
+    });
+    it("boot call removed, with the call in the handler of the pixel ratio still there (06.4 WR-01)", () => {
+      const s = m(
+        'applyView();\n    window.addEventListener("resize", applyView);',
+        'window.addEventListener("resize", applyView);',
+      );
+      expect(s).toContain("applyView();\n      armDprWatch();");
+      expect(invocationViolations(s)).toEqual(["no boot call"]);
+    });
+    it("applyView dropped from the handler of the pixel ratio", () => {
+      const s = m("applyView();\n      armDprWatch();", "armDprWatch();");
+      expect(invocationViolations(s)).toEqual(["not called from dpr handler"]);
+    });
+    it("applyView asked for by requestAnimationFrame", () => {
+      const s = `${mainSrc}\nrequestAnimationFrame(applyView);\n`;
+      expect(invocationViolations(s)).toEqual(["applyView in rAF"]);
     });
     it("applyView dropped from resize listener", () => {
       expect(

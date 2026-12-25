@@ -1,9 +1,11 @@
 import { describe, it, expect } from "vitest";
 
-import { PIXELS_PER_METER } from "../physics/constants";
+import { BALL_RADIUS_M, PIXELS_PER_METER } from "../physics/constants";
 import { resolve } from "../table/resolve";
 import { TABLE_SPEC } from "../table/spec";
 import {
+  barOrColumn,
+  columnWidth,
   computeView,
   heightUnderBar,
   HUD_BAR_GAP_CSS,
@@ -11,9 +13,11 @@ import {
   METER_MARGIN_X_M,
   PULLBACK_MARGIN_Y_M,
   sideHudClears,
+  sideHudFits,
   tableBounds,
   VIEW_FILL,
   VIEW_PAD_CSS,
+  type HudLayout,
   type ViewTransform,
   type WorldBounds,
 } from "./view-transform";
@@ -106,28 +110,89 @@ describe("computeView (RND-02)", () => {
   });
 });
 
-describe("narrow-viewport HUD layout (06.4; GAME-01, RND-02)", () => {
-  /** Side panel right edge (CSS px): 16 px inset + 268 px panel (06.2-UI-REVIEW). */
-  const PANEL_RIGHT = 284;
+describe("HUD layout: side panel, bar or column (06.4, 10 D-20, D-30; GAME-01, MISS-03, RND-02)", () => {
+  /** The panel in its side form, right and bottom edge (CSS px), as 10-UI-SPEC measured it. */
+  const CONSOLAS = { right: 16 + 280.5, bottom: 16 + 373.1 };
+  const COURIER_NEW = { right: 16 + 299, bottom: 16 + 373.1 };
+  /** The bar's height (CSS px), the same in every font and state. */
+  const BAR_H = 122.8;
 
-  /** The layout applyView would pick for a vw x vh viewport at dpr 1. */
-  function layoutAt(vw: number, vh: number): "side" | "bar" {
-    return sideHudClears(computeView(bounds, vw, vh, 1), vw, PANEL_RIGHT) ? "side" : "bar";
+  /** The layout and the table that applyView picks for a vw x vh window. */
+  function choose(
+    vw: number,
+    vh: number,
+    panel = CONSOLAS,
+    dpr = 1,
+  ): { layout: HudLayout; view: ViewTransform } {
+    const full = computeView(bounds, vw, vh, dpr);
+    if (sideHudFits(full, vw, vh, panel.right, panel.bottom)) return { layout: "side", view: full };
+    return barOrColumn(bounds, vw, vh, dpr, panel.right, BAR_H);
   }
 
-  it("keeps the side panel at 1920x1080, 1440x900 and 1024x768", () => {
-    expect(layoutAt(1920, 1080), "1920x1080").toBe("side");
-    expect(layoutAt(1440, 900), "1440x900").toBe("side");
-    expect(layoutAt(1024, 768), "1024x768").toBe("side");
+  /** The ball across, in CSS px. */
+  const ballPx = (view: ViewTransform): number => (2 * BALL_RADIUS_M * view.scale) / view.dpr;
+
+  it("UI acceptance 3: side, bar or column for each window of the contract", () => {
+    const layouts = (panel: typeof CONSOLAS): Record<string, HudLayout> =>
+      Object.fromEntries(
+        [
+          [1440, 900],
+          [1024, 768],
+          [768, 1024],
+          [812, 375],
+          [900, 700],
+          [375, 812],
+          [345, 700],
+          [320, 568],
+        ].map(([vw = 0, vh = 0]) => [`${vw}x${vh}`, choose(vw, vh, panel).layout]),
+      );
+    const expected = {
+      "1440x900": "side",
+      "1024x768": "side",
+      "768x1024": "bar",
+      "812x375": "column",
+      "900x700": "column",
+      "375x812": "bar",
+      "345x700": "bar",
+      "320x568": "bar",
+    };
+    expect(layouts(CONSOLAS)).toEqual(expected);
+    // The wider panel does not clear the table at 1024 px any more.
+    expect(layouts(COURIER_NEW)).toEqual({ ...expected, "1024x768": "column" });
   });
 
-  it("switches to the top bar at 1080x1080, 768x1024 and 375x812", () => {
-    expect(layoutAt(1080, 1080), "1080x1080").toBe("bar");
-    expect(layoutAt(768, 1024), "768x1024").toBe("bar");
-    expect(layoutAt(375, 812), "375x812").toBe("bar");
+  it("UI acceptance 3: never the side panel below 405 px of height, at any width", () => {
+    for (let vw = 320; vw <= 2560; vw += 20) {
+      for (let vh = 100; vh <= 405; vh += 5) {
+        expect(choose(vw, vh).layout, `${vw}x${vh}`).not.toBe("side");
+      }
+    }
+    expect(choose(1440, 406).layout).toBe("side");
   });
 
-  it("leaves the viewport height minus the bar and its gap under the bar", () => {
+  it("asks for the panel's edge and 16 px on both sides of it", () => {
+    const view = computeView(bounds, 1440, 900, 1);
+    const room = (1440 - view.cssW) / 2 - 16;
+    expect(sideHudFits(view, 1440, 900, room, 884)).toBe(true);
+    expect(sideHudFits(view, 1440, 900, room + 0.1, 884)).toBe(false);
+    expect(sideHudFits(view, 1440, 900, room, 884.1)).toBe(false);
+  });
+
+  it("UI-06: at 812x375 the canvas is about 192 x 362 px and the ball at least 10 px across", () => {
+    const { view } = choose(812, 375);
+    // The contract counts the canvas's border, 1 px on each side.
+    expect(Math.abs(view.cssW + 2 - 192)).toBeLessThanOrEqual(1);
+    expect(Math.abs(view.cssH + 2 - 362)).toBeLessThanOrEqual(1);
+    expect(ballPx(view)).toBeGreaterThanOrEqual(10);
+    // Under the bar it was too small to follow.
+    expect(ballPx(computeView(bounds, 812, heightUnderBar(375, BAR_H), 1))).toBeLessThan(7.5);
+    // The pixel ratio changes neither the choice nor the size on the screen.
+    const sharp = choose(812, 375, CONSOLAS, 3);
+    expect(sharp.layout).toBe("column");
+    expect(sharp.view.cssW).toBeCloseTo(view.cssW, 9);
+  });
+
+  it("leaves the window's height minus the bar and its gap under the bar", () => {
     expect(heightUnderBar(812, 102)).toBe(702);
   });
 
@@ -136,22 +201,73 @@ describe("narrow-viewport HUD layout (06.4; GAME-01, RND-02)", () => {
     expect(HUD_BAR_GAP_CSS).toBe(8);
   });
 
-  it("never lets the panel or the bar overlap the canvas over a viewport grid", () => {
-    /** Estimated bar height (CSS px), 06.4-RESEARCH. */
-    const BAR_H = 102;
-    for (let vw = 320; vw <= 2560; vw += 40) {
-      for (let vh = 320; vh <= 1600; vh += 40) {
-        const at = `${vw}x${vh}`;
-        const full = computeView(bounds, vw, vh, 1);
-        if (sideHudClears(full, vw, PANEL_RIGHT)) {
-          expect((vw - full.cssW) / 2, at).toBeGreaterThanOrEqual(PANEL_RIGHT + HUD_SIDE_GAP_CSS);
-        } else {
-          const v = computeView(bounds, vw, heightUnderBar(vh, BAR_H), 1);
-          expect(BAR_H + HUD_BAR_GAP_CSS + v.cssH, at).toBeLessThanOrEqual(vh);
-          expect(v.cssW, at).toBeLessThanOrEqual(vw);
+  it("lets the table beside the column use the whole width that is left of the window", () => {
+    expect(columnWidth(812, 296.5)).toBe(483.5);
+    // Narrow enough that the width limits the table, and a bar so high that it cannot win.
+    const { layout, view } = barOrColumn(bounds, 500, 800, 1, 296.5, 700);
+    expect(layout).toBe("column");
+    expect(view.cssW).toBeCloseTo(columnWidth(500, 296.5), 9);
+  });
+
+  it("gives the larger table to the player, and a tie to the bar", () => {
+    let bars = 0;
+    let columns = 0;
+    for (let vw = 340; vw <= 1200; vw += 20) {
+      for (let vh = 320; vh <= 1200; vh += 40) {
+        const bar = computeView(bounds, vw, vh - BAR_H - 8, 1);
+        const w = vw - CONSOLAS.right - 32;
+        const column = w > 0 ? computeView(bounds, w / VIEW_FILL, vh, 1) : null;
+        const chosen = barOrColumn(bounds, vw, vh, 1, CONSOLAS.right, BAR_H);
+        const wins = column !== null && column.scale > bar.scale;
+        expect(chosen, `${vw}x${vh}`).toEqual(
+          wins ? { layout: "column", view: column } : { layout: "bar", view: bar },
+        );
+        if (wins) columns++;
+        else bars++;
+      }
+    }
+    expect(Math.min(bars, columns)).toBeGreaterThan(50);
+    // A bar that takes no height leaves the same table: the tie.
+    expect(barOrColumn(bounds, 1440, 500, 1, CONSOLAS.right, -8).layout).toBe("bar");
+    expect(barOrColumn(bounds, 1440, 500, 1, CONSOLAS.right, -7.9).layout).toBe("column");
+  });
+
+  it("takes the bar without a comparison when there is no room beside the panel", () => {
+    // Under this bar no table is left. A column 0 px wide would still win the comparison.
+    expect(columnWidth(328, 296)).toBe(0);
+    expect(barOrColumn(bounds, 328, 568, 1, 296, 600).layout).toBe("bar");
+    expect(barOrColumn(bounds, 320, 568, 1, 296, 600).layout).toBe("bar");
+    expect(barOrColumn(bounds, 330, 568, 1, 296, 600).layout).toBe("column");
+  });
+
+  it("never lets panel, bar or column overlap the canvas, which fits every window of a grid", () => {
+    const seen = new Set<HudLayout>();
+    for (const panel of [CONSOLAS, COURIER_NEW]) {
+      for (let vw = 320; vw <= 2560; vw += 40) {
+        for (let vh = 320; vh <= 1600; vh += 40) {
+          const at = `${vw}x${vh}`;
+          const { layout, view } = choose(vw, vh, panel);
+          seen.add(layout);
+          expect(ballPx(view), at).toBeGreaterThan(5);
+          if (layout === "bar") {
+            expect(BAR_H + HUD_BAR_GAP_CSS + view.cssH, at).toBeLessThanOrEqual(vh);
+            expect(view.cssW, at).toBeLessThanOrEqual(vw);
+            continue;
+          }
+          // Centered, or right beside the column when the center has no room (index.html).
+          const centered = (vw - view.cssW) / 2;
+          const left =
+            layout === "side" ? centered : Math.max(centered, panel.right + HUD_SIDE_GAP_CSS);
+          expect(left, at).toBeGreaterThanOrEqual(panel.right + HUD_SIDE_GAP_CSS);
+          expect(left + view.cssW, at).toBeLessThanOrEqual(vw - HUD_SIDE_GAP_CSS + 1e-9);
+          expect(view.cssH, at).toBeLessThanOrEqual(vh);
+          if (layout === "side") {
+            expect(panel.bottom + HUD_SIDE_GAP_CSS, at).toBeLessThanOrEqual(vh);
+          }
         }
       }
     }
+    expect([...seen].sort()).toEqual(["bar", "column", "side"]);
   });
 
   /** Which side of a vw x vh viewport limits the size of a table with bounds `b`. */
@@ -162,13 +278,12 @@ describe("narrow-viewport HUD layout (06.4; GAME-01, RND-02)", () => {
   }
 
   /**
-   * On a 375x812 phone the bar takes 110 px of the height. A table that the width
+   * On a 375x812 phone the bar takes about 131 px of the height. A table that the width
    * still limits under the bar keeps its size. A slimmer one is limited by the
    * height there, so it gets a little smaller and must still end above the bottom.
    * Returns the limiting side without and with the bar.
    */
   function checkPhone(b: WorldBounds): string {
-    const BAR_H = 102;
     const [vw, vh] = [375, 812];
     const under = heightUnderBar(vh, BAR_H);
     const full = computeView(b, vw, vh, 1);
@@ -207,9 +322,24 @@ describe("narrow-viewport HUD layout (06.4; GAME-01, RND-02)", () => {
     expect(checkPhone(b)).toBe(limits);
   });
 
-  it("selects the bar for a non-finite panel edge or viewport width", () => {
+  it("selects the bar for a number that is none", () => {
     const view = computeView(bounds, 1440, 900, 1);
-    expect(sideHudClears(view, 1440, Number.NaN)).toBe(false);
-    expect(sideHudClears(view, Number.NaN, PANEL_RIGHT)).toBe(false);
+    const NONE = Number.NaN;
+    expect(sideHudClears(view, 1440, NONE)).toBe(false);
+    expect(sideHudClears(view, NONE, 296)).toBe(false);
+    expect(sideHudFits(view, 1440, 900, 296, NONE)).toBe(false);
+    expect(sideHudFits(view, 1440, NONE, 296, 389)).toBe(false);
+    for (const [vw, vh, panelRight, barH] of [
+      [NONE, 375, 296, 122],
+      [812, NONE, 296, 122],
+      [812, 375, NONE, 122],
+      [812, 375, 296, NONE],
+      [Infinity, 375, 296, 122],
+      [812, 375, -Infinity, 122],
+    ] as const) {
+      const { layout, view: table } = barOrColumn(bounds, vw, vh, 1, panelRight, barH);
+      expect(layout, [vw, vh, panelRight, barH].join()).toBe("bar");
+      expect(Number.isFinite(table.scale) && table.scale > 0).toBe(true);
+    }
   });
 });

@@ -15,7 +15,7 @@ import {
 } from "../game/tuning";
 import { FlipperInput } from "../input/flipper-input";
 import { PlungerInput } from "../input/plunger-input";
-import { HUD_BAR_GAP_CSS } from "../render/view-transform";
+import { HUD_BAR_GAP_CSS, HUD_SIDE_GAP_CSS } from "../render/view-transform";
 import {
   ballText,
   bestRankText,
@@ -33,24 +33,29 @@ import {
 } from "./hud";
 
 /**
- * Narrow-viewport HUD bar (06.4, GAME-01): main.ts sets data-hud="bar" on
- * #sandbox when the side panel would cover the canvas, and index.html turns the
- * panel into a bar above the table. These are string checks on the style block
- * (the project's raw-import idiom); the pixels are checked in the UAT.
+ * HUD bar and column (06.4, 10 D-20, D-30; GAME-01, MISS-03): main.ts sets data-hud on #sandbox
+ * when the side panel has no room, and index.html turns the panel into a bar above the table or
+ * a column beside it. These are string checks on the style block (the project's raw-import
+ * idiom); the pixels are measured by look/hud-widths.mjs of Phase 10.
  */
 
 const style = /<style>([\s\S]*?)<\/style>/.exec(indexHtml)?.[1] ?? "";
 
 /** The bar-mode container selector, escaped for a RegExp. */
 const BAR = String.raw`#sandbox\[data-hud="bar"\]`;
+const COLUMN = String.raw`#sandbox\[data-hud="column"\]`;
+/** Both of them in one selector. */
+const BOTH = String.raw`#sandbox:is\(\[data-hud="bar"\], \[data-hud="column"\]\)`;
 
 /**
- * A bar-mode rule for `sel` (a RegExp source under `#sandbox[data-hud="bar"]`)
- * whose block holds `decl`. The selector may sit anywhere in a selector list.
+ * A rule of the layout `container` for `sel` (a RegExp source under it) whose block holds
+ * `decl`. The selector may sit anywhere in a selector list, and the rule may name both layouts.
  */
-function barRule(sel: string, decl: string): RegExp {
-  return new RegExp(String.raw`${BAR}\s+${sel}(?:\s*,[^{]*)?\s*\{[^}]*${decl}`);
+function layoutRule(container: string, sel: string, decl: string): RegExp {
+  return new RegExp(String.raw`(?:${container}|${BOTH})\s+${sel}(?:\s*,[^{]*)?\s*\{[^}]*${decl}`);
 }
+const barRule = (sel: string, decl: string): RegExp => layoutRule(BAR, sel, decl);
+const columnRule = (sel: string, decl: string): RegExp => layoutRule(COLUMN, sel, decl);
 
 /** The number of code points in `s` (what a reader counts as characters). */
 const cp = (s: string): number => [...s].length;
@@ -212,7 +217,7 @@ describe("index.html narrow-viewport HUD bar (06.4; GAME-01)", () => {
     expect(rows.reduce((sum, h) => sum + h, 16 + 2 + 3 * 4)).toBeCloseTo(122.8, 9);
   });
 
-  it("no rule of the bar hides a line or a cell of it", () => {
+  it("no rule of a layout hides a line or a cell of it", () => {
     for (const [, selector = "", body = ""] of style.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
       if (!/display:\s*none/.test(body)) continue;
       expect(selector).not.toMatch(/hud-(?:rank|ball|best|mission|score|status)/);
@@ -254,6 +259,63 @@ describe("index.html narrow-viewport HUD bar (06.4; GAME-01)", () => {
 
   it("has no width-based media query (the layout switch is measured)", () => {
     expect(style).not.toMatch(/@media[^{]*width/);
+  });
+});
+
+/** The column beside the table in a short window (10-11, 10 D-30, UI-06). */
+describe("index.html HUD column (10-11; MISS-03)", () => {
+  const container = declarations(new RegExp(String.raw`${COLUMN}\s*\{([^}]*)\}`));
+  const panel = declarations(new RegExp(String.raw`${COLUMN}\s+\.hud\s*\{([^}]*)\}`));
+
+  it("stands beside the table, which is centered in the window when there is room", () => {
+    expect(container["display"]).toBe("grid");
+    expect(container["grid-template-columns"]).toBe("minmax(max-content, 1fr) auto minmax(0, 1fr)");
+    // In the flow, or its track would not know its width.
+    expect(panel["position"]).toBe("static");
+    expect(panel["grid-area"]).toBe("1 / 1");
+    expect(style).toMatch(new RegExp(String.raw`${COLUMN}\s+#stage\s*\{[^}]*grid-area:\s*1 \/ 2;`));
+  });
+
+  it("has the place, the padding and the gap to the table of the side panel", () => {
+    const side = declarations(/^ {6}\.hud\s*\{([^}]*)\}/m);
+    expect([side["top"], side["left"]]).toEqual(["16px", "16px"]);
+    expect(panel["margin"]).toBe(`${HUD_SIDE_GAP_CSS}px`);
+    expect([panel["align-self"], panel["justify-self"]]).toEqual(["start", "start"]);
+    expect(panel["padding"]).toBeUndefined();
+    expect(side["padding"]).toBe("12px 16px");
+    // The width of the side panel comes from the reserve of the status line, so it stays.
+    expect(style).not.toMatch(columnRule(String.raw`\.hud-status`, "min-width"));
+  });
+
+  it("shows what the bar shows in five rows, with the SCORE label in view and a score of 32 px", () => {
+    expect(panel["grid-template-areas"]).toMatch(
+      /^"label\s+mute"\s*"score\s+score"\s*"rank\s+rank"\s*"mission\s+mission"\s*"status\s+status"$/,
+    );
+    for (const [name, area] of Object.entries({
+      "hud-label": "label",
+      "hud-controls": "mute",
+      "hud-score": "score",
+      "hud-rank-line": "rank",
+      "hud-mission-line": "mission",
+      "hud-status": "status",
+      "hud-hint": "status",
+    })) {
+      expect(style, name).toMatch(
+        columnRule(String.raw`\.${name}`, String.raw`grid-area:\s*${area};`),
+      );
+    }
+    expect(style).not.toMatch(columnRule(String.raw`\.hud-label`, "clip-path"));
+    expect(style).not.toMatch(columnRule(String.raw`\.hud-score`, "font-size"));
+  });
+
+  it("leaves out the controls list but for Mute, the Windows note and the readout", () => {
+    for (const sel of [
+      String.raw`\.hud-controls\s*>\s*:not\(\.hud-controls-mute\)`,
+      String.raw`\.hud-controls-note`,
+      String.raw`\.hud-diag`,
+    ]) {
+      expect(style, sel).toMatch(columnRule(sel, String.raw`display:\s*none`));
+    }
   });
 });
 
@@ -456,11 +518,11 @@ describe("index.html bar-mode control hint, ready-only (06.4.1, 06.4.1.1 D-01, D
     expect(right.drainEdges().rightPress).toBe(true);
   });
 
-  it("hides the hint outside bar mode", () => {
+  it("hides the hint beside the full controls list of the side panel", () => {
     expect(style).toMatch(/^\s*\.hud-hint\s*\{[^}]*display:\s*none/m);
   });
 
-  it("shares the status cell in bar mode and never widens the grid", () => {
+  it("shares the status cell in bar and column and never widens the grid", () => {
     const hint = String.raw`\.hud-hint`;
     for (const decl of [
       String.raw`display:\s*block`,
@@ -474,21 +536,26 @@ describe("index.html bar-mode control hint, ready-only (06.4.1, 06.4.1.1 D-01, D
       String.raw`line-height:\s*1\.6`,
     ]) {
       expect(style).toMatch(barRule(hint, decl));
+      expect(style).toMatch(columnRule(hint, decl));
     }
   });
 
   it("hides the bar hint by default, by visibility (06.4.1.1 D-03)", () => {
-    expect(style).toMatch(barRule(String.raw`\.hud-hint`, String.raw`visibility:\s*hidden`));
+    for (const rule of [barRule, columnRule]) {
+      expect(style).toMatch(rule(String.raw`\.hud-hint`, String.raw`visibility:\s*hidden`));
+    }
   });
 
   it("shows the bar hint only on the ready attribute, by visibility, never display (06.4.1.1 D-03)", () => {
     expect(HINT_READY_ATTR).toBe("data-ready");
-    const m = new RegExp(
-      String.raw`${BAR}\s+\.hud-hint\[${HINT_READY_ATTR}="true"\]\s*\{([^}]*)\}`,
-    ).exec(style);
-    expect(m).not.toBeNull();
-    expect(m?.[1]).toMatch(/visibility:\s*visible/);
-    expect(m?.[1]).not.toMatch(/display:/);
+    for (const container of [BAR, COLUMN]) {
+      const m = new RegExp(
+        String.raw`${container}\s+\.hud-hint\[${HINT_READY_ATTR}="true"\][^{}]*\{([^}]*)\}`,
+      ).exec(style);
+      expect(m).not.toBeNull();
+      expect(m?.[1]).toMatch(/visibility:\s*visible/);
+      expect(m?.[1]).not.toMatch(/display:/);
+    }
   });
 
   it("couples no :empty selector to the hint (06.4.1-UI-REVIEW fix 3)", () => {
@@ -498,17 +565,18 @@ describe("index.html bar-mode control hint, ready-only (06.4.1, 06.4.1.1 D-01, D
 
   it("gives the hint the status row's line box, so the bar keeps one height", () => {
     const statusFont = num(/^\s*\.hud-status\s*\{[^}]*font-size:\s*([\d.]+)px/m);
-    const statusLine = num(
-      new RegExp(String.raw`${BAR}\s+\.hud-status\s*\{[^}]*line-height:\s*([\d.]+)`),
-    );
-    const hintFont = num(
-      new RegExp(String.raw`${BAR}\s+\.hud-hint\s*\{[^}]*font-size:\s*([\d.]+)px`),
-    );
-    const hintLine = num(
-      new RegExp(String.raw`${BAR}\s+\.hud-hint\s*\{[^}]*line-height:\s*([\d.]+)`),
-    );
+    const statusLine = num(/^\s*\.hud-status\s*\{[^}]*line-height:\s*([\d.]+)/m);
     expect(statusFont * statusLine).toBeGreaterThan(0);
-    expect(hintFont * hintLine).toBeCloseTo(statusFont * statusLine, 9);
+    for (const rule of [barRule, columnRule]) {
+      const hintFont = num(rule(String.raw`\.hud-hint`, String.raw`font-size:\s*([\d.]+)px`));
+      const hintLine = num(rule(String.raw`\.hud-hint`, String.raw`line-height:\s*([\d.]+)`));
+      expect(hintFont * hintLine).toBeCloseTo(statusFont * statusLine, 9);
+      // Neither layout gives the status line another line box.
+      expect(style).toMatch(rule(String.raw`\.hud-status`, String.raw`grid-area:\s*status`));
+      const [own = ""] =
+        rule(String.raw`\.hud-status`, String.raw`line-height:[^;]*`).exec(style) ?? [];
+      expect(own === "" || own.endsWith(`line-height: ${statusLine}`)).toBe(true);
+    }
   });
 
   it("styles the hint's caps with the controls kbd rule", () => {

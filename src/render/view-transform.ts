@@ -12,8 +12,8 @@
  *
  * Device px = meters * scale + off (per axis).
  *
- * The module also holds the pure narrow-viewport HUD layout predicate (06.4:
- * `sideHudClears`, `heightUnderBar`); main.ts does the DOM measuring.
+ * The module also chooses where the HUD stands (06.4, 10 D-20, D-30), from numbers alone:
+ * `sideHudFits` for the side panel, else `barOrColumn`. main.ts does the DOM measuring.
  */
 
 import { PIXELS_PER_METER } from "../physics/constants";
@@ -26,6 +26,12 @@ export interface WorldBounds {
   maxX: number;
   maxY: number;
 }
+
+/**
+ * Where the HUD stands, the values of `data-hud` in index.html: a panel at the upper left with
+ * the table centered in the window, a bar above the table, or a narrow column beside it.
+ */
+export type HudLayout = "side" | "bar" | "column";
 
 /** CSS and backing sizes plus the meters-to-device-px mapping for one display state. */
 export interface ViewTransform {
@@ -50,7 +56,10 @@ export const VIEW_FILL = 0.96;
 /** Padding (logical CSS px at fit 1) around the world box so strokes are not clipped. */
 export const VIEW_PAD_CSS = 24;
 
-/** Gap (CSS px) the side HUD panel keeps from the canvas (06.4). */
+/**
+ * Gap (CSS px) that side panel and column keep from the canvas and from the window (06.4);
+ * equals the inset of `.hud` and the margin of the column in index.html.
+ */
 export const HUD_SIDE_GAP_CSS = 16;
 
 /** Gap (CSS px) between the top HUD bar and the canvas; equals `gap` on `#sandbox[data-hud="bar"]` in index.html. */
@@ -165,10 +174,25 @@ export function computeView(
 /**
  * Whether the centered canvas's left edge clears a side HUD panel whose right
  * edge is at `panelRight` CSS px, by at least `HUD_SIDE_GAP_CSS`. A NaN input
- * makes the comparison false, which selects the top bar.
+ * makes the comparison false. This is the half of `sideHudFits` that looks at the width.
  */
 export function sideHudClears(view: ViewTransform, viewportW: number, panelRight: number): boolean {
   return (viewportW - view.cssW) / 2 >= panelRight + HUD_SIDE_GAP_CSS;
+}
+
+/**
+ * Whether the side panel has room for a table fitted to the whole window: the canvas clears it,
+ * and the window does not cut off its lower end (10 D-20). `panelRight` and `panelBottom` are
+ * its edges in the side form (CSS px). A NaN input gives false.
+ */
+export function sideHudFits(
+  view: ViewTransform,
+  viewportW: number,
+  viewportH: number,
+  panelRight: number,
+  panelBottom: number,
+): boolean {
+  return sideHudClears(view, viewportW, panelRight) && panelBottom + HUD_SIDE_GAP_CSS <= viewportH;
 }
 
 /**
@@ -177,4 +201,40 @@ export function sideHudClears(view: ViewTransform, viewportW: number, panelRight
  */
 export function heightUnderBar(viewportH: number, barH: number): number {
   return viewportH - barH - HUD_BAR_GAP_CSS;
+}
+
+/**
+ * Window width (CSS px) left for the table beside the column, with a gap on both sides of the
+ * table. The column is as wide as the side panel, so `panelRight` is its edge too. 0 or less
+ * means that there is no room.
+ */
+export function columnWidth(viewportW: number, panelRight: number): number {
+  return viewportW - panelRight - 2 * HUD_SIDE_GAP_CSS;
+}
+
+/**
+ * The layout for a window without room for the side panel, with its table (10 D-30): under a bar
+ * `barH` CSS px high, or at full height beside the column. The larger table wins, a tie goes to
+ * the bar. The table beside the column may use the whole width it has, so `VIEW_FILL` is taken
+ * out of it here. Without room beside the panel, or with a number that is none, it is the bar
+ * without a comparison: `computeView` would turn either into a width or height of 1.
+ */
+export function barOrColumn(
+  bounds: WorldBounds,
+  viewportW: number,
+  viewportH: number,
+  dpr: number,
+  panelRight: number,
+  barH: number,
+): { readonly layout: HudLayout; readonly view: ViewTransform } {
+  const under = heightUnderBar(viewportH, barH);
+  const bar = computeView(bounds, viewportW, under, dpr);
+  const w = columnWidth(viewportW, panelRight);
+  if (!(w > 0) || !Number.isFinite(w) || !Number.isFinite(under)) {
+    return { layout: "bar", view: bar };
+  }
+  const column = computeView(bounds, w / VIEW_FILL, viewportH, dpr);
+  return column.scale > bar.scale
+    ? { layout: "column", view: column }
+    : { layout: "bar", view: bar };
 }

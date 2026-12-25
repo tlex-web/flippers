@@ -58,17 +58,17 @@
           0 0 24px var(--frame-glow),
           0 0 60px rgba(0, 0, 0, 0.6);
       }
-      /* Narrow layout (06.4): main.ts sets data-hud="bar" when the side panel
-         would cover the canvas. The HUD becomes a bar of four rows above the table
-         (10 D-20): the rank line; the score, at 28px, and the Mute key with its
-         MUTED marker; the mission line; the status line or the hint. The rank and
-         the mission line lie across both columns, or the best rank would be pushed
-         out at 320px. Every row keeps one height in every game state, empty or not:
-         20, 33.6, 20 and 19.2px, each from its own line height, so the bar is 122.8px
-         high in every font, never changes without a resize, and the table never
-         moves. The SCORE label is out of view but still read out. The keyboard list
-         (except the Mute row, kept by its .hud-controls-mute class), the Windows note
-         and the dev readout are hidden. */
+      /* Without room for the side panel, main.ts sets data-hud="bar" or "column" on #sandbox,
+         whichever leaves the larger table (06.4, 10 D-20, D-30). Both show the same: rank line,
+         score, the Mute key with its MUTED marker, mission line, and the status line or the
+         hint. Every row keeps one height in every game state, empty or not, each from its own
+         line height, so bar and column never change without a resize and the table never moves.
+         The keyboard list (except the Mute row, kept by its .hud-controls-mute class), the
+         Windows note and the dev readout are hidden.
+
+         The bar: four rows above the table, 20, 33.6, 20 and 19.2px, 122.8px high in every
+         font. The rank and the mission line lie across both columns, or the best rank would be
+         pushed out at 320px. The SCORE label is out of view but still read out. */
       #sandbox[data-hud="bar"] {
         flex-direction: column;
         gap: 8px; /* = HUD_BAR_GAP_CSS */
@@ -98,22 +98,60 @@
         overflow: hidden;
         clip-path: inset(50%);
       }
-      #sandbox[data-hud="bar"] .hud-rank-line {
-        grid-area: rank;
-      }
       #sandbox[data-hud="bar"] .hud-score {
-        grid-area: score;
         font-size: 28px; /* 32px does not fit beside MUTED at 320px */
       }
-      #sandbox[data-hud="bar"] .hud-mission-line {
-        grid-area: mission;
-      }
       #sandbox[data-hud="bar"] .hud-status {
-        grid-area: status;
-        line-height: 1.2; /* as in the base rule: its min-height: 1.2em */
         min-width: auto; /* the bar row spans the full width; keep the 06.4 behavior */
       }
-      /* Bar-mode control hint (06.4.1; ready-only per 06.4.1.1 D-01, D-03):
+      /* The column, for short landscape windows: five rows, 159.6px high, with place, padding
+         and width of the side panel, whose width comes from the reserve of the status line. The
+         table is centered in the window when there is room, otherwise it stands 16px beside the
+         column. */
+      #sandbox[data-hud="column"] {
+        display: grid;
+        grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
+      }
+      #sandbox[data-hud="column"] #stage {
+        grid-area: 1 / 2;
+      }
+      #sandbox[data-hud="column"] .hud {
+        position: static; /* in the flow, so its track knows its width */
+        grid-area: 1 / 1;
+        align-self: start;
+        justify-self: start;
+        margin: 16px; /* = the inset of .hud, and HUD_SIDE_GAP_CSS to the table */
+        grid-template-columns: 1fr auto;
+        grid-template-areas:
+          "label mute"
+          "score score"
+          "rank rank"
+          "mission mission"
+          "status status";
+        column-gap: 12px;
+        align-items: center;
+      }
+      #sandbox[data-hud="column"] .hud-label {
+        grid-area: label;
+      }
+      #sandbox[data-hud="bar"] .hud-rank-line,
+      #sandbox[data-hud="column"] .hud-rank-line {
+        grid-area: rank;
+      }
+      #sandbox[data-hud="bar"] .hud-score,
+      #sandbox[data-hud="column"] .hud-score {
+        grid-area: score;
+      }
+      #sandbox[data-hud="bar"] .hud-mission-line,
+      #sandbox[data-hud="column"] .hud-mission-line {
+        grid-area: mission;
+      }
+      #sandbox[data-hud="bar"] .hud-status,
+      #sandbox[data-hud="column"] .hud-status {
+        grid-area: status;
+        line-height: 1.2; /* as in the base rule: its min-height: 1.2em */
+      }
+      /* Control hint of bar and column (06.4.1; ready-only per 06.4.1.1 D-01, D-03):
          static and not announced; it shares the status cell, is hidden by
          default and shows only while HudView marks it data-ready (the ball in
          play rests on the plunger and no status shows). visibility, not
@@ -122,7 +160,8 @@
       .hud-hint {
         display: none;
       }
-      #sandbox[data-hud="bar"] .hud-hint {
+      #sandbox[data-hud="bar"] .hud-hint,
+      #sandbox[data-hud="column"] .hud-hint {
         display: block;
         grid-area: status; /* shares the status cell */
         min-width: 0; /* never widens the grid (320 px) */
@@ -135,19 +174,24 @@
         color: var(--text-muted);
         visibility: hidden;
       }
-      #sandbox[data-hud="bar"] .hud-hint[data-ready="true"] {
+      #sandbox[data-hud="bar"] .hud-hint[data-ready="true"],
+      #sandbox[data-hud="column"] .hud-hint[data-ready="true"] {
         visibility: visible;
       }
-      #sandbox[data-hud="bar"] .hud-controls {
+      #sandbox[data-hud="bar"] .hud-controls,
+      #sandbox[data-hud="column"] .hud-controls {
         grid-area: mute;
         justify-self: end;
         margin: 0;
       }
-      #sandbox[data-hud="bar"] .hud-controls > :not(.hud-controls-mute) {
+      #sandbox[data-hud="bar"] .hud-controls > :not(.hud-controls-mute),
+      #sandbox[data-hud="column"] .hud-controls > :not(.hud-controls-mute) {
         display: none;
       }
       #sandbox[data-hud="bar"] .hud-controls-note,
-      #sandbox[data-hud="bar"] .hud-diag {
+      #sandbox[data-hud="column"] .hud-controls-note,
+      #sandbox[data-hud="bar"] .hud-diag,
+      #sandbox[data-hud="column"] .hud-diag {
         display: none;
       }
       /* Score HUD (GAME-01): system-font DOM text, crisp at any canvas fit. One column of
