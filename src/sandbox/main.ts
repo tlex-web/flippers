@@ -46,7 +46,8 @@
  * game status (start and game-over prompts, WARNING, TILT) show in a DOM HUD
  * overlay (`#hud-score`, `#hud-ball`, `#hud-status`, each written only when it
  * changes), plus the high score (`#hud-best`, PLSH-08) read once at boot from
- * the guarded localStorage (`safeLocalStorage()`). The score counts up on the step clock (dt = steps * FIXED_DT, D-14);
+ * the guarded localStorage (`safeLocalStorage()`), and rank, best rank and mission with its
+ * count and time (10-05). The score counts up on the step clock (dt = steps * FIXED_DT, D-14);
  * `prefers-reduced-motion` is read once at boot into a boolean, kept current by
  * one change listener registered outside the frame (D-18), and passed to the HUD
  * and the bonus overlay, which then snap.
@@ -345,9 +346,10 @@ function main(): void {
   // text sink and the attribute sink for its new-best pulse (data-new).
   // #hud-hint is the attribute sink for the bar hint's data-ready flag
   // (06.4.1.1 D-03): set only while the ball rests on the plunger, no status. The targets
-  // give the age of their latest award (09-10). #hud-rank and #hud-mission follow the
-  // missions (10-02).
+  // give the age of their latest award (09-10). The missions fill the other cells of
+  // the rank line and the mission line (10-05); #hud-mission-time also gets data-low.
   const hudBest = requireElement("hud-best");
+  const hudTime = requireElement("hud-mission-time");
   const hudView = new HudView(
     requireTextSink("hud-score"),
     requireTextSink("hud-ball"),
@@ -356,7 +358,15 @@ function main(): void {
     hudBest,
     requireElement("hud-hint"),
     targets,
-    { missions, rank: requireTextSink("hud-rank"), mission: requireTextSink("hud-mission") },
+    {
+      missions,
+      rank: requireTextSink("hud-rank"),
+      bestRank: requireTextSink("hud-best-rank"),
+      mission: requireTextSink("hud-mission"),
+      count: requireTextSink("hud-mission-count"),
+      time: hudTime,
+      timeAttr: hudTime,
+    },
   );
   // End-of-ball bonus overlay (06-UI-SPEC, D-12): the tally row by row, shown
   // only in the bonus state; each row, label, value, the rank row and TOTAL written

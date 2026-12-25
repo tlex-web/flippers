@@ -20,9 +20,13 @@
  *   the best is above 0, else empty (`bestText`); a game over that set a new
  *   best sets `data-new="true"` on it through an `AttrSink` (the CSS pulse),
  *   removed again on the next game start;
- * - rank and mission (optional, 10-02): `RANK WICKHAND` in a game, `WICKHAND` after it, and
- *   `STOKE THE COILS 7/10` or `SHOOT THE SAUCER` while playing (`rankText`, `missionText`).
- *   Neither is announced;
+ * - rank line (optional, 10-02, 10-05): at the left `RANK WICKHAND` in a game and `WICKHAND`
+ *   after it (`rankText`), at the right the ball line, or outside a game `BEST SKYKEEPER`
+ *   (`bestRankText`). The one is always empty when the other stands there;
+ * - mission line (optional, 10-02, 10-05): while playing `STOKE THE COILS`, `7/10` and `40s`, or
+ *   `SHOOT THE SAUCER` (`missionText`, `missionCountText`, `missionTimeText`), and after a game
+ *   the best line in the place of the name. `data-low="true"` on the time marks its last
+ *   `MISSION_LAST_SECONDS`, down to the end of the mission. Neither line is announced;
  * - status: one message at a time, resolved by the 06-UI-SPEC priority table
  *   (TILT, then TILT · NO BONUS for a forfeit hold, then BONUS <total> for the
  *   whole tally, then NEW HIGH SCORE for `NEW_BEST_STATUS_STEPS` after a game
@@ -54,9 +58,9 @@
 
 import { BONUS_MAX_ROWS, rowRevealed, rowShownValue, type BonusRowKind } from "../game/bonus";
 import { BALLS_PER_GAME, type GameSession, type GameState } from "../game/game-session";
-import { MISSIONS, type MissionKind, type Missions } from "../game/missions";
+import { MISSIONS, NO_MISSION, type MissionKind, type Missions } from "../game/missions";
 import type { TableTargets } from "../game/table-targets";
-import { BANK_CLEAR_POINTS, ORBIT_POINTS } from "../game/tuning";
+import { BANK_CLEAR_POINTS, MISSION_LAST_SECONDS, ORBIT_POINTS } from "../game/tuning";
 
 /** Where the HUD writes text. An `HTMLElement` satisfies it. */
 export interface TextSink {
@@ -109,14 +113,25 @@ export type HudTargets = Pick<
   "getOrbitAge" | "getClearAge" | "getSweepAge" | "getLastSweepValue"
 >;
 
-/** What the HUD reads from the missions (10-02): numbers only. */
-export type HudMissions = Pick<Missions, "getMission" | "getProgress" | "getRank">;
+/** What the HUD reads from the missions (10-02, 10-05): numbers, and never a step number. */
+export type HudMissions = Pick<
+  Missions,
+  "getMission" | "getProgress" | "getSecondsLeft" | "getRank" | "getBestRank"
+>;
 
-/** The missions and the two lines that show them. */
+/**
+ * The missions, and the cells of the rank line and the mission line that show them. The ball
+ * line and the best line stand in the same two lines, but not in here.
+ */
 export interface HudMissionLines {
   readonly missions: HudMissions;
   readonly rank: TextSink;
+  readonly bestRank: TextSink;
   readonly mission: TextSink;
+  readonly count: TextSink;
+  readonly time: TextSink;
+  /** Gets `LOW_TIME_ATTR`. */
+  readonly timeAttr: AttrSink;
 }
 
 /**
@@ -125,6 +140,12 @@ export interface HudMissionLines {
  * hint on it; hud-layout.test.ts pins the CSS to this name.
  */
 export const HINT_READY_ATTR = "data-ready";
+
+/**
+ * The attribute HudView sets to "true" on the time of a mission in its last
+ * `MISSION_LAST_SECONDS`, the grace included. index.html colors the time by it.
+ */
+export const LOW_TIME_ATTR = "data-low";
 
 /** Built once: en-US thousands grouping, integers only. */
 const SCORE_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -275,20 +296,33 @@ export function rankText(state: GameState, rank: number): string {
 }
 
 /**
- * The mission line while playing: name, progress and goal of the running mission, or what
+ * The best rank: `BEST SKYKEEPER` outside a game, when it is above Stowaway (10 D-19). "" in a
+ * game, where the ball line stands in its place, and for anything but a rank up to 5.
+ */
+export function bestRankText(state: GameState, best: number): string {
+  const name = best > 1 ? RANK_NAMES[best - 1] : undefined;
+  return state === "game-over" && name !== undefined ? `BEST ${name}` : "";
+}
+
+/**
+ * The first cell of the mission line while playing: the name of the running mission, or what
  * starts one. "" in every other state, because the saucer starts nothing there, and with rank
  * 0, because then there are no mission rules.
  */
-export function missionText(
-  state: GameState,
-  rank: number,
-  mission: number,
-  progress: number,
-): string {
+export function missionText(state: GameState, rank: number, mission: number): string {
   if (state !== "playing" || rank < 1) return "";
+  return MISSION_NAMES[mission] ?? "SHOOT THE SAUCER";
+}
+
+/** Hits so far and the goal of the running mission, `7/10`. "" without one. */
+export function missionCountText(mission: number, progress: number): string {
   const running = MISSIONS[mission];
-  if (running === undefined) return "SHOOT THE SAUCER";
-  return `${MISSION_NAME[running.kind]} ${progress}/${running.goal}`;
+  return running === undefined ? "" : `${progress}/${running.goal}`;
+}
+
+/** The time of the running mission in whole seconds, `40s`. "" without one. */
+export function missionTimeText(mission: number, seconds: number): string {
+  return MISSIONS[mission] === undefined ? "" : `${seconds}s`;
 }
 
 /**
@@ -310,7 +344,7 @@ export class HudView {
   private readonly hint: AttrSink | null;
   /** The rules of the new targets (optional: without them their messages never show). */
   private readonly targets: HudTargets | null;
-  /** The missions with their two lines (optional: without them neither line is written). */
+  /** The missions with their cells (optional: without them none of these is written). */
   private readonly missions: HudMissionLines | null;
 
   /** Whether any line has been written; false so the first update writes all three. */
@@ -331,10 +365,15 @@ export class HudView {
   private lastNewBest = false;
   /** The bar hint's ready flag last written. */
   private lastReady = false;
-  /** The numbers the rank line and the mission line were last written from (with `lastState`). */
+  /** The numbers the cells of the rank line were last written from (with `lastState`). */
   private lastRank = 0;
-  private lastMission = 0;
+  private lastBestRank = 0;
+  /** The same for the mission line. The name also depends on whether `lastPlaying`. */
+  private lastPlaying = false;
+  private lastMission = NO_MISSION;
   private lastProgress = 0;
+  private lastSeconds = 0;
+  private lastLow = false;
 
   constructor(
     score: TextSink,
@@ -498,19 +537,49 @@ export class HudView {
     this.lastReady = ready;
   }
 
-  /** Rewrite the rank line and the mission line, each only when its own inputs changed. */
+  /**
+   * Rewrite the cells of the rank line and the mission line, each only when its own numbers
+   * changed. A number that has no text in this state counts as unchanged: the best rank in a
+   * game, and the mission outside of play.
+   */
   private updateMissions(lines: HudMissionLines, state: GameState, first: boolean): void {
-    const rank = lines.missions.getRank();
-    const mission = lines.missions.getMission();
-    const progress = lines.missions.getProgress();
-    const newRank = first || state !== this.lastState || rank !== this.lastRank;
-    if (newRank) lines.rank.textContent = rankText(state, rank);
-    if (newRank || mission !== this.lastMission || progress !== this.lastProgress) {
-      lines.mission.textContent = missionText(state, rank, mission, progress);
+    const { missions } = lines;
+    const rank = missions.getRank();
+    if (first || state !== this.lastState || rank !== this.lastRank) {
+      lines.rank.textContent = rankText(state, rank);
     }
+    const bestRank = state === "game-over" ? missions.getBestRank() : 0;
+    if (first || bestRank !== this.lastBestRank) {
+      lines.bestRank.textContent = bestRankText(state, bestRank);
+    }
+
+    const playing = state === "playing" && rank >= 1;
+    const mission = playing ? missions.getMission() : NO_MISSION;
+    const progress = missions.getProgress();
+    const seconds = missions.getSecondsLeft();
+    const other = first || mission !== this.lastMission;
+    if (other || playing !== this.lastPlaying) {
+      lines.mission.textContent = missionText(state, rank, mission);
+    }
+    if (other || progress !== this.lastProgress) {
+      lines.count.textContent = missionCountText(mission, progress);
+    }
+    if (other || seconds !== this.lastSeconds) {
+      lines.time.textContent = missionTimeText(mission, seconds);
+    }
+    const low = mission !== NO_MISSION && seconds <= MISSION_LAST_SECONDS;
+    if (first || low !== this.lastLow) {
+      if (low) lines.timeAttr.setAttribute(LOW_TIME_ATTR, "true");
+      else lines.timeAttr.removeAttribute(LOW_TIME_ATTR);
+    }
+
     this.lastRank = rank;
+    this.lastBestRank = bestRank;
+    this.lastPlaying = playing;
     this.lastMission = mission;
     this.lastProgress = progress;
+    this.lastSeconds = seconds;
+    this.lastLow = low;
   }
 }
 

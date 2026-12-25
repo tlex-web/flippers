@@ -4,7 +4,9 @@ import type { FlipperController, FlipperPhase } from "../control/flipper-control
 import type { PlungerController } from "../control/plunger-controller";
 import { BONUS_MAX_ROWS, bonusDurationSteps } from "../game/bonus";
 import type { GameSession, GameSessionOptions } from "../game/game-session";
+import { HighScore } from "../game/high-score";
 import type { Missions } from "../game/missions";
+import { BestRank } from "../game/ranks";
 import type { ReactiveElements, RuleHooks } from "../game/reactive-elements";
 import { composeGame, type ComposeOptions } from "../harness/compose-game";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
@@ -726,6 +728,9 @@ function contact(
   };
 }
 
+/** An element whose attributes nobody looks at. */
+const NO_ATTRS = { setAttribute: () => {}, removeAttribute: () => {} };
+
 describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-07)", () => {
   /** 1 cm outside the capture radius, right above the cup: the ball falls in by itself. */
   const ABOVE_CUP = {
@@ -741,8 +746,17 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
     const g = makeGame(NO_SAVE, undefined, { spawn: ABOVE_CUP, ...compose }, world);
     const rank = new CountingSink();
     const mission = new CountingSink();
+    const count = new CountingSink();
     const sink = new CountingSink();
-    const lines = { missions: g.missions, rank, mission };
+    const lines = {
+      missions: g.missions,
+      rank,
+      bestRank: sink,
+      mission,
+      count,
+      time: sink,
+      timeAttr: NO_ATTRS,
+    };
     const hud = new HudView(sink, sink, sink, null, null, null, null, lines);
     g.onFrame = () => hud.update(g.session);
     runSteps(g, FRAME_120_HZ, 1);
@@ -759,7 +773,7 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
       world.hits.push(contact("bumper", BUMPERS[hits++ % BUMPERS.length] ?? -1));
       runSteps(g, FRAME_120_HZ, 1);
     };
-    return { g, world, rank, mission, hitNextBumper };
+    return { g, world, rank, mission, count, hitNextBumper };
   }
 
   /** Until the cup has sent the ball off, then keep it still where it meets nothing. */
@@ -775,7 +789,7 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
 
   /** Show the tally of `g` in a panel from now on. Returns what it says. */
   function watchPanel(g: Game) {
-    const attrs = { setAttribute: () => {}, removeAttribute: () => {} };
+    const attrs = NO_ATTRS;
     const labels = Array.from({ length: BONUS_MAX_ROWS }, () => new CountingSink());
     const [name, multiplier, total, value] = [0, 1, 2, 3].map(() => new CountingSink());
     if (!name || !multiplier || !total || !value) throw new Error("no sinks");
@@ -803,16 +817,17 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
   const DRAIN_ID = 600;
 
   it("a catch starts it, nine hits leave it running, and the tenth pays and promotes in its step", () => {
-    const { g, rank, mission, hitNextBumper } = catchFirstBall();
+    const { g, rank, mission, count, hitNextBumper } = catchFirstBall();
     expect(g.session.getScore()).toBe(SAUCER_POINTS);
     expect(g.missions.getMission()).toBe(0);
-    expect(mission.textContent).toBe("STOKE THE COILS 0/10");
+    expect(mission.textContent).toBe("STOKE THE COILS");
+    expect(count.textContent).toBe("0/10");
     expect(rank.textContent).toBe("RANK STOWAWAY");
 
     for (let n = 1; n <= 9; n++) {
       hitNextBumper();
       expect(g.session.getScore()).toBe(SAUCER_POINTS + n * BUMPER_POINTS);
-      expect(mission.textContent).toBe(`STOKE THE COILS ${n}/10`);
+      expect(count.textContent).toBe(`${n}/10`);
     }
     expect(g.missions.getMission()).toBe(0);
     expect(rank.textContent).toBe("RANK STOWAWAY");
@@ -824,8 +839,10 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
     expect(mission.textContent).toBe("SHOOT THE SAUCER");
     expect(rank.textContent).toBe("RANK WICKHAND");
 
-    // On change only. Mission: "", SHOOT THE SAUCER, 0 to 9, SHOOT THE SAUCER.
-    expect(mission.writes).toBe(13);
+    // On change only. Mission: "", SHOOT THE SAUCER, STOKE THE COILS, SHOOT THE SAUCER.
+    // Count: "", 0 to 9, "".
+    expect(mission.writes).toBe(4);
+    expect(count.writes).toBe(12);
     expect(rank.writes).toBe(3);
   });
 
@@ -900,6 +917,279 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
     expect(g.missions.getMission()).toBe(-1);
     expect(g.missions.getRank()).toBe(0);
     expect([rank.textContent, mission.textContent]).toEqual(["", ""]);
+  });
+});
+
+/**
+ * Rank line and mission line in every state of a game that is really played (10-05, MISS-03,
+ * RANK-02): the clock comes from the session, which knows where the ball is. Between the shots
+ * the test holds the ball still in the field, where it stays "in play" for the rules.
+ */
+describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK-02, 10 D-17, D-19)", () => {
+  const CUP = RESERVED_SPACE.saucer.center;
+  /** On the way into the cup from above. */
+  const TO_CUP = [
+    { x: CUP.x, y: 3.5 },
+    { x: CUP.x, y: CUP.y - SAUCER_RADIUS_M - 0.01 },
+  ];
+  /** The capture radius, the eject and the way out of it. */
+  const CLEAR_OF_CUP = 40;
+  const CLOCK = 4800;
+  const GRACE = 240;
+
+  function walk(options: GameSessionOptions, compose: ComposeOptions = {}) {
+    const world = new TableWithHits();
+    const g = makeGame(options, undefined, compose, world);
+    const other = new CountingSink();
+    const [rank, ball, bestRank, mission, best, count, time] = Array.from(
+      { length: 7 },
+      () => new CountingSink(),
+    );
+    if (!rank || !ball || !bestRank || !mission || !best || !count || !time) throw new Error();
+    let low = false;
+    const timeAttr = {
+      setAttribute: (name: string, value: string) => {
+        if (name === "data-low" && value === "true") low = true;
+      },
+      removeAttribute: () => void (low = false),
+    };
+    const lines = { missions: g.missions, rank, bestRank, mission, count, time, timeAttr };
+    const hud = new HudView(other, ball, other, best, null, null, null, lines);
+    g.onFrame = () => hud.update(g.session);
+    const step = (n = 1): void => runSteps(g, FRAME_120_HZ, n);
+    const until = (done: () => boolean, cap: number, what: string): void => {
+      for (let i = 0; !done(); i++) {
+        if (i >= cap) throw new Error(`${what}: not within ${cap} steps`);
+        step();
+      }
+    };
+    /** Rank line and mission line, each as its left and its right part. */
+    const shown = (): string[] =>
+      [
+        [rank.textContent, `${ball.textContent}${bestRank.textContent}`],
+        [`${mission.textContent}${best.textContent}`, `${count.textContent} ${time.textContent}`],
+      ].map((line) => line.join(" | ").trim());
+    const park = (): void => {
+      const { id, x, y } = g.ball();
+      world.holdBall(id, x, y);
+    };
+    /** Take the ball to the cup, up to the step of the catch. */
+    const catchBall = (): void => {
+      const id = g.session.activeBallId;
+      for (const place of TO_CUP) {
+        world.holdBall(id, place.x, place.y);
+        step();
+      }
+      world.releaseBall(id, 0, 2);
+      step();
+      expect(g.session.isBallHeld()).toBe(true);
+    };
+    /** Until the cup has sent the ball off. */
+    const eject = (): void => until(() => !g.session.isBallHeld(), 300, "eject");
+    const drain = (): void => {
+      world.hits.push(contact("drain", 600, undefined, g.session.activeBallId));
+      step();
+    };
+    return {
+      g,
+      world,
+      time,
+      isLow: () => low,
+      step,
+      until,
+      shown,
+      park,
+      catchBall,
+      eject,
+      drain,
+    };
+  }
+
+  it("UI acceptance 6: from the prompt over a mission, a tilt and a tally to game over", () => {
+    const stored = (value: string) => ({ getItem: () => value, setItem: () => {} });
+    const { g, world, step, until, shown, park, catchBall, eject, drain } = walk(
+      { ...NO_SAVE, highScore: new HighScore(stored("48250")) },
+      { bestRank: new BestRank(stored("4")) },
+    );
+    step();
+    expect(shown()).toEqual(["| BEST SKYKEEPER", "HIGH SCORE 48,250 |"]);
+    pressEnter(g);
+    until(() => g.session.isBallOnPlunger(), 120, "ball on the plunger");
+    expect(shown()).toEqual(["RANK STOWAWAY | BALL 1 / 3", "SHOOT THE SAUCER |"]);
+
+    // Ball 1: Stoke the Coils, up to the promotion, then the ball is lost.
+    catchBall();
+    expect(shown()).toEqual(["RANK STOWAWAY | BALL 1 / 3", "STOKE THE COILS | 0/10 40s"]);
+    eject();
+    step(CLEAR_OF_CUP);
+    park();
+    const bumper = (n: number): void => {
+      world.hits.push(contact("bumper", [200, 201, 202][n % 3] ?? -1));
+      step(10);
+    };
+    for (let n = 0; n < 9; n++) bumper(n);
+    expect(shown()[1]).toBe("STOKE THE COILS | 9/10 39s");
+    until(() => g.missions.getSecondsLeft() === 5, CLOCK, "last 5 s");
+    expect(shown()[1]).toBe("STOKE THE COILS | 9/10 5s");
+    until(() => g.missions.isInGrace(), CLOCK, "grace");
+    expect(shown()[1]).toBe("STOKE THE COILS | 9/10 0s");
+    bumper(9);
+    expect(shown()).toEqual(["RANK WICKHAND | BALL 1 / 3", "SHOOT THE SAUCER |"]);
+    drain();
+    expect(g.session.getState()).toBe("bonus");
+    expect(shown()).toEqual(["RANK WICKHAND | BALL 1 / 3", "|"]);
+    finishTally(g);
+
+    // Ball 2: the next mission of the queue, ended by a tilt.
+    expect(shown()).toEqual(["RANK WICKHAND | BALL 2 / 3", "SHOOT THE SAUCER |"]);
+    catchBall();
+    expect(shown()[1]).toBe("CRANK THE DYNAMO | 0/20 40s");
+    until(
+      () => {
+        g.gameInput.handleKeyDown(KEY_X);
+        g.gameInput.handleKeyUp(KEY_X);
+        return g.session.getState() === "tilted";
+      },
+      4 * NUDGE_SPACING_STEPS,
+      "tilt",
+    );
+    expect(shown()).toEqual(["RANK WICKHAND | BALL 2 / 3", "|"]);
+    eject();
+    drain();
+    expect(g.session.isBonusForfeit()).toBe(true);
+    expect(shown()).toEqual(["RANK WICKHAND | BALL 2 / 3", "|"]);
+    finishTally(g);
+
+    // Ball 3 without a mission, and the end.
+    step(SETTLE_STEPS);
+    drain();
+    finishTally(g);
+    expect(g.session.getState()).toBe("game-over");
+    // This game paid more than the stored 48,250.
+    const best = g.session.getScore();
+    expect(best).toBeGreaterThan(48_250);
+    expect(shown()).toEqual(["WICKHAND | BEST SKYKEEPER", `HIGH SCORE ${formatScore(best)} |`]);
+
+    // And a second game starts as the first one did.
+    pressEnter(g);
+    expect(shown()).toEqual(["RANK STOWAWAY | BALL 1 / 3", "SHOOT THE SAUCER |"]);
+  });
+
+  it("UI acceptance 7 and 8: 40 to 1 in 120 steps each, 0 in the grace, and still for a ball that does not play", () => {
+    const { g, world, time, isLow, step, until, shown, park, catchBall, drain } = walk({
+      ballSaveSteps: 20_000,
+    });
+    pressEnter(g);
+    until(() => g.session.isBallOnPlunger(), 120, "ball on the plunger");
+    catchBall();
+    /** The time has to stand on `text` for as long as `during()` says, on every step. */
+    const stands = (text: string, during: () => boolean, cap: number, what: string): number => {
+      let steps = 0;
+      until(
+        () => {
+          if (!during()) return true;
+          expect(time.textContent, what).toBe(text);
+          steps++;
+          return false;
+        },
+        cap,
+        what,
+      );
+      return steps;
+    };
+    // Held in the cup.
+    expect(stands("40s", () => g.session.isBallHeld(), 300, "hold")).toBeGreaterThan(170);
+    // The steps in which the time counts from here on: 120 for each second.
+    let left = CLOCK;
+    const play = (steps: number): void => {
+      for (let i = 0; i < steps; i++) {
+        step();
+        left--;
+        expect(time.textContent, `${left} steps left`).toBe(`${Math.ceil(left / 120)}s`);
+        expect(isLow()).toBe(left <= 600);
+      }
+    };
+    play(CLEAR_OF_CUP);
+    park();
+    play(1200 - CLEAR_OF_CUP);
+    expect(time.textContent).toBe("30s");
+    play(60);
+
+    // The ball save brings it back: on the plunger, and in the chute at the launch.
+    drain();
+    expect(g.session.getReserveCount()).toBe(1);
+    left--;
+    const served = g.session.activeBallId;
+    stands("30s", () => !g.session.isBallOnPlunger(), 300, "serve");
+    let waits = 0;
+    expect(stands("30s", () => waits++ < 400, 500, "plunger")).toBe(400);
+    g.plungerInput.handleKeyDown(SPACE);
+    step(30);
+    g.plungerInput.handleKeyUp(SPACE);
+    // A weak launch: it goes up in the chute, falls back and rests, and nothing counts.
+    until(() => g.ball().vy > 1, 300, "weak launch");
+    expect(g.ball().x).toBeGreaterThan(CHUTE_X);
+    stands("30s", () => !g.session.isBallOnPlunger(), 600, "chute at the launch");
+    expect(g.session.activeBallId).toBe(served);
+    expect(g.missions.getStepsLeft()).toBe(left);
+
+    // In play, back into the open chute: the clock runs until the ball rests.
+    world.holdBall(served, 1.45, 3.5);
+    step(2);
+    left = g.missions.getStepsLeft();
+    world.holdBall(served, PLUNGER_REST.x, 4);
+    step();
+    world.releaseBall(served, 0, 0);
+    left--;
+    let falling = 0;
+    while (!inZone(g.ball()) || Math.abs(g.ball().vy) > 0.05) {
+      play(1);
+      if (++falling > 600) throw new Error("the ball did not come to rest");
+    }
+    expect(falling).toBeGreaterThan(30);
+    until(() => g.session.isBallOnPlunger(), 120, "rest");
+    left = g.missions.getStepsLeft();
+    const atRest = time.textContent ?? "";
+    waits = 0;
+    stands(atRest, () => waits++ < 300, 400, "after the fall");
+    expect(g.missions.getStepsLeft()).toBe(left);
+
+    // In play up to the end of the time.
+    world.holdBall(served, 1.45, 3.5);
+    until(() => g.missions.getStepsLeft() < left, 5, "in play");
+    left = g.missions.getStepsLeft();
+    play(left - 1);
+    expect([left, time.textContent, isLow()]).toEqual([1, "1s", true]);
+    step();
+    waits = 0;
+    until(
+      () => {
+        if (!g.missions.isInGrace()) return true;
+        expect([time.textContent, isLow()]).toEqual(["0s", true]);
+        waits++;
+        return false;
+      },
+      GRACE + 1,
+      "grace",
+    );
+    expect(waits).toBe(GRACE);
+    expect(shown()[1]).toBe("SHOOT THE SAUCER |");
+    expect(isLow()).toBe(false);
+  });
+
+  it("with the mission rules off, both lines show ball and high score and nothing else", () => {
+    const stored = { getItem: () => "4", setItem: () => {} };
+    const { g, step, shown, catchBall } = walk(NO_SAVE, {
+      missionRules: false,
+      bestRank: new BestRank(stored),
+    });
+    step();
+    expect(shown()).toEqual(["|", "|"]);
+    pressEnter(g);
+    expect(shown()).toEqual(["| BALL 1 / 3", "|"]);
+    step(SETTLE_STEPS);
+    catchBall();
+    expect(shown()).toEqual(["| BALL 1 / 3", "|"]);
   });
 });
 

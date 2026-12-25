@@ -4,10 +4,16 @@ import { BONUS_MAX_ROWS, bonusDurationSteps, BonusCounters, BonusTally } from ".
 import type { GameState } from "../game/game-session";
 import { MISSIONS, NO_MISSION } from "../game/missions";
 import { MAX_RANK } from "../game/ranks";
-import { BANK_CLEAR_POINTS, ORBIT_POINTS, SWEEP_TWO_POINTS } from "../game/tuning";
+import {
+  BANK_CLEAR_POINTS,
+  MISSION_LAST_SECONDS,
+  ORBIT_POINTS,
+  SWEEP_TWO_POINTS,
+} from "../game/tuning";
 import { FIXED_DT } from "../physics/constants";
 import {
   ballText,
+  bestRankText,
   bestText,
   BonusView,
   COUNT_UP_SNAP,
@@ -18,7 +24,9 @@ import {
   HINT_READY_ATTR,
   HudView,
   MISSION_NAMES,
+  missionCountText,
   missionText,
+  missionTimeText,
   MuteView,
   muteAnnouncement,
   muteText,
@@ -145,6 +153,30 @@ class FakeTargets implements HudTargets {
   }
   getLastSweepValue(): number {
     return this.sweepValue;
+  }
+}
+
+/** Settable missions: a game as Stowaway without a mission. */
+class FakeMissions implements HudMissions {
+  mission = NO_MISSION;
+  progress = 0;
+  seconds = 0;
+  rank = 1;
+  bestRank = 0;
+  getMission(): number {
+    return this.mission;
+  }
+  getProgress(): number {
+    return this.progress;
+  }
+  getSecondsLeft(): number {
+    return this.seconds;
+  }
+  getRank(): number {
+    return this.rank;
+  }
+  getBestRank(): number {
+    return this.bestRank;
   }
 }
 
@@ -1752,24 +1784,141 @@ describe("HudView bar hint ready flag (06.4.1.1 D-01, D-03)", () => {
   });
 });
 
-describe("rank line and mission line (10 D-17, D-19, MISS-01, RANK-02)", () => {
-  /** Settable missions: a game as Stowaway without a mission. */
-  class FakeMissions implements HudMissions {
-    mission = NO_MISSION;
-    progress = 0;
-    rank = 1;
-    getMission(): number {
-      return this.mission;
-    }
-    getProgress(): number {
-      return this.progress;
-    }
-    getRank(): number {
-      return this.rank;
-    }
+describe("rank line and mission line (10 D-17, D-19, MISS-03, MISS-06, RANK-02)", () => {
+  const IN_GAME = ["playing", "tilted", "bonus"] as const;
+
+  /** A view over all cells, and what stands in the two lines after an update. */
+  function makeLines() {
+    const src = new FakeSource();
+    const missions = new FakeMissions();
+    const other = new CountingSink();
+    const ball = new CountingSink();
+    const best = new CountingSink();
+    const rank = new CountingSink();
+    const bestRank = new CountingSink();
+    const mission = new CountingSink();
+    const count = new CountingSink();
+    const time = new CountingSink();
+    const timeAttr = new FakeAttrSink();
+    const lines = { missions, rank, bestRank, mission, count, time, timeAttr };
+    const view = new HudView(other, ball, other, best, null, null, null, lines);
+    const cells = [rank, ball, bestRank, mission, best, count, time];
+    /** Ball or best rank, and mission or high score: each two share a cell, and one is empty. */
+    const shared = (a: CountingSink, b: CountingSink): string => {
+      const [x, y] = [a.textContent ?? "?", b.textContent ?? "?"];
+      expect(x === "" || y === "", `"${x}" and "${y}" in one cell`).toBe(true);
+      return x + y;
+    };
+    const shown = (): (string | null)[] => {
+      view.update(src);
+      return [
+        rank.textContent,
+        shared(ball, bestRank),
+        shared(mission, best),
+        count.textContent,
+        time.textContent,
+      ];
+    };
+    const writes = (): number => cells.reduce((n, c) => n + c.writes, timeAttr.calls);
+    const low = (): string | undefined => timeAttr.attrs.get("data-low");
+    return { src, missions, view, shown, writes, low, rank, bestRank, mission, count, time };
   }
 
-  const IN_GAME = ["playing", "tilted", "bonus"] as const;
+  const RUNNING = { mission: 2, progress: 1, seconds: 31 };
+  const PLAY = { state: "playing", ball: 1, played: true, best: 48_250 } as const;
+  const OVER = { state: "game-over", played: true, best: 48_250 } as const;
+
+  /** The rows of the UI contract, "What each state shows": state, session, missions, cells. */
+  const STATES: readonly [string, Partial<FakeSource>, Partial<FakeMissions>, string[]][] = [
+    [
+      "before the first game",
+      { state: "game-over", best: 48_250 },
+      { rank: 0, bestRank: 4 },
+      ["", "BEST SKYKEEPER", "HIGH SCORE 48,250", "", ""],
+    ],
+    [
+      "on the plunger",
+      { ...PLAY, onPlunger: true },
+      { bestRank: 4 },
+      ["RANK STOWAWAY", "BALL 1 / 3", "SHOOT THE SAUCER", "", ""],
+    ],
+    [
+      "play, no mission",
+      { ...PLAY },
+      { bestRank: 4 },
+      ["RANK STOWAWAY", "BALL 1 / 3", "SHOOT THE SAUCER", "", ""],
+    ],
+    [
+      "a mission starts",
+      { ...PLAY },
+      { mission: 2, seconds: 40 },
+      ["RANK STOWAWAY", "BALL 1 / 3", "CLEAR THE SHUTTERS", "0/2", "40s"],
+    ],
+    [
+      "a mission runs",
+      { ...PLAY },
+      RUNNING,
+      ["RANK STOWAWAY", "BALL 1 / 3", "CLEAR THE SHUTTERS", "1/2", "31s"],
+    ],
+    [
+      "the last 5 s",
+      { ...PLAY },
+      { ...RUNNING, seconds: 5 },
+      ["RANK STOWAWAY", "BALL 1 / 3", "CLEAR THE SHUTTERS", "1/2", "5s"],
+    ],
+    [
+      "the grace",
+      { ...PLAY },
+      { ...RUNNING, seconds: 0 },
+      ["RANK STOWAWAY", "BALL 1 / 3", "CLEAR THE SHUTTERS", "1/2", "0s"],
+    ],
+    [
+      "a mission with the ball on the plunger",
+      { ...PLAY, onPlunger: true },
+      RUNNING,
+      ["RANK STOWAWAY", "BALL 1 / 3", "CLEAR THE SHUTTERS", "1/2", "31s"],
+    ],
+    [
+      "tilt",
+      { ...PLAY, state: "tilted" },
+      { bestRank: 4 },
+      ["RANK STOWAWAY", "BALL 1 / 3", "", "", ""],
+    ],
+    [
+      "tally",
+      { ...PLAY, state: "bonus" },
+      { rank: 2, bestRank: 4 },
+      ["RANK WICKHAND", "BALL 1 / 3", "", "", ""],
+    ],
+    [
+      "game over",
+      { ...OVER },
+      { rank: 2, bestRank: 4 },
+      ["WICKHAND", "BEST SKYKEEPER", "HIGH SCORE 48,250", "", ""],
+    ],
+  ];
+
+  it.each(STATES)("UI acceptance 6: %s", (_, session, rules, cells) => {
+    const { src, missions, shown } = makeLines();
+    Object.assign(src, session);
+    Object.assign(missions, rules);
+    expect(shown()).toEqual(cells);
+  });
+
+  it("UI acceptance 6: from each state to each other one, no text of the first is left over", () => {
+    expect(STATES).toHaveLength(11);
+    for (const [from, session, rules] of STATES) {
+      for (const [to, nextSession, nextRules, cells] of STATES) {
+        const { src, missions, shown } = makeLines();
+        Object.assign(src, session);
+        Object.assign(missions, rules);
+        shown();
+        Object.assign(src, new FakeSource(), nextSession);
+        Object.assign(missions, new FakeMissions(), nextRules);
+        expect(shown(), `${from}, then ${to}`).toEqual(cells);
+      }
+    }
+  });
 
   it("names the five ranks, after RANK in a game and alone after it", () => {
     const names = ["STOWAWAY", "WICKHAND", "LAMPWRIGHT", "SKYKEEPER", "DAWNWARDEN"];
@@ -1781,63 +1930,146 @@ describe("rank line and mission line (10 D-17, D-19, MISS-01, RANK-02)", () => {
     });
   });
 
-  it.each([0, -1, MAX_RANK + 1, 1.5, Number.NaN])("rank %d has no text", (rank) => {
-    for (const state of [...IN_GAME, "game-over"] as const) expect(rankText(state, rank)).toBe("");
+  it("names the best rank outside a game only, and only one above Stowaway", () => {
+    expect([1, 2, 3, 4, 5].map((best) => bestRankText("game-over", best))).toEqual([
+      "",
+      "BEST WICKHAND",
+      "BEST LAMPWRIGHT",
+      "BEST SKYKEEPER",
+      "BEST DAWNWARDEN",
+    ]);
+    for (const state of IN_GAME) expect(bestRankText(state, 4)).toBe("");
   });
 
-  it("names the four missions in the order of the rules, with progress and goal", () => {
-    expect(MISSION_NAMES).toHaveLength(MISSIONS.length);
-    expect(MISSIONS.map((_, m) => missionText("playing", 1, m, 1))).toEqual([
-      "STOKE THE COILS 1/10",
-      "CRANK THE DYNAMO 1/20",
-      "CLEAR THE SHUTTERS 1/2",
-      "TRACE THE CABLE 1/3",
+  it("shows both ranks after a game, also when they are equal", () => {
+    const { src, missions, shown } = makeLines();
+    Object.assign(src, OVER);
+    Object.assign(missions, { rank: 3, bestRank: 3 });
+    expect(shown().slice(0, 2)).toEqual(["LAMPWRIGHT", "BEST LAMPWRIGHT"]);
+  });
+
+  it("with nothing stored, every cell is empty before the first game", () => {
+    const { missions, shown } = makeLines();
+    missions.rank = 0;
+    expect(shown()).toEqual(["", "", "", "", ""]);
+  });
+
+  it.each([0, -1, MAX_RANK + 1, 1.5, Number.NaN])("rank %d has no text (T-10-13)", (rank) => {
+    for (const state of [...IN_GAME, "game-over"] as const) {
+      expect(rankText(state, rank)).toBe("");
+      expect(bestRankText(state, rank)).toBe("");
+    }
+  });
+
+  it("names the four missions in the order of the rules, with progress, goal and time", () => {
+    expect(MISSION_NAMES).toEqual([
+      "STOKE THE COILS",
+      "CRANK THE DYNAMO",
+      "CLEAR THE SHUTTERS",
+      "TRACE THE CABLE",
     ]);
+    expect(MISSIONS.map((_, m) => missionText("playing", 1, m))).toEqual(MISSION_NAMES);
+    expect(MISSIONS.map((_, m) => missionCountText(m, 1))).toEqual(["1/10", "1/20", "1/2", "1/3"]);
+    expect([40, 9, 0].map((s) => missionTimeText(0, s))).toEqual(["40s", "9s", "0s"]);
   });
 
   it("reads SHOOT THE SAUCER while playing without a mission, and nothing outside play", () => {
-    expect(missionText("playing", 1, NO_MISSION, 0)).toBe("SHOOT THE SAUCER");
+    expect(missionText("playing", 1, NO_MISSION)).toBe("SHOOT THE SAUCER");
     for (const state of ["tilted", "bonus", "game-over"] as const) {
-      expect(missionText(state, 1, NO_MISSION, 0)).toBe("");
-      expect(missionText(state, 1, 0, 3)).toBe("");
+      expect(missionText(state, 1, NO_MISSION)).toBe("");
+      expect(missionText(state, 1, 0)).toBe("");
     }
     // Rank 0: the mission rules are off, so the saucer starts nothing.
-    expect(missionText("playing", 0, NO_MISSION, 0)).toBe("");
+    expect(missionText("playing", 0, NO_MISSION)).toBe("");
     // A number that is no mission never becomes an "undefined" on the page.
-    expect(missionText("playing", 1, MISSIONS.length, 0)).toBe("SHOOT THE SAUCER");
-  });
-
-  it("is never longer than the 23 characters that the side panel reserves", () => {
-    for (const [m, { goal }] of MISSIONS.entries()) {
-      expect([...missionText("playing", 1, m, goal)].length).toBeLessThanOrEqual(23);
+    for (const none of [NO_MISSION, MISSIONS.length]) {
+      expect(missionText("playing", 1, none)).toBe("SHOOT THE SAUCER");
+      expect(missionCountText(none, 3)).toBe("");
+      expect(missionTimeText(none, 3)).toBe("");
     }
   });
 
-  it("writes each line only when its own numbers or the state change", () => {
-    const sink = new CountingSink();
-    const rank = new CountingSink();
-    const mission = new CountingSink();
-    const missions = new FakeMissions();
-    const src = new FakeSource();
-    src.state = "playing";
-    const view = new HudView(sink, sink, sink, null, null, null, null, { missions, rank, mission });
-    /** Update five times and return what stands there, with the writes so far. */
-    const shown = () => {
+  it("UI acceptance 8: data-low is set exactly from 5 s down to the end of the mission", () => {
+    const rig = makeLines();
+    Object.assign(rig.src, PLAY);
+    expect(MISSION_LAST_SECONDS).toBe(5);
+    rig.shown();
+    // Without a mission the seconds are 0 too, and nothing is low.
+    expect([rig.missions.seconds, rig.low()]).toEqual([0, undefined]);
+    for (let seconds = 40; seconds >= 0; seconds--) {
+      Object.assign(rig.missions, { mission: 0, seconds });
+      expect(rig.shown()[4]).toBe(`${seconds}s`);
+      expect(rig.low(), `${seconds} s`).toBe(seconds <= 5 ? "true" : undefined);
+    }
+    // A catch in the grace starts the next mission at 40 s.
+    Object.assign(rig.missions, { mission: 1, seconds: 40 });
+    rig.shown();
+    expect(rig.low()).toBeUndefined();
+    for (const end of [{ mission: NO_MISSION, seconds: 0 }, { mission: 1 }]) {
+      Object.assign(rig.missions, { mission: 1, seconds: 3 });
+      rig.src.state = "playing";
+      rig.shown();
+      expect(rig.low()).toBe("true");
+      // Once by the rules, once by a state in which the line is empty.
+      Object.assign(rig.missions, end);
+      if (end.mission === 1) rig.src.state = "tilted";
+      rig.shown();
+      expect(rig.low()).toBeUndefined();
+    }
+  });
+
+  it("writes each cell only when its own numbers change", () => {
+    const { src, missions, view, shown, rank, bestRank, mission, count, time } = makeLines();
+    Object.assign(src, PLAY);
+    const cells = { rank, bestRank, mission, count, time };
+    /** Which of the five cells were written since the last call. */
+    let before = { rank: 0, bestRank: 0, mission: 0, count: 0, time: 0 };
+    const written = (): string[] => {
       for (let i = 0; i < 5; i++) {
         src.step++;
         view.update(src);
       }
-      return [rank.textContent, rank.writes, mission.textContent, mission.writes];
+      const now = {
+        rank: rank.writes,
+        bestRank: bestRank.writes,
+        mission: mission.writes,
+        count: count.writes,
+        time: time.writes,
+      };
+      const names = (Object.keys(cells) as (keyof typeof now)[]).filter((k) => {
+        expect(now[k] - before[k], k).toBeLessThanOrEqual(1);
+        return now[k] !== before[k];
+      });
+      before = now;
+      return names;
     };
-    expect(shown()).toEqual(["RANK STOWAWAY", 1, "SHOOT THE SAUCER", 1]);
-    missions.mission = 2;
-    expect(shown()).toEqual(["RANK STOWAWAY", 1, "CLEAR THE SHUTTERS 0/2", 2]);
+    expect(written()).toEqual(["rank", "bestRank", "mission", "count", "time"]);
+    expect(written()).toEqual([]);
+    missions.bestRank = 3; // it has no text during a game
+    expect(written()).toEqual([]);
+    Object.assign(missions, { mission: 2, seconds: 40 });
+    expect(written()).toEqual(["mission", "count", "time"]);
     missions.progress = 1;
-    expect(shown()).toEqual(["RANK STOWAWAY", 1, "CLEAR THE SHUTTERS 1/2", 3]);
+    expect(written()).toEqual(["count"]);
+    missions.seconds = 39;
+    expect(written()).toEqual(["time"]);
     missions.rank = 2;
-    expect(shown().slice(0, 2)).toEqual(["RANK WICKHAND", 2]);
-    src.state = "game-over";
-    expect(shown().slice(0, 3)).toEqual(["WICKHAND", 3, ""]);
+    expect(written()).toEqual(["rank"]);
+    expect(shown()).toEqual(["RANK WICKHAND", "BALL 1 / 3", "CLEAR THE SHUTTERS", "1/2", "39s"]);
+  });
+
+  it.each(STATES)("writes nothing in 100 further updates: %s (T-10-15)", (_, session, rules) => {
+    const { src, missions, view, writes } = makeLines();
+    Object.assign(src, session);
+    Object.assign(missions, rules);
+    view.update(src);
+    const first = writes();
+    expect(first).toBe(8);
+    for (let i = 0; i < 100; i++) {
+      src.step++;
+      view.update(src);
+    }
+    expect(writes()).toBe(first);
   });
 
   it("changes nothing on a page without the two lines", () => {

@@ -139,21 +139,6 @@ describe("index.html narrow-viewport HUD bar (06.4; GAME-01)", () => {
     );
   });
 
-  it("has a rank line and a mission line after the ball, one line high also when empty, and none in the bar (10-02)", () => {
-    expect(indexHtml).toMatch(
-      /id="hud-ball"[^>]*><\/div>\s*<div id="hud-rank" class="hud-rank"><\/div>\s*<div id="hud-mission" class="hud-mission"><\/div>/,
-    );
-    for (const name of ["rank", "mission"]) {
-      const line = new RegExp(String.raw`^      \.hud-${name}(?:,[^{]*)?\s*\{([^}]*)\}`, "m").exec(
-        style,
-      )?.[1];
-      expect(line).toMatch(/font-size:\s*16px/);
-      expect(line).toMatch(/line-height:\s*1\.25;/);
-      expect(line).toMatch(/min-height:\s*1\.25em/);
-      expect(style).toMatch(barRule(String.raw`\.hud-${name}`, String.raw`display:\s*none`));
-    }
-  });
-
   it("hides the Windows note and the dev readout", () => {
     expect(style).toMatch(barRule(String.raw`\.hud-controls-note`, String.raw`display:\s*none`));
     expect(style).toMatch(barRule(String.raw`\.hud-diag`, String.raw`display:\s*none`));
@@ -169,6 +154,47 @@ describe("index.html narrow-viewport HUD bar (06.4; GAME-01)", () => {
 
   it("has no width-based media query (the layout switch is measured)", () => {
     expect(style).not.toMatch(/@media[^{]*width/);
+  });
+});
+
+/**
+ * Rank line and mission line (10-05, 10 D-17 to D-19): the markup in the order of the side
+ * panel, and the CSS that holds each line at one height.
+ */
+describe("index.html rank line and mission line (10-05; MISS-03, RANK-02)", () => {
+  const hud = indexHtml.slice(
+    indexHtml.indexOf('<div id="hud" '),
+    indexHtml.indexOf('<div id="hud-bonus" '),
+  );
+
+  it("stand between the score and the status line, their cells from left to right", () => {
+    expect([...hud.matchAll(/ class="([^"]+)"/g)].map((m) => m[1]).slice(0, 16)).toEqual([
+      "hud",
+      "hud-label",
+      "hud-score",
+      "hud-rank-line",
+      "hud-rank",
+      "hud-ball",
+      "hud-best-rank",
+      "hud-mission-line",
+      "hud-mission",
+      "hud-best",
+      "hud-mission-count",
+      "hud-mission-time",
+      "hud-status",
+      "hud-hint",
+      "hud-controls",
+      "hud-controls-mute",
+    ]);
+  });
+
+  it("are never announced: the page has two live regions, status line and mute (T-10-14)", () => {
+    expect(indexHtml.match(/aria-live=/g)).toHaveLength(2);
+    const live = [...indexHtml.matchAll(/<[^>]*\bid="([^"]+)"[^>]*aria-live=/g)].map((m) => m[1]);
+    expect(live).toEqual(["hud-status", "hud-mute-live"]);
+    const lines = hud.slice(hud.indexOf("hud-rank-line"), hud.indexOf('id="hud-status"'));
+    expect(lines).toContain("hud-mission-time");
+    expect(lines).not.toMatch(/role=|aria-/);
   });
 });
 

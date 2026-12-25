@@ -72,7 +72,8 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * TableRenderer over a recording context, and HudView (score, ball, status,
  * best, best attribute, hint attribute) and BonusView over counting text and
  * attribute sinks.
- * HudView also reads the targets, for the text of an orbit (09-10).
+ * HudView also reads the targets, for the text of an orbit (09-10), and the missions, for the
+ * rank line and the mission line (10-05).
  * `onPostStep` runs main.ts's order (the game's `afterStep`, observer.observe,
  * lamps.update, movingParts.update, effects.tick, flash.tick).
  * Every frame then tallies the queued cue kinds, flushes them to audio,
@@ -204,6 +205,8 @@ interface PresentationTally {
   /** HUD text writes, and best-line attribute writes. */
   readonly hudWrites: number;
   readonly bestAttrWrites: number;
+  /** Writes to the rank and to the mission line, the hidden first ones included. */
+  readonly lineWrites: number;
   /** Bonus overlay attribute and text writes. */
   readonly bonusWrites: number;
   /** The bar hint's attribute writes in order, through main.ts's #hud-hint sink (06.4.1.1 WR-02). */
@@ -314,6 +317,7 @@ function play(
     session,
     reactive,
     targets,
+    missions,
     leftFlipperId,
     rightFlipperId,
     beforeStep,
@@ -361,8 +365,20 @@ function play(
   const hudStatus = new CountingSink();
   const hudBest = new CountingElement();
   const hudHint = new RecordingAttrSink();
+  const hudTime = new CountingElement();
+  const hudCells = {
+    rank: new CountingSink(),
+    bestRank: new CountingSink(),
+    mission: new CountingSink(),
+    count: new CountingSink(),
+    time: hudTime,
+  };
   const hudView = presented
-    ? new HudView(hudScore, hudBall, hudStatus, hudBest, hudBest, hudHint, targets)
+    ? new HudView(hudScore, hudBall, hudStatus, hudBest, hudBest, hudHint, targets, {
+        missions,
+        ...hudCells,
+        timeAttr: hudTime,
+      })
     : null;
   const bonusOverlay = new CountingElement();
   const slots = (): CountingElement[] =>
@@ -680,6 +696,8 @@ function play(
             shakenFrames,
             particleFrames,
             maxLamp,
+            lineWrites:
+              hudTime.attrWrites + Object.values(hudCells).reduce((n, c) => n + c.writes, 0),
             hudWrites: hudScore.writes + hudBall.writes + hudStatus.writes + hudBest.writes,
             bestAttrWrites: hudBest.attrWrites,
             bonusWrites,
@@ -782,6 +800,8 @@ describe("the presentation layer is read-only (RND-02, T-05-18, D-23)", () => {
     expect(p.shakenFrames).toBeGreaterThan(0);
     expect(p.hudWrites).toBeGreaterThan(0);
     expect(p.bestAttrWrites).toBeGreaterThan(0);
+    // Each of the six sinks once at the first frame, and more when the game starts.
+    expect(p.lineWrites).toBeGreaterThan(6);
     expect(p.bonusWrites).toBeGreaterThan(0);
   });
 
