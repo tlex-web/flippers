@@ -33,7 +33,7 @@ The order follows what depends on what. Every shot, target and mission sits on t
 
 - [x] **Phase 7: Updates & Groundwork** - Vite and Planck updated, and the code made ready for a new ball size, with play unchanged (completed 2026-12-23)
 - [x] **Phase 8: Smaller Ball & Table Refit** - A smaller ball on a table refitted around it, with the feel approved by hand (completed 2026-12-24)
-- [ ] **Phase 9: New Targets** - Drop-target bank, spinner, orbit shots, capture saucer and combo shots
+- [x] **Phase 9: New Targets** - Drop-target bank, spinner, orbit shots, capture saucer and combo shots (completed 2026-12-25)
 - [ ] **Phase 10: Missions & Ranks** - Four missions started at the saucer, five ranks and a rank-driven bonus
 - [ ] **Phase 11: Lock, Multiball & Jackpot** - One lock starts 2-ball multiball with a ball save and a relighting jackpot
 - [ ] **Phase 12: First Light Finale** - A two-ball finale for players who reach the top rank (first to cut)
@@ -212,7 +212,7 @@ Plans:
     - UI-04: the highlight on the lit bar looks like a white streak along half its top edge. New in Phase 8 (older code, new shape).
     - UI-05: the white stars compete with the smaller ball, most of all in small windows. Older than Phase 8 (the stars); the smaller ball made it worse.
 
-**Plans**: 25/25 plans executed in 25 waves
+**Plans**: 25/25 plans complete in 25 waves
 
 They run one after the other: each is checked on the whole tree, so a half-finished file of a second plan would turn the check of the first one red.
 
@@ -366,7 +366,7 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 |-------|----------------|--------|-----------|
 | 7. Updates & Groundwork | 8/8 | Complete    | 2026-12-23 |
 | 8. Smaller Ball & Table Refit | 18/18 | Complete    | 2026-12-24 |
-| 9. New Targets | 25/25 | In Progress | - |
+| 9. New Targets | 25/25 | Complete    | 2026-12-25 |
 | 10. Missions & Ranks | 0/TBD | Not started | - |
 | 11. Lock, Multiball & Jackpot | 0/TBD | Not started | - |
 | 12. First Light Finale | 0/TBD | Not started | - |

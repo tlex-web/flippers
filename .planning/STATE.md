@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Rescale & Progression
-current_phase: 09
-current_phase_name: New Targets
-status: verifying
-stopped_at: Completed 09-25-PLAN.md
-last_updated: "2026-12-24T23:31:25.656Z"
-last_activity: 2026-12-24
-last_activity_desc: Phase 09 execution started
-state_head: e243ea92af454846247ee98443304e53e8715c8f
+current_phase: 10
+current_phase_name: Missions & Ranks
+status: planning
+stopped_at: Phase 9 complete, ready to plan Phase 10
+last_updated: "2026-12-25T00:41:30.856Z"
+last_activity: 2026-12-25
+last_activity_desc: Phase 9 complete, transitioned to Phase 10
+state_head: 6c1b4ff46480d331ff88d4eda317ac98a0433335
 progress:
   total_phases: 6
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 51
   completed_plans: 51
-  percent: 33
+  percent: 50
 ---
 
 # Project State
@@ -25,22 +25,22 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-23)
 
 **Core value:** The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpers — feels satisfying, weighty, and true to real pinball.
-**Current focus:** Phase 09 — New Targets
+**Current focus:** Phase 10 — Missions & Ranks
 
 ## Current Position
 
-Phase: 09 (New Targets) — EXECUTING
-Plan: 25 of 25
-Status: Phase complete — ready for verification
-Last activity: 2026-12-24 — Phase 09 execution started
+Phase: 10 — Missions & Ranks
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-25 — Phase 9 complete, transitioned to Phase 10
 
-Progress: [███░░░░░░░] 33%
+Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 111
+- Total plans completed: 136
 - Average duration: — min
 - Total execution time: 0.0 hours
 
@@ -62,6 +62,7 @@ Progress: [███░░░░░░░] 33%
 | 06.4.1.1 | 7 | - | - |
 | 7 | 8 | - | - |
 | 8 | 18 | - | - |
+| 9 | 25 | - | - |
 
 **Recent Trend:**
 
@@ -371,6 +372,7 @@ Resolved v1.0 items were cleared at milestone close. Open items carried into the
 - [Phase 06.4.1]: 06.4.1-REVIEW-DISPOSITION.md has 4 rows deferred under 06.4.1.1 D-09. There are also favicon-gate residuals (a `rel=manifest` data: JSON case; jsdom vs browser XML parity), and `06.4.1-02-SUMMARY.md` frontmatter is not parseable YAML.
 - [Phase 06.4.1.1]: 06.4.1.1-REVIEW-DISPOSITION.md has 6 open info rows (IN-01..IN-06). The UI review asks to measure the bar hint at 320 and 345 px, where it may clip to "…← →…".
 - [Tooling]: TypeScript is pinned to 5.9.3, not 7.0.2. (The `npm audit` advisories were cleared in 07-02.)
+- [Phase 10, 11]: Before planning, read 09-REVIEW-LEDGER.md, section 'Handed on to later phases'. It holds items that ROADMAP.md does not have: UI-08 and UI-09 (two look findings the user moved to Phase 10), a frozen element list for the set v1.1-targets before the first new element, the frame cost at pixel ratio 2, and the places that assume one ball.
 
 ### Quick Tasks Completed
 
@@ -402,7 +404,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-24T23:31:24.354Z
-Stopped at: Completed 09-25-PLAN.md
+Stopped at: Phase 9 complete, ready to plan Phase 10
 Resume file: None
 
 ## Operator Next Steps

@@ -60,16 +60,16 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
 - ✓ The bar hint shows only while the ball has settled on the plunger, and no HUD text is below 12 px. — v1.0 (Phase 6.4.1.1)
 - ✓ Current packages: Vite 8.4.5 and Planck.js 1.5.1, no `npm audit` advisories, and play bit-identical to v1.0 at 60, 120 and 144 Hz, proven by nine recordings. — v1.1 (Phase 7)
 - ✓ The code no longer assumes a 0.2 m ball: `VITE_BALL_RADIUS_M` starts a playable game at 0.12, 0.10 or 0.09 m, and a build without it still uses 0.2 m. — v1.1 (Phase 7)
+- ✓ A 0.10 m ball on a refitted lower table: 83 of 152 flips from the root of the bat clear their own slingshot (v1.0: 10 of 142 by the same count), feel approved by hand at 60 and 144 Hz. — v1.1 (Phase 8)
+- ✓ New targets: a bank of three drop targets, a spinner in the right orbit, orbit shots on both sides and a saucer that holds the ball, warns and sends it to the left bat. Combos: an inlane lights the spinner, and two or three targets with one shot pay a sweep. Approved by hand at 60 and 144 Hz, and pinned by a second set of seven recordings. — v1.1 (Phase 9)
 
 ### Active
 
 <!-- v1.1 scope. Atomic, testable versions live in REQUIREMENTS.md. -->
 
-- [ ] A smaller ball with refitted slings, so flips from the root of the bat clear the slingshot far more often (v1.0: 10 of 139), with flipper feel re-approved by hand (todo `2026-11-24-rescale-bat-to-ball-for-root-shots`)
-- [ ] A drop-target bank, a capture saucer and an orbit spinner on the refitted table
 - [ ] An original mission engine and rank ladder, with lit-shot guidance
 - [ ] Ball lock, 2-ball multiball and a jackpot
-- [ ] Combo shots, a rank-driven bonus multiplier and a finale
+- [ ] A rank-driven bonus multiplier and a finale
 
 Carried from v1.0, taken only where v1.1 work touches the same code:
 
@@ -141,8 +141,8 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 | The bar hint shows only while `GameSession.isBallOnPlunger()` is true and no status shows; HudView writes a constant `data-ready` attribute on change and CSS keys `visibility` on it (D-01..D-05) | Fixes the stale "Hold Space to launch" during play with a read-only getter the sim never reads, so the change stays add-only in game-session.ts and the replays stay bit-identical | ✓ Good (Phase 6.4.1.1) |
 | `isBallOnPlunger()` reports ready only after 12 consecutive resting fixed steps (`PLUNGER_HINT_SETTLE_STEPS`, 100 ms), counted in `tick()` and reset on re-serve (D-10) | A single-step rest test was true for 2–3 steps at every bounce apex, so the hint blinked on each fall-back (CR-01); an apex rests at most ~2.6 steps, well under the window | ✓ Good (Phase 6.4.1.1) |
 | v1.1 rescales before it adds progression | The rescale moves the hinges, funnels and slings, so mission shots or a lock built first would have to be redone | — Pending (decided 2026-12-22) |
-| Rescale by shrinking the ball, not lengthening the bats | It frees playfield room for the new targets; longer bats would push the hinges outward and squeeze the inlanes on a 2.9 m playfield. The final size is picked by playing builds | — Pending (decided 2026-12-22) |
-| The slings are refitted together with the smaller ball | Measured in v1.1 research: at 0.09 to 0.125 m, 17 to 32% of root flips clear the current slings (7% today), against 63 to 78% with no slings. The ball size alone does not fix root shots | — Pending (2026-12-22) |
+| Rescale by shrinking the ball, not lengthening the bats | It frees playfield room for the new targets; longer bats would push the hinges outward and squeeze the inlanes on a 2.9 m playfield. The final size is picked by playing builds | ✓ Good (Phase 8: 0.10 m, picked by playing 0.12, 0.10 and 0.09) |
+| The slings are refitted together with the smaller ball | Measured in v1.1 research: at 0.09 to 0.125 m, 17 to 32% of root flips clear the current slings (7% today), against 63 to 78% with no slings. The ball size alone does not fix root shots | ✓ Good (Phase 8: 55% of root flips clear, 57% would with no slings) |
 | One lock starts multiball: the saucer holds ball 1 until ball 2 leaves the chute | The saucer also starts missions, so a ball held through normal play would block them | — Pending (decided 2026-12-22) |
 | Relay-station theme: four missions (Stoke the Coils, Crank the Dynamo, Clear the Shutters, Trace the Cable) and five ranks (Stowaway, Wickhand, Lampwright, Skykeeper, Dawnwarden) | Original names; progress reads as lamps coming on. The originality check was a web search only, so recheck before release | — Pending (decided 2026-12-22) |
 | Update Vite to 8.4.5 and Planck to 1.5.1 before other v1.1 work | Vite 8.1.4 has a critical dev-server advisory (production dependencies audit clean). Each bump is its own commit behind the full tests, soaks and replays | ✓ Good (Phase 7) |
@@ -150,6 +150,10 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 | Hits are stored as speeds, and each physics world has its own ball radius; the proof box stays at 0.2 m | A smaller ball then launches, nudges and kicks at the same speed, while the physics proofs keep their calibrated ball | ✓ Good (Phase 7) |
 | `VITE_BALL_RADIUS_M` picks the ball size at build time; a bad value stops the dev server and the build, and the deployed site never sets it | Sizes can be compared by playing builds, with no silent fallback to 0.2 m | ✓ Good (Phase 7; the shipped size is picked in Phase 8) |
 | Every soak gate and probe reports what it checked and fails at zero; `npm run check` also fails when one is silent or a test is skipped | The FLIP-04 gate passed while its ball hit a wall instead of a bat | ✓ Good (Phase 7) |
+| `composeGame()` in `src/harness/compose-game.ts` is the only place where the rules are wired; `main.ts` and every whole-game test use it | The composition had been copied into seven tests and harness files, so a test could pass on a game that did not ship | ✓ Good (Phase 9) |
+| Each approved table has a frozen element list and a closed set of recordings (`V11_TABLE_SPEC` with `v1.1`, `v1.1-targets`). A set is recorded once, after the user has approved its table by playing it, and never written over | New parts change what a recorded ball meets. The older table stays provable while the table that ships grows | ✓ Good (Phase 9) |
+| The saucer stands at (1.45, 4.60) with a capture radius of 0.08 m and ejects to the left bat at 0.85 m/s | The user chose it from measurements and kept it after playing it against y 4.35. None of 121 varied ejects drains without a bat | ✓ Good (Phase 9) |
+| What a phase leaves to later ones stands in its review ledger, one row with an owner per item | Findings without an owner were lost in v1.0 | ✓ Good (Phases 8 and 9: `09-REVIEW-LEDGER.md`, "Handed on to later phases") |
 
 ## Evolution
 
@@ -169,4 +173,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-23 after Phase 7*
+*Last updated: 2026-12-25 after Phase 9*
