@@ -59,7 +59,7 @@ export interface RecordingSet {
 /**
  * Every set the recorder knows (09 D-28).
  *
- * The first two are closed in code, so that no later run can write there by mistake (T-09-38).
+ * All three are closed in code, so that no later run can write there by mistake (T-09-38).
  * A new set is added open, recorded once after the user has approved its table, and closed with
  * the commit that stores it. While it is open, no file of it may be in the repo
  * (`replay-record.test.ts`).
@@ -70,9 +70,10 @@ export interface RecordingSet {
  * with every part and rule of Phase 9. It leaves out the proof box and the v1.0 pocket
  * (`ball-search`), which do not depend on them. `replay-targets.test.ts` plays it.
  *
- * `v1.1-missions` is open (10 D-36): one whole game with the mission rules, and every value of
- * `src/game/tuning.ts`. Phases 11 and 12 show with it that a game with one ball has not
- * changed. The other scenarios would only repeat `v1.1-targets`.
+ * `v1.1-missions` is the game with missions and ranks the user approved on 2026-12-25 (10 D-36):
+ * one whole game with the mission rules, and every value of `src/game/tuning.ts`. Phases 11 and
+ * 12 show with it that a game with one ball has not changed. The other scenarios would only
+ * repeat `v1.1-targets`. `replay-missions.test.ts` plays it.
  */
 export const RECORDING_SETS: readonly RecordingSet[] = [
   {
@@ -110,7 +111,7 @@ export const RECORDING_SETS: readonly RecordingSet[] = [
   {
     name: "v1.1-missions",
     folder: "src/harness/recordings/v1.1-missions",
-    closed: false,
+    closed: true,
     table: TABLE_SPEC,
     scenarios: ["mission-game"],
   },

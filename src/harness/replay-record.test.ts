@@ -294,18 +294,20 @@ describe("the recording sets", () => {
     ]);
   });
 
-  it("v1.1-missions is the one open set and holds the game with the mission rules (10 D-36)", () => {
-    const missions = set("v1.1-missions");
-    expect(RECORDING_SETS.filter((s) => !s.closed)).toEqual([missions]);
-    expect(openRecordingSet("v1.1-missions")).toBe(missions);
-    expect(missions.folder).toBe("src/harness/recordings/v1.1-missions");
-    expect(missions.table).toBe(TABLE_SPEC);
-    expect(missions.scenarios).toEqual(["mission-game"]);
-    expect(recordingSetFiles(missions)).toEqual(["mission-game.txt", "approved-table.jsonl"]);
-    for (const closed of ["v1.1", "v1.1-targets"]) {
-      expect(() => openRecordingSet(closed)).toThrow(
-        `recorder: the set "${closed}" is closed, nothing is written there any more. ` +
-          "Open sets: v1.1-missions",
+  it("v1.1-missions is closed and holds the game with the mission rules (10 D-36)", () => {
+    const { closed, folder, table, scenarios } = set("v1.1-missions");
+    expect(closed).toBe(true);
+    expect(folder).toBe("src/harness/recordings/v1.1-missions");
+    expect(table).toBe(TABLE_SPEC);
+    expect(scenarios).toEqual(["mission-game"]);
+    expect(recordingSetFiles({ scenarios })).toEqual(["mission-game.txt", "approved-table.jsonl"]);
+  });
+
+  it("all three are refused, and none is open", () => {
+    expect(RECORDING_SETS.map((s) => s.name)).toEqual(["v1.1", "v1.1-targets", "v1.1-missions"]);
+    for (const { name } of RECORDING_SETS) {
+      expect(() => openRecordingSet(name)).toThrow(
+        `recorder: the set "${name}" is closed, nothing is written there any more. Open sets: none`,
       );
     }
   });

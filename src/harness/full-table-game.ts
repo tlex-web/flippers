@@ -21,7 +21,7 @@
  * `V11_TARGETS_PARTS` of its own, which never change (09-REVIEW WR-01).
  *
  * The third list, `V11_MISSIONS_PARTS`, is for the set `v1.1-missions` (10 D-36): the game that
- * is recorded once the user has approved the missions. It has a seed of its own too.
+ * was recorded after the user had approved the missions. It has a seed of its own too.
  *
  * The rest of this file is shared: the fixed columns, the numbers of the hand and its draws
  * decide those recordings too.
@@ -69,8 +69,8 @@ export const V11_TARGETS_PARTS = [
 
 /**
  * The parts of `recordings/v1.1-missions/mission-game.txt`, in the order of its columns (10
- * D-36). Written out, and not taken from `FULL_TABLE_PARTS`, which may grow. They may change
- * until that set is recorded. Once it is closed, never add, remove or move one.
+ * D-36). Written out, and not taken from `FULL_TABLE_PARTS`, which may grow. That set
+ * is closed: never add, remove or move one.
  */
 export const V11_MISSIONS_PARTS = [
   "drops",
@@ -122,7 +122,7 @@ export const FULL_TABLE_PARTS = [
  * the parts say only how many missions there were. A clock that runs in the saucer, or a queue in
  * another order, need not change one of them (10-REVIEW-ROUND1, R1-WR-01).
  *
- * `recordings/v1.1-missions/mission-game.txt` has these columns. Once it is recorded, never add,
+ * `recordings/v1.1-missions/mission-game.txt` has these columns. It is closed: never add,
  * remove or move one. No other recording has them.
  */
 const MISSION_STATE: Readonly<Record<string, (missions: Missions) => number>> = {
@@ -183,9 +183,8 @@ export interface FullTableGame {
 export const V11_TARGETS_SEED = 287;
 
 /**
- * The seed of `recordings/v1.1-missions/mission-game.txt`, found with the rules of 10-09. If
- * they are tuned again before the recording, it may have to be searched again. Once that set
- * is closed, never change it.
+ * The seed of the closed recording `recordings/v1.1-missions/mission-game.txt`, found with the
+ * rules of 10-09. Never change it.
  */
 export const V11_MISSIONS_SEED = 1402;
 

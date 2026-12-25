@@ -196,7 +196,7 @@ describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
       );
 
       /**
-       * Once this game is recorded, it is the proof that a game with one ball has not changed
+       * The recording of this game is the proof that a game with one ball has not changed
        * (10 D-36). So it has to show what the engine of the missions does on each step, and not
        * only how many missions there were (10-REVIEW-ROUND1, R1-WR-01).
        */

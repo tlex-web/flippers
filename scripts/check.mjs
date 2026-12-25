@@ -201,6 +201,8 @@ const CHECKS = {
       "replay-v11",
       "replay-targets/replays",
       "replay-targets/table",
+      "replay-missions/replays",
+      "replay-missions/table",
       "full-table",
       "approved-table",
     ],
