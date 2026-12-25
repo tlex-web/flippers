@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 10
 current_phase_name: Missions & Ranks
 status: executing
-stopped_at: Completed 10-02-PLAN.md
-last_updated: "2026-12-25T03:45:17.611Z"
+stopped_at: Completed 10-03-PLAN.md
+last_updated: "2026-12-25T04:13:31.229Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 10 execution started
-state_head: fb2bbb971cae0d711b8736fa5802f2adddc04f4e
+state_head: ac7c367085e06c08003599ff43075f3de351f9d7
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 65
-  completed_plans: 53
+  completed_plans: 54
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 10 (Missions & Ranks) — EXECUTING
-Plan: 3 of 14
+Plan: 4 of 14
 Status: Ready to execute
 Last activity: 2026-12-25 — Phase 10 execution started
 
@@ -210,6 +210,7 @@ Progress: [█████░░░░░] 50%
 | Phase 09 P25 | 55min | 3 tasks | 30 files |
 | Phase 10 P01 | 10min | 2 tasks | 10 files |
 | Phase 10 P02 | 14min | 3 tasks | 15 files |
+| Phase 10 P03 | 25min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -358,6 +359,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 10]: Missions completes and pays inside onSwitch(), attached to the session behind the targets; the running mission is the head of the queue until it ends (10-02).
 - [Phase 10]: A new game sets the last completion, its award and all ages back; only the counters live as long as the page (10-02).
 - [Phase 10]: Rank 0 means no game yet or no mission rules, and both HUD lines are empty then; the best rank is stored as one digit under flippers.bestrank.v1 at the promotion (10-02).
+- [Phase 10]: Clock and grace of a mission are one countdown of 5,040 counted steps; the step on which the clock reaches 0 is the first of the 240 grace steps (10-03)
+- [Phase 10]: Only a catch that starts a mission holds the ball 180 steps; at most 485 steps from a tilt to the next serve (10-03)
 
 ### Pending Todos
 
@@ -411,8 +414,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T03:45:16.606Z
-Stopped at: Completed 10-02-PLAN.md
+Last session: 2026-12-25T04:13:29.768Z
+Stopped at: Completed 10-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
