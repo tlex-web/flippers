@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  GATE_GAMES,
+  JUDGED,
+  judgeGames,
+  limitsOf,
+  REFERENCE,
+  summarizeGames,
+  type MissionGame,
+  type Player,
+} from "./mission-scores";
+
+function game(seed: number, over: Partial<MissionGame> = {}): MissionGame {
+  return {
+    seed,
+    score: 100,
+    seconds: 60,
+    rank: 1,
+    steps: 100 * seed,
+    started: 2,
+    completed: 1,
+    failed: 1,
+    catches: 3,
+    aimed: 2,
+    flips: 5,
+    ...over,
+  };
+}
+
+/**
+ * The ratios of D-37, on the recorded means.
+ *
+ * This notices a reference that was measured again and no longer keeps the ratios, or was
+ * changed by hand. It CANNOT notice a change of the game: it plays nothing. That the game still
+ * gives these means is what the gate checks, 100 games for each player in every soak run.
+ *
+ * The gate in turn misses small shifts. Its limits lie 15% from the mean of the aiming player
+ * and 14% from the one of the bumpers, so at worst a run passes in which aiming pays 0.96 times
+ * what the bumpers pay. The user has accepted that (10-MEASUREMENTS.md, "Scripted players").
+ */
+describe("the reference of the scripted players keeps D-37", () => {
+  const { score, perMinute } = REFERENCE;
+
+  it("aiming pays at least 1.15 times what the bumpers pay, per game", () => {
+    expect(score.aiming.mean / score.bumpers.mean).toBeGreaterThanOrEqual(1.15);
+  });
+
+  it("aiming pays at least 4 times what idling pays, also at their limits", () => {
+    expect(score.aiming.mean / score.idle.mean).toBeGreaterThanOrEqual(4);
+    expect(limitsOf(score.aiming).floor / limitsOf(score.idle).ceiling).toBeGreaterThanOrEqual(4);
+  });
+
+  it("the saucer pays at most 1.15 times what aiming pays per minute, also at their limits", () => {
+    expect(perMinute.saucer.mean / perMinute.aiming.mean).toBeLessThanOrEqual(1.15);
+    const [saucer, aiming] = [limitsOf(perMinute.saucer), limitsOf(perMinute.aiming)];
+    expect(saucer.ceiling / aiming.floor).toBeLessThanOrEqual(1.15);
+  });
+});
+
+describe("the judge of the scripted players", () => {
+  it("sums up games by hand-checked numbers", () => {
+    const r = summarizeGames([
+      game(1, { score: 100, seconds: 30, rank: 1 }),
+      game(2, { score: 300, seconds: 90, rank: 2 }),
+    ]);
+    expect(r.score.mean).toBe(200);
+    // Both are 100 from the mean: sqrt(2 * 100^2) / 2.
+    expect(r.score.error).toBeCloseTo(70.71, 2);
+    // 400 points in 120 s. The two games score 100 / 30 and 300 / 90 a second, the same.
+    expect(r.perMinute.mean).toBeCloseTo(200, 9);
+    expect(r.perMinute.error).toBeCloseTo(0, 9);
+    expect(r.ranks).toEqual([1, 1, 0, 0, 0]);
+    expect([r.games, r.started, r.completed, r.failed, r.longestSteps]).toEqual([2, 4, 2, 2, 200]);
+  });
+
+  it("puts the limits two errors of the difference away", () => {
+    // One game scatters by 200, so 100 games have an error of 20 and 400 one of 10.
+    const { floor, ceiling } = limitsOf({ mean: 1000, error: 10, games: 400 });
+    const error = Math.sqrt(20 ** 2 + 10 ** 2);
+    expect(floor).toBeCloseTo(1000 - 2 * error, 9);
+    expect(ceiling).toBeCloseTo(1000 + 2 * error, 9);
+  });
+
+  /** 100 games of `player` that all score as its references say, moved by `factor`. */
+  function games(player: Player, factor = 1, over: Partial<MissionGame> = {}): MissionGame[] {
+    const mean = (of: "score" | "perMinute"): number | undefined =>
+      JUDGED[player].find((j) => j.of === of)?.reference.mean;
+    const score = mean("score") ?? 500_000;
+    const seconds = (60 * score) / (mean("perMinute") ?? score);
+    const missions = { completed: player === "idle" ? 0 : 1 };
+    return Array.from({ length: GATE_GAMES }, (_, i) =>
+      game(i + 1, { score: factor * score, seconds, ...missions, ...over }),
+    );
+  }
+  const PLAYERS: readonly Player[] = ["idle", "bumpers", "aiming", "saucer"];
+
+  it.each(PLAYERS)("%s passes on its reference and fails far from it on both sides", (player) => {
+    const { line, problems } = judgeGames(player, games(player));
+    expect(problems).toEqual([]);
+    expect(line).toMatch(new RegExp(`^\\[activity\\] mission-players/${player} games=100 `));
+
+    const judged = JUDGED[player];
+    for (const [factor, broken] of [
+      [0.8, "floor"],
+      [1.2, "ceiling"],
+    ] as const) {
+      const found = judgeGames(player, games(player, factor)).problems;
+      expect(found).toHaveLength(judged.length);
+      judged.forEach(({ of, side }, i) => {
+        expect(found[i]).toContain(`${player}: ${of}`);
+        expect(found[i]).toContain(`its ${broken} of`);
+        expect(found[i]).toContain(side === broken ? "D-37" : "measure it again");
+      });
+    }
+  });
+
+  it("does not judge a player of whom a part is missing or was played twice", () => {
+    const all = games("aiming");
+    const [short] = judgeGames("aiming", all.slice(0, 98)).problems;
+    expect(short).toBe("aiming: 98 games instead of 100, missing seeds 99 100: not judged");
+    const twice = [...all.slice(0, 99), game(1, { score: all[0]!.score })];
+    expect(judgeGames("aiming", twice).problems[0]).toContain("missing seeds 100");
+    expect(judgeGames("aiming", [...all, game(1)]).problems[0]).toContain("101 games instead");
+  });
+
+  it("allows an idle player one completed mission in 100 games", () => {
+    const one = games("idle").map((g) => (g.seed === 7 ? { ...g, completed: 1 } : g));
+    expect(judgeGames("idle", one).problems).toEqual([]);
+    const two = one.map((g) => (g.seed === 8 ? { ...g, completed: 1 } : g));
+    expect(judgeGames("idle", two).problems).toEqual([
+      "idle: completed 2 missions, at most 1 (D-37)",
+    ]);
+  });
+
+  it.each(["started", "completed", "failed"] as const)(
+    "wants an aiming player with %s missions",
+    (what) => {
+      expect(judgeGames("aiming", games("aiming", 1, { [what]: 0 })).problems).toEqual([
+        `aiming: no mission was ${what}`,
+      ]);
+    },
+  );
+});

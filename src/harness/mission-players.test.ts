@@ -1,16 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  playMissionGame,
-  summarizeGames,
-  type MissionGame,
-  type MissionGameOptions,
-  type Player,
-} from "./mission-players";
+import { playMissionGame, type MissionGameOptions } from "./mission-players";
+import type { Player } from "./mission-scores";
 
 /**
  * The scripted players can be replayed: a game is given by its player and its seed. How they
- * score stands in 10-MEASUREMENTS.md, "Scripted players".
+ * score is judged by the gate, with the limits of mission-scores.ts.
  */
 
 // A game takes a few seconds when the whole suite runs.
@@ -75,30 +70,5 @@ describe("the scripted players of the missions (D-37)", () => {
     expect(() => playMissionGame("idle", 7, { cap: 500 })).toThrow(
       "mission-players: idle, seed 7: no end after 500 steps",
     );
-  });
-
-  it("sums up games by hand-checked numbers", () => {
-    const game = (seed: number, score: number, seconds: number, rank: number): MissionGame => ({
-      seed,
-      score,
-      seconds,
-      rank,
-      steps: 100 * seed,
-      started: 2,
-      completed: 1,
-      failed: 1,
-      catches: 3,
-      aimed: 2,
-      flips: 5,
-    });
-    const r = summarizeGames([game(1, 100, 30, 1), game(2, 300, 90, 2)]);
-    expect(r.score.mean).toBe(200);
-    // Both are 100 from the mean: sqrt(2 * 100^2) / 2.
-    expect(r.score.error).toBeCloseTo(70.71, 2);
-    // 400 points in 120 s. The two games score 100 / 30 and 300 / 90 a second, the same.
-    expect(r.perMinute.mean).toBeCloseTo(200, 9);
-    expect(r.perMinute.error).toBeCloseTo(0, 9);
-    expect(r.ranks).toEqual([1, 1, 0, 0, 0]);
-    expect([r.games, r.started, r.completed, r.failed, r.longestSteps]).toEqual([2, 4, 2, 2, 200]);
   });
 });

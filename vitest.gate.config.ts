@@ -15,5 +15,7 @@ export default defineConfig({
     // The agent reporter hides what passing tests print, and each gate prints
     // how much it checked ([activity], src/harness/activity.ts).
     reporters: ["default"],
+    // Judges the scripted players when the run is over: their games are spread over several files.
+    globalSetup: ["src/harness/mission-judge.ts"],
   },
 });

@@ -132,9 +132,9 @@ How often a started mission was completed (400 games):
 
 Aiming pays through the missions: with the mission points at 0 and the multiplier at 1 the same 100 games give 245,400 ± 11,900 for aiming and 223,400 ± 12,100 for the bumpers, a ratio of 1.10.
 
-### Open: the limit between aiming and bumpers
+### Decided: the limit between aiming and bumpers
 
-Plan 10-09 asks for three things that cannot all be had: 100 games for each player, limits two standard errors away from the mean, and a floor for aiming that is 1.15 times the ceiling for the bumpers. The score of a single game scatters by about 274,000 (aiming) and 193,000 (bumpers).
+Plan 10-09 asked for three things that cannot all be had: 100 games for each player, limits two standard errors away from the mean, and a floor for aiming that is 1.15 times the ceiling for the bumpers. The score of a single game scatters by about 274,000 (aiming) and 193,000 (bumpers).
 
 | Games for each | Aiming floor | Bumpers ceiling | Floor over ceiling |
 |---|---|---|---|
@@ -142,4 +142,31 @@ Plan 10-09 asks for three things that cannot all be had: 100 games for each play
 | 400, as measured | 375,300 | 332,500 | 1.13 |
 | 600, computed from the 400 | 380,300 | 329,000 | 1.16 |
 
-So the means keep the ratio of D-37, but the limits do not. No limit was bent and no rule was changed. The gate is not written; the four players and their test are.
+So the means keep the ratio of D-37, but the limits do not. The plan stopped here and the user was asked on 2026-12-25:
+
+- A (recommended): check the 15% lead once, on the 400 games already played, and keep those averages as the reference. Every full check then plays 100 games per player and fails if the scores move far from them. This adds about 3.5 minutes per full check, but it could miss a smaller shift of around 15%.
+- B: prove the lead afresh in every full check with about 600 games each, more than 10 minutes more.
+
+The reply, word for word:
+
+> A
+
+This is a changed form of the limits of the plan, not a changed rule. No number of the game was touched.
+
+**1. The ratios, once.** The means of the long measurement are constants in `src/harness/mission-scores.ts`, made on `3d0cceb`. `mission-scores.test.ts` compares them in every unit run: aiming at least 1.15 times the bumpers (1.29) and 4 times idle (9.3), saucer per minute at most 1.15 times aiming (0.96). It plays nothing, so it cannot notice a change of the game.
+
+**2. The game, in every soak run.** 100 games for each player, seeds 1 to 100, judged over all parts of a player together. The mean of these 100 is compared with the reference, and both are uncertain. With `e` for the error of the reference and `N` for its games, the error of the difference is `e * sqrt(N / 100 + 1)`, and the limits lie two of them away:
+
+| Player | Judged | Reference | Floor | Ceiling | D-37 breaks beyond | This run |
+|---|---|---|---|---|---|---|
+| Idle | Points per game | 43,507 ± 1,467 (100 games) | 39,358 | 47,656 | The ceiling | 43,507 |
+| Bumpers only | Points per game | 313,296 ± 9,627 (400) | 270,243 | 356,349 | The ceiling | 314,280 |
+| Aiming at the goal | Points per game | 402,712 ± 13,714 (400) | 341,381 | 464,043 | The floor | 380,350 |
+| Aiming at the goal | Points per 60 s | 276,486 ± 4,571 (400) | 256,044 | 296,928 | The floor | 269,390 |
+| Saucer only | Points per 60 s | 265,766 ± 6,526 (100) | 247,308 | 284,224 | The ceiling | 265,766 |
+
+A mean beyond its other limit fails as well: then D-37 may still hold, but the reference no longer describes the game and has to be measured again. The saucer's points per game are printed and not judged. Idle may complete at most 1 mission in its 100 games, and the aiming player must start, complete and fail some.
+
+**What it can miss.** A shift of around 15% in the points of a player: the limits lie 15% from the mean of the aiming player and 14% from the one of the bumpers, and a real shift of just that size is noticed in about half of the cases. At worst a run passes in which aiming pays 0.96 times what the bumpers pay. Idle and the saucer do not have this gap: their ratios hold at the limits too (at least 7.2 and at most 1.11).
+
+**What it can report without cause.** The games are seeded, so the same code always gives the same result. A change that moves the ball a little without changing the points shuffles the games, and each mean then falls outside in about 1 of 20 cases. Then measure the reference again with 400 games and look at the ratios; do not move a limit.

@@ -19,7 +19,8 @@
  * A player uses the keys, and decides at the top of a fixed step from what is on the table
  * then. The same player and seed always give the same game.
  *
- * NO FORECAST FOR A PERSON: the numbers only compare the four with each other.
+ * NO FORECAST FOR A PERSON: the numbers only compare the four with each other. What they score,
+ * and the limits of the gate, stand in mission-scores.ts.
  */
 
 import { isRestingInZone } from "../control/plunger-controller";
@@ -34,9 +35,8 @@ import type { BallState, FlipperState } from "../physics/types";
 import { PLUNGER_ZONE } from "../table/spec";
 import { composeGame, type ComposedGame } from "./compose-game";
 import { wantsFlip } from "./drain-bot";
+import type { MissionGame, Player } from "./mission-scores";
 import { mulberry32 } from "./prng";
-
-export type Player = "idle" | "bumpers" | "aiming" | "saucer";
 
 /** What a caught ball can be shot at: the switch it is meant to score. */
 type Shot = Extract<SwitchKind, "saucer" | "bumper" | "spinner" | "orbit" | "target">;
@@ -80,24 +80,6 @@ const PLUNGE_STEPS_RANGE = 39;
  * 1,000 measured games had 76,464 (2026-12-25).
  */
 export const GAME_STEP_CAP = 200_000;
-
-export interface MissionGame {
-  readonly seed: number;
-  readonly score: number;
-  /** Seconds with a ball in play, without the time in the saucer and on the plunger. */
-  readonly seconds: number;
-  /** Fixed steps of the whole game. */
-  readonly steps: number;
-  /** The rank at its end, 1 to 5. */
-  readonly rank: number;
-  readonly started: number;
-  readonly completed: number;
-  readonly failed: number;
-  readonly catches: number;
-  /** Balls from the saucer that came to lie on the left bat, and were then shot with aim. */
-  readonly aimed: number;
-  readonly flips: number;
-}
 
 export interface MissionGameOptions {
   /** Called after each step, for a test that compares two games. */
@@ -277,54 +259,4 @@ export function playMissionGame(
     };
   }
   throw new Error(`mission-players: ${player}, seed ${seed}: no end after ${cap} steps`);
-}
-
-/** A number with its standard error. */
-export interface Measured {
-  readonly mean: number;
-  readonly error: number;
-}
-
-export interface GamesSummary {
-  readonly games: number;
-  readonly score: Measured;
-  /** Points of all games over the time in play of all games (points in 60 s). */
-  readonly perMinute: Measured;
-  /** Mean seconds in play of a game. */
-  readonly seconds: number;
-  /** How many games ended at each rank, from rank 1 on. */
-  readonly ranks: readonly number[];
-  readonly started: number;
-  readonly completed: number;
-  readonly failed: number;
-  readonly catches: number;
-  readonly aimed: number;
-  readonly flips: number;
-  readonly longestSteps: number;
-}
-
-/** The numbers of a row of games. */
-export function summarizeGames(played: readonly MissionGame[]): GamesSummary {
-  const n = played.length;
-  const sum = (of: (g: MissionGame) => number): number => played.reduce((s, g) => s + of(g), 0);
-  const mean = sum((g) => g.score) / n;
-  const seconds = sum((g) => g.seconds) / n;
-  const perSecond = mean / seconds;
-  return {
-    games: n,
-    score: { mean, error: Math.sqrt(sum((g) => (g.score - mean) ** 2)) / n },
-    perMinute: {
-      mean: 60 * perSecond,
-      error: (60 * Math.sqrt(sum((g) => (g.score - perSecond * g.seconds) ** 2))) / (n * seconds),
-    },
-    seconds,
-    ranks: [1, 2, 3, 4, 5].map((rank) => played.filter((g) => g.rank === rank).length),
-    started: sum((g) => g.started),
-    completed: sum((g) => g.completed),
-    failed: sum((g) => g.failed),
-    catches: sum((g) => g.catches),
-    aimed: sum((g) => g.aimed),
-    flips: sum((g) => g.flips),
-    longestSteps: Math.max(0, ...played.map((g) => g.steps)),
-  };
 }
