@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 10
 current_phase_name: Missions & Ranks
 status: executing
-stopped_at: Completed 10-03-PLAN.md
-last_updated: "2026-12-25T04:13:31.229Z"
+stopped_at: Completed 10-04-PLAN.md
+last_updated: "2026-12-25T04:34:10.649Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 10 execution started
-state_head: ac7c367085e06c08003599ff43075f3de351f9d7
+state_head: ec146b688d5d2bb38b56b3ee12296ec111dea65f
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 65
-  completed_plans: 54
+  completed_plans: 55
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 10 (Missions & Ranks) — EXECUTING
-Plan: 4 of 14
+Plan: 5 of 14
 Status: Ready to execute
 Last activity: 2026-12-25 — Phase 10 execution started
 
@@ -211,6 +211,7 @@ Progress: [█████░░░░░] 50%
 | Phase 10 P01 | 10min | 2 tasks | 10 files |
 | Phase 10 P02 | 14min | 3 tasks | 15 files |
 | Phase 10 P03 | 25min | 3 tasks | 14 files |
+| Phase 10 P04 | 15min | 2 tasks | 19 files |
 
 ## Accumulated Context
 
@@ -361,6 +362,7 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 10]: Rank 0 means no game yet or no mission rules, and both HUD lines are empty then; the best rank is stored as one digit under flippers.bestrank.v1 at the promotion (10-02).
 - [Phase 10]: Clock and grace of a mission are one countdown of 5,040 counted steps; the step on which the clock reaches 0 is the first of the 240 grace steps (10-03)
 - [Phase 10]: Only a catch that starts a mission holds the ball 180 steps; at most 485 steps from a tilt to the next serve (10-03)
+- [Phase 10]: The bonus is timed by BonusTally.places, rows plus the rank row; countParts and the multiplier follow missionRules alone (10-04).
 
 ### Pending Todos
 
@@ -414,8 +416,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T04:13:29.768Z
-Stopped at: Completed 10-03-PLAN.md
+Last session: 2026-12-25T04:34:08.939Z
+Stopped at: Completed 10-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
