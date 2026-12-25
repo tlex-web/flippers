@@ -57,6 +57,9 @@ const NO_WORLD = "sling-threshold";
 /** The scenarios in the proof box, which ignore the table. */
 const PROOF_BOX_ONLY: readonly string[] = ["proof-box-loop", "proof-box-flippers"];
 
+/** The scenarios that never touch the render loop, so no render rate matters. */
+const WITHOUT_RENDER_LOOP: readonly string[] = ["sling-threshold", "soak-cases"];
+
 /** The scenarios that play a whole game, so the only ones with the rules of the new targets. */
 const WHOLE_GAME: readonly string[] = ["game", "nudge", "ball-search"];
 
@@ -130,6 +133,15 @@ describe("the replay scenarios", () => {
 
   it.each(REPLAY_SCENARIOS)("$name plays without the mission rules (10 D-34)", (scenario) => {
     expectMissionsOff(scenario, WHOLE_GAME.includes(scenario.name));
+  });
+
+  // The replay tests play whatever rates a scenario names. With 60 Hz alone in the list all of
+  // them still passed (10-REVIEW, IN-03), so the rates of the three closed sets are named here.
+  it("every recorded scenario is replayed at 60, 120 and 144 Hz, or once without the render loop", () => {
+    const recorded = [...REPLAY_SCENARIOS, ...TARGET_SCENARIOS, ...MISSION_SCENARIOS];
+    for (const { name, cadences } of recorded) {
+      expect(cadences, name).toEqual(WITHOUT_RENDER_LOOP.includes(name) ? [120] : [60, 120, 144]);
+    }
   });
 
   it("the scripted game has the mission rules unless told otherwise", () => {
