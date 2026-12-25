@@ -25,7 +25,7 @@ The last full check, `npm run check -- --build --sizes` on `4aaec88`, the last c
 
 ## Items other phases handed over
 
-Every row that an earlier phase gave to Phase 10. The first ten stand in `09-REVIEW-LEDGER.md`, "Handed on to later phases". "The user judges it at session 2" is plan 10-14.
+Every row that an earlier phase gave to Phase 10. The first ten stand in `09-REVIEW-LEDGER.md`, "Handed on to later phases". "All looks stay" is the user's word at session 2, 2026-12-25: "looks and feels ok", for the seven pairs of `look/LOOK.md` (10-MEASUREMENTS.md, "Session 2").
 
 | Id | What it was | Disposition | Commit |
 |---|---|---|---|
@@ -33,23 +33,23 @@ Every row that an earlier phase gave to Phase 10. The first ten stand in `09-REV
 | 09, 1,200 steps | A longer hold counts toward the 1,200 steps that may pass from a tilt with a held ball to the next serve | settled | `2e3a869`. 485 at most with the long hold, 425 with the old one. `saucer.table.test.ts` has the limit |
 | 09, spinner's pause | The lit time of the spinner paused only for the saucer | fixed (D-11) | `4deadf8`. It asks the session whether any ball is held |
 | 09, space for inserts | Places around the cup and beside the bank | settled (D-15) | `cbe5c24`. Six goal lamps, each placed from its element. `save-post.test.ts` measures the distances |
-| 09, `BANKS` | The word meant the top lanes, and the table has a drop bank now | fixed (D-28), the user judges it at session 2 | `1ef4eac`. `LANE SETS`, with rows for targets, spins and orbits |
-| UI-08 | The ring of a saucer catch could hardly be seen | fixed (D-32), the user judges it at session 2 | `e4b3e21`. 0.18 to 0.36 m in a lighter blue, 0.25 m or more from the bats |
-| UI-09 | With reduced motion a lit spinner that turns looked like one at rest | fixed (D-32), the user judges it at session 2 | `e4b3e21`. A copper outline just outside the teal one |
+| 09, `BANKS` | The word meant the top lanes, and the table has a drop bank now | fixed (D-28). The user approved the game with it and said nothing about the word | `1ef4eac`. `LANE SETS`, with rows for targets, spins and orbits |
+| UI-08 | The ring of a saucer catch could hardly be seen | fixed (D-32), all looks stay | `e4b3e21`. 0.18 to 0.36 m in a lighter blue, 0.25 m or more from the bats |
+| UI-09 | With reduced motion a lit spinner that turns looked like one at rest | fixed (D-32), all looks stay | `e4b3e21`. A copper outline just outside the teal one |
 | 09, switch for new rules | Rules that pay points would change the closed recordings | settled (D-34) | `a3b7174`. `missionRules` in `composeGame()`, off in every scenario of both closed sets. Both are still the same bit for bit |
-| 09, set with a whole game | A recording of a whole game on the table that ships | prepared (D-36), recorded in 10-14 after the approval | `3c6c085`, and `50fc776` for its columns (R1-WR-01) |
+| 09, set with a whole game | A recording of a whole game on the table that ships | fixed (D-36), recorded once after the approval, on `eeaa463` | `1c48ed1`. Prepared in `3c6c085`, and `50fc776` for its columns (R1-WR-01) |
 | 09, element list | The set `v1.1-targets` needs a list of its own before the first new element | handed on to Phase 11 (D-35), because this phase added no element | The row is in the next table |
-| 08 UI-06 | A very small table in short landscape windows | fixed (D-30), the user judges it at session 2 | `f5c495b`. A column beside the table. At 812 x 375 the canvas is 192 x 362 px, it was 134 x 254 |
-| 08 UI-07 | The FPS readout showed on the public page | fixed (D-31), the user judges it at session 2 | `01fdf3f`. Only with `?debug=1` |
+| 08 UI-06 | A very small table in short landscape windows | fixed (D-30), all looks stay | `f5c495b`. A column beside the table. At 812 x 375 the canvas is 192 x 362 px, it was 134 x 254 |
+| 08 UI-07 | The FPS readout showed on the public page | fixed (D-31), all looks stay | `01fdf3f`. Only with `?debug=1` |
 | 06.4 WR-01 | The boot-call test passed without the boot call | fixed (D-29) | `f5c495b`. Tried again in round 1: with the call removed it fails with `no boot call` |
-| 06.4 IN-01 | Score, high score and `MUTED` ran out of the bar below about 345 px | fixed (D-29), the user judges it at session 2 | `58f4500` and `01fdf3f`. `hud-widths.mjs`: 272 pages, 0 problems |
+| 06.4 IN-01 | Score, high score and `MUTED` ran out of the bar below about 345 px | fixed (D-29), all looks stay | `58f4500` and `01fdf3f`. `hud-widths.mjs`: 272 pages, 0 problems |
 | 06.4.1.1, bar hint | Whether the hint fits at 320 and 345 px | settled: it fits, only a test was needed (D-29) | `01fdf3f`. Measured in all windows by `hud-widths.mjs` |
 
 ## Handed on to later phases
 
 | Owner | Item |
 |---|---|
-| Phase 11 | **Before the first new element** (D-35): give the sets `v1.1-targets` and `v1.1-missions` a list of their own, as 09-04 did with `V11_TABLE_SPEC`. Both name the table that ships today. "The replays play just the approved elements" in `replay-targets.test.ts` fails until that is done, and so will the test that 10-14 writes for `v1.1-missions` |
+| Phase 11 | **Before the first new element** (D-35): give the sets `v1.1-targets` and `v1.1-missions` a list of their own, as 09-04 did with `V11_TABLE_SPEC`. Both name the table that ships today. "The replays play just the approved elements" in `replay-targets.test.ts` fails until that is done, and so does the one in `replay-missions.test.ts` |
 | Phase 11 | **The first jackpot promotes** (D-24, RANK-01). `Ranks.onJackpot()` is there and tested, but nothing in the game calls it. RANK-01 is checked again there. It is also what makes rank 5 reachable without all four missions |
 | Phase 11 | **Lock before mission in `saucerUse()`** (D-01). The order is there and tested, but `Missions.onSwitch()` passes `false` for the lock. In multiball a catch must start no mission |
 | Phase 11 | **The player who only shoots the saucer** scores more per game (589,000 against 380,000 for the one who aims at the goal, over 100 games each) and the same per minute. Look at it again when the jackpot comes to the cup (D-37) |
@@ -57,6 +57,7 @@ Every row that an earlier phase gave to Phase 10. The first ten stand in `09-REV
 | Phase 11 | **What a frame costs at pixel ratio 2** (T-09-32, D-38). Phase 9: 99th percentile 8.04 ms, the limit for 144 Hz is 6.9. The lamps of this phase add 0.17 ms at ratio 1 and 0.33 at ratio 2 for the goals, and 0.34 and 0.42 for the lap (medians, the limit was 0.5). The 99th percentile could not be measured, because the computer was busy: of the whole frame only the medians count, 3.98 and 4.42 ms. On a quiet computer run `node .planning/phases/10-missions-ranks/look/shots.mjs --ref WORK --bench together` three times, then lower the cost or ask the user to accept it. All numbers are in `look/LOOK.md`, "What a frame costs" |
 | Phase 11 | **Each place that assumes one ball.** The table in `10-REVIEW-ROUND1.md`, R1-IN-01, for the missions, and R1-IN-02 of Phase 9 for the targets. The one that is easy to miss: with two balls in play and none held `isMissionClockRunning()` says yes, but the timer has to be frozen in multiball |
 | Phase 11 | The start message stands for the whole hold only because the hold is 180 steps long, and the climb of the saucer's ring can meet the lap of light only with two balls (10-05, 10-06) |
+| Phase 11 | **What the recorded game does not show.** In `mission-game` only Stoke the Coils gets hits, and no mission runs for more than 6 of its 40 s: no last second, no grace, no time-out, no rank above 2. So the equal replay does not prove that a change to these parts left the one-ball game alone. `missions.test.ts` and `missions.table.test.ts` do that. The list is in the header of `replay-missions.test.ts` |
 | Phase 11 | Still open from Phase 9: whose turns a turning plate pays (R2-IN-01 there, with its failing test and the fix). It decides now also who gets the spins of Crank the Dynamo |
 | Phase 12 | **The entry of First Light in `saucerUse()`** (D-01), at a place in that order |
 | Phase 12 | **Higher mission values after the finale**: `MISSION_POINTS` and `MISSION_STEP_POINTS` in `tuning.ts`, and what a repeat pays (D-21) |
@@ -64,3 +65,7 @@ Every row that an earlier phase gave to Phase 10. The first ten stand in `09-REV
 | Backlog | **The high score has the gap of R1-WR-02.** `HighScore.submit()` compares with what the page read when it was opened. A second tab can store a lower high score over a higher one. The code is from Phase 6 and approved, no decision of this phase names it, and it needs a game over in each tab. The fix is the one of `BestRank.submit()`: read again before the write |
 
 From the first play session nothing was handed on: 10-MEASUREMENTS.md, "Handed on", says that the user asked for nothing that was too big for 10-09.
+
+## The automatic review after this phase
+
+**Owner of what the automatic review finds: the session that runs `/gsd-execute-phase 10`.** It is the second and last round. Before that session marks the phase complete, it gives every row in 10-REVIEW-DISPOSITION.md one of three ends: `fixed`, `skipped` with a reason, or `deferred` to Phase 11 or 12 by number. It may fix tests and tools. A finding against a rule, a value, the look, a sound or a recording is not fixed at that point: it goes to a later phase, or to the user at a `blocking-human` stop if it hurts play today. Fixes are not reviewed in a third round.

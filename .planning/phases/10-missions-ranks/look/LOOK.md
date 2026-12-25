@@ -15,7 +15,7 @@ node .planning/phases/10-missions-ranks/look/shots.mjs --ref WORK --tag after --
 node .planning/phases/10-missions-ranks/look/shots.mjs --ref WORK --tag after --scenes lamps-all --vision protanopia,deuteranopia,tritanopia --out .planning/phases/10-missions-ranks/look
 ```
 
-**The user has not judged these pictures.** The answers below are those of the executor of 10-12, who opened every picture. The user compares the pairs at the last play session (10 D-33, plan 10-14).
+**The user keeps all seven looks** ("looks and feels ok", session 2 on 2026-12-25, 10 D-33). They were shown in pairs beside the game, on `look.html` of the play session. The answers under "Questions of the UI contract" are those of the executor of 10-12, who opened every picture, and not the user's.
 
 ## The pairs
 

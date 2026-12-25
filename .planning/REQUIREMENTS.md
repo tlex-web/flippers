@@ -35,19 +35,19 @@ Points, timers and counts marked "about" are starting values to tune by playing.
 
 ### Missions
 
-- [ ] **MISS-01**: Player can start a mission by shooting the lit saucer, which is lit from the first ball; one mission runs at a time
-- [ ] **MISS-02**: Player can complete four original missions: Stoke the Coils (about 10 bumper hits), Crank the Dynamo (about 20 spins), Clear the Shutters (2 drop targets) and Trace the Cable (about 3 orbit shots)
-- [ ] **MISS-03**: Player can see what to shoot: the needed shots blink, and the HUD shows the mission name, progress count and time left in both side and bar layouts
-- [ ] **MISS-04**: Player gets a fair timer: about 40 s, paused while the ball is held or on the plunger, with a warning sound in the last 5 s and a short grace after zero
-- [ ] **MISS-05**: A failed mission costs only the attempt: no points or rank are lost, the saucer relights, and that mission moves to the back of the queue. A ball save keeps the mission running; losing the ball ends it
-- [ ] **MISS-06**: Player gets a clear payoff for completing a mission: points, sound and a lamp sweep, together with any rank-up
+- [x] **MISS-01**: Player can start a mission by shooting the lit saucer, which is lit from the first ball; one mission runs at a time
+- [x] **MISS-02**: Player can complete four original missions: Stoke the Coils (about 10 bumper hits), Crank the Dynamo (about 20 spins), Clear the Shutters (2 drop targets) and Trace the Cable (about 3 orbit shots)
+- [x] **MISS-03**: Player can see what to shoot: the needed shots blink, and the HUD shows the mission name, progress count and time left in both side and bar layouts
+- [x] **MISS-04**: Player gets a fair timer: about 40 s, paused while the ball is held or on the plunger, with a warning sound in the last 5 s and a short grace after zero
+- [x] **MISS-05**: A failed mission costs only the attempt: no points or rank are lost, the saucer relights, and that mission moves to the back of the queue. A ball save keeps the mission running; losing the ball ends it
+- [x] **MISS-06**: Player gets a clear payoff for completing a mission: points, sound and a lamp sweep, together with any rank-up
 
 ### Ranks
 
-- [ ] **RANK-01**: Player climbs five original ranks (Stowaway, Wickhand, Lampwright, Skykeeper, Dawnwarden); the first completion of each mission and the first jackpot of the game each earn one promotion
-- [ ] **RANK-02**: Player can always see the current rank on the HUD; it survives a drain and resets with each new game
-- [ ] **RANK-03**: Player's best rank is saved in the browser beside the high score, and blocked storage never breaks play
-- [ ] **BONUS-01**: Player's end-of-ball bonus is multiplied by rank, from 1x to 5x (replaces the v1.0 idea of a drop-bank multiplier)
+- [x] **RANK-01**: Player climbs five original ranks (Stowaway, Wickhand, Lampwright, Skykeeper, Dawnwarden); the first completion of each mission and the first jackpot of the game each earn one promotion
+- [x] **RANK-02**: Player can always see the current rank on the HUD; it survives a drain and resets with each new game
+- [x] **RANK-03**: Player's best rank is saved in the browser beside the high score, and blocked storage never breaks play
+- [x] **BONUS-01**: Player's end-of-ball bonus is multiplied by rank, from 1x to 5x (replaces the v1.0 idea of a drop-bank multiplier)
 
 ### Multiball
 
@@ -119,16 +119,16 @@ Each requirement maps to exactly one phase of `ROADMAP.md`.
 | SPIN-01 | Phase 9 | Complete |
 | SPIN-02 | Phase 9 | Complete |
 | ORB-01 | Phase 9 | Complete |
-| MISS-01 | Phase 10 | Pending |
-| MISS-02 | Phase 10 | Pending |
-| MISS-03 | Phase 10 | Pending |
-| MISS-04 | Phase 10 | Pending |
-| MISS-05 | Phase 10 | Pending |
-| MISS-06 | Phase 10 | Pending |
-| RANK-01 | Phase 10 | Pending |
-| RANK-02 | Phase 10 | Pending |
-| RANK-03 | Phase 10 | Pending |
-| BONUS-01 | Phase 10 | Pending |
+| MISS-01 | Phase 10 | Complete |
+| MISS-02 | Phase 10 | Complete |
+| MISS-03 | Phase 10 | Complete |
+| MISS-04 | Phase 10 | Complete |
+| MISS-05 | Phase 10 | Complete |
+| MISS-06 | Phase 10 | Complete |
+| RANK-01 | Phase 10 | Complete |
+| RANK-02 | Phase 10 | Complete |
+| RANK-03 | Phase 10 | Complete |
+| BONUS-01 | Phase 10 | Complete |
 | LOCK-01 | Phase 11 | Pending |
 | MBALL-01 | Phase 11 | Pending |
 | MBALL-02 | Phase 11 | Pending |
