@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Phase 11 UI-SPEC approved
-last_updated: "2026-12-26T19:03:51.243Z"
+stopped_at: Completed 11-01-PLAN.md
+last_updated: "2026-12-26T19:28:28.718Z"
 last_activity: 2026-12-26
-last_activity_desc: Phase 10 complete, transitioned to Phase 11
-state_head: 4e9ecb9703975acf1c19dbf0e644bae3b8fc00d8
+last_activity_desc: Phase 11 execution started
+state_head: 62a15ccef5108f476b76576721083dcb0d4bd928
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 65
+  completed_plans: 66
   percent: 67
 ---
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 
 ## Current Position
 
-Phase: 11 (Lock, Multiball & Jackpot) — READY TO EXECUTE
-Plan: Not started
+Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
+Plan: 2 of 22
 Status: Ready to execute
-Last activity: 2026-12-26 — Phase 10 complete, transitioned to Phase 11
+Last activity: 2026-12-26 — Phase 11 execution started
 
 Progress: [███████░░░] 67%
 
@@ -223,6 +223,7 @@ Progress: [███████░░░] 67%
 | Phase 10 P12 | 6h 15min | 3 tasks | 18 files |
 | Phase 10 P13 | 27min | 3 tasks | 21 files |
 | Phase 10 P14 | 2h 40min | 3 tasks | 13 files |
+| Phase 11 P01 | 18min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -395,6 +396,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 10]: BestRank reads the stored rank again right before it writes and never stores a worse one; the same gap in the high score goes to the backlog
 - [Phase 10]: 10-14: the user approved the game with missions at 60 and 144 Hz, and all seven changed looks stay; payoff, new rank, sounds, covered BONUS n, 15 spins and the flashes of the lap were not commented one by one
 - [Phase 10]: 10-14: v1.1-missions is recorded on eeaa463 and closed, and no set is open; it shows no last second, no grace, no time-out and no rank above 2, so equal replays prove nothing about those
+- [Phase 11]: Both younger recording sets share one frozen list, V11_FULL_TABLE_SPEC, because they have the same 32 elements; a new part goes only into TABLE_SPEC (11-01)
+- [Phase 11]: lockRules hangs on missionRules, which already asks for the target rules and a saucer; it is off by default until 11-12 (11-01)
 
 ### Pending Todos
 
@@ -448,9 +451,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T09:55:41.178Z
-Stopped at: Phase 11 UI-SPEC approved
-Resume file: .planning/phases/11-lock-multiball-jackpot/11-UI-SPEC.md
+Last session: 2026-12-26T19:28:14.017Z
+Stopped at: Completed 11-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
