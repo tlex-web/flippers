@@ -811,9 +811,9 @@ describe("one headline sound at a time, on the real table (10-07, 10 D-22, 10-UI
   const FRONTS: Readonly<Record<number, number>> = { 720: 2.28, 721: 2.51, 722: 2.74 };
   /** A ball that shoots up over the line of the left orbit on its second step. */
   function orbit(g: ReturnType<typeof missionGame>): CueKind[] {
-    // An orbit pays only with a bat touch before it.
-    g.world.hit("flipper", 0);
     const id = g.world.addBall({ x: 0.35, y: 1.75 + 1.5 * 5 * FIXED_DT, vx: 0, vy: -5 });
+    // An orbit pays only with a bat touch of the same ball before it.
+    g.world.hit("flipper", 0, 1, id);
     g.step();
     const kinds = g.step();
     g.world.removeBall(id);
@@ -890,10 +890,12 @@ describe("one headline sound at a time, on the real table (10-07, 10 D-22, 10-UI
       g.almost(hits);
       const from = g.stepCount();
       const balls = [g.world.addBall({ x: 2.55, y: 1.6 + 1.5 * 12 * FIXED_DT, vy: -12 })];
-      g.world.hit("flipper", 0);
       for (let i = 1; i <= 60; i++) {
-        if (i === orbitAt - 1)
-          balls.push(g.world.addBall({ x: 0.35, y: 1.75 + 1.5 * 5 * FIXED_DT, vy: -5 }));
+        if (i === orbitAt - 1) {
+          const shot = g.world.addBall({ x: 0.35, y: 1.75 + 1.5 * 5 * FIXED_DT, vy: -5 });
+          g.world.hit("flipper", 0, 1, shot);
+          balls.push(shot);
+        }
         g.step();
         if (i === 3 || i === orbitAt) g.world.removeBall(balls.shift() ?? -1);
       }
