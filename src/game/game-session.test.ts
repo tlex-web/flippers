@@ -3,14 +3,16 @@ import { describe, it, expect } from "vitest";
 import { CollisionRouter } from "../app/collision-router";
 import type { PlungerPhase } from "../control/plunger-controller";
 import { BALL_RADIUS_M, ballMass } from "../physics/constants";
-import type { BallId, BallSpec, BallState, CollisionEvent } from "../physics/types";
+import type { BallId, BallSpec, BallState, CollisionEvent, Vec2 } from "../physics/types";
 import { CHUTE_X, PLAYFIELD_CENTER_X, PLUNGER_REST, RESERVED_SPACE } from "../table/spec";
+import { NO_BALL } from "./ball-ledger";
 import {
   BALLS_PER_GAME,
   GameSession,
   type FlipperGate,
   type GameSessionOptions,
   type GameSessionWorld,
+  type MultiballRules,
   type SessionTargets,
 } from "./game-session";
 import { bonusDurationSteps, type BonusCounters } from "./bonus";
@@ -25,6 +27,7 @@ import {
   NUDGE_COOLDOWN_STEPS,
   NUDGE_SPEED,
   PLUNGER_HINT_SETTLE_STEPS,
+  SELF_START_REST_STEPS,
   TILT_FORFEIT_HOLD_STEPS,
   WARNING_FLASH_STEPS,
 } from "./tuning";
@@ -156,6 +159,8 @@ interface Rig {
   setBallVx(vx: number): void;
   /** Set every spy ball's radius (default RADIUS). */
   setBallRadius(radius: number): void;
+  /** Put one spy ball at (x, y) with speed `vx`; it no longer follows the four calls above. */
+  put(id: BallId, at: Vec2, vx?: number): void;
 }
 
 function drainOf(ballId: BallId): CollisionEvent {
@@ -204,6 +209,7 @@ function makeRig(options: GameSessionOptions = {}, extraBallIds: readonly BallId
   let ballY = 0;
   let ballVx = 0;
   let ballRadius = RADIUS;
+  const placed = new Map<BallId, BallState>();
   const world: GameSessionWorld = {
     addBall: (spec) => {
       calls.push({ op: "add", spec });
@@ -215,7 +221,9 @@ function makeRig(options: GameSessionOptions = {}, extraBallIds: readonly BallId
       live.delete(id);
     },
     getBalls: () =>
-      [...live, ...extraBallIds].map((id) => spyBall(id, ballX, ballY, ballVx, ballRadius)),
+      [...live, ...extraBallIds].map(
+        (id) => placed.get(id) ?? spyBall(id, ballX, ballY, ballVx, ballRadius),
+      ),
     applyImpulse: (id, ix, iy) => {
       impulses.push({ id, ix, iy });
     },
@@ -263,6 +271,9 @@ function makeRig(options: GameSessionOptions = {}, extraBallIds: readonly BallId
     },
     setBallRadius: (radius) => {
       ballRadius = radius;
+    },
+    put: (id, { x, y }, vx = 0) => {
+      placed.set(id, spyBall(id, x, y, vx, RADIUS));
     },
   };
 }
@@ -2701,5 +2712,462 @@ describe("GameSession tells the rules of the targets (09-06)", () => {
     const alone = play(false);
     expect(alone.impulses).toHaveLength(5);
     expect(play(true)).toEqual(alone);
+  });
+});
+
+/** Rules of a multiball that a test sets by hand. */
+class HandRules implements MultiballRules {
+  running = true;
+  /** One answer for each question to come; `saved` once they are used up. */
+  readonly answers: boolean[] = [];
+  saved = true;
+  /** What `onBallsLeft()` was told, in order. */
+  readonly left: number[] = [];
+
+  isRunning(): boolean {
+    return this.running;
+  }
+  isDrainSaved(): boolean {
+    return this.answers.shift() ?? this.saved;
+  }
+  onBallsLeft(left: number): void {
+    this.left.push(left);
+  }
+}
+
+/** A place in the open field, and one on the plunger. */
+const IN_FIELD: Vec2 = { x: 1.4, y: 2 };
+const ON_PLUNGER: Vec2 = { x: SPAWN.x, y: SPAWN.y };
+
+/**
+ * A started game with `rules` and `balls` balls in the field. A ball that is fed later lies on
+ * the plunger until it is put elsewhere.
+ */
+function multiballRig(
+  rules: HandRules,
+  balls: number,
+  options: GameSessionOptions = NO_SAVE,
+  extra: readonly BallId[] = [],
+): Rig {
+  const r = makeRig(options, extra);
+  r.setBallX(ON_PLUNGER.x);
+  r.setBallY(ON_PLUNGER.y);
+  r.session.attachMultiball(rules);
+  r.session.onStart();
+  for (let i = 1; i < balls; i++) (r.session as unknown as { feedBall(): void }).feedBall();
+  for (let i = 0; i < balls; i++) r.put(FIRST_ID + i, IN_FIELD, 1);
+  r.tick(1);
+  expect(r.session.getBallCount()).toBe(balls);
+  return r;
+}
+
+const removedFrom = (r: Rig): BallId[] => r.calls.flatMap((c) => (c.op === "remove" ? [c.id] : []));
+const addedTo = (r: Rig): number => r.calls.filter((c) => c.op === "add").length;
+
+describe("GameSession owes balls and feeds them one at a time (11 D-16, MBALL-03)", () => {
+  const [A, B, NEXT, AFTER] = [FIRST_ID, FIRST_ID + 1, FIRST_ID + 2, FIRST_ID + 3];
+
+  it("takes its rules once and throws on a second", () => {
+    const r = makeRig();
+    r.session.attachMultiball(new HandRules());
+    expect(() => r.session.attachMultiball(new HandRules())).toThrow("already");
+  });
+
+  it("two drains in one step, both saved: two owed, one fed at once, the other once the chute is free", () => {
+    const rules = new HandRules();
+    const r = multiballRig(rules, 2);
+    // Each of them is reported twice, the younger one first.
+    r.step(drainOf(B), drainOf(A), drainOf(B), drainOf(A));
+    expect(removedFrom(r)).toEqual([A, B]);
+    expect(r.session.getDrainCount()).toBe(2);
+    expect(r.session.getSaveCount()).toBe(2);
+    expect(r.session.getReserveCount()).toBe(2);
+    expect(r.session.getLastSaveKind()).toBe("backstop");
+    expect(r.session.getState()).toBe("playing");
+    expect(r.session.getBallRole(NEXT)).toBe("plunger");
+    expect([r.session.getBallCount(), r.session.getOwedBalls()]).toEqual([1, 1]);
+
+    // A late second report of a ball that is gone changes nothing.
+    r.tick(1);
+    r.step(drainOf(A), drainOf(B));
+    expect([r.session.getBallCount(), r.session.getOwedBalls()]).toEqual([1, 1]);
+    expect(r.session.getSaveCount()).toBe(2);
+
+    r.put(NEXT, { x: CHUTE_X - RADIUS, y: 0.5 }, 1);
+    r.tick(1);
+    r.step();
+    expect(addedTo(r), "still touching the line of the chute wall").toBe(3);
+    r.put(NEXT, { x: CHUTE_X - RADIUS - 1e-9, y: 0.5 }, 1);
+    r.step();
+    expect(addedTo(r), "clear of it").toBe(4);
+    expect(r.session.getBallRole(AFTER)).toBe("plunger");
+    expect([r.session.getBallCount(), r.session.getOwedBalls()]).toEqual([2, 0]);
+    r.put(AFTER, IN_FIELD, 1);
+    for (let i = 0; i < 100; i++) {
+      r.tick(1);
+      r.step();
+    }
+    expect(addedTo(r), "nothing is fed twice").toBe(4);
+    expect(rules.left).toEqual([]);
+  });
+
+  it("both drain in one step and are not saved: the turn ends once, and nobody is told of balls left", () => {
+    const rules = new HandRules();
+    rules.saved = false;
+    const r = multiballRig(rules, 2);
+    r.step(drainOf(B), drainOf(A));
+    expect(r.session.getState()).toBe("bonus");
+    expect(r.session.getDrainCount()).toBe(2);
+    expect(rules.left).toEqual([]);
+    r.step();
+    finishBonus(r);
+    expect(r.session.getBall()).toBe(2);
+    expect(rules.left).toEqual([]);
+  });
+
+  it("one of two is lost: one ball left, told once, and the turn goes on", () => {
+    const rules = new HandRules();
+    rules.saved = false;
+    const r = multiballRig(rules, 2);
+    r.step(drainOf(A));
+    expect(rules.left).toEqual([1]);
+    expect(r.session.getState()).toBe("playing");
+    expect(r.session.getBall()).toBe(1);
+    r.tick(1);
+    r.step();
+    expect(rules.left).toEqual([1]);
+    r.step(drainOf(B));
+    expect(rules.left).toEqual([1]);
+    expect(r.session.getState()).toBe("bonus");
+  });
+
+  it("a lost ball counts what is owed as well, once per step and after the last drain", () => {
+    const rules = new HandRules();
+    rules.answers.push(true, false);
+    const r = multiballRig(rules, 2);
+    r.step(drainOf(A), drainOf(B)); // A comes back, B is lost
+    expect(rules.left).toEqual([1]);
+    expect(r.session.getState()).toBe("playing");
+
+    // With a third ball in the chute the saved one is still owed when the lost one is told.
+    const more = new HandRules();
+    more.answers.push(true, false);
+    const s = multiballRig(more, 3);
+    s.put(NEXT, { x: SPAWN.x, y: 3 }, 1);
+    s.step(drainOf(A), drainOf(B));
+    expect([s.session.getBallCount(), s.session.getOwedBalls()]).toEqual([1, 1]);
+    expect(more.left).toEqual([2]);
+
+    // Two lost of three: one call.
+    const lost = new HandRules();
+    lost.saved = false;
+    const t = multiballRig(lost, 3);
+    t.step(drainOf(NEXT), drainOf(A));
+    expect(lost.left).toEqual([1]);
+  });
+
+  it("a ball that is owed is fed and starts by itself, also when the rules say no by then", () => {
+    const rules = new HandRules();
+    const r = multiballRig(rules, 2);
+    r.step(drainOf(A), drainOf(B));
+    rules.saved = false;
+    rules.running = false;
+    r.put(NEXT, IN_FIELD, 1);
+    r.tick(1);
+    r.step();
+    expect(r.session.getBallRole(AFTER)).toBe("plunger");
+    expect(r.session.getHandBallId(), "not the player's").toBe(NO_BALL);
+    r.tick(SELF_START_REST_STEPS - 1);
+    expect(r.session.getSelfStartBallId()).toBe(NO_BALL);
+    r.tick(1);
+    expect(r.session.getSelfStartBallId()).toBe(AFTER);
+    expect(r.session.isBallOnPlunger()).toBe(false);
+  });
+
+  it.each<[string, Vec2, number]>([
+    ["is on its way up the chute", { x: SPAWN.x, y: 3 }, 1],
+    ["is over the open top of the chute", { x: 2.95, y: 0.5 }, 1],
+    ["lies on the plunger", ON_PLUNGER, 0],
+  ])("feeds nothing while a ball %s", (_, at, vx) => {
+    const rules = new HandRules();
+    rules.running = false;
+    const r = multiballRig(rules, 2);
+    r.put(B, at, vx);
+    r.step(drainOf(A));
+    for (let i = 0; i < 50; i++) {
+      r.tick(1);
+      r.step();
+    }
+    expect([r.session.getBallCount(), r.session.getOwedBalls()]).toEqual([1, 1]);
+    r.put(B, IN_FIELD, 1);
+    r.step();
+    expect([r.session.getBallCount(), r.session.getOwedBalls()]).toEqual([2, 0]);
+  });
+
+  it("a held ball does not block the chute, and neither does one that is not in the ledger", () => {
+    const r = multiballRig(new HandRules(), 2, NO_SAVE, [77]);
+    r.put(77, { x: SPAWN.x, y: 3 });
+    r.put(B, { x: SPAWN.x, y: 3 }); // no saucer is there: only the role counts
+    r.session.onHold(B);
+    r.step(drainOf(A));
+    expect([r.session.getBallCount(), r.session.getOwedBalls()]).toEqual([2, 0]);
+  });
+
+  it("the ball that starts by itself is fed before the player's", () => {
+    const rules = new HandRules();
+    const r = multiballRig(rules, 2);
+    r.put(B, { x: SPAWN.x, y: 3 }, 1);
+    r.session.lockBall();
+    r.step(drainOf(A));
+    rules.running = false;
+    expect(r.session.getOwedBalls()).toBe(2);
+    r.put(B, IN_FIELD, 1);
+    r.tick(1);
+    r.step();
+    r.tick(SELF_START_REST_STEPS);
+    expect(r.session.getSelfStartBallId()).toBe(NEXT);
+    r.put(NEXT, IN_FIELD, 1);
+    r.tick(1);
+    r.step();
+    r.tick(SELF_START_REST_STEPS);
+    expect(r.session.getSelfStartBallId()).toBe(NO_BALL);
+    expect(r.session.getHandBallId()).toBe(AFTER);
+    expect(r.session.isBallOnPlunger()).toBe(true);
+  });
+
+  it("a tilt empties the queue: nothing is fed, and the turn ends with the last ball", () => {
+    const rules = new HandRules();
+    const r = multiballRig(rules, 2);
+    r.put(B, { x: SPAWN.x, y: 3 }, 1);
+    r.session.lockBall();
+    r.step(drainOf(A));
+    expect(r.session.getOwedBalls()).toBe(2);
+    nudgeTimes(r, 4);
+    expect(r.session.getState()).toBe("tilted");
+    expect(r.session.getOwedBalls()).toBe(0);
+    const added = addedTo(r);
+    r.put(B, IN_FIELD, 1);
+    r.tick(1);
+    r.step();
+    expect(addedTo(r)).toBe(added);
+    r.step(drainOf(B));
+    expect(r.session.getState()).toBe("bonus");
+    expect(r.session.isBonusForfeit()).toBe(true);
+    finishBonus(r);
+    expect([r.session.getBallCount(), r.session.getOwedBalls()]).toEqual([1, 0]);
+  });
+});
+
+describe("GameSession: who launches a ball on the plunger (11 D-15, D-43)", () => {
+  /** A ball in play falls back and comes to rest on the plunger. */
+  function fallenBack(rules: HandRules): Rig {
+    const r = multiballRig(rules, 2);
+    r.put(FIRST_ID + 1, { x: SPAWN.x, y: 3 }, 1);
+    r.tick(1);
+    expect(r.session.getSelfStartBallId()).toBe(NO_BALL);
+    r.put(FIRST_ID + 1, ON_PLUNGER);
+    return r;
+  }
+
+  it("one that falls back while the multiball runs starts by itself after 12 ticks of rest", () => {
+    const rules = new HandRules();
+    const r = fallenBack(rules);
+    for (let i = 1; i < SELF_START_REST_STEPS; i++) {
+      r.tick(1);
+      expect(r.session.getSelfStartBallId(), `tick ${i}`).toBe(NO_BALL);
+      expect(r.session.getHandBallId(), `tick ${i}`).toBe(NO_BALL);
+    }
+    r.tick(1);
+    expect(r.session.getSelfStartBallId()).toBe(FIRST_ID + 1);
+    expect(r.session.isBallOnPlunger()).toBe(false);
+    // It costs nothing (D-43).
+    expect(r.session.getSaveCount()).toBe(0);
+    expect(r.session.getDrainCount()).toBe(0);
+    // The mark goes once it is clear of the chute: the next time it waits for the player.
+    rules.running = false;
+    r.put(FIRST_ID + 1, IN_FIELD, 1);
+    r.tick(1);
+    r.put(FIRST_ID + 1, ON_PLUNGER);
+    r.tick(100);
+    expect(r.session.getSelfStartBallId()).toBe(NO_BALL);
+    expect(r.session.getHandBallId()).toBe(FIRST_ID + 1);
+  });
+
+  it("one that falls back while it does not run waits for the player", () => {
+    const rules = new HandRules();
+    rules.running = false;
+    const r = fallenBack(rules);
+    r.tick(600);
+    expect(r.session.getSelfStartBallId()).toBe(NO_BALL);
+    expect(r.session.getHandBallId()).toBe(FIRST_ID + 1);
+    expect(r.session.isBallOnPlunger()).toBe(true);
+  });
+
+  it("no ball at all is the player's while the multiball runs, wherever it is", () => {
+    const rules = new HandRules();
+    const r = multiballRig(rules, 1);
+    expect(r.session.activeBallId).toBe(FIRST_ID);
+    expect(r.session.getHandBallId()).toBe(NO_BALL);
+    rules.running = false;
+    expect(r.session.getHandBallId()).toBe(FIRST_ID);
+  });
+
+  it("of two that rest in the chute the upper one comes first, for the start and for the player", () => {
+    const UPPER: Vec2 = { x: SPAWN.x, y: SPAWN.y - 2 * RADIUS };
+    for (const [first, second] of [
+      [UPPER, ON_PLUNGER],
+      [ON_PLUNGER, UPPER],
+    ] as const) {
+      const upper = first === UPPER ? FIRST_ID : FIRST_ID + 1;
+      const rules = new HandRules();
+      const r = multiballRig(rules, 2);
+      r.put(FIRST_ID, first);
+      r.put(FIRST_ID + 1, second);
+      r.tick(SELF_START_REST_STEPS);
+      expect(r.session.getSelfStartBallId()).toBe(upper);
+
+      const hand = new HandRules();
+      hand.running = false;
+      const s = multiballRig(hand, 2);
+      s.put(FIRST_ID, first);
+      s.put(FIRST_ID + 1, second);
+      s.tick(SELF_START_REST_STEPS);
+      expect(s.session.getSelfStartBallId()).toBe(NO_BALL);
+      expect(s.session.getHandBallId()).toBe(upper);
+    }
+  });
+
+  it("a ball that waits for the player on top of a marked one is launched by the player first", () => {
+    const rules = new HandRules();
+    const r = multiballRig(rules, 2);
+    r.put(FIRST_ID, ON_PLUNGER);
+    r.tick(1); // marked
+    rules.running = false;
+    r.put(FIRST_ID + 1, { x: SPAWN.x, y: SPAWN.y - 2 * RADIUS });
+    r.tick(600);
+    // Launched from below, the marked one would only push the other one up and come back.
+    expect(r.session.getSelfStartBallId()).toBe(NO_BALL);
+    expect(r.session.getHandBallId()).toBe(FIRST_ID + 1);
+    expect(r.session.isBallOnPlunger()).toBe(true);
+    r.put(FIRST_ID + 1, IN_FIELD, 1);
+    r.tick(SELF_START_REST_STEPS);
+    expect(r.session.getSelfStartBallId()).toBe(FIRST_ID);
+  });
+
+  it("a ball that still moves in the chute holds the start back", () => {
+    const r = multiballRig(new HandRules(), 2);
+    r.put(FIRST_ID, ON_PLUNGER);
+    r.put(FIRST_ID + 1, { x: SPAWN.x, y: 3 }, 1);
+    r.tick(100);
+    expect(r.session.getSelfStartBallId()).toBe(NO_BALL);
+    r.put(FIRST_ID + 1, IN_FIELD, 1);
+    r.tick(SELF_START_REST_STEPS - 1);
+    expect(r.session.getSelfStartBallId()).toBe(NO_BALL);
+    r.tick(1);
+    expect(r.session.getSelfStartBallId()).toBe(FIRST_ID);
+  });
+});
+
+describe("GameSession.lockBall(): a second ball for the player (11 D-08, D-09, D-10)", () => {
+  const [A, SECOND] = [FIRST_ID, FIRST_ID + 1];
+
+  it("ends the running save and an armed skill shot, and one ball is owed", () => {
+    const rules = new HandRules();
+    rules.running = false;
+    rules.saved = false;
+    const r = multiballRig(rules, 1, {}); // the default save, started by the ball in the field
+    r.tick(1);
+    expect(r.session.getSaveLampPhase()).toBe("steady");
+    expect(r.session.getSkillPhase()).not.toBe("off");
+    r.session.onHold(A);
+    r.session.lockBall();
+    expect(r.session.getSaveLampPhase()).toBe("off");
+    expect(r.session.getSkillPhase()).toBe("off");
+    expect(r.session.getOwedBalls()).toBe(1);
+    expect(r.session.trySave(A)).toBe(false);
+    r.step();
+    r.put(SECOND, IN_FIELD, 1);
+    r.tick(1);
+    r.step(drainOf(SECOND));
+    expect(r.session.getReserveCount(), "the drain is real").toBe(0);
+    expect(rules.left).toEqual([1]);
+  });
+
+  it("ends the grace of a kickback", () => {
+    const rules = new HandRules();
+    rules.running = false;
+    rules.saved = false;
+    const r = multiballRig(rules, 1, {});
+    r.tick(1);
+    expect(r.session.trySave(A)).toBe(true);
+    expect(r.session.getSaveLampPhase()).toBe("steady");
+    r.session.lockBall();
+    expect(r.session.getSaveLampPhase()).toBe("off");
+    r.step();
+    r.step(drainOf(A));
+    expect(r.session.getReserveCount()).toBe(0);
+  });
+
+  it("the feed resets nothing and tells nobody of a serve, and the ball waits for the player", () => {
+    const rules = new HandRules();
+    rules.running = false;
+    const r = multiballRig(rules, 1, {});
+    const heard: string[] = [];
+    r.session.attachTargets({
+      onGameStart: () => heard.push("game start"),
+      onServe: () => heard.push("serve"),
+      onReServe: () => heard.push("re-serve"),
+      onBallLost: () => heard.push("lost"),
+      onTilt: () => heard.push("tilt"),
+      onGameOver: () => heard.push("game over"),
+      onSwitch: () => {},
+      getBonusMultiplier: () => 1,
+    });
+    r.session.onSwitch("lane", 500);
+    r.session.onSwitch("rollover", 400, true);
+    r.session.onNudge("left");
+    r.session.onHold(A);
+    const { bonusCounters } = r.session as unknown as { bonusCounters: BonusCounters };
+    const seen = () => ({
+      counters: JSON.stringify(bonusCounters),
+      lanes: [500, 501].map((id) => r.session.isInlaneScored(id)),
+      tilt: r.session.getTiltLevel(),
+      ball: r.session.getBall(),
+      state: r.session.getState(),
+      score: r.session.getScore(),
+      gate: r.gate.length,
+      saves: [r.session.getSaveCount(), r.session.getReserveCount()],
+    });
+    const before = seen();
+    expect(before.lanes).toEqual([true, false]);
+    expect(before.tilt).toBeGreaterThan(0);
+    r.session.lockBall();
+    r.step();
+    expect([r.session.getBallCount(), r.session.getOwedBalls()]).toEqual([2, 0]);
+    expect(r.session.getBallRole(SECOND)).toBe("plunger");
+    expect(seen()).toEqual(before);
+    expect(heard).toEqual([]);
+    r.tick(600);
+    expect(r.session.getSelfStartBallId()).toBe(NO_BALL);
+    expect(r.session.getHandBallId()).toBe(SECOND);
+    expect(r.session.isBallOnPlunger()).toBe(true);
+    expect(r.session.getSkillPhase()).toBe("off");
+  });
+
+  it("does nothing outside play: no ball is owed to a tilted, a lost or no game", () => {
+    const r = makeRig(NO_SAVE);
+    const nothing = (): void => {
+      r.session.lockBall();
+      expect(r.session.getOwedBalls(), r.session.getState()).toBe(0);
+    };
+    nothing();
+    r.session.onStart();
+    r.step(drainOf(r.session.activeBallId));
+    expect(r.session.getState()).toBe("bonus");
+    nothing();
+    finishBonus(r);
+    nudgeTimes(r, 4);
+    expect(r.session.getState()).toBe("tilted");
+    nothing();
   });
 });

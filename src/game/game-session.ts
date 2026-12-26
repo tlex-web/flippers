@@ -453,8 +453,11 @@ export class GameSession implements RulesGate, RuleHooks {
   /** The ball search gave up in this step's `tick()`: `service()` removes the balls. */
   private searchGaveUp = false;
 
-  /** Balls that are owed and wait for a free chute. Lives for a turn. */
-  private owed = 0;
+  /** Saved balls that wait for a free chute and then start by themselves. Lives for a turn. */
+  private owedSelfStarts = 0;
+
+  /** Balls that wait for a free chute and then for the player (`lockBall()`). Lives for a turn. */
+  private owedByHand = 0;
 
   /**
    * Consecutive ticks on which every ball in the chute rested in `PLUNGER_ZONE`; 0 with none
@@ -531,6 +534,7 @@ export class GameSession implements RulesGate, RuleHooks {
     switch (this.state) {
       case "game-over":
         this.score = 0;
+        this.clearOwed();
         this.ball = 1;
         this.played = true;
         this.newBest = false;
@@ -578,17 +582,21 @@ export class GameSession implements RulesGate, RuleHooks {
       if (this.step >= this.bonusEndsAt || (this.skipRequested && !forfeit)) this.endBonus();
       return;
     }
-    if (this.ledger.size + this.owed === 0) return; // game over: no turn to end
+    if (this.ledger.size + this.getOwedBalls() === 0) return; // game over: no turn to end
+    let lost = 0;
     for (let id = this.ledger.takeDrain(); id !== NO_BALL; id = this.ledger.takeDrain()) {
       this.drainCount++;
       this.dropBall(id);
-      if (this.state !== "playing") continue;
-      if (this.save.canSave() || this.isGraceFor(id)) this.backstop(id);
-      else if (this.multiball?.isDrainSaved()) this.oweSaved();
+      const playing = this.state === "playing";
+      if (playing && (this.save.canSave() || this.isGraceFor(id))) this.backstop(id);
+      else if (playing && this.multiball?.isDrainSaved()) this.oweSaved();
+      else lost++;
     }
-    if (this.searchGaveUp) this.removeGivenUp();
+    if (this.searchGaveUp) lost += this.removeGivenUp();
     this.feedOwed();
-    if (this.ledger.size + this.owed === 0) this.endTurn();
+    const left = this.ledger.size + this.getOwedBalls();
+    if (left === 0) this.endTurn();
+    else if (lost > 0) this.multiball?.onBallsLeft(left);
   }
 
   /**
@@ -600,18 +608,41 @@ export class GameSession implements RulesGate, RuleHooks {
     this.reserveCount++;
     this.lastSaveKind = "backstop";
     this.lastSaveStep = this.step;
-    this.owed++;
+    this.owedSelfStarts++;
   }
 
   /**
-   * Feed one ball that is owed, once the chute is free: never onto another one, because of two
+   * The rules locked the ball in the saucer: from now on the player is owed a second one, to be
+   * launched by hand (11 D-08). A running ball save, the grace of a kickback and the skill shot
+   * end here (11 D-09, D-10). Ignored outside `"playing"`. Call it before `service()`, which
+   * feeds the ball as soon as the chute is free.
+   */
+  lockBall(): void {
+    if (this.state !== "playing") return;
+    this.save.disarm();
+    this.endGrace();
+    this.skill.disarm();
+    this.owedByHand++;
+  }
+
+  /** Nothing is owed any more: the turn is over, or the table tilted (11 D-28). */
+  private clearOwed(): void {
+    this.owedSelfStarts = 0;
+    this.owedByHand = 0;
+  }
+
+  /**
+   * Feed one ball that is owed, those that start by themselves first, once the chute is free: never onto another one, because of two
    * balls on top of each other the lower one cannot get out (11 D-16). Nothing else happens: no
    * counter, no light, no tilt, no ball number and no skill shot is reset (11 D-08, D-31).
    */
   private feedOwed(): void {
-    if (this.owed === 0 || this.state !== "playing" || !this.isChuteFree()) return;
-    this.owed--;
-    this.ledger.setStartsItself(this.feedBall(), true);
+    if (this.getOwedBalls() === 0 || this.state !== "playing" || !this.isChuteFree()) return;
+    const id = this.feedBall();
+    if (this.owedSelfStarts > 0) {
+      this.owedSelfStarts--;
+      this.ledger.setStartsItself(id, true);
+    } else this.owedByHand--;
   }
 
   /**
@@ -644,9 +675,10 @@ export class GameSession implements RulesGate, RuleHooks {
   /**
    * Take the balls off the table that the ball search gave up, and keep the place of the
    * last one. No drain is counted: the ball never reached it (06.2 WR-01). A ball whose drain
-   * came in on this very step is gone already, as a drain.
+   * came in on this very step is gone already, as a drain. Returns how many went.
    */
-  private removeGivenUp(): void {
+  private removeGivenUp(): number {
+    let gone = 0;
     this.searchGaveUp = false;
     for (let i = 0; i < this.ledger.size;) {
       const id = this.ledger.at(i);
@@ -661,8 +693,10 @@ export class GameSession implements RulesGate, RuleHooks {
         this.lastGiveUpY = b.y;
       }
       this.giveUpCount++;
+      gone++;
       this.dropBall(id);
     }
+    return gone;
   }
 
   /**
@@ -672,6 +706,7 @@ export class GameSession implements RulesGate, RuleHooks {
    * disarmed and the flippers go off.
    */
   private endTurn(): void {
+    this.clearOwed();
     this.save.disarm();
     this.endGrace();
     this.lastSaveStep = -1;
@@ -800,6 +835,7 @@ export class GameSession implements RulesGate, RuleHooks {
       this.skill.disarm();
       this.save.disarm();
       this.endGrace();
+      this.clearOwed();
       this.targets?.onTilt();
     }
   }
@@ -976,13 +1012,24 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
-   * Whether the ball with role `plunger` is resting in the plunger zone (false with no such
-   * ball). A ball that comes to rest there gets the role in `updateRoles()`, earlier in the
-   * same tick.
+   * Whether the ball with role `plunger`, of two the upper one, is resting in the plunger zone
+   * (false with no such ball). A ball that comes to rest there gets the role in `updateRoles()`,
+   * earlier in the same tick.
    */
   private restsOnPlunger(): boolean {
-    const b = this.findBall(this.ledger.firstWithRole("plunger"));
+    const b = this.findBall(this.upperOnPlunger());
     return b !== null && isRestingInZone(b, PLUNGER_ZONE);
+  }
+
+  /** The highest ball on the table among those with role `plunger`, or -1. */
+  private upperOnPlunger(): BallId {
+    let upper: BallState | null = null;
+    for (let i = 0; i < this.ledger.size; i++) {
+      const id = this.ledger.at(i);
+      const b = this.ledger.roleOf(id) === "plunger" ? this.findBall(id) : null;
+      if (b && (!upper || b.y < upper.y)) upper = b;
+    }
+    return upper?.id ?? NO_BALL;
   }
 
   /**
@@ -1240,7 +1287,7 @@ export class GameSession implements RulesGate, RuleHooks {
     return (
       this.restSteps >= PLUNGER_HINT_SETTLE_STEPS &&
       this.restsOnPlunger() &&
-      !this.ledger.startsItself(this.ledger.firstWithRole("plunger"))
+      !this.ledger.startsItself(this.upperOnPlunger())
     );
   }
 
@@ -1263,30 +1310,32 @@ export class GameSession implements RulesGate, RuleHooks {
   /**
    * The ball that starts by itself on this step, or -1: a marked one, once every ball in the
    * chute has lain still for `SELF_START_REST_STEPS` ticks (11 D-15). `composeGame()` gives it a
-   * full plunge right after `tick()`.
+   * full plunge right after `tick()`. Of two on top of each other it is the upper one, because
+   * the lower one cannot get out (11 D-16). When that is the player's ball, a marked one below it
+   * waits until it is gone.
    */
   getSelfStartBallId(): BallId {
     if (this.chuteRestSteps < SELF_START_REST_STEPS) return NO_BALL;
-    for (let i = 0; i < this.ledger.size; i++) {
-      const id = this.ledger.at(i);
-      if (this.ledger.startsItself(id) && this.ballInChute(id)) return id;
-    }
-    return NO_BALL;
+    const id = this.upperOnPlunger();
+    return this.ledger.startsItself(id) ? id : NO_BALL;
   }
 
   /**
-   * The ball that a release of the plunger launches: `activeBallId`, but never one that starts
-   * by itself, and none at all while the multiball runs. So a key that is let go on the very
-   * step a ball comes to rest cannot launch it at another strength (11 D-15).
+   * The ball that a release of the plunger launches: `activeBallId`, and of two on the plunger
+   * the upper one, but never one that starts by itself, and none at all while the multiball runs.
+   * So a key that is let go on the very step a ball comes to rest cannot launch it at another
+   * strength (11 D-15).
    */
   getHandBallId(): BallId {
-    const id = this.activeBallId;
-    return this.isMultiballRunning() || this.ledger.startsItself(id) ? NO_BALL : id;
+    if (this.isMultiballRunning()) return NO_BALL;
+    const upper = this.upperOnPlunger();
+    const id = upper !== NO_BALL ? upper : this.activeBallId;
+    return this.ledger.startsItself(id) ? NO_BALL : id;
   }
 
   /** Balls that will still be fed in this turn: they wait for a free chute (11 D-16). */
   getOwedBalls(): number {
-    return this.owed;
+    return this.owedSelfStarts + this.owedByHand;
   }
 
   /** Whether any ball is in play: clear of the chute and not held. */

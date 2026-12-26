@@ -92,6 +92,36 @@ describe("BallLedger: ids and roles (D-20)", () => {
   });
 });
 
+describe("BallLedger: a ball that starts by itself (11 D-15)", () => {
+  it("has a mark for each ball, set and taken away, and none for a ball it does not hold", () => {
+    const ledger = ledgerOf(5, 6);
+    expect([5, 6].map((id) => ledger.startsItself(id))).toEqual([false, false]);
+    ledger.setStartsItself(6, true);
+    ledger.setStartsItself(99, true);
+    ledger.setStartsItself(-1, true);
+    expect([5, 6, 99, -1].map((id) => ledger.startsItself(id))).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
+    ledger.setStartsItself(6, false);
+    expect(ledger.startsItself(6)).toBe(false);
+  });
+
+  it("the mark moves up with its ball and goes with it: a new ball at that place has none", () => {
+    const ledger = ledgerOf(1, 2, 3, 4);
+    ledger.setStartsItself(1, true);
+    ledger.setStartsItself(3, true);
+    ledger.remove(1);
+    expect(idsOf(ledger)).toEqual([2, 3, 4]);
+    expect([2, 3, 4].map((id) => ledger.startsItself(id))).toEqual([false, true, false]);
+    ledger.add(5, "plunger");
+    expect(idsOf(ledger)).toEqual([2, 3, 4, 5]);
+    expect(ledger.startsItself(5)).toBe(false);
+  });
+});
+
 describe("BallLedger: drains (D-20)", () => {
   it("hands the drained balls out in ascending id, whatever the order of list and reports", () => {
     const ledger = ledgerOf(9, 4, 12, 6);

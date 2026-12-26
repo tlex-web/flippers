@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { isRestingInZone } from "../control/plunger-controller";
 import { NO_BALL } from "../game/ball-ledger";
 import { BallPaths } from "../game/ball-paths";
 import { GameSession, type MultiballRules, type SessionTargets } from "../game/game-session";
@@ -18,7 +19,14 @@ import type { FlipperSide } from "../input/flipper-input";
 import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
-import { PLUNGER_REST, RESERVED_SPACE, SAUCER_RADIUS_M, V11_TABLE_SPEC } from "../table/spec";
+import {
+  CHUTE_X,
+  PLUNGER_REST,
+  PLUNGER_ZONE,
+  RESERVED_SPACE,
+  SAUCER_RADIUS_M,
+  V11_TABLE_SPEC,
+} from "../table/spec";
 import {
   composeGame,
   NO_FLIPPER_EDGES,
@@ -1011,6 +1019,110 @@ describe("composeGame: a saved ball waits in a queue and starts by itself (11 D-
       if (i > 60) throw new Error("the ball did not start");
       steps(1);
       expect(session.isBallOnPlunger()).toBe(false);
+    }
+  });
+
+  /** The balls of the chute, the upper one first. */
+  const inChute = (world: PhysicsWorld) =>
+    world
+      .getBalls()
+      .filter((b) => b.x + b.radius >= CHUTE_X)
+      .sort((p, q) => p.y - q.y);
+
+  /** Two balls that lie in the chute, one on the other, and every start as it comes. */
+  function twoInChute(fall: boolean) {
+    const rig = withRules(new HandRules());
+    const { world, session, plunger, steps } = rig;
+    const feed = (session as unknown as { feedBall(): BallId }).feedBall.bind(session);
+    if (fall) {
+      // The second one falls in from the open top while the first one waits.
+      const id = feed();
+      world.holdBall(id, PLUNGER_REST.x, 2.5);
+      world.releaseBall(id, 0, 0);
+    } else feed();
+    const starts: { id: BallId; upper: BallId; rest: number; others: number }[] = [];
+    let rest = 0;
+    const launchFull = plunger.launchFull.bind(plunger);
+    vi.spyOn(plunger, "launchFull").mockImplementation((id) => {
+      const chute = inChute(world);
+      const launched = launchFull(id);
+      if (launched) {
+        starts.push({ id, upper: chute[0]?.id ?? NO_BALL, rest, others: chute.length - 1 });
+      }
+      return launched;
+    });
+    /** Steps, with the ticks in a row on which every ball of the chute lay still. */
+    const watch = (n: number): void => {
+      for (let i = 0; i < n; i++) {
+        const chute = inChute(world);
+        const still = chute.length > 0 && chute.every((b) => isRestingInZone(b, PLUNGER_ZONE));
+        rest = still ? rest + 1 : 0;
+        steps(1);
+      }
+    };
+    return { ...rig, starts, watch };
+  }
+
+  it.each([
+    ["one fed onto the other", false],
+    ["one that falls in onto the other", true],
+  ])("two balls in the chute, %s: the upper one starts, then the lower one", (_, fall) => {
+    const { world, session, starts, watch } = twoInChute(fall);
+    for (let i = 0; starts.length < 2; i++) {
+      if (i > 1200) throw new Error(`${starts.length} of 2 balls started`);
+      watch(1);
+    }
+    expect(starts.map(({ id, upper }) => id === upper)).toEqual([true, true]);
+    expect(starts.map(({ others }) => others)).toEqual([1, 0]);
+    expect(starts.map(({ rest }) => rest)).toEqual([SELF_START_REST_STEPS, SELF_START_REST_STEPS]);
+    expect(new Set(starts.map(({ id }) => id)).size).toBe(2);
+    watch(90);
+    expect(inChute(world)).toEqual([]);
+    expect(starts.map(({ id }) => session.getBallRole(id))).toEqual(["inPlay", "inPlay"]);
+  });
+
+  it("RED control: with the lower one first neither leaves the chute within 600 steps", () => {
+    const { world, session, plunger, starts, watch } = twoInChute(false);
+    const choose = session.getSelfStartBallId.bind(session);
+    vi.spyOn(session, "getSelfStartBallId").mockImplementation(() =>
+      choose() === NO_BALL ? NO_BALL : (inChute(world).at(-1)?.id ?? NO_BALL),
+    );
+    for (let i = 0; i < 600; i++) {
+      watch(1);
+      expect(inChute(world), `step ${i}`).toHaveLength(2);
+    }
+    expect(starts.length).toBeGreaterThan(0);
+    expect(starts.some(({ id, upper }) => id === upper)).toBe(false);
+    expect(plunger.getSelfLaunchCount()).toBe(starts.length);
+  });
+
+  it.each([
+    ["while the multiball runs", true],
+    ["after it has ended", false],
+  ])("the launch key does nothing to a saved ball %s", (_, running) => {
+    const rules = new HandRules();
+    const { world, session, plunger, top, bottom, steps, drain } = withRules(rules);
+    steps(200);
+    drain(session.activeBallId);
+    steps(1);
+    rules.running = running;
+    const y = world.getBalls()[0]?.y ?? NaN;
+    const launches = plunger.getSelfLaunchCount();
+    top({ press: true }, true);
+    bottom();
+    for (let i = 0; i < 5; i++) {
+      top({}, true);
+      bottom();
+    }
+    top({ release: true });
+    bottom();
+    expect(plunger.getReleaseCount()).toBe(1);
+    expect(world.getBalls()[0]?.vy).toBe(0);
+    expect(world.getBalls()[0]?.y).toBeCloseTo(y, 1);
+    // It starts by itself all the same, at full strength.
+    for (let i = 0; plunger.getSelfLaunchCount() === launches; i++) {
+      if (i > SELF_START_REST_STEPS) throw new Error("the ball did not start");
+      steps(1);
     }
   });
 
