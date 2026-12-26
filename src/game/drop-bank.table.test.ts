@@ -19,7 +19,13 @@ import { resolve } from "../table/resolve";
 import { DROP_BANK_ELEMENTS, RESERVED_SPACE, TABLE_SPEC } from "../table/spec";
 import { ReactiveElements, type RuleHooks, type RulesGate } from "./reactive-elements";
 import { TableTargets } from "./table-targets";
-import { BANK_CLEARANCE_M, BANK_RESET_STEPS, NUDGE_COOLDOWN_STEPS } from "./tuning";
+import {
+  BANK_CLEAR_POINTS,
+  BANK_CLEARANCE_M,
+  BANK_RESET_STEPS,
+  NUDGE_COOLDOWN_STEPS,
+  TARGET_POINTS,
+} from "./tuning";
 
 // 144 aimed flips, each followed for 2.5 s at most.
 vi.setConfig({ testTimeout: 60_000 });
@@ -186,6 +192,15 @@ describe("real shots at the bank (TARG-01)", () => {
     const met = g.touched.filter((t) => t.ball === ball.id).map(({ id }) => id);
     return { met, score: g.session.getScore(), up: g.upNow() };
   }
+
+  it("three balls that drop a target each in the same few steps make no sweep (11 D-31)", () => {
+    const g = makeGame({ session: { ballSaveSteps: 0 } });
+    g.step({ start: true });
+    g.shootDown();
+    expect([g.targets.getDropCount(), g.targets.getClearCount()]).toEqual([3, 1]);
+    expect(g.targets.getSweepCount()).toBe(0);
+    expect(g.session.getScore()).toBe(3 * TARGET_POINTS + BANK_CLEAR_POINTS);
+  });
 
   /**
    * One ball never touches all three fronts: the corner of the second or third target turns

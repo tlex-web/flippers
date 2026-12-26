@@ -949,11 +949,11 @@ const WITH_BANK: TableSpec = (() => {
 const IDS = [720, 721, 722] as const;
 
 /** A contact with target `id`: `speed` m/s into the front, the normal pointing up by `up`. */
-function hitOn(id: number, speed = 5, up = 0): CollisionEvent {
+function hitOn(id: number, speed = 5, up = 0, ballId: BallId = 0): CollisionEvent {
   const point = { x: 0.07, y: 2.28 + (id - 720) * 0.23 };
   return {
     type: "ball-wall",
-    ballId: 0,
+    ballId,
     elementKind: "target",
     elementId: id,
     point,
@@ -1249,6 +1249,12 @@ describe("TableTargets: clearing the bank (09-09, TARG-02, D-04, D-05)", () => {
 describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
   const points = (rig: ReturnType<typeof makeRig>) =>
     rig.log.filter(([what]) => what === "award").map(([, value]) => value);
+  /** The bank with ball 0 on the table, away from everything: a ball that is gone has no chain. */
+  function oneBall() {
+    const rig = makeRig(WITH_BANK);
+    rig.place(1.45, 4, 0, 0);
+    return rig;
+  }
   /** Hit target `id` in the step that ends `steps` steps after the one before. */
   const hitAfter = (rig: ReturnType<typeof makeRig>, steps: number, id: number): void => {
     rig.run(steps - 1);
@@ -1261,7 +1267,7 @@ describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
       [60, [1500, 1500, 5000]],
       [61, [1500, 1500]],
     ] as const) {
-      const rig = makeRig(WITH_BANK);
+      const rig = oneBall();
       hitAfter(rig, 1, 720);
       hitAfter(rig, gap, 722);
       expect(points(rig), `${gap} steps`).toEqual(paid);
@@ -1269,7 +1275,7 @@ describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
   });
 
   it("a bat touch between the two drops ends it", () => {
-    const rig = makeRig(WITH_BANK);
+    const rig = oneBall();
     hitAfter(rig, 1, 720);
     rig.touch("flipper");
     hitAfter(rig, 10, 721);
@@ -1278,7 +1284,7 @@ describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
   });
 
   it("a wall or a bumper between the two drops does not", () => {
-    const rig = makeRig(WITH_BANK);
+    const rig = oneBall();
     hitAfter(rig, 1, 720);
     rig.touch("wall", "bumper");
     hitAfter(rig, 10, 721);
@@ -1286,7 +1292,7 @@ describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
   });
 
   it("two drops in one step are a sweep of two, in ascending id whatever the contacts' order", () => {
-    const rig = makeRig(WITH_BANK);
+    const rig = oneBall();
     rig.send(hitOn(721), hitOn(720));
     rig.run(1);
     expect(rig.log).toEqual([
@@ -1303,7 +1309,7 @@ describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
   });
 
   it("names the ball of each hit, also when two balls drop two targets in one step (11 D-31)", () => {
-    const rig = makeRig(WITH_BANK);
+    const rig = oneBall();
     rig.send({ ...hitOn(721), ballId: 2 }, { ...hitOn(720), ballId: 4 });
     rig.run(1);
     expect(rig.makers).toEqual([
@@ -1320,7 +1326,7 @@ describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
   });
 
   it("three in one step pay 26,500 in all: target, clear and sweep, in this order", () => {
-    const rig = makeRig(WITH_BANK);
+    const rig = oneBall();
     rig.send(hitOn(722), hitOn(720), hitOn(721));
     rig.run(1);
     expect(points(rig)).toEqual([1500, 1500, 5000, 1500, 12000, 5000]);
@@ -1336,7 +1342,7 @@ describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
   });
 
   it("drops at steps 0, 40 and 95 are one sweep, 10,000 with the clear on top", () => {
-    const rig = makeRig(WITH_BANK);
+    const rig = oneBall();
     hitAfter(rig, 1, 721);
     hitAfter(rig, 40, 720);
     expect(points(rig)).toEqual([1500, 1500, 5000]);
@@ -1352,7 +1358,7 @@ describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
   });
 
   it("a drop after a serve never joins the chain of the ball before", () => {
-    const rig = makeRig(WITH_BANK);
+    const rig = oneBall();
     hitAfter(rig, 1, 720);
     rig.session.onBallLost();
     rig.session.onServe();
@@ -1362,13 +1368,84 @@ describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
   });
 
   it("a hit, a bat touch and a hit in one step belong to two shots", () => {
-    const rig = makeRig(WITH_BANK);
+    const rig = oneBall();
     rig.send(hitOn(721), contact("flipper"), hitOn(720));
     rig.run(1);
     expect(points(rig)).toEqual([1500, 1500]);
     // The one after the bat touch can still become a sweep.
     hitAfter(rig, 60, 722);
     expect(points(rig)).toEqual([1500, 1500, 1500, 12000, 5000]);
+  });
+
+  describe("two balls, each with a sweep of its own (11 D-31)", () => {
+    const A = 0;
+    const B = 1;
+    /** The bank with two balls on the table, away from everything. */
+    function twoBalls() {
+      const rig = makeRig(WITH_BANK);
+      rig.place(1.45, 4, 0, 0, A);
+      rig.place(1.45, 3, 0, 0, B);
+      return rig;
+    }
+    /** Ball `id` hits `target` in the step that ends `steps` steps after the one before. */
+    const hitBy = (
+      rig: ReturnType<typeof makeRig>,
+      id: BallId,
+      steps: number,
+      target: number,
+    ): void => {
+      rig.run(steps - 1);
+      rig.send(hitOn(target, 5, 0, id));
+      rig.run(1);
+    };
+
+    it("a bat that touches the other ball does not end it", () => {
+      const rig = twoBalls();
+      hitBy(rig, A, 1, 720);
+      rig.send(contact("flipper", B));
+      hitBy(rig, A, 60, 721);
+      expect(points(rig)).toEqual([1500, 1500, 5000]);
+      expect(rig.targets.getSweepCount()).toBe(1);
+    });
+
+    it("one target from each of them is none", () => {
+      const rig = twoBalls();
+      hitBy(rig, A, 1, 720);
+      hitBy(rig, B, 10, 721);
+      expect(points(rig)).toEqual([1500, 1500]);
+      expect(rig.targets.getSweepCount()).toBe(0);
+    });
+
+    it("in one step: the ball with two targets is paid for two, and the clear pays once", () => {
+      const rig = twoBalls();
+      rig.send(hitOn(722, 5, 0, A), hitOn(721, 5, 0, B), hitOn(720, 5, 0, A));
+      rig.run(1);
+      expect(points(rig)).toEqual([1500, 1500, 1500, 12000, 5000]);
+      expect([rig.targets.getSweepCount(), rig.targets.getLastSweepValue()]).toEqual([1, 5000]);
+    });
+
+    it("a hit from before the bat touch of its own ball pays none, with the other ball between", () => {
+      const rig = twoBalls();
+      // Handled in the order 720, 721, 722: the late shot of A, then its early one, then B.
+      rig.send(
+        hitOn(721, 5, 0, A),
+        contact("flipper", A),
+        contact("flipper", B),
+        hitOn(720, 5, 0, A),
+        hitOn(722, 5, 0, B),
+      );
+      rig.run(1);
+      expect(points(rig)).toEqual([1500, 1500, 1500, 12000]);
+    });
+
+    it("a ball that leaves the table takes its own chain along", () => {
+      const rig = twoBalls();
+      hitBy(rig, A, 1, 720);
+      hitBy(rig, B, 1, 721);
+      rig.balls.splice(0, 1);
+      hitBy(rig, B, 10, 722);
+      expect(points(rig)).toEqual([1500, 1500, 1500, 12000, 5000]);
+    });
   });
 });
 

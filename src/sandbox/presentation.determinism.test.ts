@@ -281,6 +281,11 @@ interface Throw {
   readonly step: number;
   readonly until: number;
   readonly ball: Vec2 & { readonly vx?: number; readonly vy?: number };
+  /**
+   * The ball of the entry before is thrown once more, in place of a new one. It is not taken
+   * off then, but held at its next place until `step`. A sweep needs one ball (11 D-31).
+   */
+  readonly again?: boolean;
 }
 
 /** What a run may change about the scripted game. */
@@ -537,9 +542,18 @@ function play(
 
   const thrown = throws.map((t) => ({ ...t, id: -1 }));
   function throwBalls(): void {
-    for (const t of thrown) {
-      if (t.step === stepIndex) t.id = world.addBall(t.ball);
-      if (t.until === stepIndex) world.removeBall(t.id);
+    for (const [i, t] of thrown.entries()) {
+      if (t.step === stepIndex) {
+        const { vx = 0, vy = 0 } = t.ball;
+        if (t.again) {
+          t.id = thrown[i - 1]?.id ?? -1;
+          world.releaseBall(t.id, vx, vy);
+        } else t.id = world.addBall(t.ball);
+      }
+      if (t.until !== stepIndex) continue;
+      const next = thrown[i + 1];
+      if (next?.again) world.holdBall(t.id, next.ball.x, next.ball.y);
+      else world.removeBall(t.id);
     }
   }
 
@@ -1106,8 +1120,10 @@ describe("a bank that is swept, cleared and raised, with its sounds, glints and 
   ]);
 
   /**
-   * Throw a ball at each target of `shots`, given with the steps until the next throw, then
-   * wait for the bank to rise. `heard` is every cue with the step it came on.
+   * Throw one ball at each target of `shots`, given with the steps until the next throw, then
+   * wait for the bank to rise. It is the same ball each time, because a sweep belongs to a ball
+   * (11 D-31); between two throws it is held at its next place. `heard` is every cue with the
+   * step it came on.
    */
   function shoot(presented: boolean, shots: readonly (readonly [number, number])[]) {
     const world = new PlanckWorld();
@@ -1151,11 +1167,14 @@ describe("a bank that is swept, cleared and raised, with its sounds, glints and 
       if (text !== texts.at(-1)) texts.push(text);
     };
     step(true);
-    for (const [id, gap] of shots) {
-      const ball = world.addBall({ x: 0.4, y: FRONTS.get(id) ?? NaN, vx: -8 });
+    const yOf = (i: number): number => FRONTS.get(shots[i]?.[0] ?? -1) ?? NaN;
+    const ball = world.addBall({ x: 0.4, y: yOf(0), vx: -8 });
+    for (const [k, [id, gap]] of shots.entries()) {
+      if (k > 0) world.releaseBall(ball, -8, 0);
       for (let i = 0; i < 10; i++) step();
       expect(game.targets.isTargetUp(id), `target ${id}`).toBe(false);
-      world.removeBall(ball);
+      if (k + 1 < shots.length) world.holdBall(ball, 0.4, yOf(k + 1));
+      else world.removeBall(ball);
       for (let i = 10; i < gap; i++) step();
     }
     for (let i = 0; i < 300; i++) step();
@@ -1358,10 +1377,11 @@ const NEW_CUES: readonly CueKind[] = [
 /** All new parts of Phase 9 in one game, for every player and on every table (09-20). */
 describe("the whole new presentation at once", () => {
   /** A ball thrown at the target whose front is around `y`, as in the bank's tests above. */
-  const atTarget = (step: number, y: number): Throw => ({
+  const atTarget = (step: number, y: number, again = false): Throw => ({
     step,
     until: step + 10,
     ball: { x: 0.4, y, vx: -8 },
+    again,
   });
   /**
    * A cleared bank that rises again, a ball in the cup from its catch to past its eject, and
@@ -1374,8 +1394,8 @@ describe("the whole new presentation at once", () => {
     keys: press("game", "KeyX", 300, 302),
     throws: [
       atTarget(5, 2.28),
-      atTarget(45, 2.51),
-      atTarget(85, 2.74),
+      atTarget(45, 2.51, true),
+      atTarget(85, 2.74, true),
       { step: 10, until: 160, ball: { x: 1.45, y: 4.45, vy: 2 } },
       { step: 90, until: 130, ball: { x: 2.55, y: 1.2, vy: 8 } },
     ],

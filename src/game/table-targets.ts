@@ -45,10 +45,10 @@
  * ball nearer than its radius plus `BANK_CLEARANCE_M` holds it back, whatever the reason to
  * rise. The timer runs in every state, tilted or not. It is mechanics and pays nothing.
  *
- * Sweep (COMBO-02, D-06): two or three targets with one shot pay more. Each hit keeps the
- * number of its shot, because a bat touch and hits of one step come in contact order, but
- * the hits are handled in ascending id. One drop pays its target, the clear and the sweep,
- * in this order.
+ * Sweep (COMBO-02, D-06): two or three targets with one shot of one ball pay more (11 D-31).
+ * Each hit keeps its ball and the number of its shot, because a bat touch and hits of one step
+ * come in contact order, but the hits are handled in ascending id. One drop pays its target,
+ * the clear and the sweep, in this order.
  *
  * Saucer (plan 09-16, SCOOP-01): a ball whose center passes within the cup's radius is
  * caught, at any speed and from any side. Aim alone decides (D-14). The test is the distance
@@ -185,7 +185,7 @@ interface TargetRule {
   hit: boolean;
   /** The ball that made that hit. */
   ball: BallId;
-  /** Number of the shot that hit it. */
+  /** Number of the shot of that ball. */
   shot: number;
   /** Normal impulse of that hit (kg·m/s), and where it was (m). */
   impulse: number;
@@ -308,7 +308,7 @@ export class TableTargets implements SessionTargets {
   private readonly onEvent = (e: CollisionEvent): void => {
     if (e.elementKind === "flipper") {
       this.orbits.onBat(e.ballId);
-      this.bank.newShot();
+      this.bank.newShot(e.ballId);
     } else if (e.elementKind === "target") this.recordHit(e);
   };
 
@@ -320,7 +320,7 @@ export class TableTargets implements SessionTargets {
     if (!target || target.hit || !this.bank.isUp(index) || !isRealHit(e)) return;
     target.hit = true;
     target.ball = e.ballId;
-    target.shot = this.bank.getShot();
+    target.shot = this.bank.getShot(e.ballId);
     target.impulse = e.normalImpulse;
     target.x = e.point.x;
     target.y = e.point.y;
@@ -350,7 +350,7 @@ export class TableTargets implements SessionTargets {
       rule.keptBy = NO_BALL;
       rule.keptTurns = 0;
     }
-    this.bank.newShot();
+    this.bank.forgetShots();
     this.raiseBank();
   }
 
@@ -461,7 +461,7 @@ export class TableTargets implements SessionTargets {
       const target = this.targets[i];
       if (!target?.hit) continue;
       target.hit = false;
-      const points = this.bank.drop(i, target.shot);
+      const points = this.bank.drop(i, target.ball, target.shot);
       this.switchTargets();
       this.gate.award(points.target);
       if (points.clear > 0) this.gate.award(points.clear);
@@ -549,6 +549,7 @@ export class TableTargets implements SessionTargets {
     const balls = this.world.getBalls();
     this.orbits.keep(balls);
     this.launching.keep(balls);
+    this.bank.keep(balls);
     this.followLaunch(balls);
     this.serviceBank(balls);
     if (this.orbitAge >= 0) this.orbitAge++;

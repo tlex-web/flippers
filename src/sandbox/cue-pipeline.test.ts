@@ -831,6 +831,8 @@ describe("one headline sound at a time, on the real table (10-07, 10 D-22, 10-UI
       const { session, targets, missions, world } = g;
       g.startMission(2);
       g.eject();
+      // A sweep belongs to a ball that is on the table (11 D-31): the one in play makes the hits.
+      const ball = session.activeBallId;
       // The first of three falls before the mission counts it, so that the last one completes it.
       const missing = ids.length - 2;
       const last = ids.at(-1);
@@ -838,7 +840,7 @@ describe("one headline sound at a time, on the real table (10-07, 10 D-22, 10-UI
       let kinds: CueKind[] = [];
       if (missing > 0) {
         const progress = vi.spyOn(missions, "onSwitch").mockImplementationOnce(() => {});
-        world.hit("target", ids[0] ?? -1, FRONTS[ids[0] ?? -1]);
+        world.hit("target", ids[0] ?? -1, FRONTS[ids[0] ?? -1], ball);
         expect(g.step()).toEqual(["target"]);
         progress.mockRestore();
         expect(missions.getProgress()).toBe(0);
@@ -847,7 +849,7 @@ describe("one headline sound at a time, on the real table (10-07, 10 D-22, 10-UI
         for (let i = 0; i < 5; i++) g.step();
         expect(missions.getCompletionCount()).toBe(2);
         before = session.getScore();
-        world.hit("target", id, FRONTS[id]);
+        world.hit("target", id, FRONTS[id], ball);
         kinds = g.step();
         if (id !== last) expect(kinds).toEqual(clears ? ["target", "sweep"] : ["target"]);
       }
