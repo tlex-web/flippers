@@ -25,7 +25,7 @@ created: "2026-12-26"
 | **Presentation run** | `npx vitest run src/ui src/app src/audio src/render src/sandbox/presentation-observer.test.ts src/sandbox/cue-pipeline.test.ts --reporter=default` |
 | **Types** | `npx tsc --noEmit` |
 | **Full suite command** | `npm run check` (per wave), `npm run check -- --build --sizes` (phase gate) |
-| **Estimated runtime** | quick 19 s, presentation 23 s, types 22 s (the last two side by side), timed on 2026-12-26 before any Phase 11 code. The whole unit suite took 373 s with five workers on a busy computer |
+| **Estimated runtime** | quick 19 s, presentation 23 s, types 22 s (the last two side by side), timed on 2026-12-26 before any Phase 11 code. The whole unit suite took 373 s with five workers on a busy computer. The short runs of the map below that exist today took 8 to 58 s, timed on the same day on a computer in use |
 
 ---
 
@@ -35,34 +35,77 @@ created: "2026-12-26"
 - **After every plan wave:** `npm run check`
 - **Before `/gsd-verify-work`:** `npm run check -- --build --sizes` green and all failing controls failing
 - **Every wave:** `git status --porcelain -- src/harness/recordings` empty until the recording at the end
-- **Max feedback latency:** 60 seconds per task
+- **First answer:** within 60 seconds for every task that writes code, from the short run named first in its `<verify>`
+- **Second answer:** `npm run check`, up to 10 minutes, at the end of a plan. Start it together with the short run and do not wait for it before reading that one's result. It never replaces the short run, and the short run never replaces it
+- **Without a 60-second limit:** tasks whose work is a measurement (11-12-02, 11-19-02), pictures (11-19-01), reading (11-20-01, 11-20-02), a script around the build (11-16-01, 11-21-01) or an answer of the user (11-16-02, 11-16-03, 11-19-03, 11-21-02). Their own command takes seconds, but there is nothing for it to read before the work is done
+- **Side by side:** runs that do not depend on each other. Never two full checks at once, and never a full check beside the measurement of the players, because both use all cores
 
 ---
 
 ## Per-Task Verification Map
 
-Rows by behavior. The planner fills in task, plan, wave and threat; "quick run" and "presentation run" are the commands above.
+One row per task. "quick run" and "presentation run" are the commands above. Every plan that touches `src/game`, `src/physics` or `src/harness` also checks that no file in `src/harness/recordings` changed. 11-01 and 11-02, 11-04 and 11-05, 11-07 and 11-08 share a wave and run only their short checks; the next plan starts with `npm run check` on the joined tree. 11-22 was split off from 11-20 and runs before 11-21, the last plan.
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| TBD | TBD | TBD | D-31, D-33: one-ball games equal in all three closed sets, with the switch off | — | N/A | integration | quick run | ✅ extend | ⬜ pending |
-| TBD | TBD | TBD | D-30: a held ball is solid with a second ball and untouched without one; control: today's hold lets it through | — | N/A | unit | `npx vitest run src/physics/hold-release.test.ts` | ✅ change one test | ⬜ pending |
-| TBD | TBD | TBD | D-31: kicks, cooldowns, orbits, sweep and launch per ball; R2-IN-01 | — | N/A | unit | `npx vitest run src/game/reactive-elements.test.ts src/game/table-targets.test.ts src/game/orbits.test.ts src/game/drop-bank.test.ts` | ✅ extend | ⬜ pending |
-| TBD | TBD | TBD | LOCK-01: the second fallen target of the game lights the first lock, two banks each later one; kept over a drain, a tilt and into the next ball; a new game starts empty | — | N/A | unit, composed game | `npx vitest run src/game/multiball.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | MBALL-01: lock, feed when free, a weak plunge changes nothing, start on the step the second ball clears the chute, warning at once | — | N/A | composed game | `npx vitest run src/game/multiball.table.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | MBALL-02: one of two costs nothing; both in one step end the turn once | — | N/A | composed game | `npx vitest run src/game/multiball.table.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | MBALL-03: saved at step 1,439, lost at 1,440; armed once; queue; launched after 12 steps of rest on the approved way, control with 2 | — | N/A | unit, composed game | `npx vitest run src/game/multiball.test.ts src/harness/plunge-guide.test.ts` | ❌ W0, ✅ | ⬜ pending |
-| TBD | TBD | TBD | D-43, D-16: a ball in play that falls into the chute in multiball starts by itself, costs nothing, uses no save; of two lying there the upper one goes first | — | No ball waits for ever | composed game | `npx vitest run src/game/multiball.table.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | MBALL-04: every state × every event × 0, 1, 2 balls; from a tilt to the next serve at most 1,200 steps; control: a ball on the plunger hangs with today's search; mission frozen, at least 10 s left | — | Every way out ends within a fixed number of steps | composed game | `npx vitest run src/game/multiball.table.test.ts src/game/missions.table.test.ts` | ❌ W0, ✅ | ⬜ pending |
-| TBD | TBD | TBD | MBALL-04: watchdog. With only the launcher acting every game ends; balls in the world are the balls in the ledger on every step; no tally with a ball in play | — | No hang | gate | `npm run soak` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | MBALL-05: two balls never cross a wall, a bumper or a bat in at least 600 simulated seconds; both balls judged; ball-to-ball hits above 0; control with CCD off fails | — | N/A | gate | `npm run soak` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | MBALL-05: the recorded game has a lock, a ball-to-ball hit and a jackpot, says so when one is missing, equal at 60, 120 and 144 Hz | — | N/A | integration | `npx vitest run src/harness/multiball-game.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | MBALL-05: drawn between its own two places on every frame after a drain | — | N/A | unit | `npx vitest run src/render/interpolate.test.ts` | ✅ extend | ⬜ pending |
-| TBD | TBD | TBD | JACK-01, RANK-01: 40,000 and 20,000 more each, starts low again; relit by a paid orbit only; last chance of 360 steps not counting a hold; first of a game promotes | — | N/A | unit, composed game | `npx vitest run src/game/multiball.test.ts src/game/ranks.test.ts` | ❌ W0, ✅ | ⬜ pending |
-| TBD | TBD | TBD | D-32: players measured with 400 games, ratios kept | — | N/A | gate | `npm run soak`, `npx vitest run src/harness/mission-scores.test.ts` | ✅ measure again | ⬜ pending |
-| TBD | TBD | TBD | D-37: a jackpot plays to its end with both balls in the bumpers | — | N/A | unit | `npx vitest run src/audio/voice-pool.test.ts src/sandbox/cue-pipeline.test.ts` | ✅ extend | ⬜ pending |
-| TBD | TBD | TBD | D-38, UI acceptance 1 to 27: lamps, HUD, sounds | — | `textContent` only, at most 2 Hz | unit | presentation run | ✅ extend | ⬜ pending |
-| TBD | TBD | TBD | D-36, UI acceptance 28: frame cost in pairs, then the 99th percentile | — | N/A | script | `node .planning/phases/10-missions-ranks/look/shots.mjs` with `--pairs` and `--bench` | ✅ extend scenes | ⬜ pending |
+| 11-01-01 | 11-01 | 1 | D-34: both younger sets play a frozen table of their own | T-11-02 | Closed recordings are never written | integration | `npx vitest run src/harness/replay-record.test.ts src/harness/replay-targets.test.ts src/harness/replay-missions.test.ts` | ✅ extend | ⬜ pending |
+| 11-01-02 | 11-01 | 1 | D-33: one switch, off by name in every recorded game, asked for by a test | T-11-01 | N/A | integration | `npx vitest run src/harness/compose-game.test.ts src/harness/replay-scenarios.test.ts` and the three replay tests | ✅ extend | ⬜ pending |
+| 11-01-03 | 11-01 | 1 | D-31, MBALL-05: drawn between its own two places on every frame after a drain | T-11-01 | N/A | unit | `npx vitest run src/render/interpolate.test.ts` | ✅ extend | ⬜ pending |
+| 11-02-01 | 11-02 | 1 | D-30: a held ball is solid with a second ball and untouched without one; control: today's hold lets it through | T-11-03, T-11-04, T-11-05 | Only finite places and speeds reach the solver | unit, integration | quick run (`hold-release.test.ts`) | ✅ change one test | ⬜ pending |
+| 11-02-02 | 11-02 | 1 | D-30: 288 hits from 72 directions, a catch beside another ball, the eject bit-equal | T-11-05 | N/A | unit | `npx vitest run src/physics` | ✅ extend | ⬜ pending |
+| 11-03-01 | 11-03 | 2 | D-31: the bat touch of an orbit belongs to a ball; a catch or a launch of the other one leaves it alone | T-11-07 | Places are freed on every step | unit, composed game | quick run (`per-ball.test.ts`, `orbits.test.ts`, `compose-game.test.ts`) | ❌ W0, ✅ | ⬜ pending |
+| 11-03-02 | 11-03 | 2 | D-31: every switch names its ball, and a bumper ends only the shot of the ball that hit it | T-11-06 | No wrapper drops the ball, counted by command | composed game | quick run (`compose-game.test.ts`), types, the count of wrappers | ✅ extend | ⬜ pending |
+| 11-03-03 | 11-03 | 2 | D-31: kicks and cooldowns per ball | T-11-07 | N/A | unit | `npx vitest run src/game/reactive-elements.test.ts`, `npm run check` | ✅ extend | ⬜ pending |
+| 11-04-01 | 11-04 | 3 | D-31, R2-IN-01: launch, kept turns and the slow pass per ball | T-11-08, T-11-09 | N/A | unit, integration | quick run (`table-targets.test.ts`, `spinner.test.ts`) | ✅ extend | ⬜ pending |
+| 11-04-02 | 11-04 | 3 | D-31: a sweep belongs to a ball | T-11-08 | N/A | unit | `npx vitest run src/game/drop-bank.test.ts src/game/drop-bank.table.test.ts src/game/table-targets.test.ts` | ✅ extend | ⬜ pending |
+| 11-05-01 | 11-05 | 3 | MBALL-03, D-15: a saved ball waits, is fed and starts by itself after 12 steps on the approved way; control with 2 | T-11-10, T-11-12 | One formula for the launch, only for a ball at rest | composed game | `npx vitest run src/harness/compose-game.test.ts src/harness/plunge-guide.test.ts src/control` | ✅ extend | ⬜ pending |
+| 11-05-02 | 11-05 | 3 | D-16, D-43: queue, free chute, two balls in the chute, upper one first | T-11-10 | No ball waits for ever | unit, composed game | `npx vitest run src/game/game-session.test.ts src/game/ball-ledger.test.ts src/harness/compose-game.test.ts` | ✅ extend | ⬜ pending |
+| 11-05-03 | 11-05 | 3 | MBALL-04, D-28: search per ball, a ball on the plunger after a tilt with two; control hangs | T-11-11 | Every way out ends within a fixed number of steps | composed game | quick run (`ball-search.table.test.ts`) | ✅ extend | ⬜ pending |
+| 11-06-01 | 11-06 | 4 | MBALL-05: one case with two balls, both judged; control without continuous collision finds crossings | T-11-13 | N/A | unit | `npx vitest run src/harness/two-balls.test.ts` | ❌ W0 | ⬜ pending |
+| 11-06-02 | 11-06 | 4 | MBALL-05: at least 600 simulated seconds without a crossing, ball-to-ball hits above 0 | T-11-13, T-11-14 | N/A | gate | `npx vitest run src/harness/two-balls.test.ts src/harness/replay-scenarios.test.ts`, `npm run check` (labels `two-balls/a`, `two-balls/b`) | ❌ W0 | ⬜ pending |
+| 11-07-01 | 11-07 | 5 | MBALL-01: lock, feed, start on the step the second ball clears the chute, warning at once | T-11-15, T-11-17 | One place decides about a catch | composed game | `npx vitest run src/game/multiball.table.test.ts` | ❌ W0 | ⬜ pending |
+| 11-07-02 | 11-07 | 5 | LOCK-01: second fallen target of the game for the first lock, two banks for each later one; kept over a drain, a tilt and into the next ball; a new game starts empty. D-07: what the next catch would do, and what the catch of this step does, asked apart | T-11-16, T-11-17 | N/A | unit | `npx vitest run src/game/multiball.test.ts` | ❌ W0 | ⬜ pending |
+| 11-07-03 | 11-07 | 5 | MBALL-01, D-07: lock before mission, weak plunges, a wait of a minute, nothing reset | T-11-15 | An open hold always has an end | composed game | quick run, `npx vitest run src/harness/replay-scenarios.test.ts` | ❌ W0 | ⬜ pending |
+| 11-08-01 | 11-08 | 5 | D-36, UI acceptance 27: both rings baked, the same picture byte for byte | T-11-18, T-11-19 | N/A | unit, script | `npx vitest run src/render`, three lines in `look/LOOK.md` | ✅ extend | ⬜ pending |
+| 11-08-02 | 11-08 | 5 | UI acceptance 7, 8: suns and rays, nothing drawn when dark | T-11-18 | N/A | unit | presentation run | ✅ extend | ⬜ pending |
+| 11-09-01 | 11-09 | 6 | MBALL-03: a real multiball in which a ball comes back and plays on | T-11-20 | Armed once per multiball | composed game | `npx vitest run src/game/multiball.table.test.ts` | ❌ W0 | ⬜ pending |
+| 11-09-02 | 11-09 | 6 | MBALL-03, D-43: saved at step 1,439, lost at 1,440; a ball that falls into the chute costs nothing and uses no save. D-08: drained while the other one is locked, it is owed by hand | T-11-20, T-11-21 | N/A | unit, composed game | `npx vitest run src/game/multiball.test.ts src/game/multiball.table.test.ts src/game/game-session.test.ts` | ❌ W0 | ⬜ pending |
+| 11-09-03 | 11-09 | 6 | MBALL-02, D-24: one of two costs nothing; both in one step end the turn once | T-11-21 | N/A | composed game | quick run, `npm run check` | ❌ W0 | ⬜ pending |
+| 11-10-01 | 11-10 | 7 | JACK-01, RANK-01: two jackpots with an orbit between them; the first of a game promotes | T-11-22, T-11-23 | Points through one gate | composed game | `npx vitest run src/game/multiball.table.test.ts src/game/ranks.test.ts` | ❌ W0, ✅ | ⬜ pending |
+| 11-10-02 | 11-10 | 7 | JACK-01, D-19, D-23: 40,000 and 20,000 more each, starts low again; last chance of 360 steps not counting a hold | T-11-23 | N/A | unit, composed game | `npx vitest run src/game/multiball.test.ts src/game/multiball.table.test.ts` | ❌ W0 | ⬜ pending |
+| 11-10-03 | 11-10 | 7 | MBALL-04, D-25, D-26: mission frozen, at least 10 s left | T-11-24 | N/A | unit, composed game | quick run (`missions.test.ts`, `missions.table.test.ts`), `npm run check` | ✅ extend | ⬜ pending |
+| 11-11-01 | 11-11 | 8 | MBALL-04, D-27, D-28: tilt with a locked ball; from a tilt to the next serve at most 1,200 steps | T-11-25, T-11-26 | Every way out ends within a fixed number of steps | composed game | `npx vitest run src/game/multiball.table.test.ts src/game/saucer.table.test.ts` | ❌ W0, ✅ | ⬜ pending |
+| 11-11-02 | 11-11 | 8 | MBALL-04, D-29: every state × every event × 0, 1, 2 balls; three controls | T-11-25 | No state from which nothing leads on | composed game | `npx vitest run src/game/multiball.table.test.ts` | ❌ W0 | ⬜ pending |
+| 11-11-03 | 11-11 | 8 | MBALL-04: watchdog. With only the launcher acting every game ends; world and ledger agree on every step; no tally with a ball in play | T-11-25 | No hang | gate | `npx vitest run src/harness/multiball-watchdog.test.ts`, `npm run check` (labels `multiball-watchdog/a`, `/b`) | ❌ W0 | ⬜ pending |
+| 11-12-01 | 11-12 | 9 | D-32: the players can play with two balls, and play as before with the switch off | T-11-29 | Every game has a cap | integration | `npx vitest run src/harness/mission-players.test.ts` | ✅ extend | ⬜ pending |
+| 11-12-02 | 11-12 | 9 | D-05, D-32: 400 games for each player, share of games with a lock | T-11-27 | N/A | measurement | four rows in `11-MEASUREMENTS.md` | ❌ new | ⬜ pending |
+| 11-12-03 | 11-12 | 9 | D-32, D-33: new reference, ratios kept, rules on by default | T-11-27, T-11-28 | N/A | gate | `npx vitest run src/harness/mission-scores.test.ts src/harness/compose-game.test.ts src/harness/replay-scenarios.test.ts` and the three replay tests, `npm run check` (players) | ✅ measure again | ⬜ pending |
+| 11-13-01 | 11-13 | 10 | D-39: the HUD through a whole multiball | T-11-30, T-11-31 | `textContent` only | composed game | `npx vitest run src/ui src/sandbox/game-e2e.test.ts src/sandbox/main-boot.test.ts` | ✅ extend | ⬜ pending |
+| 11-13-02 | 11-13 | 10 | D-38, UI acceptance 14 to 16, 18, 19: order of every pair, hint, tilt | T-11-31 | N/A | unit, composed game | `npx vitest run src/ui/hud.test.ts src/sandbox/game-e2e.test.ts` | ✅ extend | ⬜ pending |
+| 11-13-03 | 11-13 | 10 | UI acceptance 13, 17: frozen time; every new state in the real page | T-11-32 | No live region for the clock | unit, browser script | `npx vitest run src/ui/hud.test.ts src/sandbox/presentation.determinism.test.ts`, `node .planning/phases/11-lock-multiball-jackpot/look/hud-widths.mjs`, `npm run check` | ❌ new, ✅ | ⬜ pending |
+| 11-14-01 | 11-14 | 11 | UI acceptance 1, 2, 4, 6: lamps on each step from the first target to the last chance | T-11-33, T-11-34 | At most 2 Hz | composed game | `npx vitest run src/render/lamps.test.ts src/render/save-post.test.ts` | ✅ extend | ⬜ pending |
+| 11-14-02 | 11-14 | 11 | UI acceptance 1, 3, 5: every combination; the sunrise, also with reduced motion | T-11-33, T-11-34 | Presentation never changes the game | unit, composed game | `npx vitest run src/render src/sandbox/presentation.determinism.test.ts` | ✅ extend | ⬜ pending |
+| 11-14-03 | 11-14 | 11 | UI acceptance 8, 11, 26: ring and sparks of a jackpot | T-11-34 | No flash of the table | unit | presentation run, `npm run check` | ✅ extend | ⬜ pending |
+| 11-15-01 | 11-15 | 12 | D-37, UI acceptance 20 to 22: a jackpot plays to its end with both balls in the bumpers | T-11-35 | N/A | unit, composed game | `npx vitest run src/audio src/app src/sandbox/presentation-observer.test.ts src/sandbox/cue-pipeline.test.ts` | ✅ extend | ⬜ pending |
+| 11-15-02 | 11-15 | 12 | D-22, UI acceptance 22, 23, 25: lock, start, relight and four ways to lose a ball | T-11-35 | N/A | unit, composed game | presentation run | ✅ extend | ⬜ pending |
+| 11-15-03 | 11-15 | 12 | UI acceptance 24: two balls click at most once in 12 steps | T-11-36 | NaN is refused | unit | `npx vitest run src/app src/audio src/sandbox/cue-pipeline.test.ts`, `npm run check -- --build --sizes` | ❌ W0 | ⬜ pending |
+| 11-16-01 | 11-16 | 13 | D-41: one command serves the build and one with a quick lock | T-11-38, T-11-39 | Local only; quick numbers in a copy | script | titles of ports 5180 and 5181, 200 from 5179, `src` unchanged | ❌ new | ⬜ pending |
+| 11-16-02 | 11-16 | 13 | D-05, D-41: play session 1 | T-11-37 | Never answered automatically | user | manual, blocking-human | — | ⬜ pending |
+| 11-16-03 | 11-16 | 13 | D-41: the answers word for word, with decision lines | T-11-37 | N/A | script | the nine decision lines in `11-MEASUREMENTS.md` | ❌ new | ⬜ pending |
+| 11-17-01 | 11-17 | 14 | D-41: every answer carried out or handed on | T-11-40 | N/A | integration | quick run, three sections in `11-MEASUREMENTS.md` | ✅ extend | ⬜ pending |
+| 11-17-02 | 11-17 | 14 | D-32: measured again when a value moved | T-11-41 | N/A | gate | `npx vitest run src/harness/mission-scores.test.ts`, `npm run check -- --build --sizes` | ✅ extend | ⬜ pending |
+| 11-18-01 | 11-18 | 15 | MBALL-05, D-35: the recorded game has a lock, a ball-to-ball hit and a jackpot, says so when one is missing, equal at 60, 120 and 144 Hz | T-11-43 | N/A | integration | `npx vitest run src/harness/multiball-game.test.ts` | ❌ W0 | ⬜ pending |
+| 11-18-02 | 11-18 | 15 | D-35: open, empty set; the recorder tried outside the repo | T-11-42 | Closed sets are refused | integration | `npx vitest run src/harness/multiball-game.test.ts src/harness/replay-scenarios.test.ts src/harness/replay-record.test.ts`, `npm run check`, no file in `recordings/v1.1-multiball` | ✅ extend | ⬜ pending |
+| 11-19-01 | 11-19 | 16 | UI acceptance 9 to 11: pictures at three sizes and with color blindness | T-11-44 | N/A | picture | a yes per line in `look/LOOK.md` | ❌ new | ⬜ pending |
+| 11-19-02 | 11-19 | 16 | D-36, UI acceptance 28: frame cost in pairs, then the 99th percentile | T-11-44, T-11-45 | N/A | measurement | `node .planning/phases/11-lock-multiball-jackpot/look/shots.mjs` with `--pairs` and `--bench`, three lines in `look/LOOK.md`, the verdict worked out from the numbers | ✅ extend scenes | ⬜ pending |
+| 11-19-03 | 11-19 | 16 | D-36, UI acceptance 28: the user decides when a paired median is above 0, a 99th percentile is over 6.9 ms at either ratio, or no quiet moment was found | T-11-45, T-11-46 | Never answered automatically | user | manual, blocking-human, only when needed | — | ⬜ pending |
+| 11-20-01 | 11-20 | 17 | D-42: review round 1, rules and harness | T-11-47 | N/A | review | groups in `11-REVIEW-ROUND1.md`, no source changed | ❌ new | ⬜ pending |
+| 11-20-02 | 11-20 | 17 | D-42: review round 1, presentation; every control fails again | T-11-47 | N/A | review | every changed file in the list of files read | ❌ new | ⬜ pending |
+| 11-22-01 | 11-22 | 18 | D-42: an end for every finding of round 1 | T-11-48, T-11-53 | N/A | integration | a row per id of a finding, quick run, presentation run | ❌ new | ⬜ pending |
+| 11-22-02 | 11-22 | 18 | D-42: an end for every inherited row, and the build for session 2 | T-11-48, T-11-53 | N/A | integration | a row per inherited id, `npm run check -- --build --sizes` | ❌ new | ⬜ pending |
+| 11-21-01 | 11-21 | 19 | D-41: finished build, quick lock, build before, rate meter, pictures | T-11-52 | Local only | script | six pages answer, `src` unchanged | ❌ new | ⬜ pending |
+| 11-21-02 | 11-21 | 19 | D-35, D-41: play session 2 at 60 and 144 Hz | T-11-49 | Never answered automatically | user | manual, blocking-human; then the line `Final verdict:` | — | ⬜ pending |
+| 11-21-03 | 11-21 | 19 | D-35, MBALL-05: the approved game is recorded once and compared bit for bit | T-11-50, T-11-51 | Older sets unchanged | integration | `npx vitest run src/harness/replay-multiball.test.ts src/harness/replay-record.test.ts`, `npm run check -- --build --sizes`, file counts 10, 8, 2 and 2 | ❌ new | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -70,10 +113,12 @@ Rows by behavior. The planner fills in task, plan, wave and threat; "quick run" 
 
 ## Wave 0 Requirements
 
-- [ ] `src/game/multiball.test.ts`: LOCK-01, MBALL-02, MBALL-03, JACK-01
-- [ ] `src/game/multiball.table.test.ts`: MBALL-01, MBALL-04, D-43, on `table-with-hits.ts`
-- [ ] `src/harness/two-balls.ts` with gate files and an `[activity]` line named in `scripts/check.mjs`: MBALL-05, watchdog
-- [ ] `src/harness/multiball-game.ts` with its test: MBALL-05
+- [ ] `src/game/multiball.test.ts`: LOCK-01, MBALL-02, MBALL-03, JACK-01, in 11-07
+- [ ] `src/game/multiball.table.test.ts`: MBALL-01, MBALL-04, D-43, on `table-with-hits.ts`, in 11-07
+- [ ] `src/game/per-ball.test.ts`: the places per ball (D-31), in 11-03
+- [ ] `src/harness/two-balls.ts` with its test, two gate files and `[activity]` lines named in `scripts/check.mjs`: MBALL-05, in 11-06
+- [ ] `src/harness/multiball-watchdog.ts` with its test and two gate files: MBALL-04, in 11-11
+- [ ] `src/harness/multiball-game.ts` with its test: MBALL-05, in 11-18
 - [ ] Framework install: none
 
 ---
@@ -82,9 +127,9 @@ Rows by behavior. The planner fills in task, plan, wave and threat; "quick run" 
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Feel, frequency and values of lock, multiball and jackpot | LOCK-01, MBALL-01 to MBALL-03, JACK-01, D-05, D-41 | Only a person can judge how two balls feel and whether multiball comes often enough | Play session 1, once lock, multiball and jackpot work |
-| Double Dawn feels like two sunrises, both balls can be followed, sounds fit, losing one of two feels light | MBALL-02, JACK-01, UI contract "Only the user can judge" | Eye and ear | Play session 2 with everything in, at 60 and 144 Hz |
-| Accepting a frame time over the 144 Hz limit at pixel ratio 2 | MBALL-05, D-36 | The user decides on a measured number | Only if the 99th percentile stays over 6.9 ms on a quiet computer |
+| Feel, frequency and values of lock, multiball and jackpot | LOCK-01, MBALL-01 to MBALL-03, JACK-01, D-05, D-41 | Only a person can judge how two balls feel and whether multiball comes often enough | Play session 1 (11-16), once lock, multiball and jackpot work |
+| Double Dawn feels like two sunrises, both balls can be followed, sounds fit, losing one of two feels light | MBALL-02, JACK-01, UI contract "Only the user can judge" | Eye and ear | Play session 2 (11-21) with everything in, at 60 and 144 Hz. The approval before the recording (D-35) is given there |
+| Accepting a frame time over the 144 Hz limit, or a frame that costs more than before this phase | MBALL-05, D-36, UI acceptance 28 | The user decides on a measured number | 11-19, only if the 99th percentile stays over 6.9 ms at pixel ratio 1 or 2, a paired median is above 0 ms, or no quiet moment was found |
 
 ---
 
@@ -94,7 +139,7 @@ Rows by behavior. The planner fills in task, plan, wave and threat; "quick run" 
 - [ ] Sampling continuity: no 3 consecutive tasks without automated verify
 - [ ] Wave 0 covers all MISSING references
 - [ ] No watch-mode flags
-- [ ] Feedback latency < 60 s
+- [ ] First answer within 60 s for every task that writes code, with the exceptions named under "Sampling Rate"
 - [ ] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending

@@ -385,7 +385,74 @@ Plans:
   - Check that neither doing nothing nor repeating one shot outscores simple aimed play, and that a jackpot sound is never cut off by bumpers.
   - Handed over from Phase 10: every row "Phase 11" in `10-REVIEW-LEDGER.md`, "Handed on to later phases". Before the first new element, both recording sets get an element list of their own. The user still has to say where the tilt `WARNING` stands in the status line.
 
-**Plans**: TBD
+**Plans**: 22 plans in 19 waves
+
+The first four waves are groundwork that nobody can see. Most plans run one after the other, because each ends with a full check that uses the whole computer. Where two share a wave, they touch no common file and the next plan starts with the full check. The user plays twice: in 11-16, as soon as lock, multiball and jackpot work with lamps, texts and sounds, and in 11-21 at the end. Code review has at most two rounds: 11-20 with its fixes in 11-22, and the automatic one after 11-21. 11-22 has the highest number, because it was split off from 11-20 later, but it runs before 11-21, the last plan.
+
+Plans:
+**Wave 1**
+- [ ] 11-01-PLAN.md — The two younger recording sets get a table of their own, the switch for this phase, balls drawn by their id [wave 1]
+- [ ] 11-02-PLAN.md — A held ball is solid while a second one is on the table [wave 1]
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 11-03-PLAN.md — Every switch names its ball; kicks, cooldowns and orbit shots per ball [wave 2]
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 11-04-PLAN.md — Launch, spinner turns and sweep per ball, with the open spinner row of Phase 9 [wave 3]
+- [ ] 11-05-PLAN.md — The queue for extra balls, a ball that starts by itself, ball search per ball [wave 3]
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 11-06-PLAN.md — A soak with two balls, and the groundwork closed with a full check [wave 4]
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 11-07-PLAN.md — Two targets light the lock, a catch locks the ball, a second one starts Double Dawn [wave 5]
+- [ ] 11-08-PLAN.md — Frame time saved first, then the shapes of the new lamps [wave 5]
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 11-09-PLAN.md — The save of 10 + 2 seconds, relaunch by itself, and one lost ball that costs nothing [wave 6]
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 11-10-PLAN.md — Jackpot, last chance, promotion, and missions that wait [wave 7]
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 11-11-PLAN.md — Tilt with two balls, every state against every event, and a watchdog [wave 8]
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 11-12-PLAN.md — The scripted players with 400 games each, and the rules switched on [wave 9]
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 11-13-PLAN.md — Texts, order of the status line, frozen time [wave 10]
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 11-14-PLAN.md — The lamps at work, two sunrises, the light of a jackpot [wave 11]
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 11-15-PLAN.md — Eight sounds, and a jackpot that nothing cuts off [wave 12]
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 11-16-PLAN.md — Play session 1: feel, frequency and values (the user decides) [wave 13]
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 11-17-PLAN.md — What session 1 decided, measured again [wave 14]
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 11-18-PLAN.md — A whole game with lock, two balls that meet and jackpots at three frame rates, and an open set for it [wave 15]
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 11-19-PLAN.md — Pictures at three sizes and with color blindness, frame cost (the user decides if the limit is missed) [wave 16]
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [ ] 11-20-PLAN.md — Code review round 1: every changed file read, all controls once more [wave 17]
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [ ] 11-22-PLAN.md — An end for every finding of round 1 and every row that earlier phases handed over [wave 18]
+
+**Wave 19** *(blocked on Wave 18 completion)*
+- [ ] 11-21-PLAN.md — Play session 2 at 60 and 144 Hz (the user approves), recording and close [wave 19]
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- Games with one ball are equal bit for bit in all three closed sets
+
 **UI hint**: yes
 
 ### Phase 12: First Light Finale
