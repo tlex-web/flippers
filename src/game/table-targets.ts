@@ -18,7 +18,9 @@
  * Launches (plan 09-07): the right lane is open above the chute wall, so a launch just too
  * weak for the field crosses the spinner's line and falls back onto the plunger. Its turns
  * wait until the whole ball is left of the chute wall, the test that starts the ball save,
- * and are then paid at once. A ball that falls back into the chute gets none of them.
+ * and are then paid at once. A ball that falls back into the chute gets none of them. Launch
+ * and kept turns belong to a ball (11 D-31): a crossing of another ball, one in play, is paid
+ * at once and leaves the kept turns alone.
  *
  * Lit spinner (plan 09-06, COMBO-01, D-10): either inlane lights it for
  * `SPINNER_LIT_STEPS`, and a turn then pays `SPINNER_LIT_POINTS`. A lost ball or a tilt
@@ -80,6 +82,7 @@ import type { SaveLampPhase } from "./ball-save";
 import { DropBank, isRealHit } from "./drop-bank";
 import type { SessionTargets } from "./game-session";
 import { Orbits } from "./orbits";
+import { PerBall } from "./per-ball";
 import type { RuleHooks, RulesGate, SwitchKind } from "./reactive-elements";
 import { Saucer } from "./saucer";
 import { Spinner } from "./spinner";
@@ -139,8 +142,9 @@ export interface HoldRules {
 }
 
 /**
- * What happens to the turns of a plate: paid as they come, kept until the launched ball is
- * in the field, or lost because that ball fell back into the chute or another ball was served.
+ * What happens to the turns of a plate: paid as they come, kept until the launched ball that
+ * made them is in the field, or lost because that ball fell back into the chute or the next
+ * ball of the game was served.
  */
 type TurnsAre = "paid" | "kept" | "lost";
 
@@ -155,6 +159,12 @@ interface SpinnerRule {
    * new ones are one motion and cannot be told apart.
    */
   turnsAre: TurnsAre;
+  /**
+   * The ball whose launch the kept turns wait for, or `NO_BALL`. A second launch over the line
+   * takes the place of the first. If the ball leaves the table they are never paid, because its
+   * id never comes back.
+   */
+  keptBy: BallId;
   /** Turns kept so far, and the rate of the latest one (turns per second). */
   keptTurns: number;
   keptRate: number;
@@ -225,8 +235,8 @@ export class TableTargets implements SessionTargets {
   /** The table's saucer, or null without one, and whom it holds. */
   private cup: Cup | null = null;
   private readonly saucer = new Saucer(SAUCER_HOLD_STEPS, SAUCER_WARN_STEPS);
-  /** Whether the ball in play came out of the chute and is not yet clear of it. */
-  private launching = false;
+  /** 1 for each ball that was in the chute and is not yet clear of it. */
+  private readonly launching = new PerBall();
   /** Step ends since the latest orbit award of the ball in play, or -1. */
   private orbitAge = -1;
 
@@ -259,6 +269,7 @@ export class TableTargets implements SessionTargets {
           line: lineOf(el),
           plate: new Spinner(),
           turnsAre: "paid",
+          keptBy: NO_BALL,
           keptTurns: 0,
           keptRate: 0,
         });
@@ -336,6 +347,7 @@ export class TableTargets implements SessionTargets {
       const rule = this.spinners[i];
       if (!rule) continue;
       rule.turnsAre = "lost";
+      rule.keptBy = NO_BALL;
       rule.keptTurns = 0;
     }
     this.bank.newShot();
@@ -391,36 +403,51 @@ export class TableTargets implements SessionTargets {
   }
 
   /**
-   * Where a launch stands (plan 09-07). In the chute the bat touch of that ball is forgotten
-   * and kept turns are lost. Once the whole ball is left of the chute wall, kept turns are
-   * paid. Between the two, over the open top of the chute, nothing changes. The kept turns are
-   * written for the one ball in play.
+   * Where the launch of each ball stands (plan 09-07, 11 D-31). In the chute its bat touch is
+   * forgotten and its kept turns are lost. Once the whole ball is left of the chute wall, its
+   * kept turns are paid. Between the two, over the open top of the chute, nothing changes.
    */
   private followLaunch(balls: readonly BallState[]): void {
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
       if (!b) continue;
       if (isInChute(b)) {
-        this.launching = true;
+        this.launching.set(b.id, 1);
         this.orbits.reset(b.id);
-        this.settleKeptTurns("lost");
-      } else if (this.launching && b.x + b.radius < CHUTE_X) {
-        this.launching = false;
-        this.settleKeptTurns("paid");
+        this.settleKeptTurns("lost", b.id);
+      } else if (this.launching.get(b.id) === 1 && b.x + b.radius < CHUTE_X) {
+        this.launching.set(b.id, 0);
+        this.settleKeptTurns("paid", b.id);
       }
     }
   }
 
-  /** Pay or drop the kept turns of every plate, and do the same with those still to come. */
-  private settleKeptTurns(as: "paid" | "lost"): void {
+  /**
+   * Pay or drop the turns kept for ball `ballId`, on every plate. Those still to come go the
+   * same way, unless another ball has crossed the line since.
+   */
+  private settleKeptTurns(as: "paid" | "lost", ballId: BallId): void {
     for (let i = 0; i < this.spinners.length; i++) {
       const rule = this.spinners[i];
-      if (rule?.turnsAre !== "kept") continue;
+      if (rule?.keptBy !== ballId) continue;
       const kept = as === "paid" ? rule.keptTurns : 0;
-      rule.turnsAre = as;
+      if (rule.turnsAre === "kept") rule.turnsAre = as;
+      rule.keptBy = NO_BALL;
       rule.keptTurns = 0;
       for (let t = 0; t < kept; t++) this.paySpin(rule.id, rule.keptRate, rule.plate.isLit());
     }
+  }
+
+  /** Ball `ballId` just turned the plate of `rule`: say whose the turns from now on are. */
+  private claimTurns(rule: SpinnerRule, ballId: BallId): void {
+    if (this.launching.get(ballId) !== 1) {
+      rule.turnsAre = "paid";
+      return;
+    }
+    rule.turnsAre = "kept";
+    if (rule.keptBy === ballId) return;
+    rule.keptBy = ballId;
+    rule.keptTurns = 0;
   }
 
   /**
@@ -515,12 +542,13 @@ export class TableTargets implements SessionTargets {
   }
 
   /**
-   * One fixed step: forget the balls that are gone, see where a launch stands, raise or drop
+   * One fixed step: forget the balls that are gone, see where the launches stand, raise or drop
    * targets, find the crossings, pay the orbits, turn the plates, pay the turns, then the saucer.
    */
   service(): void {
     const balls = this.world.getBalls();
     this.orbits.keep(balls);
+    this.launching.keep(balls);
     this.followLaunch(balls);
     this.serviceBank(balls);
     if (this.orbitAge >= 0) this.orbitAge++;
@@ -539,8 +567,7 @@ export class TableTargets implements SessionTargets {
         for (let j = 0; j < balls.length; j++) {
           const b = balls[j];
           if (!b || this.paths.crossed(b, rule.line) === "none") continue;
-          if (!rule.plate.cross(Math.hypot(b.vx, b.vy))) continue;
-          rule.turnsAre = this.launching ? "kept" : "paid";
+          if (rule.plate.cross(Math.hypot(b.vx, b.vy))) this.claimTurns(rule, b.id);
         }
       }
       // Read before the step: the plate may stop in the same step as its last turn.

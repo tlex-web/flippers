@@ -14,6 +14,7 @@ import type { BallId, BallState, CollisionEvent, Vec2 } from "../physics/types";
 import { resolve } from "../table/resolve";
 import {
   DROP_BANK_ELEMENTS,
+  PLUNGER_REST,
   RESERVED_SPACE,
   SAUCER_RADIUS_M,
   TABLE_SPEC,
@@ -723,14 +724,13 @@ describe("TableTargets: the launch chute (09-07)", () => {
   /** Over the open top of the chute, right of its wall and above it. */
   const OVER_THE_TOP = [3.0, 1.8] as const;
 
-  /** A ball that comes up from the plunger and goes down over the line at x 2.94, 2.8 m/s. */
-  function launched() {
-    const rig = makeRig();
+  /** Ball `id` comes up from the plunger and goes down over the line at x 2.94, 2.8 m/s. */
+  function launched(rig = makeRig(), id = 0) {
     for (const [x, y] of [PLUNGER, [3.05, 2.5], [3.05, 1.0], [2.94, 1.55], [2.94, 1.65]] as const) {
-      rig.place(x, y, 0, 2.8);
+      rig.place(x, y, 0, 2.8, id);
       rig.targets.service();
     }
-    rig.place(...OVER_THE_TOP, 0, 2.8);
+    rig.place(...OVER_THE_TOP, 0, 2.8, id);
     return rig;
   }
 
@@ -822,6 +822,118 @@ describe("TableTargets: the launch chute (09-07)", () => {
     expect(rig.targets.isOrbitLit()).toBe(true);
     rig.orbit(2.85);
     expect(rig.log[0]).toEqual(["award", ORBIT_POINTS]);
+  });
+
+  describe("two balls, each with a launch of its own (11 D-31)", () => {
+    const A = 0;
+    const B = 1;
+    /** Left of the chute wall with its whole width. */
+    const IN_THE_FIELD = [2.7, 2.0] as const;
+    /** In play, but so near the chute that the ball is not left of its wall with its whole width. */
+    const BESIDE_THE_WALL_X = 2.85;
+
+    it.each([
+      ["before", [B, A]],
+      ["behind", [A, B]],
+    ] as const)(
+      "the turns of a ball in the field are paid at once while one %s it is in the chute",
+      (_name, order) => {
+        const rig = makeRig();
+        for (const id of order) {
+          const [x, y] = id === B ? PLUNGER : IN_THE_FIELD;
+          rig.place(x, y, 0, 0, id);
+        }
+        rig.run(1);
+        rig.pass(7, false, BESIDE_THE_WALL_X, A);
+        for (let i = 0; i < TO_REST; i++) {
+          rig.run(1);
+          expect(rig.paid(), `step ${i}`).toBe(rig.targets.getSpinCount());
+        }
+        expect(rig.paid()).toBe(6);
+      },
+    );
+
+    it.each([
+      ["paid when that ball is in the field", IN_THE_FIELD, 1],
+      ["lost when it falls back", PLUNGER, 0],
+    ] as const)(
+      "a pass of the ball in the field leaves the kept turns of a launch alone: %s",
+      (_name, [x, y], kept) => {
+        const rig = launched();
+        rig.run(60);
+        expect([rig.targets.getSpinCount(), rig.paid()]).toEqual([1, 0]);
+        rig.pass(7, false, LANE_X, B);
+        rig.run(TO_REST);
+        const later = rig.targets.getSpinCount() - 1;
+        expect(later).toBeGreaterThan(5);
+        expect(rig.paid()).toBe(later);
+        rig.place(x, y, 0, 0, A);
+        rig.run(TO_REST);
+        expect(rig.paid()).toBe(later + kept);
+      },
+    );
+
+    it("a ball in the chute takes its own kept turns and its own bat touch, not those of the other", () => {
+      const rig = launched();
+      rig.send(contact("flipper", A), contact("flipper", B));
+      rig.run(60);
+      expect([rig.targets.getSpinCount(), rig.paid()]).toEqual([1, 0]);
+      rig.place(...PLUNGER, 0, 0, B);
+      rig.run(5);
+      expect(rig.targets.isOrbitLit()).toBe(true);
+      rig.place(...IN_THE_FIELD, 0, 2.8, A);
+      rig.run(TO_REST);
+      expect(rig.targets.getSpinCount()).toBe(2);
+      expect(rig.paid()).toBe(2);
+      rig.place(...PLUNGER, 0, 0, A);
+      rig.run(1);
+      expect(rig.targets.isOrbitLit()).toBe(false);
+    });
+
+    it("a second launch over the line takes the place of the first, whose kept turns are gone", () => {
+      const rig = launched();
+      rig.run(60);
+      expect(rig.targets.getSpinCount()).toBe(1);
+      launched(rig, B);
+      expect(rig.targets.getSpinCount()).toBe(1);
+      rig.place(...IN_THE_FIELD, 0, 2.8, A);
+      rig.run(TO_REST);
+      expect(rig.log).toEqual([]);
+      rig.place(...IN_THE_FIELD, 0, 2.8, B);
+      rig.run(1);
+      expect(rig.targets.getSpinCount()).toBeGreaterThan(1);
+      expect(rig.paid()).toBe(rig.targets.getSpinCount() - 1);
+    });
+
+    it("kept turns of a ball that left the table are paid to nobody", () => {
+      const rig = launched();
+      rig.run(60);
+      expect(rig.targets.getSpinCount()).toBe(1);
+      rig.balls.length = 0;
+      rig.place(...IN_THE_FIELD, 0, 0, B);
+      rig.run(TO_REST);
+      expect(rig.targets.getSpinCount()).toBe(2);
+      expect(rig.log).toEqual([]);
+    });
+
+    it("in a real game: the ball in play turns the plate while a second one lies on the plunger", () => {
+      const world = new PlanckWorld({ table: TABLE_SPEC });
+      const game = composeGame(world);
+      const { session, targets } = game;
+      const step = (start = false): void => {
+        game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, start });
+        world.step(FIXED_DT);
+        game.afterStep();
+      };
+      step(true);
+      world.holdBall(session.activeBallId, BESIDE_THE_WALL_X, LINE_Y - 0.15);
+      world.releaseBall(session.activeBallId, 0, 13);
+      world.addBall(PLUNGER_REST);
+      // Short enough that the ball meets nothing that scores on its way down.
+      for (let i = 0; i < 12; i++) step();
+      expect(targets.getSpinCount()).toBeGreaterThan(0);
+      expect(session.getScore()).toBe(targets.getSpinCount() * SPINNER_POINTS);
+    });
   });
 });
 
