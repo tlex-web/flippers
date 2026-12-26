@@ -107,6 +107,8 @@ const CHECKS = {
       "saucer-bot/b",
       "saucer-bot-down/a",
       "saucer-bot-down/b",
+      "two-balls/a",
+      "two-balls/b",
       // The players' own lines come from the judge over all their parts (mission-judge.ts).
       "mission-players/idle",
       "mission-players/idle/a",
@@ -185,6 +187,7 @@ const CHECKS = {
       "drop-bank/random",
       "flipper-tunnel",
       "stability",
+      "two-balls/unit",
       ...ROOT_SHOT_PARTS,
       "root-shot/down",
       "root-shot-v1",

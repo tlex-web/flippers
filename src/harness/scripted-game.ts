@@ -127,8 +127,9 @@ export interface Outcome {
   /** Fixed steps after which the session's ball count was compared with the table's. */
   readonly countChecks: number;
   /**
-   * Of these, the steps where the two differed, or where a ball was left in the bonus tally
-   * or in game over (09 D-20). Must be 0.
+   * Of these, the steps where the two differed, where a ball was left in the bonus tally or in
+   * game over, or where a turn had another number of balls than it may have (09 D-20): one, and
+   * with the rules of the lock up to two (11 D-31). Must be 0.
    */
   readonly countMismatches: number;
   /** A tracked ball was seen on the plunger, and one in play. */
@@ -181,7 +182,14 @@ export function playScriptedGame(
 
   // The browser's game: the production ball-save window and the default in-memory
   // high score.
-  const { plunger, router, session, beforeStep, afterStep } = composeGame(world, {
+  const {
+    plunger,
+    router,
+    session,
+    lockRules: twoBalls,
+    beforeStep,
+    afterStep,
+  } = composeGame(world, {
     isHeld: (side) => input.isHeld(side),
     targetRules,
     missionRules,
@@ -204,12 +212,18 @@ export function playScriptedGame(
   let countMismatches = 0;
   let sawPlungerBall = false;
   let sawBallInPlay = false;
+  /** Whether the state of the game allows `count` balls on the table. */
+  function mayHave(count: number): boolean {
+    const state = session.getState();
+    if (state === "bonus" || state === "game-over") return count === 0;
+    if (!twoBalls) return count === 1;
+    // A ball that waits for a free chute is owed, and may be the only one there is.
+    return count === 1 || count === 2 || (count === 0 && session.getOwedBalls() > 0);
+  }
   function checkLedger(): void {
     const balls = world.getBalls();
-    const state = session.getState();
-    const expected = state === "bonus" || state === "game-over" ? 0 : 1;
     countChecks++;
-    if (session.getBallCount() !== balls.length || balls.length !== expected) countMismatches++;
+    if (session.getBallCount() !== balls.length || !mayHave(balls.length)) countMismatches++;
     for (const b of balls) {
       const role = session.getBallRole(b.id);
       if (role === "plunger") sawPlungerBall = true;

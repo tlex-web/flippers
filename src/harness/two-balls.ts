@@ -13,13 +13,24 @@
  * fourth case one of the two is held in the cup. It is solid there (D-30), so the other one
  * may no more pass through it than through a bumper.
  *
+ * The whole soak has 210 cases in two gate files (`twoBallGate()`), so that they play side by
+ * side: at least 600 simulated seconds. A red run is a fault of the table, the rules or the
+ * physics. Never loosen a check or a speed for it.
+ *
  * To see a reported crossing again, call `playTwoBallCase()` with its seed.
  */
 
-import { FIXED_DT, FLIPPER_LOWER_ANGLE, FLIPPER_UPPER_ANGLE } from "../physics/constants";
+import { describe, expect, it } from "vitest";
+
+import {
+  BALL_RADIUS_M,
+  FIXED_DT,
+  FLIPPER_LOWER_ANGLE,
+  FLIPPER_UPPER_ANGLE,
+} from "../physics/constants";
 import type { BallId, BallState, Segment, Vec2 } from "../physics/types";
 import { OPEN_FIELD_REGION, RESERVED_SPACE } from "../table/spec";
-import { addContacts } from "./activity";
+import { addContacts, reportActivity } from "./activity";
 import type { ContactCounts, ContactTally } from "./activity";
 import {
   batSide,
@@ -32,7 +43,7 @@ import type { BatSide } from "./containment";
 import { mulberry32 } from "./prng";
 import { ReactiveSoakWorld } from "./reactive-world";
 import type { KickCounts } from "./reactive-world";
-import { circleSweptEscaped } from "./soak";
+import { circleSweptEscaped, MIN_FLIPS_PER_SECOND } from "./soak";
 import type { SolidCircle } from "./soak";
 
 /** Length of a case: 3 simulated seconds. */
@@ -311,4 +322,41 @@ export function sumTwoBallCases(cases: readonly TwoBallCase[]): Record<string, n
 export function describeCrossing(c: Crossing): string {
   const place = `(${c.x.toFixed(3)}, ${c.y.toFixed(3)})`;
   return `CROSSED ${c.through}: seed=${c.seed} step=${c.step} ball=${c.ball} at ${place}`;
+}
+
+/** Cases in each gate file. Both together play 630 simulated seconds. */
+const GATE_CASES = 105;
+/** Least simulated time (s) of one gate file: together the 600 s of every soak gate. */
+const MIN_GATE_SECONDS = 300;
+/** The first seed of each gate file. */
+const GATE_SEEDS = { a: 1, b: 1 + GATE_CASES } as const;
+
+/** Define the one test of a gate file: half of the soak. */
+export function twoBallGate(part: keyof typeof GATE_SEEDS): void {
+  describe("soak gate with two balls: half of 10 simulated minutes, kicks live (CCD on)", () => {
+    it(`two-balls/${part}: neither ball crosses a wall, a bumper, a bat or the held ball`, () => {
+      const seed = GATE_SEEDS[part];
+      const cases = seedsFrom(seed, GATE_CASES).map((s) => playTwoBallCase(s, { bullet: true }));
+      const counts = sumTwoBallCases(cases);
+      const seconds = cases.reduce((sum, c) => sum + c.steps, 0) * FIXED_DT;
+
+      expect(cases.flatMap((c) => c.crossings).map(describeCrossing)).toEqual([]);
+      expect(seconds).toBeGreaterThanOrEqual(MIN_GATE_SECONDS);
+      for (const c of cases) {
+        expect(c.judged, `judged ball steps of case ${c.seed}`).toBe(2 * c.steps - c.heldSteps);
+        // A bat that jams would be a wall, and no longer a bat.
+        for (const sweeps of c.sweeps) {
+          expect
+            .soft(sweeps, `sweeps of a bat in case ${c.seed}`)
+            .toBeGreaterThanOrEqual(c.steps * FIXED_DT * MIN_FLIPS_PER_SECOND);
+        }
+      }
+      reportActivity(
+        `two-balls/${part}`,
+        counts,
+        ["ballHits", "heldHits", "flipper0", "flipper1", "kicks", "targetDrops"],
+        { ballRadius: BALL_RADIUS_M, launchSpeed: TWO_BALL_SPEED, seed },
+      );
+    }, 900_000);
+  });
 }
