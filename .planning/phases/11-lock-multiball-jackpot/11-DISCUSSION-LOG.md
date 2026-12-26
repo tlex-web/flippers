@@ -136,3 +136,24 @@ No question was answered with "you decide". What Claude settled without asking i
 ## Deferred Ideas
 
 None.
+
+---
+
+## After the research (2026-12-26)
+
+### How the first lock of a game lights
+
+400 scripted games per rule, share of games in which an aiming player locks a ball. The goal was about 50%.
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| Two targets (Recommended) | 66%. Changes LOCK-01, TARG-02 stays | ✓ |
+| Full bank, targets stay | 31%. The change approved as D-06 | |
+| Full bank, as today | 18% | |
+
+### Who launches a ball that falls back into the lane during multiball
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| By itself (Recommended) | Full plunge, costs nothing, does not use the save | ✓ |
+| The player | By hand, a saved ball waits behind it | |

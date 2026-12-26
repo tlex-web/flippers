@@ -2,7 +2,7 @@
 
 **Gathered:** 2026-12-26
 **Status:** Ready for planning
-**Mode:** Interactive. Decisions marked *User* were chosen by the user on 2026-12-26. The others are Claude's defaults, carried over from requirements, earlier phases or the v1.1 research. The user has seen some of them as text but has not confirmed them one by one.
+**Mode:** Interactive. Decisions marked *User* were chosen by the user on 2026-12-26, those marked *User, after the research* on the same day in answer to its open questions. The others are Claude's defaults, carried over from requirements, earlier phases or the v1.1 research. The user has seen some of them as text but has not confirmed them one by one.
 
 <domain>
 ## Phase Boundary
@@ -21,12 +21,12 @@ Not in this phase: the finale First Light (Phase 12), a super jackpot (JACK-02),
 Points, times and counts are starting values in `src/game/tuning.ts`, to be tuned by playing. Times are fixed steps at 120 Hz, never wall clock.
 
 ### Lighting the lock
-- **D-01:** Clearing the drop bank lights the lock: one bank for the first lock of a game, two for each later one (LOCK-01). A lit lock carries over to the next ball. A new game starts with no lock, no progress and the first lock ahead.
-- **D-02:** *User:* the first of two banks is kept after a drain. Lock progress lives for the whole game, and the lock lamp shows that one of two is done.
+- **D-01:** *User, after the research:* the first lock of a game lights with the second fallen target, each later one with the second cleared bank (LOCK-01, reworded). Fallen targets are counted over the whole game, not per ball, and the same target counts again after the bank has risen: that is the rule that was measured. A lit lock carries over to the next ball. A new game starts with no lock, no progress and the first lock ahead.
+- **D-02:** *User:* the first of two banks is kept after a drain. The same holds for the first of the two fallen targets of the first lock. Lock progress lives for the whole game, and the lock lamp shows that one of two is done.
 - **D-03:** *User:* a bank cleared during multiball pays its points and nothing else. Counting for the next lock starts at zero when multiball is over.
-- **D-04:** One bank clear can count for several things at once: its points, the mission Clear the Shutters and the lock.
-- **D-05:** *User:* a player who aims should reach multiball in about every second game. Research measures this with the scripted aiming player before any number is fixed. Nobody has counted bank clears per game yet; known is only that 11.4% of flips from the right bat drop a target.
-- **D-06:** *User:* if multiball is rarer than that, fallen targets stay down for the next ball until the first lock of the game is lit. This is approved in advance, and only for that case. It changes TARG-02 ("it also resets for each new ball"), so reword TARG-02 and tell the user the measured number. Any other loosening needs a new question. — **Reversibility:** costly — TARG-02, the bank's tests and the recordings of the shipped table all assume a bank that rises for each ball.
+- **D-04:** One hit or bank clear can count for several things at once: its points, the mission Clear the Shutters and the lock. While the lock is lit, further targets and banks count for nothing but their points and the mission.
+- **D-05:** *User:* a player who aims should reach multiball in about every second game. Research measures this with the scripted aiming player before any number is fixed. Measured in `11-RESEARCH.md`, question 1, 400 games per rule: a ball is locked in 17.8% of games with the full bank, in 31.0% with D-06, and in 65.8% with D-01 as it stands now. The user knows these numbers and chose the last.
+- **D-06 [informational]:** Not used. It would have kept fallen targets down until the first lock is lit. It reached only 31.0%, so the user was asked again and chose the new D-01 instead. TARG-02 and the bank stay as shipped: the bank still rises for each new ball.
 
 ### Locking a ball and the second launch
 - **D-07:** At the saucer the order is lock, then mission, then a plain catch (Phase 10 D-01). With a lit lock the catch locks the ball, also when a mission could be started or is running. During multiball a catch never starts a mission.
@@ -40,8 +40,9 @@ Points, times and counts are starting values in `src/game/tuning.ts`, to be tune
 - **D-13:** *User:* a hidden grace of 2 s follows. The lamp goes out at 10 s, but a drain in the next 2 s is still saved.
 - **D-14:** *User:* the center post stays down during multiball. Every saved ball drains and comes back through the chute; there is no kickback.
 - **D-15:** *User:* a saved ball is launched automatically with a full plunge. That is the route approved in Phase 9: left orbit, left inlane, left bat after about 2.6 s. It is the same every time, with no random part.
-- **D-16:** Never feed or launch while another ball is in the chute. Saved balls wait in a queue and come one at a time. A ball that was saved in time is owed to the player, even if the save runs out while it waits.
+- **D-16:** Never feed or launch while another ball is in the chute. Saved balls wait in a queue and come one at a time. A ball that was saved in time is owed to the player, even if the save runs out while it waits. One exception, for launching only: when two balls both lie still in the chute, the upper one goes first, because the lower one cannot get out (`11-RESEARCH.md`, question 5). Feeding keeps the rule without exception.
 - **D-17:** Once the save and its grace are over, there is no further save for this ball of the game.
+- **D-43:** *User, after the research:* a ball in play that falls back into the chute during multiball starts by itself with a full plunge, like a saved ball. It costs nothing and does not use the save. The second ball before the start of multiball is still launched by hand (D-08, D-11).
 
 ### Jackpot
 - **D-18:** The jackpot is lit as soon as multiball starts. It is scored by a catch in the saucer, and a paid orbit on either side relights it. The orbit rule is the one from Phase 9 (D-11 there); there is no second definition.

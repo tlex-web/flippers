@@ -51,7 +51,7 @@ Points, timers and counts marked "about" are starting values to tune by playing.
 
 ### Multiball
 
-- [ ] **LOCK-01**: Player can light the lock by clearing the drop bank (once for the first lock of a game, twice for later ones), then lock a ball in the saucer; a lit lock carries over to the next ball
+- [ ] **LOCK-01**: Player can light the lock with fallen drop targets (two of them, counted over the game, for the first lock of a game; two cleared banks for each later one), then lock a ball in the saucer; a lit lock carries over to the next ball
 - [ ] **MBALL-01**: Player can start 2-ball multiball ("Double Dawn") by launching a second ball while the first is held; the saucer releases the first once the second leaves the chute
 - [ ] **MBALL-02**: Draining one of two balls costs nothing; multiball ends at one ball, and the turn ends only when the last ball drains
 - [ ] **MBALL-03**: Player gets a ball save of about 10 s at the start of multiball, and saved balls relaunch by themselves

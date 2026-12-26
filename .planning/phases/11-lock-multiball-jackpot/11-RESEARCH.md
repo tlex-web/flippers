@@ -9,16 +9,18 @@
 <user_constraints>
 ## User Constraints (from CONTEXT.md)
 
+> Brought up to date after the user's two answers of 2026-12-26 (D-01, D-02, D-04 to D-06, D-16, D-43). The text of question 1 and the summary below still show the state before them.
+
 ### Locked Decisions
 Points, times and counts are starting values in `src/game/tuning.ts`, to be tuned by playing. Times are fixed steps at 120 Hz, never wall clock.
 
 #### Lighting the lock
-- **D-01:** Clearing the drop bank lights the lock: one bank for the first lock of a game, two for each later one (LOCK-01). A lit lock carries over to the next ball. A new game starts with no lock, no progress and the first lock ahead.
-- **D-02:** *User:* the first of two banks is kept after a drain. Lock progress lives for the whole game, and the lock lamp shows that one of two is done.
+- **D-01:** *User, after the research:* the first lock of a game lights with the second fallen target, each later one with the second cleared bank (LOCK-01, reworded). Fallen targets are counted over the whole game, not per ball, and the same target counts again after the bank has risen: that is the rule that was measured. A lit lock carries over to the next ball. A new game starts with no lock, no progress and the first lock ahead.
+- **D-02:** *User:* the first of two banks is kept after a drain. The same holds for the first of the two fallen targets of the first lock. Lock progress lives for the whole game, and the lock lamp shows that one of two is done.
 - **D-03:** *User:* a bank cleared during multiball pays its points and nothing else. Counting for the next lock starts at zero when multiball is over.
-- **D-04:** One bank clear can count for several things at once: its points, the mission Clear the Shutters and the lock.
-- **D-05:** *User:* a player who aims should reach multiball in about every second game. Research measures this with the scripted aiming player before any number is fixed. Nobody has counted bank clears per game yet; known is only that 11.4% of flips from the right bat drop a target.
-- **D-06:** *User:* if multiball is rarer than that, fallen targets stay down for the next ball until the first lock of the game is lit. This is approved in advance, and only for that case. It changes TARG-02 ("it also resets for each new ball"), so reword TARG-02 and tell the user the measured number. Any other loosening needs a new question. — **Reversibility:** costly — TARG-02, the bank's tests and the recordings of the shipped table all assume a bank that rises for each ball.
+- **D-04:** One hit or bank clear can count for several things at once: its points, the mission Clear the Shutters and the lock. While the lock is lit, further targets and banks count for nothing but their points and the mission.
+- **D-05:** *User:* a player who aims should reach multiball in about every second game. Research measures this with the scripted aiming player before any number is fixed. Measured in `11-RESEARCH.md`, question 1, 400 games per rule: a ball is locked in 17.8% of games with the full bank, in 31.0% with D-06, and in 65.8% with D-01 as it stands now. The user knows these numbers and chose the last.
+- **D-06 [informational]:** Not used. It would have kept fallen targets down until the first lock is lit. It reached only 31.0%, so the user was asked again and chose the new D-01 instead. TARG-02 and the bank stay as shipped: the bank still rises for each new ball.
 
 #### Locking a ball and the second launch
 - **D-07:** At the saucer the order is lock, then mission, then a plain catch (Phase 10 D-01). With a lit lock the catch locks the ball, also when a mission could be started or is running. During multiball a catch never starts a mission.
@@ -32,8 +34,9 @@ Points, times and counts are starting values in `src/game/tuning.ts`, to be tune
 - **D-13:** *User:* a hidden grace of 2 s follows. The lamp goes out at 10 s, but a drain in the next 2 s is still saved.
 - **D-14:** *User:* the center post stays down during multiball. Every saved ball drains and comes back through the chute; there is no kickback.
 - **D-15:** *User:* a saved ball is launched automatically with a full plunge. That is the route approved in Phase 9: left orbit, left inlane, left bat after about 2.6 s. It is the same every time, with no random part.
-- **D-16:** Never feed or launch while another ball is in the chute. Saved balls wait in a queue and come one at a time. A ball that was saved in time is owed to the player, even if the save runs out while it waits.
+- **D-16:** Never feed or launch while another ball is in the chute. Saved balls wait in a queue and come one at a time. A ball that was saved in time is owed to the player, even if the save runs out while it waits. One exception, for launching only: when two balls both lie still in the chute, the upper one goes first, because the lower one cannot get out (`11-RESEARCH.md`, question 5). Feeding keeps the rule without exception.
 - **D-17:** Once the save and its grace are over, there is no further save for this ball of the game.
+- **D-43:** *User, after the research:* a ball in play that falls back into the chute during multiball starts by itself with a full plunge, like a saved ball. It costs nothing and does not use the save. The second ball before the start of multiball is still launched by hand (D-08, D-11).
 
 #### Jackpot
 - **D-18:** The jackpot is lit as soon as multiball starts. It is scored by a catch in the saucer, and a paid orbit on either side relights it. The orbit rule is the one from Phase 9 (D-11 there); there is no second definition.
@@ -91,7 +94,7 @@ None came up in the discussion. Already placed elsewhere: super jackpot (JACK-02
 
 | ID | Description | Research Support |
 |----|-------------|------------------|
-| LOCK-01 | Light the lock by clearing the drop bank (once for the first of a game, twice for later ones), lock a ball in the saucer; a lit lock carries over | Question 1: 17.8% of aiming games get there today, 31.0% with D-06. Open Question 1 for the user. Pattern 1 (module), Pattern 4 (hold without an end) |
+| LOCK-01 | Light the lock with two fallen targets, counted over the game (first lock), or two cleared banks (later locks), lock a ball in the saucer; a lit lock carries over | Question 1: 65.8% of aiming games get there with this rule. Open Question 1 is answered. Pattern 1 (module), Pattern 4 (hold without an end) |
 | MBALL-01 | Second ball launched while the first is held; the saucer releases the first once the second leaves the chute | Question 5: `inPlay` is already the test for "left the chute". Pattern 3 (feed path) |
 | MBALL-02 | Draining one of two costs nothing; the turn ends with the last ball | Pattern 3: the turn ends when ledger **and** queue are empty. Question 3, row S1 to S4 |
 | MBALL-03 | Save of about 10 s, saved balls relaunch by themselves | Question 5: feed when the chute is free, launch after 12 steps of rest, never before 3 |
@@ -620,16 +623,17 @@ Read in full. Nothing in it is impossible. What the planner has to know:
 | A3 | A baked ball looks the same to the user | Question 7 | The saving falls away |
 | A4 | Counting the ball search per ball keeps every tilt below 1,200 steps | Question 4 | The limit changes with a reason (D-28). The gate shows it |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **For the user, before planning the lock: how is the first lock lit?**
+   - **RESOLVED 2026-12-26 by the user:** with the second fallen target, counted over the game (D-01). D-06 is not used and TARG-02 stays.
    - Known: with the approved D-06 an aiming player starts multiball in 31% of games, not in about 50%. Two fallen targets instead of the whole bank would give 61 to 66%.
    - Unclear: whether 31% is good enough, or the first lock should come with two targets. That changes LOCK-01 and is not approved in advance.
    - Recommendation: ask now, in one line: "Multiball comes in 18% of games, 31% with the change you approved. A: leave it at 31% and judge by playing. B: the first lock of a game already lights after two fallen targets, about 65%." With B, D-06 and the change of TARG-02 are not needed. If nobody can be asked, plan D-06 as approved, keep "targets needed for the first lock" as a value in `tuning.ts`, and ask at play session 1 with both builds side by side.
    - Whatever the answer: D-06 asks to tell the user the measured number.
-2. **A ball in play that falls into the chute during multiball.** Happens in about every third one. Recommendation: it starts by itself like a saved ball, costs nothing and is no save. That includes the one exception to D-16 for two balls lying in the chute (question 5). Tell the user at play session 1.
-3. **Does the frame at pixel ratio 2 stay below 6.9 ms?** Needs a quiet computer. Recommendation: bake the rings in the first presentation plan, measure at the end, let the user decide.
-4. **The baked ball.** Worth 0.35 ms at ratio 2. Recommendation: only if question 3 stays open at the end, with pictures before and after.
+2. **A ball in play that falls into the chute during multiball.** **RESOLVED 2026-12-26 by the user:** it starts by itself (D-43, and the exception in D-16). Happens in about every third one. Recommendation: it starts by itself like a saved ball, costs nothing and is no save. That includes the one exception to D-16 for two balls lying in the chute (question 5). Tell the user at play session 1.
+3. **Does the frame at pixel ratio 2 stay below 6.9 ms?** **RESOLVED as a measurement in the phase (D-36):** Needs a quiet computer. Recommendation: bake the rings in the first presentation plan, measure at the end, let the user decide.
+4. **The baked ball.** **RESOLVED: not planned,** only offered to the user if question 3 ends over the limit. Worth 0.35 ms at ratio 2. Recommendation: only if question 3 stays open at the end, with pictures before and after.
 
 ## Environment Availability
 
@@ -662,7 +666,7 @@ The unit suite took 373 s with five workers on a busy computer `[MEASURED]`. The
 | D-31, D-33 | One-ball games equal in all three closed sets, with `lockRules` off | integration | quick run | ✅ extend |
 | D-30 | A held ball is solid with a second ball, untouched without one; control: today's hold lets it through | unit | `npx vitest run src/physics/hold-release.test.ts` | ✅ change one test |
 | D-31 | Kicks, cooldowns, orbits, sweep, launch per ball; R2-IN-01 | unit | `npx vitest run src/game/reactive-elements.test.ts src/game/table-targets.test.ts src/game/orbits.test.ts src/game/drop-bank.test.ts` | ✅ extend |
-| LOCK-01 | One bank lights the first, two each later one; kept over a drain, a tilt and into the next ball; new game starts empty | unit, composed game | `npx vitest run src/game/multiball.test.ts` | ❌ W0 |
+| LOCK-01 | The second fallen target of the game lights the first, two banks each later one; kept over a drain, a tilt and into the next ball; new game starts empty | unit, composed game | `npx vitest run src/game/multiball.test.ts` | ❌ W0 |
 | MBALL-01 | Lock, feed when free, weak plunge changes nothing, start on the step the second ball clears the chute, warning at once | composed game | `npx vitest run src/game/multiball.table.test.ts` | ❌ W0 |
 | MBALL-02 | One of two costs nothing; both in one step end the turn once | composed game | same | ❌ W0 |
 | MBALL-03 | Saved at step 1,439, lost at 1,440; armed once; queue; way after 12 steps equal to the approved one, control with 2 | unit, composed game | `npx vitest run src/game/multiball.test.ts src/harness/plunge-guide.test.ts` | ❌ W0, ✅ |

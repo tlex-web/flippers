@@ -14,6 +14,8 @@ created: "2026-12-26"
 >
 > **Extends `10-UI-SPEC.md`, and through it `09-UI-SPEC.md` and `06-UI-SPEC.md`.** What is not named here stays as it is. Tokens live in `src/render/palette.ts` (canvas) and `:root` in `index.html` (HUD).
 >
+> **Amended on 2026-12-26 after the research**, for two answers of the user: the first lock of a game lights with the second fallen target (D-01), and a ball that falls back into the chute during multiball starts by itself (D-43). The changed lines name D-01 or D-43. The new text and the sound on a target hit are [SPEC] and were not rendered.
+>
 > **Tags.** **[USER D-nn]**: decision in `11-CONTEXT.md` that the user made. **[USER]** without a number: chosen by the user on 2026-12-26 when asked about this contract. **[CTX D-nn]**: other decision there, a default of Claude. **[MEAS]**: measured or seen on 2026-12-26 in a scratch copy. **[CODE]**: exists today, checked in `src/`. **[SPEC]**: default of this contract. A value with no tag is [SPEC]. The user was asked four questions about this contract and judges the rest at the two play sessions [CTX D-41].
 >
 > **How it was checked.** Lamps, particles, HUD texts and sounds were built in a scratch copy with the real renderer, `HudView` and recipe format, and run in headless Chrome.
@@ -114,7 +116,7 @@ Two shapes were tried and dropped [MEAS]: a half disc on one wide bar looked lik
 | Situation | Cup ring (blue) | White diamond | Suns | Rays | Orbit arrows (green) |
 |---|---|---|---|---|---|
 | No lock progress | steady [CODE] | blinks if a mission can start [CODE] | none | none | as today |
-| **One of two banks done** [USER D-02] | steady | as above | left steady, right at 0.25, no blink | none | as today |
+| **One of two done** [USER D-01, D-02]: one fallen target for the first lock of a game, one bank for a later one | steady | as above | left steady, right at 0.25, no blink | none | as today |
 | **Lock lit**, mission running or not [CTX D-07] | steady | none | both blink together | none | as today |
 | **Ball locked**, second ball waits or flies up the chute | 0.3, no climb and no warning | none | both steady | none | as today |
 | **Double Dawn begins**, first ball still in the cup for 60 steps | climbs from 0.3 to 1 [CODE] | none | their turn in the sunrise, then gone | steady from this step on | their turn in the sunrise |
@@ -131,7 +133,7 @@ Two shapes were tried and dropped [MEAS]: a half disc on one wide bar looked lik
 - **Relighting has no lamp of its own.** Both green arrows blink: an orbit pays now, and it brings the jackpot back. They blink whether or not a bat has touched the ball, and in the dark half they are dark even if one has. While a mission's goal blinks, they use its blink clock, so that arrow and diamond in one lane never flash in turn. The arrow of the lane that was just paid stays on for 60 steps [CODE].
 - The lit lock shows from the first step of the next ball, "on" first.
 - The skill chevrons stay dark for the second ball and for a saved ball [CTX D-09], but for their turn in the sunrise. Today only `serveBall()` arms the skill shot and `reServe()` disarms it [CODE]; the new feed path must not arm it.
-- "One of two" needs no second meaning: one sun is up, the other is a shadow. For the first lock of a game one bank lights both.
+- "One of two" needs no second meaning: one sun is up, the other is a shadow. For the first lock of a game the two suns stand for two fallen targets, for a later one for two banks [USER D-01].
 - During the 3 s of the last chance the blink goes on while the ball is held, although the time stands still [USER D-23].
 
 ### Save lamp [CTX D-10, D-12], [USER D-13]
@@ -214,7 +216,7 @@ The first cell always says what to shoot, in lantern white, and is never empty w
 ### Around it
 
 - **Rank line:** no change. The ball number stays the same with two balls [CTX D-08].
-- **Hint in bar and column:** not shown from the lock until multiball is over, and never for a ball that starts by itself. A saved ball lies on the plunger for a moment and starts by itself [USER D-15], so `Hold Space to launch` would be wrong. Today's rule would show it after 12 steps of rest.
+- **Hint in bar and column:** not shown from the lock until multiball is over, and never for a ball that starts by itself. A saved ball lies on the plunger for a moment and starts by itself [USER D-15], so `Hold Space to launch` would be wrong. Today's rule would show it after 12 steps of rest. The same goes for a ball in play that falls back into the chute during multiball [USER D-43]: no hint, no text, no charge meter, and `launch` at strength 1 when it starts.
 - **Charge meter:** the relaunch does not draw it. Only the player's own pull does.
 - **Bonus panel:** never with a ball in play [CTX D-29]. No new row.
 - Layouts, panel sizes and the reserve of 23 characters stay.
@@ -233,7 +235,7 @@ Eight new cues, 41 in all. Numbers are starting points to tune by ear. Peak is t
 
 | Cue | When | Recipe direction | Length | Peak (rendered) | Cap | Priority |
 |---|---|---|---|---|---|---|
-| `lockLit` | A cleared bank lights the lock. Takes the place of `bankClear` on that step | The four notes of `bankClear`, then two soft sines, 294 Hz at 0.30 s and 587 Hz at 0.50 s | 1.17 s | 0.50 (0.44) | 1 | **high** |
+| `lockLit` | The lock lights. From a cleared bank it takes the place of `bankClear` on that step. From the second fallen target of a game [USER D-01] it sounds together with the target's own hit | The four notes of `bankClear`, then two soft sines, 294 Hz at 0.30 s and 587 Hz at 0.50 s | 1.17 s | 0.50 (0.44) | 1 | **high** |
 | `ballLocked` | The catch that locks, with `saucerCatch` | Two triangle notes that settle, 294 Hz at 0.08 s and 220 Hz at 0.22 s, over a soft 110 Hz sine | 0.77 s | 0.28 (0.39) | 1 | middle |
 | `doubleDawn` | The second ball leaves the chute | Two swells, not a fanfare. Sawtooths behind a low-pass that opens from 300 to 2400 Hz: 196 and 294 Hz, then from 0.40 s on 294, 392 and 587 Hz | 1.70 s | 0.50 (0.39) | 1 | **high** |
 | `jackpot` | A jackpot is paid | Brass of the fanfares, quick: 523, 659, 784 Hz, 0.08 s apart, then 1047 Hz ringing over 523 Hz with a bell at 2093 Hz | 1.09 s | 0.60 (0.50) | 1 | **high** |
@@ -259,7 +261,7 @@ Envelopes (attack, hold, decay in s; level in dB):
 - **The quiet time of a fanfare** (`FANFARE_QUIET_STEPS`, 160 [CODE]) also follows a jackpot. In it `bankClear`, `lockLit`, `sweep`, `orbit` and `skillShot` are left out; their points, lamps and texts stay.
 - **Always heard, also in it:** `jackpot`, `jackpotUp`, `jackpotLit`, `doubleDawn`, `ballLocked`, `missionDone`, `rankUp`, `multiballEnd`, and all that Phase 10 names. When both balls earn a fanfare at once, both are heard. The first jackpot of a multiball shares the notes 523, 659 and 784 Hz with them.
 - **`ballClack`** [USER] only for a hit that changes a ball's speed by at least 1 m/s, and at most once in 12 steps, or two balls that lie together would rattle. Strength as for a bumper. A hit on the ball in the cup clicks too. No spark, flash or shake.
-- Lighting progress "one of two" keeps `bankClear`. The end of the last chance and the end of the save are silent.
+- Lighting progress "one of two" keeps `bankClear`, or for the first lock the sound of the target. The end of the last chance and the end of the save are silent.
 
 ### When a ball drains
 
@@ -282,7 +284,8 @@ All fixed texts. Numbers go through `formatScore`, text through `textContent` [C
 | Empty state | A mission line without a mission: `SHOOT THE SAUCER`, `SHOOT AN ORBIT`, `LAUNCH THE BALL` | 16, 14, 15 |
 | Error state | None new. Nothing loads and nothing is stored in this phase | |
 | Destructive confirmation | None. No destructive player action | |
-| Lock progress | `LOCK NEEDS 1 MORE BANK` | 22 |
+| Lock progress, a later lock | `LOCK NEEDS 1 MORE BANK` | 22 |
+| Lock progress, the first lock [USER D-01] | `LOCK: 1 MORE TARGET` | 19 |
 | Lock lit | `LOCK LIT AT THE SAUCER` | 22 |
 | Multiball | `DOUBLE DAWN MULTIBALL` | 21 |
 | Jackpot paid | `JACKPOT 40,000`, up to `JACKPOT 1,000,000` | 14 to 17 |
@@ -313,7 +316,7 @@ New texts are bold. "Turn" is the ball of the game, until its last ball on the t
 | 11 | `BONUS n` | The tally [CODE] | 6 |
 | 12 | `BALL SAVED` / `SKILL SHOT n`, the newer one | 180 steps [CODE] | 7 |
 | 13 | **`JACKPOT LIT n`** | While it is lit: 180 steps after an orbit relit it, and the 180 steps after `DOUBLE DAWN MULTIBALL` | |
-| 14 | **`LOCK LIT AT THE SAUCER`** / **`LOCK NEEDS 1 MORE BANK`** | 360 steps from the cleared bank, or until the lock is used | |
+| 14 | **`LOCK LIT AT THE SAUCER`** / **`LOCK: 1 MORE TARGET`** / **`LOCK NEEDS 1 MORE BANK`** | 360 steps from the target or bank that counted, or until the lock is used | |
 | 15 | `TIME UP` | 180 steps [CODE] | 8 |
 | 16 | `BANK CLEARED n`, then `SWEEP n`, then `ORBIT n` | 180 steps [CODE] | 9 |
 | 17 | **`BACK TO ONE BALL`** | 180 steps | |
@@ -323,7 +326,7 @@ New texts are bold. "Turn" is the ball of the game, until its last ball on the t
 - **The rule behind the order:** what stops the game, what the player must do now (3 to 6), what just began or happened (7 to 12), what comes next (13 and 14), the rest. A paid jackpot stands over the start text and a saved ball over `JACKPOT LIT`, so that both can be read in the first seconds of multiball.
 - **Rank 4 is readable for as long as the ball waits** [CTX D-39]. Only a tilt ends it, and a warning covers it for 1 s. Then the mission line still says `LAUNCH THE BALL`, unless a mission runs.
 - **Covered messages:** as before, a message shows again for what is left of its time, or not at all. No queue [USER D-38].
-- **What this costs** [USER]. `BANK CLEARED 12,000` now shows only when the bank does nothing for the lock (in multiball, or with the lock already lit): the lock's text is about the same moment and tells more. A `MISSION DONE` or `RANK UP` from just before the lock can run out behind `BALL LOCKED`. The rank line and the fanfare have told it.
+- **What this costs** [USER]. `BANK CLEARED 12,000` now shows only when the bank does nothing for the lock (in multiball, or with the lock already lit, and then only once the lock's text is over): the lock's text is about the same moment and tells more. A `MISSION DONE` or `RANK UP` from just before the lock can run out behind `BALL LOCKED`. The rank line and the fanfare have told it.
 - The lock's text lasts 360 steps, so that it still shows 180 steps when the same hit completes Clear the Shutters. If that also promotes, it never shows; the suns and `lockLit` or the fanfare are left.
 - **Ends.** 4, 6, 8, 13, 14 and 17 end with the turn and at a tilt. `JACKPOT n` and its `RANK UP` go on into the tally and the next ball like `MISSION DONE`, and end at a tilt and at game over.
 - **Screen readers:** the status line stays the only live region besides the mute announcer. It gets all new messages. The mission line, with its frozen time, is never announced.
@@ -357,7 +360,7 @@ Each line is yes or no. **P** = picture, **T** = test, **F** = frame measurement
 **Lamps**
 1. **T** 22 lamps. In every row of "What shows at the saucer" exactly the named lamps have the named state. The diamond never blinks with a lit lock, a locked ball, in multiball or in the last chance.
 2. **T** Every blink has 2 Hz and starts with "on". The one exception: with a mission running the arrows blink in step with its goal lamps, whatever half those are in.
-3. **T** One bank of two: left sun 1, right sun 0.25, also after a drain, in the tally and on the next ball. A new game shows none.
+3. **T** One of two, a fallen target for the first lock of a game and a bank for a later one: left sun 1, right sun 0.25, also after a drain, in the tally and on the next ball. A new game shows none.
 4. **T** The save ring is steady from the lock to step 959 after the start, blinks to 1199, and is dark from 1200 on, while a drain at 1439 is still saved.
 5. **T** The sunrise lights its 12 lamps in the order and on the steps given, and is dark by step 131. A tilt ends it. With reduced motion only the suns are on, for 120 steps. The lap of Phase 10 is unchanged.
 6. **T** Rays stay for 60 steps after a jackpot. In the last chance they blink for 360 steps not counting a hold, then go out.
@@ -392,7 +395,7 @@ Each line is yes or no. **P** = picture, **T** = test, **F** = frame measurement
 
 **Only the user can judge** (play sessions, own words [CTX D-41])
 - Whether Double Dawn feels like two sunrises and not like an alarm, by eye and ear.
-- Whether it is clear without explanation that the bank lights the lock, that the second ball has to be launched, and that an orbit brings the jackpot back.
+- Whether it is clear without explanation that the targets light the lock, that the second ball has to be launched, and that an orbit brings the jackpot back.
 - Whether losing one of two balls feels light enough.
 - Whether the eight sounds fit, above all the click of two balls and the rising jackpots.
 - Whether both balls can be followed among the lamps.

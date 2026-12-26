@@ -369,7 +369,7 @@ Plans:
 **Depends on**: Phase 10
 **Requirements**: LOCK-01, MBALL-01, MBALL-02, MBALL-03, MBALL-04, MBALL-05, JACK-01
 **Success Criteria** (what must be TRUE):
-  1. Player can light the lock by clearing the drop bank (once for the first lock of a game, twice for later ones), keep it lit into the next ball, lock a ball in the saucer and launch a second. The saucer releases the first once the second leaves the chute.
+  1. Player can light the lock with fallen drop targets (two of them, counted over the game, for the first lock of a game; two cleared banks for each later one), keep it lit into the next ball, lock a ball in the saucer and launch a second. The saucer releases the first once the second leaves the chute.
   2. For about 10 s from the start, drained balls come back and relaunch by themselves. After that, draining one of two balls costs nothing, and the turn ends only when the last ball drains.
   3. Player can score a jackpot at the saucer as soon as multiball starts, relight it with an orbit shot and earn more for each one. The first jackpot of a game earns a promotion.
   4. A running mission continues with its timer frozen and none can start. Tilt, drain, game over and restart with a held or second ball always lead to a playable state, proven for every combination by a state-by-event test table and a watchdog.
