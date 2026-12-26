@@ -21,11 +21,12 @@
  * ball save's post has an aim point (see below); a slingshot's is the fixed
  * outward normal of its rubber face, derived once from the resolved geometry
  * (`deriveKickFace`). A slingshot answers only a ball whose center is in front of
- * that face. Burst collapse (R3): a per-element cooldown of `KICKER_REARM_STEPS`
- * fixed steps; `service()` is the step clock, never wall-clock.
+ * that face. Burst collapse (R3): a cooldown of `KICKER_REARM_STEPS` fixed steps
+ * per element and ball; `service()` is the step clock, never wall-clock. Two balls
+ * that hit one element within that time are both kicked, and both score (11 D-31).
  *
  * Sensors (R3/R4/R12): a rollover or inlane event that is armed and live arms
- * `SENSOR_REARM_STEPS` and awards its points. A rollover also lights; when
+ * `SENSOR_REARM_STEPS` for its ball and awards its points. A rollover also lights; when
  * every rollover is lit the bank bonus is paid and all of them go dark.
  * Lights persist across balls and are cleared by `resetLights()` (new game).
  *
@@ -57,13 +58,15 @@
  * counter instead.
  *
  * Engine-agnostic: the world is a type-only `PhysicsWorld` slice. Steady state
- * allocates nothing (fixed kicker array, Map lookup, index loops).
+ * allocates nothing (fixed kicker array, fixed places per ball, Map lookup, index loops).
  */
 
 import type { CollisionRouter } from "../app/collision-router";
 import { ballMass } from "../physics/constants";
 import type { BallId, CollisionEvent, PhysicsWorld } from "../physics/types";
 import type { ResolvedElement } from "../table/resolve";
+import { LEDGER_PLACES, NO_BALL } from "./ball-ledger";
+import { PerBall } from "./per-ball";
 import {
   BUMPER_KICK_SPEED,
   BUMPER_POINTS,
@@ -265,10 +268,28 @@ interface Kicker {
   readonly targetSpeed: number;
   /** Points awarded per trigger. */
   readonly points: number;
-  /** First step on which this kicker may trigger again. */
-  armedAtStep: number;
-  /** Ball queued for a kick on the next `service()`, or -1. */
-  pendingBall: BallId;
+  /** First step on which this kicker may trigger again, for each ball. */
+  readonly armedAt: PerBall;
+  /** Balls queued for a kick on the next `service()`: the first `pendingCount` places. */
+  readonly pending: BallId[];
+  pendingCount: number;
+}
+
+/** What a new kicker knows of balls: nothing, and no place is ever added. */
+function noBalls(): Pick<Kicker, "armedAt" | "pending" | "pendingCount"> {
+  return {
+    armedAt: new PerBall(),
+    pending: new Array<BallId>(LEDGER_PLACES).fill(NO_BALL),
+    pendingCount: 0,
+  };
+}
+
+/** Queue ball `ballId` for one kick on the next `service()`, however often it is asked for. */
+function queueKick(k: Kicker, ballId: BallId): void {
+  for (let i = 0; i < k.pendingCount; i++) if (k.pending[i] === ballId) return;
+  if (k.pendingCount >= LEDGER_PLACES)
+    throw new Error(`${k.kind} ${k.id}: no kick for ball ${ballId}`);
+  k.pending[k.pendingCount++] = ballId;
 }
 
 type SensorKind = "rollover" | "lane";
@@ -277,8 +298,8 @@ type SensorKind = "rollover" | "lane";
 interface SensorRule {
   readonly id: number;
   readonly kind: SensorKind;
-  /** First step on which this sensor may score again. */
-  armedAtStep: number;
+  /** First step on which this sensor may score again, for each ball. */
+  readonly armedAt: PerBall;
   /** Rollover light (always false for a lane). */
   lit: boolean;
 }
@@ -328,8 +349,7 @@ export class ReactiveElements {
           ny: 0,
           targetSpeed: BUMPER_KICK_SPEED,
           points: BUMPER_POINTS,
-          armedAtStep: 0,
-          pendingBall: -1,
+          ...noBalls(),
         });
       } else if (el.kind === "post" && el.bar !== null) {
         this.addKicker({
@@ -345,8 +365,7 @@ export class ReactiveElements {
           ny: 0,
           targetSpeed: config.kickbackSpeed ?? KICKBACK_SPEED,
           points: 0,
-          armedAtStep: 0,
-          pendingBall: -1,
+          ...noBalls(),
         });
       } else if (el.kind === "slingshot") {
         const face = deriveKickFace(el);
@@ -364,11 +383,10 @@ export class ReactiveElements {
           ny: face.ny,
           targetSpeed: SLING_KICK_SPEED,
           points: SLING_POINTS,
-          armedAtStep: 0,
-          pendingBall: -1,
+          ...noBalls(),
         });
       } else if (el.kind === "rollover" || el.kind === "lane") {
-        const rule: SensorRule = { id: el.id, kind: el.kind, armedAtStep: 0, lit: false };
+        const rule: SensorRule = { id: el.id, kind: el.kind, armedAt: new PerBall(), lit: false };
         this.sensors.push(rule);
         this.sensorById.set(el.id, rule);
         if (el.kind === "rollover") this.rollovers.push(rule);
@@ -398,26 +416,32 @@ export class ReactiveElements {
   }
 
   /**
-   * Apply every queued kick, then advance the step clock. Call once per fixed
-   * step, right after `router.dispatch()`.
+   * Apply every queued kick, forget the balls that have left the table, then advance the
+   * step clock. Call once per fixed step, right after `router.dispatch()`.
+   *
+   * The order of two kicks of one element does not matter: each changes the speed of its own
+   * ball alone, and reads nothing of the other.
    */
   service(): void {
-    const kickers = this.kickers;
+    const { kickers, sensors } = this;
     for (let i = 0; i < kickers.length; i++) {
       const k = kickers[i];
-      if (!k || k.pendingBall < 0) continue;
-      this.kick(k);
-      k.pendingBall = -1;
+      if (!k) continue;
+      for (let j = 0; j < k.pendingCount; j++) this.kick(k, k.pending[j] ?? NO_BALL);
+      k.pendingCount = 0;
     }
+    const balls = this.world.getBalls();
+    for (let i = 0; i < kickers.length; i++) kickers[i]?.armedAt.keep(balls);
+    for (let i = 0; i < sensors.length; i++) sensors[i]?.armedAt.keep(balls);
     this.step++;
   }
 
-  /** Raise the queued ball's outward speed to the kicker's target (R1/R2). */
-  private kick(k: Kicker): void {
+  /** Raise the outward speed of ball `ballId` to the kicker's target (R1/R2). */
+  private kick(k: Kicker, ballId: BallId): void {
     const balls = this.world.getBalls();
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
-      if (!b || b.id !== k.pendingBall) continue;
+      if (!b || b.id !== ballId) continue;
       let nx = k.nx;
       let ny = k.ny;
       if (k.kind !== "slingshot") {
@@ -444,9 +468,9 @@ export class ReactiveElements {
   private onSensor(e: CollisionEvent): void {
     const rule = this.sensorById.get(e.elementId);
     if (!rule || rule.kind !== e.elementKind) return;
-    if (this.step < rule.armedAtStep) return;
+    if (this.step < rule.armedAt.get(e.ballId)) return;
     if (!this.gate.isLive()) return;
-    rule.armedAtStep = this.step + SENSOR_REARM_STEPS;
+    rule.armedAt.set(e.ballId, this.step + SENSOR_REARM_STEPS);
     if (rule.kind === "lane") {
       this.gate.award(INLANE_POINTS);
       this.hooks.onSwitch("lane", rule.id, false, e.ballId);
@@ -483,7 +507,7 @@ export class ReactiveElements {
     if (!this.gate.isLive()) return;
     if (!(e.point.y < k.ay)) return;
     if (!this.hooks.trySave(e.ballId)) return;
-    k.pendingBall = e.ballId;
+    queueKick(k, e.ballId);
   }
 
   /** Bus listener, bound once: record and award, never touch the world here. */
@@ -500,7 +524,7 @@ export class ReactiveElements {
     if (kind !== "bumper" && kind !== "slingshot") return;
     const k = this.kickerById.get(e.elementId);
     if (!k || k.kind !== kind) return;
-    if (this.step < k.armedAtStep) return;
+    if (this.step < k.armedAt.get(e.ballId)) return;
     if (kind === "bumper") {
       if (!(e.normalImpulse > 0)) return;
     } else {
@@ -514,8 +538,8 @@ export class ReactiveElements {
       if (!((e.center.x - k.ax) * k.nx + (e.center.y - k.ay) * k.ny > 0)) return;
     }
     if (!this.gate.isLive()) return;
-    k.armedAtStep = this.step + KICKER_REARM_STEPS;
-    k.pendingBall = e.ballId;
+    k.armedAt.set(e.ballId, this.step + KICKER_REARM_STEPS);
+    queueKick(k, e.ballId);
     this.gate.award(k.points);
     this.hooks.onSwitch(kind, e.elementId, false, e.ballId);
     this.feedback.onKick(kind, e.elementId, e.normalImpulse, e.point.x, e.point.y);

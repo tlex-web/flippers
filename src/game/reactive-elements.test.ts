@@ -291,7 +291,7 @@ describe("ReactiveElements bumper rule (ELEM-01)", () => {
     expect(rig.world.impulses).toHaveLength(0);
   });
 
-  it("bumpers 200 and 202 hit in the same step both trigger (per-element cooldowns)", () => {
+  it("bumpers 200 and 202 hit in the same step both trigger (a cooldown per element)", () => {
     const rig = makeRig();
     rig.world.addBall(0, 1, 0.5);
     rig.world.addBall(1, 1, 3.5);
@@ -556,6 +556,7 @@ describe("ReactiveElements slingshot filter (ELEM-02)", () => {
 describe("ReactiveElements rollovers and inlanes (ELEM-03)", () => {
   it("a rollover pass scores ROLLOVER_POINTS and lights it; re-arms after SENSOR_REARM_STEPS", () => {
     const rig = makeRig(TABLE_SPEC);
+    rig.world.addBall(0, 1, 0.5); // the cooldown is the ball's (11 D-31)
     rig.step([ev("rollover", 400, 0)]); // step 0
     expect(rig.gate.awards).toEqual([ROLLOVER_POINTS]);
     expect(rig.reactive.isLit(400)).toBe(true);
@@ -799,9 +800,12 @@ class SpyHooks implements RuleHooks {
   grant = false;
   /** Every ball trySave was asked about, in order. */
   readonly asked: BallId[] = [];
+  /** The ball of every switch, in order (11 D-31). */
+  readonly makers: BallId[] = [];
   constructor(private readonly log: LogEntry[]) {}
-  onSwitch(kind: SwitchKind, elementId: number, bank: boolean): void {
+  onSwitch(kind: SwitchKind, elementId: number, bank: boolean, ballId: BallId): void {
     this.log.push(["switch", kind, elementId, bank]);
+    this.makers.push(ballId);
   }
   trySave(ballId: BallId): boolean {
     this.asked.push(ballId);
@@ -814,9 +818,10 @@ class SpyHooks implements RuleHooks {
 }
 
 /** A rig whose gate, feedback and rule hooks share one log. */
-function hookedRig(spec: TableSpec = SPEC): Rig & { log: LogEntry[] } {
+function hookedRig(spec: TableSpec = SPEC): Rig & { log: LogEntry[]; hooks: SpyHooks } {
   const log: LogEntry[] = [];
-  return { ...makeRig(spec, new SpyFeedback(log), log, new SpyHooks(log)), log };
+  const spy = new SpyHooks(log);
+  return { ...makeRig(spec, new SpyFeedback(log), log, spy), log, hooks: spy };
 }
 
 /** Rule-hook entries only. */
@@ -868,6 +873,7 @@ describe("ReactiveElements rule hooks: the onSwitch contract (06-01, PLSH-05)", 
 
   it("a sensor pass inside SENSOR_REARM_STEPS calls nothing", () => {
     const rig = hookedRig(TABLE_SPEC);
+    rig.world.addBall(0, 1, 0.5);
     rig.step([ev("lane", 500, 0)]);
     for (let i = 1; i < SENSOR_REARM_STEPS; i++) rig.step([ev("lane", 500, 0)]);
     expect(switches(rig.log)).toEqual([["switch", "lane", 500, false]]);
@@ -1093,5 +1099,151 @@ describe("ReactiveElements center-post kickback gating (06-08, PLSH-07)", () => 
     rig.step([postEv(0, 1, 4.8)]);
     expect(rig.hooks.asked).toEqual([0]);
     expect(rig.world.impulses).toHaveLength(0);
+  });
+});
+
+describe("ReactiveElements with two balls: kicks and cooldowns for each ball (11 D-31)", () => {
+  const A: BallId = 0;
+  const B: BallId = 1;
+  /** Bumper 200 is at (1, 1): A lies above it, B to its right. */
+  const ABOVE: Vec2 = { x: 1, y: 0.5 };
+  const BESIDE: Vec2 = { x: 1.5, y: 1 };
+  /** The kick of a ball at rest (kg*m/s). */
+  const BUMPER_KICK = ballMass(BALL_R) * BUMPER_KICK_SPEED;
+  const bump = (ballId: BallId): CollisionEvent => ev("bumper", 200, 0.0048, ballId);
+  const strike = (ballId: BallId): CollisionEvent =>
+    ev("slingshot", 300, FACE_STRIKE.impulse, ballId, FACE_STRIKE.x, FACE_STRIKE.y);
+
+  function bumperRig() {
+    const rig = hookedRig();
+    rig.world.addBall(A, ABOVE.x, ABOVE.y);
+    rig.world.addBall(B, BESIDE.x, BESIDE.y);
+    return rig;
+  }
+  /** Both balls where one strike on the sling's face is reported, a little apart. */
+  function slingRig() {
+    const rig = hookedRig(TABLE_SPEC);
+    rig.world.addBall(A, FACE_STRIKE.ball.x, FACE_STRIKE.ball.y);
+    rig.world.addBall(B, FACE_STRIKE.ball.x, FACE_STRIKE.ball.y - 0.2);
+    return rig;
+  }
+  const kicked = (rig: Rig): BallId[] => rig.world.impulses.map(({ ballId }) => ballId);
+
+  it("both hit one bumper on one step: two kicks, each away from the center", () => {
+    const rig = bumperRig();
+    rig.step([bump(A), bump(B)]);
+    expect(rig.world.impulses.length).toBe(2);
+    const [ofA, ofB] = [A, B].map((id) => rig.world.impulses.find((c) => c.ballId === id));
+    expect(ofA?.ix).toBeCloseTo(0, 12);
+    expect(ofA?.iy).toBeCloseTo(-BUMPER_KICK, 12);
+    expect(ofB?.ix).toBeCloseTo(BUMPER_KICK, 12);
+    expect(ofB?.iy).toBeCloseTo(0, 12);
+    expect(rig.gate.awards).toEqual([BUMPER_POINTS, BUMPER_POINTS]);
+    expect(switches(rig.log)).toHaveLength(2);
+    expect(rig.hooks.makers).toEqual([A, B]);
+    expect(rig.world.callsWhileDispatching).toEqual([]);
+  });
+
+  it("both strike one sling on one step: two kicks along its normal", () => {
+    const rig = slingRig();
+    rig.step([strike(A), strike(B)]);
+    expect(kicked(rig).sort()).toEqual([A, B]);
+    for (const { ix, iy } of rig.world.impulses) {
+      expect(ix).toBeCloseTo(ballMass(BALL_R) * SLING_KICK_SPEED * FACE.nx, 12);
+      expect(iy).toBeCloseTo(ballMass(BALL_R) * SLING_KICK_SPEED * FACE.ny, 12);
+    }
+    expect(rig.gate.awards).toEqual([SLING_POINTS, SLING_POINTS]);
+    expect(rig.hooks.makers).toEqual([A, B]);
+  });
+
+  describe.each([
+    ["bumper", bumperRig, bump],
+    ["sling", slingRig, strike],
+  ] as const)("a %s", (_name, makeTwo, hit) => {
+    it.each([1, 2, 3, 4, 5])("kicks ball B %i steps after ball A", (later) => {
+      const rig = makeTwo();
+      // A touches it on every step, B on one of them.
+      for (let i = 0; i < KICKER_REARM_STEPS; i++)
+        rig.step(i === later ? [hit(A), hit(B)] : [hit(A)]);
+      expect(KICKER_REARM_STEPS).toBe(6);
+      expect(kicked(rig)).toEqual([A, B]);
+      expect(rig.hooks.makers).toEqual([A, B]);
+      expect(rig.gate.awards).toHaveLength(2);
+      // Step 6: A again, and B not before its own six steps are over.
+      rig.step([hit(A), hit(B)]);
+      expect(kicked(rig)).toEqual([A, B, A]);
+      for (let i = 1; i < later; i++) rig.step([hit(B)]);
+      expect(kicked(rig)).toEqual([A, B, A]);
+      rig.step([hit(B)]);
+      expect(kicked(rig)).toEqual([A, B, A, B]);
+    });
+  });
+
+  it("a ball that is gone before service() drops its own kick and not that of the other one", () => {
+    for (const gone of [A, B]) {
+      const rig = bumperRig();
+      rig.dispatch([bump(A), bump(B)]);
+      rig.world.balls.splice(gone, 1);
+      rig.reactive.service();
+      expect(kicked(rig)).toEqual([gone === A ? B : A]);
+      rig.step([]);
+      expect(rig.world.impulses).toHaveLength(1);
+    }
+  });
+
+  it("the center post kicks the ball that the save was spent for, and one ball once per step", () => {
+    const rig = postRig(true);
+    rig.world.addBall(A, 1, 4.8);
+    rig.world.addBall(B, 1.12, 4.82);
+    const grants = [false, true];
+    rig.hooks.trySave = () => grants.shift() ?? false;
+    rig.step([postEv(A, 1, 4.8), postEv(B, 1.12, 4.82)]);
+    expect(kicked(rig)).toEqual([B]);
+    grants.push(true, true, true);
+    rig.step([postEv(A, 1, 4.8), postEv(A, 1, 4.8), postEv(B, 1.12, 4.82)]);
+    expect(kicked(rig).slice(1).sort()).toEqual([A, B]);
+  });
+
+  it("both through inlane 500 within 30 steps score twice, one ball twice only once", () => {
+    const pass = (ballId: BallId): CollisionEvent => ev("lane", 500, 0, ballId);
+    const paidFor = (second: BallId, later: number): number[] => {
+      const rig = hookedRig(TABLE_SPEC);
+      rig.world.addBall(A, 1, 0.5);
+      rig.world.addBall(B, 1.5, 1);
+      rig.step(later === 0 ? [pass(A), pass(second)] : [pass(A)]);
+      for (let i = 1; i <= later; i++) rig.step(i === later ? [pass(second)] : []);
+      return rig.gate.awards;
+    };
+    expect(SENSOR_REARM_STEPS).toBe(30);
+    for (const later of [0, 1, 29]) {
+      expect(paidFor(B, later), `B ${later} steps later`).toEqual([INLANE_POINTS, INLANE_POINTS]);
+      expect(paidFor(A, later), `A ${later} steps later`).toEqual([INLANE_POINTS]);
+    }
+    expect(paidFor(A, 30)).toEqual([INLANE_POINTS, INLANE_POINTS]);
+  });
+
+  it("balls 1 to 500, one after the other, never fill the places (T-11-07)", () => {
+    const rig = hookedRig(TABLE_SPEC);
+    for (let id = 1; id <= 500; id++) {
+      rig.world.balls.length = 0;
+      rig.world.addBall(id, FACE_STRIKE.ball.x, FACE_STRIKE.ball.y);
+      rig.step([bump(id), strike(id), ev("rollover", 400, 0, id), ev("lane", 500, 0, id)]);
+    }
+    expect(rig.hooks.makers).toHaveLength(4 * 500);
+    expect(kicked(rig)).toHaveLength(2 * 500);
+  });
+
+  it("a fifth ball on one step is reported as an error, and the four others are kicked (T-11-07)", () => {
+    const reported = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const rig = hookedRig();
+      for (let id = 0; id < 5; id++) rig.world.addBall(id, ABOVE.x, ABOVE.y);
+      rig.step([0, 1, 2, 3, 4].map(bump));
+      expect(kicked(rig)).toEqual([0, 1, 2, 3]);
+      expect(reported).toHaveBeenCalledTimes(1);
+      expect(String(reported.mock.calls[0])).toContain("no place for ball 4");
+    } finally {
+      reported.mockRestore();
+    }
   });
 });
