@@ -13,8 +13,8 @@ import { FIXED_DT, V1_BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, BallState, Vec2 } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
-import { PLAYFIELD_CENTER_X, TABLE_SPEC } from "../table/spec";
-import type { GameSession, GameSessionOptions } from "./game-session";
+import { PLAYFIELD_CENTER_X, PLUNGER_REST, TABLE_SPEC } from "../table/spec";
+import { GameSession, type GameSessionOptions } from "./game-session";
 import {
   BALL_SEARCH_KICKS,
   BALL_SEARCH_STEPS,
@@ -362,5 +362,80 @@ describe("a tilted ball that no kick frees, on the shipped table (06.2 IN-02, WR
       },
       ["nudges", "kicks", "givenUp"],
     );
+  });
+});
+
+/**
+ * A tilt with two balls, one of them on the plunger (11 D-28). Nothing on a dead table moves that
+ * ball, and the search leaves the plunger zone out. With one ball the player launches it, but a
+ * turn with two must end by itself.
+ */
+describe("a tilt with two balls, one of them at rest on the plunger (11 D-28)", () => {
+  /** Longest way from such a tilt to the next serve (steps), as 11-CONTEXT.md allows. */
+  const LIMIT_STEPS = 1200;
+  /** How long the control has to stay where it is (steps). */
+  const HANGS_FOR_STEPS = 20_000;
+
+  /** The second ball lies on the plunger, the first one is in the field, and the table tilts. */
+  function tiltWithTwo(): PocketGame {
+    const world = new PlanckWorld();
+    const g = makeGame(world, { x: PLUNGER_REST.x, y: PLUNGER_REST.y }, {}, false);
+    const { session } = g;
+    expect(session.onStart()).toBe(true);
+    const first = session.activeBallId;
+    // As if the first ball had been launched: high in the field, on its way down.
+    world.holdBall(first, 1.4, 1);
+    world.releaseBall(first, 0, 0);
+    g.step();
+    expect(session.getBallRole(first)).toBe("inPlay");
+    session.lockBall();
+    g.step();
+    expect(session.getBallCount()).toBe(2);
+    for (let n = 0; n < TILT_NUDGES; n++) {
+      if (n > 0) for (let i = 1; i < NUDGE_COOLDOWN_STEPS; i++) g.step();
+      g.step(n % 2 === 0 ? "left" : "right");
+    }
+    expect(g.drainedIds).toEqual([]);
+    return g;
+  }
+
+  it("the ball on the plunger is given up on that step, and the next one is served in time", () => {
+    const { session, world, drainedIds, step } = tiltWithTwo();
+    expect(session.getState()).toBe("tilted");
+    expect(session.getGiveUpCount()).toBe(1);
+    expect(session.getLastGiveUpX()).toBeCloseTo(PLUNGER_REST.x, 1);
+    expect(session.getLastGiveUpY()).toBeCloseTo(PLUNGER_REST.y, 1);
+    expect(world.getBalls()).toHaveLength(1);
+    let steps = 0;
+    for (; session.getState() !== "playing"; steps++) {
+      if (steps > LIMIT_STEPS) throw new Error(`no next ball within ${LIMIT_STEPS} steps`);
+      step();
+    }
+    expect(session.getBall()).toBe(2);
+    expect(drainedIds).toHaveLength(1);
+    expect(session.getDrainCount()).toBe(1);
+    reportActivity("ball-search/tilt-with-two", { steps, givenUp: session.getGiveUpCount() }, [
+      "steps",
+      "givenUp",
+    ]);
+  });
+
+  it(`RED control: without the rule for the plunger the game has not gone on after ${HANGS_FOR_STEPS} steps`, () => {
+    // The field that carries the rule stays false, as if the tilt had come with one ball.
+    const without = vi
+      .spyOn(GameSession.prototype as unknown as { isTiltWithTwo(): boolean }, "isTiltWithTwo")
+      .mockReturnValue(false);
+    try {
+      const { session, world, step } = tiltWithTwo();
+      for (let i = 0; i < HANGS_FOR_STEPS; i++) step();
+      expect(session.getState()).toBe("tilted");
+      expect(session.getBall()).toBe(1);
+      expect(session.getGiveUpCount()).toBe(0);
+      expect(world.getBalls()).toHaveLength(1);
+      expect(world.getBalls()[0]?.y).toBeCloseTo(PLUNGER_REST.y, 1);
+      expect(session.onStart()).toBe(false);
+    } finally {
+      without.mockRestore();
+    }
   });
 });

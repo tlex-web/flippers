@@ -22,6 +22,9 @@
  * no question to the rules at the moment of the start, because a saved ball has to start by
  * itself also when the multiball ended while it waited.
  *
+ * The ball search counts still steps and kicks for each ball (11 D-28), so that a ball that lies
+ * stuck does not wait for another one that still rolls.
+ *
  * Pure: no world, no clock. One record for each of the `LEDGER_PLACES` places, built once;
  * nothing is allocated afterwards.
  */
@@ -51,6 +54,12 @@ interface BallRecord {
   drained: boolean;
   /** Gets its full plunge without the player. */
   startsItself: boolean;
+  /** Steps in a row on which the ball search saw it lie still. */
+  stillSteps: number;
+  /** Kicks it got from the ball search. */
+  searchKicks: number;
+  /** Leaves the table where it lies, and not taken off yet. */
+  givenUp: boolean;
 }
 
 const emptyRecord = (): BallRecord => ({
@@ -58,6 +67,9 @@ const emptyRecord = (): BallRecord => ({
   role: "inPlay",
   drained: false,
   startsItself: false,
+  stillSteps: 0,
+  searchKicks: 0,
+  givenUp: false,
 });
 
 export class BallLedger {
@@ -80,6 +92,9 @@ export class BallLedger {
     free.role = role;
     free.drained = false;
     free.startsItself = false;
+    free.stillSteps = 0;
+    free.searchKicks = 0;
+    free.givenUp = false;
     this.count++;
   }
 
@@ -129,6 +144,40 @@ export class BallLedger {
   setStartsItself(id: BallId, on: boolean): void {
     const ball = this.recordOf(id);
     if (ball) ball.startsItself = on;
+  }
+
+  /** The ball search saw a tracked ball lie still for one step more: how many in a row now. */
+  addStillStep(id: BallId): number {
+    const ball = this.recordOf(id);
+    return ball ? ++ball.stillSteps : 0;
+  }
+
+  /** The ball moved, or its count starts again after a kick. */
+  clearStillSteps(id: BallId): void {
+    const ball = this.recordOf(id);
+    if (ball) ball.stillSteps = 0;
+  }
+
+  /** Spend one search kick of a tracked ball. False when it has had `budget` of them already. */
+  takeSearchKick(id: BallId, budget: number): boolean {
+    const ball = this.recordOf(id);
+    if (!ball || ball.searchKicks >= budget) return false;
+    ball.searchKicks++;
+    return true;
+  }
+
+  /** A tracked ball is given up: it leaves the table where it lies. Ignored for any other ball. */
+  giveUp(id: BallId): void {
+    const ball = this.recordOf(id);
+    if (ball) ball.givenUp = true;
+  }
+
+  /** Whether the ball was given up. The mark ends with this call. */
+  takeGivenUp(id: BallId): boolean {
+    const ball = this.recordOf(id);
+    if (!ball?.givenUp) return false;
+    ball.givenUp = false;
+    return true;
   }
 
   /** Report a tracked ball drained; ignored for any other ball and for a second report. */

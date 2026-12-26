@@ -151,3 +151,42 @@ describe("BallLedger: drains (D-20)", () => {
     expect(takeAll(ledger)).toEqual([]);
   });
 });
+
+describe("BallLedger: what the ball search knows of each ball (11 D-28)", () => {
+  it("counts still steps and kicks for each ball, and starts both at 0 for a new one", () => {
+    const ledger = ledgerOf(1, 2);
+    expect([1, 2, 3].map(() => ledger.addStillStep(1))).toEqual([1, 2, 3]);
+    expect(ledger.addStillStep(2)).toBe(1);
+    ledger.clearStillSteps(1);
+    expect(ledger.addStillStep(1)).toBe(1);
+    expect(ledger.addStillStep(2)).toBe(2);
+
+    expect([1, 2, 3].map(() => ledger.takeSearchKick(1, 2))).toEqual([true, true, false]);
+    expect(ledger.takeSearchKick(2, 2)).toBe(true);
+
+    ledger.remove(1);
+    expect(ledger.addStillStep(2), "ball 2 moved up with its count").toBe(3);
+    ledger.add(3, "plunger"); // the record that ball 1 left
+    expect(ledger.addStillStep(3)).toBe(1);
+    expect([1, 2, 3].map(() => ledger.takeSearchKick(3, 2))).toEqual([true, true, false]);
+  });
+
+  it("hands out once that a ball is given up, and forgets it with the ball", () => {
+    const ledger = ledgerOf(1, 2);
+    ledger.giveUp(1);
+    ledger.giveUp(2);
+    expect([ledger.takeGivenUp(1), ledger.takeGivenUp(1)]).toEqual([true, false]);
+    ledger.remove(2);
+    ledger.add(3, "inPlay");
+    expect(ledger.takeGivenUp(3)).toBe(false);
+  });
+
+  it("knows nothing of a ball it does not hold", () => {
+    const ledger = ledgerOf(1);
+    ledger.giveUp(9);
+    ledger.clearStillSteps(9);
+    expect(ledger.addStillStep(9)).toBe(0);
+    expect(ledger.takeSearchKick(9, 2)).toBe(false);
+    expect(ledger.takeGivenUp(9)).toBe(false);
+  });
+});

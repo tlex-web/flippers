@@ -63,26 +63,24 @@
  * (`getNudgeCount()`, `getLastNudgeDir()`). `tick()` decays the meter. Time is the step count
  * advanced by `tick()`, never a wall clock or a random source.
  *
- * Ball search (plan 06.2-02, 6590dce IN-04, GAME-02/GAME-03): while
- * `"tilted"`, a ball can come to rest where nothing on a dead table frees it
- * (on v1.0's table a dead bat's hinge pocket or a bumper apex), and `onStart()` is
- * refused while tilted, so the game would hang. The last thing `tick()` does is
- * `ballSearch()`: once the ball has been still (speed below
- * `BALL_SEARCH_SPEED_EPS`) outside `PLUNGER_ZONE` for `ballSearchSteps`
- * consecutive steps (default `BALL_SEARCH_STEPS`), it gets one
- * `BALL_SEARCH_KICK_SPEED` kick, horizontally toward `PLAYFIELD_CENTER_X`
- * through `applyImpulse` (velocity only). After `BALL_SEARCH_KICKS` kicks that
- * leave it still, the next trigger gives it up, and the same step's `service()`
- * removes it and forfeits the turn (forfeit tally, next serve or game over). That
- * is no drain (06.2 WR-01): it raises `getGiveUpCount()` with the place where the
- * ball lay, and `getDrainCount()` stays, so nothing sounds or flashes at the
- * drain. The kick budget resets on every serve. Tilted only: a cradled ball is a still ball in play,
- * and no live-play pocket exists (one flip frees the hinge, live bumpers kick
- * the apex). Stillness, never position: the parked plunger ball lies below the
- * drain line and the plunger stays live in tilt, so the zone is excluded and
- * the drain stays bus-only (see the CR-01 paragraph below). The search is not a
- * nudge: it never feeds the tilt meter, the nudge count or the nudge
- * direction; `getBallSearchCount()` counts its kicks for presentation.
+ * Ball search (plan 06.2-02, 6590dce IN-04, GAME-02/GAME-03): while `"tilted"`, a ball can
+ * come to rest where nothing on a dead table frees it (on v1.0's table a dead bat's hinge
+ * pocket or a bumper apex), and `onStart()` is refused while tilted, so the game would
+ * hang. The last thing `tick()` does is `ballSearch()`: once the ball has been still
+ * (speed below `BALL_SEARCH_SPEED_EPS`) outside `PLUNGER_ZONE` for `ballSearchSteps`
+ * consecutive steps (default `BALL_SEARCH_STEPS`), it gets one `BALL_SEARCH_KICK_SPEED`
+ * kick, horizontally toward `PLAYFIELD_CENTER_X` through `applyImpulse` (velocity only).
+ * After `BALL_SEARCH_KICKS` kicks that leave it still, the next trigger gives it up, and
+ * the same step's `service()` removes it and, when no other ball is left, forfeits the
+ * turn (forfeit tally, next serve or game over). That is no drain (06.2 WR-01): it raises
+ * `getGiveUpCount()` with the place where the ball lay, and `getDrainCount()` stays, so
+ * nothing sounds or flashes at the drain. Still steps and kicks are counted for each ball
+ * (11 D-28). Tilted only: a cradled ball is a still ball in play, and no live-play pocket
+ * exists (one flip frees the hinge, live bumpers kick the apex). Stillness, never
+ * position: the parked plunger ball lies below the drain line and the plunger stays live
+ * in tilt, so the zone is excluded and the drain stays bus-only (see the CR-01 paragraph
+ * below). The search is not a nudge: it never feeds the tilt meter, the nudge count or the
+ * nudge direction; `getBallSearchCount()` counts its kicks for presentation.
  *
  * The drain is read from the collision bus only (the drain sensor, spec id 600),
  * never from a positional `y > DRAIN_Y` test: the plunger rest position lies
@@ -90,12 +88,12 @@
  * drained one and respawns it every frame (03-REVIEW CR-01). The bus listener
  * only reports the ball to the ledger; `service()` removes it after the batch has been
  * delivered and, once the bonus tally ends, serves the next ball
- * (remove-then-add, so at most one ball ever exists).
+ * (remove-then-add, so without multiball rules at most one ball ever exists).
  *
  * Ball list (09 D-20): which balls are on the table and which of them is on the plunger
  * stands in one `BallLedger`. `feedBall()` puts a ball in, `service()` takes it out, and
  * `tick()` keeps the roles up to date; everything else asks the list. The turn ends when the
- * list is empty. The rules feed one ball at a time. A ball that somebody else puts on the
+ * list is empty and nothing is owed. A ball that somebody else puts on the
  * table (the `nudge` replay does) is not listed: only a nudge moves it.
  *
  * Held ball (09-16, D-19, D-20): the saucer reports through `onHold()` and `onRelease()`, and
@@ -105,6 +103,15 @@
  * grace of a held ball (09-17). Both go by the role and not by the saucer, so a ball held for
  * another reason is treated the same. Everything else runs on: the tilt meter, the nudge
  * cooldown and the skill shot.
+ *
+ * More than one ball (Phase 11): the rules of the multiball (`attachMultiball()`) say whether a
+ * drained ball comes back and whether the multiball runs, and `lockBall()` asks for a second one.
+ * Such a ball is owed first and fed by `feedOwed()`, one at a time and only into a free chute; that
+ * path resets nothing (D-08, D-31). A saved ball, and one that comes to rest on the plunger
+ * while the multiball runs, carries a mark: it starts by itself with a full plunge after
+ * `SELF_START_REST_STEPS` ticks of rest (D-15, D-43), the upper one of two first (D-16). A tilt
+ * empties the queue and takes the marks, and after a tilt with two balls one that rests on the
+ * plunger is given up (D-28). Without attached rules none of this happens.
  *
  * The score is always an exact, non-negative integer: anything that is not a
  * non-negative safe integer is ignored, and the sum saturates at
@@ -444,14 +451,11 @@ export class GameSession implements RulesGate, RuleHooks {
   /** Still steps before a tilted ball is searched (0 or less: search off). */
   private readonly searchSteps: number;
 
-  /** Consecutive steps, while tilted, on which every tracked ball `isStuck()`. */
-  private stillSteps = 0;
-
-  /** Search kicks spent since the serve. */
-  private searchKicks = 0;
-
-  /** The ball search gave up in this step's `tick()`: `service()` removes the balls. */
-  private searchGaveUp = false;
+  /**
+   * The table tilted with two balls, on it or owed. Set by the tilt, false again with the next
+   * serve. While it is true, a ball at rest on the plunger is given up (11 D-28).
+   */
+  private tiltWithTwo = false;
 
   /** Saved balls that wait for a free chute and then start by themselves. Lives for a turn. */
   private owedSelfStarts = 0;
@@ -592,7 +596,7 @@ export class GameSession implements RulesGate, RuleHooks {
       else if (playing && this.multiball?.isDrainSaved()) this.oweSaved();
       else lost++;
     }
-    if (this.searchGaveUp) lost += this.removeGivenUp();
+    lost += this.removeGivenUp();
     this.feedOwed();
     const left = this.ledger.size + this.getOwedBalls();
     if (left === 0) this.endTurn();
@@ -625,10 +629,16 @@ export class GameSession implements RulesGate, RuleHooks {
     this.owedByHand++;
   }
 
-  /** Nothing is owed any more: the turn is over, or the table tilted (11 D-28). */
+  /**
+   * Nothing is owed any more and nothing starts by itself: the turn is over, or the table
+   * tilted (11 D-28).
+   */
   private clearOwed(): void {
     this.owedSelfStarts = 0;
     this.owedByHand = 0;
+    for (let i = 0; i < this.ledger.size; i++) {
+      this.ledger.setStartsItself(this.ledger.at(i), false);
+    }
   }
 
   /**
@@ -673,16 +683,16 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
-   * Take the balls off the table that the ball search gave up, and keep the place of the
+   * Take the balls off the table that `ballSearch()` gave up, and keep the place of the
    * last one. No drain is counted: the ball never reached it (06.2 WR-01). A ball whose drain
    * came in on this very step is gone already, as a drain. Returns how many went.
    */
   private removeGivenUp(): number {
     let gone = 0;
-    this.searchGaveUp = false;
     for (let i = 0; i < this.ledger.size;) {
       const id = this.ledger.at(i);
-      if (this.isHeld(id)) {
+      // One that the saucer took in since then is no longer stuck.
+      if (!this.ledger.takeGivenUp(id) || this.isHeld(id)) {
         i++;
         continue;
       }
@@ -835,6 +845,7 @@ export class GameSession implements RulesGate, RuleHooks {
       this.skill.disarm();
       this.save.disarm();
       this.endGrace();
+      this.tiltWithTwo = this.ledger.size + this.getOwedBalls() > 1;
       this.clearOwed();
       this.targets?.onTilt();
     }
@@ -933,52 +944,41 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
-   * The tilted ball search (06.2, 6590dce IN-04). Only while `"tilted"`, with
-   * a tracked ball and the search on: count consecutive steps where every tracked
-   * ball `isStuck()` (untracked balls are never read, and a held ball is left alone: the
-   * saucer sends it off). Any other step resets
-   * the count. On the `searchSteps`-th still step the count restarts and each
-   * ball gets one `BALL_SEARCH_KICK_SPEED` kick, horizontally toward
-   * `PLAYFIELD_CENTER_X` (+x left of it, -x at or right of it), while fewer
-   * than `BALL_SEARCH_KICKS` were spent since the serve; after that, the trigger
-   * gives the balls up and this step's `service()` removes them (`removeGivenUp()`)
-   * and forfeits the turn. It never touches the nudge or tilt state. Allocates nothing.
+   * The tilted ball search (06.2, 6590dce IN-04). Only while `"tilted"`: count for each tracked
+   * ball the consecutive steps on which it `isStuck()`. Any other step resets its count, and a
+   * ball that rolls never holds up the count of another one (11 D-28). Untracked balls are never
+   * read, and a held ball is left alone: the saucer sends it off. On the `searchSteps`-th still
+   * step the count restarts and the ball gets one `BALL_SEARCH_KICK_SPEED` kick, horizontally
+   * toward `PLAYFIELD_CENTER_X` (+x left of it, -x at or right of it), while it had fewer than
+   * `BALL_SEARCH_KICKS`; after that, the trigger gives the ball up, and this step's `service()`
+   * removes it (`removeGivenUp()`).
+   *
+   * After a tilt with two balls a ball at rest on the plunger is given up at once, also with the
+   * search off: nothing on a dead table moves it, and the turn has to end without the player
+   * (11 D-28). After a tilt with one ball the player launches it, as ever.
+   *
+   * It never touches the nudge or tilt state. Allocates nothing.
    */
   private ballSearch(): void {
-    const balls = this.ledger.size;
-    if (this.state !== "tilted" || balls === 0 || this.searchSteps <= 0) {
-      this.stillSteps = 0;
-      return;
-    }
-    let stuck = 0;
-    for (let i = 0; i < balls; i++) {
-      const id = this.ledger.at(i);
-      if (this.isHeld(id)) continue;
-      const b = this.findBall(id);
-      if (b && this.isStuck(b)) {
-        stuck++;
-        continue;
-      }
-      stuck = 0;
-      break;
-    }
-    if (stuck === 0) {
-      this.stillSteps = 0;
-      return;
-    }
-    this.stillSteps++;
-    if (this.stillSteps < this.searchSteps) return;
-    this.stillSteps = 0;
-    if (this.searchKicks >= BALL_SEARCH_KICKS) {
-      this.searchGaveUp = true;
-      return;
-    }
-    this.searchKicks++;
-    for (let i = 0; i < balls; i++) {
+    if (this.state !== "tilted") return;
+    for (let i = 0; i < this.ledger.size; i++) {
       const id = this.ledger.at(i);
       const b = this.isHeld(id) ? null : this.findBall(id);
-      if (b) this.searchKick(b);
+      if (b && this.isTiltWithTwo() && isRestingInZone(b, PLUNGER_ZONE)) this.ledger.giveUp(id);
+      if (!b || this.searchSteps <= 0 || !this.isStuck(b)) {
+        this.ledger.clearStillSteps(id);
+        continue;
+      }
+      if (this.ledger.addStillStep(id) < this.searchSteps) continue;
+      this.ledger.clearStillSteps(id);
+      if (this.ledger.takeSearchKick(id, BALL_SEARCH_KICKS)) this.searchKick(b);
+      else this.ledger.giveUp(id);
     }
+  }
+
+  /** Whether the table tilted with two balls, on it or owed, and the next one is not served yet. */
+  private isTiltWithTwo(): boolean {
+    return this.tiltWithTwo;
   }
 
   /**
@@ -999,16 +999,6 @@ export class GameSession implements RulesGate, RuleHooks {
     const sign = b.x < PLAYFIELD_CENTER_X ? 1 : -1;
     const j = BALL_SEARCH_KICK_SPEED * ballMass(b.radius);
     this.world.applyImpulse(b.id, sign * j, 0);
-  }
-
-  /**
-   * Restart the ball search for a new ball. Only a serve needs it: the search counts while
-   * tilted and at no other time, and a tilted turn always ends in the next serve, so both
-   * counts are still 0 at a tilt entry and at a re-serve (06.2 WR-03).
-   */
-  private resetSearch(): void {
-    this.stillSteps = 0;
-    this.searchKicks = 0;
   }
 
   /**
@@ -1434,7 +1424,7 @@ export class GameSession implements RulesGate, RuleHooks {
     this.scoredLanes.length = 0;
     this.bonusCounters.reset();
     this.skipRequested = false;
-    this.resetSearch();
+    this.tiltWithTwo = false;
     this.state = "playing";
     this.feedBall();
     this.flippers.setEnabled(true);

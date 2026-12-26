@@ -3171,3 +3171,185 @@ describe("GameSession.lockBall(): a second ball for the player (11 D-08, D-09, D
     nothing();
   });
 });
+
+describe("GameSession: a tilt with two balls always ends (11 D-28)", () => {
+  const [A, B] = [FIRST_ID, FIRST_ID + 1];
+  /** No ball comes back and the multiball does not run. */
+  const quiet = (): HandRules => {
+    const rules = new HandRules();
+    rules.running = false;
+    rules.saved = false;
+    return rules;
+  };
+  /** One step as the game makes it: the tick, then the end of the step. */
+  const play = (r: Rig, ...events: CollisionEvent[]): void => {
+    r.tick(1);
+    r.step(...events);
+  };
+  function tilted(r: Rig): Rig {
+    nudgeTimes(r, 4);
+    expect(r.session.getState()).toBe("tilted");
+    return r;
+  }
+
+  it("a stuck ball is kicked and given up on its own count while the other one rolls", () => {
+    const rules = quiet();
+    const r = multiballRig(rules, 2);
+    tilted(r);
+    r.put(A, IN_FIELD); // still from here on, and B rolls
+    const seen: [number, string][] = [];
+    let kicks = r.impulses.length;
+    for (let i = 1; i <= SEARCH_OUT_TICKS; i++) {
+      play(r);
+      for (; kicks < r.impulses.length; kicks++) seen.push([i, `kick ${r.impulses[kicks]?.id}`]);
+      if (!r.session.getBallRole(A)) seen.push([i, "A is gone"]);
+    }
+    expect(seen).toEqual([
+      [BALL_SEARCH_STEPS, `kick ${A}`],
+      [2 * BALL_SEARCH_STEPS, `kick ${A}`],
+      [3 * BALL_SEARCH_STEPS, "A is gone"],
+    ]);
+    expect(r.session.getGiveUpCount()).toBe(1);
+    expect(r.session.getDrainCount()).toBe(0);
+    expect(r.session.getState()).toBe("tilted");
+    expect(rules.left).toEqual([1]);
+    play(r, drainOf(B));
+    expect(r.session.getState()).toBe("bonus");
+  });
+
+  it("each ball has its own two kicks, whenever it got stuck", () => {
+    const r = multiballRig(quiet(), 2);
+    tilted(r);
+    r.put(A, IN_FIELD);
+    const seen: [number, BallId][] = [];
+    let kicks = r.impulses.length;
+    const LATER = 100;
+    let i = 0;
+    while (r.session.getState() === "tilted") {
+      if (i++ > 2000) throw new Error("the turn never ended");
+      if (i === LATER + 1) r.put(B, { x: 2.5, y: 4 });
+      play(r);
+      for (; kicks < r.impulses.length; kicks++) seen.push([i, r.impulses[kicks]?.id ?? NO_BALL]);
+    }
+    expect(seen).toEqual([
+      [BALL_SEARCH_STEPS, A],
+      [LATER + BALL_SEARCH_STEPS, B],
+      [2 * BALL_SEARCH_STEPS, A],
+      [LATER + 2 * BALL_SEARCH_STEPS, B],
+    ]);
+    expect(i).toBe(LATER + SEARCH_OUT_TICKS);
+    expect(r.session.getBallSearchCount()).toBe(2 * BALL_SEARCH_KICKS);
+    expect(r.session.getGiveUpCount()).toBe(2);
+    expect(r.session.getLastGiveUpX()).toBe(2.5);
+  });
+
+  it("a ball at rest on the plunger is given up on the step of the tilt, with its place, and is no drain", () => {
+    const rules = quiet();
+    const r = multiballRig(rules, 2);
+    r.put(B, ON_PLUNGER);
+    play(r);
+    expect(r.session.getBallRole(B)).toBe("plunger");
+    tilted(r);
+    play(r);
+    expect(r.session.getBallRole(B)).toBeNull();
+    expect(removedFrom(r)).toEqual([B]);
+    expect(r.session.getGiveUpCount()).toBe(1);
+    expect([r.session.getLastGiveUpX(), r.session.getLastGiveUpY()]).toEqual([SPAWN.x, SPAWN.y]);
+    expect(r.session.getDrainCount()).toBe(0);
+    expect(r.session.getBallSearchCount()).toBe(0);
+    expect(r.session.getState()).toBe("tilted");
+    expect(rules.left).toEqual([1]);
+    play(r, drainOf(A));
+    expect(r.session.getState()).toBe("bonus");
+    expect(r.session.isBonusForfeit()).toBe(true);
+  });
+
+  it("so is one that falls back there on a later step of that tilt, also as the last ball", () => {
+    const r = multiballRig(quiet(), 2, NO_SEARCH); // not the search: that is off
+    r.put(B, { x: SPAWN.x, y: 3 }, 1);
+    tilted(r);
+    for (let i = 0; i < 300; i++) play(r);
+    play(r, drainOf(A));
+    expect(r.session.getState()).toBe("tilted");
+    expect(r.session.getGiveUpCount()).toBe(0);
+    r.put(B, ON_PLUNGER);
+    play(r);
+    expect(r.session.getGiveUpCount()).toBe(1);
+    expect(r.session.getDrainCount()).toBe(1);
+    expect(r.session.getState()).toBe("bonus");
+  });
+
+  it("a ball that is still owed counts for that, and is not fed", () => {
+    const r = multiballRig(quiet(), 1);
+    r.put(A, ON_PLUNGER);
+    play(r);
+    r.session.lockBall(); // the chute is not free, so it stays owed
+    play(r);
+    expect(r.session.getOwedBalls()).toBe(1);
+    const added = addedTo(r);
+    tilted(r);
+    play(r);
+    expect(r.session.getOwedBalls()).toBe(0);
+    expect(addedTo(r)).toBe(added);
+    expect(r.session.getGiveUpCount()).toBe(1);
+    expect(r.session.getState()).toBe("bonus");
+  });
+
+  it("with one ball on the plunger nothing changes: the player can still launch it", () => {
+    for (const running of [false, true]) {
+      // `running`: a saved ball, marked to start by itself, and rules that have not heard yet.
+      const rules = quiet();
+      rules.running = running;
+      const r = multiballRig(rules, 1);
+      r.put(A, ON_PLUNGER);
+      play(r);
+      tilted(r);
+      for (let i = 0; i < 2000; i++) play(r);
+      expect(r.session.getState()).toBe("tilted");
+      expect(r.session.getGiveUpCount()).toBe(0);
+      expect(r.session.getSelfStartBallId(), "nothing starts by itself").toBe(NO_BALL);
+      expect(r.session.getHandBallId()).toBe(A);
+    }
+  });
+
+  it("the next ball starts afresh: a tilt with it alone gives nothing up on the plunger", () => {
+    const r = multiballRig(quiet(), 2);
+    tilted(r);
+    play(r, drainOf(A), drainOf(B));
+    finishBonus(r);
+    const next = r.session.activeBallId;
+    tilted(r);
+    for (let i = 0; i < 1000; i++) play(r);
+    expect(r.session.getBallRole(next)).toBe("plunger");
+    expect(r.session.getGiveUpCount()).toBe(0);
+  });
+
+  it("a held ball is left alone, and its count begins when it is sent off", () => {
+    const r = multiballRig(quiet(), 2);
+    r.session.onHold(A);
+    r.put(A, IN_FIELD);
+    tilted(r);
+    const mark = r.impulses.length;
+    for (let i = 0; i < 3 * SEARCH_OUT_TICKS; i++) play(r);
+    expect(r.impulses.length).toBe(mark);
+    r.session.onRelease(A);
+    for (let i = 1; i < BALL_SEARCH_STEPS; i++) play(r);
+    expect(r.impulses.length).toBe(mark);
+    play(r);
+    expect(r.impulses.slice(mark).map(({ id }) => id)).toEqual([A]);
+  });
+
+  it("a ball that the saucer takes in on the step it is given up stays on the table", () => {
+    const r = multiballRig(quiet(), 2);
+    tilted(r);
+    r.put(A, IN_FIELD);
+    r.tick(SEARCH_OUT_TICKS);
+    r.session.onHold(A);
+    r.step();
+    expect(r.session.getBallRole(A)).toBe("held");
+    r.session.onRelease(A);
+    play(r);
+    expect(r.session.getBallRole(A)).toBe("inPlay");
+    expect(r.session.getGiveUpCount()).toBe(0);
+  });
+});
