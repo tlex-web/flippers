@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-04-PLAN.md
-last_updated: "2026-12-26T22:14:58.621Z"
+stopped_at: Completed 11-05-PLAN.md
+last_updated: "2026-12-26T22:46:53.870Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: 144f73484b7523834f7cf0bf5a4dd0a23424b07b
+state_head: b45cb0f9d3467102fb6d661d0cd7e309b7f41779
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 69
+  completed_plans: 70
   percent: 67
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 5 of 22
+Plan: 6 of 22
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 11 execution started
 
@@ -227,6 +227,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P02 | 14 min | 2 tasks | 3 files |
 | Phase 11 P03 | 93min | 3 tasks | 23 files |
 | Phase 11 P04 | 41 min | 2 tasks | 9 files |
+| Phase 11 P05 | 27 min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -407,6 +408,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: Every onSwitch() names its ball, NO_BALL for a turn of the spinner; only GameSession.onSwitch() has a default
 - [Phase 11]: Kept spinner turns name the ball they wait for (keptBy); a crossing of a ball in play is paid at once and leaves them alone, and a second launch over the line replaces the first
 - [Phase 11]: DropBank throws for a ball beyond its four records, before it changes anything, as PerBall does
+- [Phase 11]: Of two balls on the plunger the upper one counts, for the start by itself, the launch key and the hint
+- [Phase 11]: On a tilted table the session treats the multiball as not running, so a single ball on the plunger can still be launched by hand
+- [Phase 11]: After a tilt with two balls, on the table or owed, one at rest on the plunger is given up on that step, also with the ball search off
 
 ### Pending Todos
 
@@ -460,8 +464,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T22:14:49.488Z
-Stopped at: Completed 11-04-PLAN.md
+Last session: 2026-12-26T22:46:31.663Z
+Stopped at: Completed 11-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
