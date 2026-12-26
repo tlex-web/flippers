@@ -8,6 +8,9 @@ import type { BallId, BallState } from "./types";
 /**
  * Holding a ball and sending it off (plan 09-16 Task 1, SCOOP-01). Both calls come between
  * fixed steps, from the saucer's rules. Bad values and unknown ids change nothing (T-09-28).
+ *
+ * While another ball is on the table a held ball is solid (11 D-30). Alone it stays out of
+ * the simulation, so that a game with one ball plays as before.
  */
 
 /** The cup of the shipped table (m). Nothing solid is within 0.5 m of it. */
@@ -31,6 +34,25 @@ const stateOf = (world: PlanckWorld, id: BallId): number[] => {
   return [x, y, vx, vy];
 };
 
+/** What these tests look at or replace inside the adapter. */
+interface Inside {
+  readonly balls: readonly { readonly id: BallId; readonly body: { isActive(): boolean } }[];
+  refreshHeld: () => void;
+}
+
+const inside = (world: PlanckWorld): Inside => world as unknown as Inside;
+
+/** Whether the engine simulates this ball. */
+const isActive = (world: PlanckWorld, id: BallId): boolean | undefined =>
+  inside(world)
+    .balls.find((ball) => ball.id === id)
+    ?.body.isActive();
+
+/** The hold as it was before 11 D-30: a held ball is never solid. The control. */
+const neverSolid = (world: PlanckWorld): void => {
+  inside(world).refreshHeld = () => {};
+};
+
 describe("holdBall()", () => {
   it("shows the new place and speed 0 at once, before any step", () => {
     const world = new PlanckWorld({ table: TABLE_SPEC });
@@ -40,31 +62,87 @@ describe("holdBall()", () => {
     expect(stateOf(world, id)).toEqual([CUP.x, CUP.y, 0, 0]);
   });
 
-  it("keeps the ball in its place for 240 steps, and another ball passes through it", () => {
-    /** The path of a ball that falls over the cup, which holds the first ball or not. */
-    const fall = (held: boolean): { rows: number[][]; named: Set<string> } => {
+  describe("a ball that falls on the held one", () => {
+    /** Steps in which it may not get past the cup (0.5 s). */
+    const BLOCKED = 60;
+
+    type Cup = "held" | "control" | "empty";
+    interface Fall {
+      /** The way of the falling ball: x, y, vx, vy after each step. */
+      readonly rows: number[][];
+      /** Every hit of two balls. */
+      readonly hits: { readonly ballId: BallId; readonly elementId: number }[];
+      readonly first: BallId;
+      readonly other: BallId;
+    }
+
+    /** Drop a ball over the cup. The held one has to lie still in it on every step. */
+    function fall(cup: Cup): Fall {
       const world = new PlanckWorld({ table: TABLE_SPEC });
+      if (cup === "control") neverSolid(world);
       const first = world.addBall({ x: CUP.x, y: CUP.y });
-      if (held) world.holdBall(first, CUP.x, CUP.y);
-      else world.removeBall(first);
+      if (cup === "empty") world.removeBall(first);
+      else world.holdBall(first, CUP.x, CUP.y);
       const other = world.addBall({ x: CUP.x + 0.02, y: 4.2, vy: 2 });
       const rows: number[][] = [];
-      const named = new Set<string>();
+      const hits: Fall["hits"] = [];
       for (let i = 0; i < WATCHED; i++) {
         run(world, 1);
         for (const e of world.drainEvents()) {
-          if (e.ballId === first || e.elementKind === "ball") named.add(e.elementKind);
+          if (e.elementKind === "ball") hits.push({ ballId: e.ballId, elementId: e.elementId });
         }
-        if (held) expect(stateOf(world, first), `step ${i}`).toEqual([CUP.x, CUP.y, 0, 0]);
+        if (cup !== "empty") {
+          const [x = NaN, y = NaN, vx, vy] = stateOf(world, first);
+          expect(Math.hypot(x - CUP.x, y - CUP.y), `step ${i}: off the cup`).toBeLessThan(1e-12);
+          expect([vx, vy], `step ${i}: speed of the held ball`).toEqual([0, 0]);
+        }
         rows.push(stateOf(world, other));
       }
-      return { rows, named };
-    };
-    const through = fall(true);
-    expect(through.named).toEqual(new Set());
-    expect(through.rows.some(([, y]) => (y ?? 0) > CUP.y + 0.3)).toBe(true);
-    // Not a touch: the same path as with an empty cup, bit for bit.
-    expect(through.rows).toStrictEqual(fall(false).rows);
+      return { rows, hits, first, other };
+    }
+
+    function expectBounce({ rows, hits, first, other }: Fall): void {
+      const lowest = Math.max(...rows.slice(0, BLOCKED).map(([, y]) => y ?? NaN));
+      expect(lowest, "it gets past the held ball").toBeLessThan(CUP.y);
+      expect(hits.length, "hits of the two balls").toBeGreaterThan(0);
+      for (const hit of hits) expect(hit).toEqual({ ballId: first, elementId: other });
+    }
+
+    it("bounces off, and the held one keeps its place for 240 steps", () => {
+      expectBounce(fall("held"));
+    });
+
+    it("control: with the old hold it falls through, on the way it takes past an empty cup", () => {
+      const through = fall("control");
+      expect(() => expectBounce(through)).toThrow("it gets past the held ball");
+      expect(through.hits).toEqual([]);
+      expect(through.rows.some(([, y]) => (y ?? 0) > CUP.y + 0.3)).toBe(true);
+      // Not a touch: the same path as with an empty cup, bit for bit.
+      expect(through.rows).toStrictEqual(fall("empty").rows);
+    });
+  });
+
+  it("a held ball is solid only while another one is on the table", () => {
+    const world = new PlanckWorld({ table: TABLE_SPEC });
+    const id = world.addBall({ x: 1.4, y: 4.6 });
+    world.holdBall(id, CUP.x, CUP.y);
+    expect(isActive(world, id), "alone").toBe(false);
+    const other = world.addBall({ x: 1.4, y: 3 });
+    expect(isActive(world, id), "a second ball comes").toBe(true);
+    run(world, 5);
+    world.removeBall(other);
+    expect(isActive(world, id), "the second ball is gone").toBe(false);
+    run(world, 5);
+    expect(stateOf(world, id)).toEqual([CUP.x, CUP.y, 0, 0]);
+  });
+
+  it("a ball that is caught while another one is on the table is solid at once", () => {
+    const world = new PlanckWorld({ table: TABLE_SPEC });
+    const id = world.addBall({ x: 1.4, y: 4.6 });
+    world.addBall({ x: 1.4, y: 3 });
+    world.holdBall(id, CUP.x, CUP.y);
+    expect(isActive(world, id)).toBe(true);
+    expect(stateOf(world, id)).toEqual([CUP.x, CUP.y, 0, 0]);
   });
 
   it("control: a ball that is not held is pushed away by the other one", () => {
@@ -88,6 +166,26 @@ describe("holdBall()", () => {
     run(world, 2);
     expect(world.getBalls()).toHaveLength(0);
   });
+
+  it("a ball added after a held one was removed is not held", () => {
+    /** The way of a new ball, after a held one that is alone or not was removed. */
+    const way = (held: boolean, together: boolean): number[][] => {
+      const world = new PlanckWorld({ table: TABLE_SPEC });
+      const old = world.addBall({ x: 1.4, y: 4.6 });
+      if (held) world.holdBall(old, CUP.x, CUP.y);
+      if (!together) world.removeBall(old);
+      const id = world.addBall({ x: 1.2, y: 4.2, vx: 0.4 });
+      if (together) world.removeBall(old);
+      world.releaseBall(id, -5, -5); // nobody holds it, so this does nothing
+      return Array.from({ length: 60 }, () => {
+        run(world, 1);
+        return stateOf(world, id);
+      });
+    };
+    for (const together of [false, true]) {
+      expect(way(true, together), `together ${together}`).toStrictEqual(way(false, together));
+    }
+  });
 });
 
 describe("releaseBall()", () => {
@@ -103,6 +201,28 @@ describe("releaseBall()", () => {
     // The rolling drag takes 0.02 mm off the way.
     expect(b.x).toBeCloseTo(CUP.x - 0.85 * FIXED_DT, 4);
     expect(b.vy).toBeGreaterThan(0); // the slope of the table pulls on it again
+  });
+
+  it("lets a ball go that is solid", () => {
+    const world = new PlanckWorld({ table: TABLE_SPEC });
+    const id = world.addBall({ x: 1.4, y: 4.6 });
+    const other = world.addBall({ x: 1.4, y: 3 });
+    world.holdBall(id, CUP.x, CUP.y);
+    run(world, 5);
+    world.releaseBall(id, -0.85, 0);
+    expect(stateOf(world, id)).toEqual([CUP.x, CUP.y, -0.85, 0]);
+    run(world, 10);
+    const b = ballOf(world, id);
+    expect(b.x).toBeLessThan(CUP.x - 0.05);
+    expect(b.vy).toBeGreaterThan(0);
+    // It is in play now: a second release does nothing, with the other ball there or not.
+    const before = stateOf(world, id);
+    world.releaseBall(id, 5, 5);
+    world.removeBall(other);
+    world.releaseBall(id, 5, 5);
+    expect(stateOf(world, id)).toEqual(before);
+    run(world, 1);
+    expect(ballOf(world, id).x).toBeLessThan(b.x + 1e-12);
   });
 
   it("the way after it does not depend on how the ball came in (D-17)", () => {

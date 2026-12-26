@@ -331,6 +331,9 @@ export class PlanckWorld implements PhysicsWorld {
 
   private readonly balls: { id: BallId; body: PlanckBody }[] = [];
 
+  /** The held balls and their places. Written by hold, release and remove, never by `step()`. */
+  private readonly held = new Map<BallId, Vec2Value>();
+
   // Pooled snapshot arrays — mutated in place by `step()`, never reallocated
   // once steady-state ball/contact counts are reached.
   private readonly ballPool: MutableBallState[] = [];
@@ -714,6 +717,7 @@ export class PlanckWorld implements PhysicsWorld {
     this.balls.push({ id, body });
     this.ballPool.push({ id, x: spec.x, y: spec.y, vx, vy, radius, angle: 0 });
     this.sizeSubSteps();
+    this.refreshHeld();
     return id;
   }
 
@@ -736,7 +740,9 @@ export class PlanckWorld implements PhysicsWorld {
       if (lastSnap) this.ballPool[i] = lastSnap;
       this.balls.pop();
       this.ballPool.pop();
+      this.held.delete(id);
       this.sizeSubSteps();
+      this.refreshHeld();
       return;
     }
   }
@@ -934,8 +940,43 @@ export class PlanckWorld implements PhysicsWorld {
       snap.y = y;
       snap.vx = 0;
       snap.vy = 0;
+      this.held.set(ballId, { x, y });
+      this.refreshHeld();
       return;
     }
+  }
+
+  /**
+   * Make every held ball solid while another ball is on the table, so that the other one
+   * bounces off it (11 D-30). Alone it stays out of the simulation: a static body for every
+   * hold changed all 24 one-ball games of the research, because it stays in the engine's tree.
+   */
+  private refreshHeld(): void {
+    const solid = this.balls.length > 1;
+    for (let i = 0; i < this.balls.length; i++) {
+      const entry = this.balls[i];
+      if (!entry) continue;
+      const place = this.held.get(entry.id);
+      if (!place || solid === entry.body.isActive()) continue;
+      if (solid) {
+        entry.body.setType("static");
+        entry.body.setActive(true);
+      } else {
+        this.takeOut(entry.body, place);
+      }
+    }
+  }
+
+  /**
+   * Take a solid held ball out of the simulation again. The solver moves a static body by up
+   * to 1e-15 m, so it goes back to its exact place: no hit may change the way it is sent off.
+   */
+  private takeOut(body: PlanckBody, place: Vec2Value): void {
+    body.setActive(false);
+    body.setType("dynamic");
+    body.setTransform(Vec2(place.x, place.y), body.getAngle());
+    body.setLinearVelocity(Vec2(0, 0));
+    body.setAngularVelocity(0);
   }
 
   releaseBall(ballId: BallId, vx: number, vy: number): void {
@@ -944,11 +985,16 @@ export class PlanckWorld implements PhysicsWorld {
       const entry = this.balls[i];
       const snap = this.ballPool[i];
       if (!entry || !snap || entry.id !== ballId) continue;
+      const place = this.held.get(ballId);
+      if (!place) return; // nobody holds it
+      this.held.delete(ballId);
       const { body } = entry;
-      if (body.isActive()) return; // nobody holds it
+      if (body.isActive()) this.takeOut(body, place);
       body.setActive(true);
       body.setLinearVelocity(Vec2(vx, vy));
       body.setAwake(true);
+      snap.x = place.x;
+      snap.y = place.y;
       snap.vx = vx;
       snap.vy = vy;
       return;

@@ -210,9 +210,9 @@ export interface PhysicsWorld {
   setElementEnabled(elementId: number, enabled: boolean): void;
   /**
    * Put a ball at (x, y) in meters and keep it there (09 D-16): no speed, no spin, no
-   * gravity, and other balls pass through it. `getBalls()` shows that at once, before the
-   * next step. Call it only BETWEEN fixed steps. No-op for an unknown id or a non-finite
-   * place. An impulse on a held ball does not move it.
+   * gravity. Other balls bounce off it, and it does not move (11 D-30). `getBalls()` shows
+   * the place at once, before the next step. Call it only BETWEEN fixed steps. No-op for an
+   * unknown id or a non-finite place. An impulse on a held ball does not move it.
    */
   holdBall(ballId: BallId, x: number, y: number): void;
   /**
