@@ -235,6 +235,9 @@ function key(code: string): KeyEventLike {
  * see `requireEveryPart`. The rows have the columns `fullTableColumns(parts)`, and with
  * `missionState` those of `MISSION_STATE_COLUMNS` behind them.
  * The closed recording `full-table` plays with `missionRules` false (10 D-34).
+ *
+ * It is the game with one ball of the closed sets, so `lockRules` is always false and no
+ * parameter (11 D-33).
  */
 export function playFullTable(
   frameMs: number,
@@ -280,6 +283,7 @@ export function playFullTable(
   const game = composeGame(world, {
     isHeld: (side) => batKeys.isHeld(side),
     missionRules,
+    lockRules: false,
     targetFeedback: {
       onSpin: (_id, _rate, lit) => {
         counts[lit ? "turnsLit" : "turnsUnlit"]++;

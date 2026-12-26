@@ -21,6 +21,9 @@
  * (10 D-34). That is written here and not a parameter of `run()`, which a caller could forget.
  *
  * `MISSION_SCENARIOS` is the third list: the one game with the mission rules on (10 D-36).
+ *
+ * All three play games with one ball, so every game in them is built with `lockRules: false`
+ * (11 D-33): here, and in `playFullTable()` for the two whole games of the full table.
  */
 
 import { CollisionRouter } from "../app/collision-router";
@@ -154,6 +157,7 @@ function makeRules(
     session: options,
     targetRules,
     missionRules: false,
+    lockRules: false,
     rulesWorld: watchImpulses(world, onImpulse),
   });
   return {
@@ -234,6 +238,7 @@ const game: ReplayScenario = {
       targetRules,
       RECORDED_ANCHOR_HOLD_STEPS,
       false, // missionRules (10 D-34)
+      false, // lockRules (11 D-33)
     );
     requireActivity("game", "collision events", events);
     requireActivity("game", "contact flashes", flashes);

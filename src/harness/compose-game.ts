@@ -80,6 +80,15 @@ export interface ComposeOptions {
    */
   readonly missionRules?: boolean;
   /**
+   * Whether the rules of Phase 11 run: lock, multiball and jackpot (11 D-33). Off means a game
+   * with one ball, as in Phase 10. Every replay of the closed sets sets it to false by name.
+   * It is also off without the mission rules (see `missionRules`) and so on a table without a
+   * saucer, because the saucer locks the ball.
+   *
+   * Default: false, until the scripted players have been measured with these rules (11-12).
+   */
+  readonly lockRules?: boolean;
+  /**
    * The best rank (RANK-03, 10 D-25). It is offered each rank on the step of the promotion.
    * Default: one that knows of no earlier rank and forgets its own with the page. With the
    * mission rules off nothing is offered to it, and `Missions.getBestRank()` stays 0.
@@ -111,6 +120,11 @@ export interface ComposedGame {
   readonly missions: Missions;
   /** Whether the mission rules run: `ComposeOptions.missionRules` after its two conditions. */
   readonly missionRules: boolean;
+  /**
+   * Whether the rules of the lock run: `ComposeOptions.lockRules` after its conditions. No rule
+   * stands behind it yet.
+   */
+  readonly lockRules: boolean;
   readonly leftFlipperId: number;
   readonly rightFlipperId: number;
   /**
@@ -215,6 +229,8 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     targetRules &&
     (options.missionRules ?? true) &&
     world.getElements().some((el) => el.kind === "saucer");
+  // The mission rules already ask for the rules of the targets and for a saucer.
+  const lockRules = missionRules && (options.lockRules ?? false);
 
   // ORDER (idle-symmetry fix): build the controller, whose constructor commands
   // motor 0 on every flipper, BEFORE the first ball, so the controller's
@@ -306,6 +322,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     targets,
     missions,
     missionRules,
+    lockRules,
     leftFlipperId,
     rightFlipperId,
 

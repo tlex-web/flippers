@@ -167,6 +167,31 @@ describe("composeGame: the switch of the mission rules (10 D-34)", () => {
   });
 });
 
+describe("composeGame: the switch of the lock rules (11 D-33)", () => {
+  it.each([
+    ["off by default, until the players have been measured with them", {}, false],
+    ["on when asked for", { lockRules: true }, true],
+    ["off when told to", { lockRules: false }, false],
+    [
+      "off without the mission rules, even when asked for",
+      { missionRules: false, lockRules: true },
+      false,
+    ],
+    [
+      "off without the rules of the targets, even when asked for",
+      { targetRules: false, lockRules: true },
+      false,
+    ],
+  ])("%s", (_, options: ComposeOptions, on) => {
+    expect(composeGame(new PlanckWorld(), options).lockRules).toBe(on);
+  });
+
+  it("off on a table without a saucer, even when asked for", () => {
+    const world = new PlanckWorld({ table: V11_TABLE_SPEC });
+    expect(composeGame(world, { missionRules: true, lockRules: true }).lockRules).toBe(false);
+  });
+});
+
 describe("composeGame: the session tells the targets first, then the missions (10 D-07)", () => {
   /** What the session of a game is told to call. */
   function attached(options: ComposeOptions) {

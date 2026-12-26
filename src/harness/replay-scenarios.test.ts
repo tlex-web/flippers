@@ -82,6 +82,20 @@ function expectMissionsOff(scenario: ReplayScenario, buildsGames: boolean): void
   }
 }
 
+/**
+ * Play `scenario` and look at every game it built. The option `lockRules: false` itself is asked
+ * for, and not only what came of it: the switch is off by default today, so a scenario without
+ * the option would pick up the rules of the lock on the day that changes (11 D-33).
+ */
+function expectLockOff(scenario: ReplayScenario, buildsGames: boolean): void {
+  scenario.run(1000 / 60);
+  expect(built.length > 0).toBe(buildsGames);
+  for (const { options, game } of built) {
+    expect(options.lockRules, `${scenario.name}: the option lockRules`).toBe(false);
+    expect(game.lockRules).toBe(false);
+  }
+}
+
 describe("the replay scenarios", () => {
   it.each(REPLAY_SCENARIOS)(
     "$name plays, with the balls it names, on the table it is given",
@@ -135,6 +149,10 @@ describe("the replay scenarios", () => {
     expectMissionsOff(scenario, WHOLE_GAME.includes(scenario.name));
   });
 
+  it.each(REPLAY_SCENARIOS)("$name plays without the rules of the lock (11 D-33)", (scenario) => {
+    expectLockOff(scenario, WHOLE_GAME.includes(scenario.name));
+  });
+
   // The replay tests play whatever rates a scenario names. With 60 Hz alone in the list all of
   // them still passed (10-REVIEW, IN-03), so the rates of the three closed sets are named here.
   it("every recorded scenario is replayed at 60, 120 and 144 Hz, or once without the render loop", () => {
@@ -151,6 +169,21 @@ describe("the replay scenarios", () => {
     expect(tick).toHaveBeenCalled();
     expect(onSwitch).toHaveBeenCalled();
     expect(built.map(({ game }) => game.missionRules)).toEqual([true]);
+  });
+
+  it("the scripted game has the rules of the lock only when told to", () => {
+    playScriptedGame(1000 / 60);
+    playScriptedGame(
+      1000 / 60,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    expect(built.map(({ game }) => game.lockRules)).toEqual([false, true]);
   });
 });
 
@@ -174,6 +207,15 @@ describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
     it.each(TARGET_SCENARIOS)("$name plays without the mission rules (10 D-34)", (scenario) => {
       expectMissionsOff(scenario, true);
     });
+
+    it.each([...TARGET_SCENARIOS, ...MISSION_SCENARIOS])(
+      "$name plays without the rules of the lock (11 D-33)",
+      (scenario) => {
+        expectLockOff(scenario, true);
+        const missionRules = MISSION_SCENARIOS.includes(scenario);
+        expect(built.map(({ options }) => options.missionRules)).toEqual([missionRules]);
+      },
+    );
 
     it("the same game has the mission rules unless told otherwise", () => {
       playFullTable(1000 / 60, FULL_TABLE_SEED);
