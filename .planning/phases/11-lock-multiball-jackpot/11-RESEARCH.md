@@ -462,7 +462,7 @@ src/harness/multiball-game.ts    # the game that is recorded (new)
 `Saucer.extendHold()` refuses a hold that is not longer than the warning (`saucer.ts:36-39`), so neither "forever" nor "warn now" can be said today. Add `holdOpen()` and `releaseSoon()`. `getHoldLeft()` must stay above `SAUCER_WARN_STEPS` while it is open, because lamps read it. `releaseSoon()` counts the warning on its own step.
 
 ### Pattern 5: the switch (D-33)
-`lockRules` in `ComposeOptions`, default true, off without `missionRules`. Every scenario of the closed sets passes `false`, and `replay-scenarios.test.ts` asks each for the option, as 10-01 did for `missionRules`. The per-ball groundwork is **not** behind it: it must be equal by itself. D-06 is behind it.
+`lockRules` in `ComposeOptions`, default true, off without `missionRules`. Every scenario of the closed sets passes `false`, and `replay-scenarios.test.ts` asks each for the option, as 10-01 did for `missionRules`. The per-ball groundwork is **not** behind it: it must be equal by itself. (D-06 is not used any more, so nothing changes at the bank.)
 
 ### Suggested waves
 1. **Groundwork, nothing visible:** element list (H6); ball id in `onSwitch` and per-ball kicks, orbits, sweep, launch, R2-IN-01; solid hold; feed queue and launch; interpolation by id; ledger checks and the two-ball soak. Gate: all three closed sets equal.
