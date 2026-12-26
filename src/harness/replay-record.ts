@@ -12,7 +12,7 @@
  * a comparison can never pass because there was nothing to compare.
  */
 
-import { TABLE_SPEC, V11_TABLE_SPEC, type TableSpec } from "../table/spec";
+import { V11_FULL_TABLE_SPEC, V11_TABLE_SPEC, type TableSpec } from "../table/spec";
 
 /** One stored replay: named columns of doubles, one row per recorded step. */
 export interface Recording {
@@ -74,6 +74,9 @@ export interface RecordingSet {
  * one whole game with the mission rules, and every value of `src/game/tuning.ts`. Phases 11 and
  * 12 show with it that a game with one ball has not changed. The other scenarios would only
  * repeat `v1.1-targets`. `replay-missions.test.ts` plays it.
+ *
+ * No closed set names the table that ships, so a new part cannot change its replays. The two
+ * younger sets share one frozen list, because both have the same 32 elements (11 D-34).
  */
 export const RECORDING_SETS: readonly RecordingSet[] = [
   {
@@ -97,7 +100,7 @@ export const RECORDING_SETS: readonly RecordingSet[] = [
     name: "v1.1-targets",
     folder: "src/harness/recordings/v1.1-targets",
     closed: true,
-    table: TABLE_SPEC,
+    table: V11_FULL_TABLE_SPEC,
     scenarios: [
       "game",
       "flipper-loop",
@@ -112,7 +115,7 @@ export const RECORDING_SETS: readonly RecordingSet[] = [
     name: "v1.1-missions",
     folder: "src/harness/recordings/v1.1-missions",
     closed: true,
-    table: TABLE_SPEC,
+    table: V11_FULL_TABLE_SPEC,
     scenarios: ["mission-game"],
   },
 ];

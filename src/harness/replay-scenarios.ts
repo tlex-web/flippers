@@ -14,7 +14,7 @@
  * own table, four of them with a hidden world step in `addBall`. This file no longer
  * plays them; commits ec3f8e2 and 5f8650f do. Never edit or re-record one.
  *
- * `TARGET_SCENARIOS` holds what only the shipped table with its new parts can play (09
+ * `TARGET_SCENARIOS` holds what only a table with the parts of Phase 9 can play (09
  * D-28). It is a list of its own, because `recordings/v1.1/` has no recording for it.
  *
  * Both lists belong to closed sets, so every game in them is built with `missionRules: false`
@@ -40,7 +40,7 @@ import {
   PLAYFIELD_CENTER_X,
   PLUNGER_REST,
   PROOF_BOX_WORLD,
-  TABLE_SPEC,
+  V11_FULL_TABLE_SPEC,
   V11_TABLE_SPEC,
   type TableSpec,
 } from "../table/spec";
@@ -75,8 +75,8 @@ export interface ReplayScenario {
   readonly cadences: readonly number[];
   /**
    * Play it with render frames of `frameMs` and return one row per recorded step.
-   * `table` is V11_TABLE_SPEC unless given (TABLE_SPEC in the other two lists); a
-   * proof-box scenario ignores it.
+   * `table` is V11_TABLE_SPEC unless given (V11_FULL_TABLE_SPEC in the other two lists,
+   * 11 D-34), never the table that ships; a proof-box scenario ignores it.
    * `targetRules` is true unless given: whether the rules of the new targets run
    * (`ComposeOptions.targetRules`). A scenario without a whole game ignores it.
    */
@@ -855,9 +855,9 @@ export const REPLAY_SCENARIOS: readonly ReplayScenario[] = [
 ];
 
 /**
- * One whole game in which every part of Phase 9 happens (09-22). It plays the table that
- * ships unless given another one, always with the rules of the new targets, and throws on a
- * table without them.
+ * One whole game in which every part of Phase 9 happens (09-22). It plays the frozen full
+ * table (V11_FULL_TABLE_SPEC) unless given another one, always with the rules of the new
+ * targets, and throws on a table without them.
  *
  * It is the game of the closed set `v1.1-targets`, with the seed and the parts stored for it
  * (09-REVIEW WR-01). A later set with a whole game needs a scenario of its own.
@@ -867,7 +867,7 @@ const fullTable: ReplayScenario = {
   balls: [BALL_RADIUS_M],
   columns: fullTableColumns(V11_TARGETS_PARTS),
   cadences: RENDER_RATES,
-  run(frameMs, table = TABLE_SPEC) {
+  run(frameMs, table = V11_FULL_TABLE_SPEC) {
     const missionRules = false;
     const played = playFullTable(frameMs, V11_TARGETS_SEED, table, V11_TARGETS_PARTS, missionRules);
     requireEveryPart(played, V11_TARGETS_PARTS);
@@ -881,7 +881,8 @@ export const TARGET_SCENARIOS: readonly ReplayScenario[] = [fullTable];
 /**
  * One whole game with the mission rules on (10-10, 10 D-36): a mission completed, one failed, a
  * promotion and a multiplied bonus happen in it, beside the twelve parts of Phase 9. It plays
- * the table that ships unless given another one, and throws on a table without the parts.
+ * the frozen full table (V11_FULL_TABLE_SPEC) unless given another one, and throws on a table
+ * without the parts.
  *
  * It is the game of the set `v1.1-missions`, with the seed and the parts stored for it. Behind
  * the parts each row has what the missions show: which one runs, its hits, its time and the rank.
@@ -891,7 +892,7 @@ const missionGame: ReplayScenario = {
   balls: [BALL_RADIUS_M],
   columns: [...fullTableColumns(V11_MISSIONS_PARTS), ...MISSION_STATE_COLUMNS],
   cadences: RENDER_RATES,
-  run(frameMs, table = TABLE_SPEC) {
+  run(frameMs, table = V11_FULL_TABLE_SPEC) {
     const missionRules = true;
     const [seed, parts] = [V11_MISSIONS_SEED, V11_MISSIONS_PARTS];
     const played = playFullTable(frameMs, seed, table, parts, missionRules, true);

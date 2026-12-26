@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TABLE_SPEC, V11_TABLE_SPEC } from "../table/spec";
+import { TABLE_SPEC, V11_FULL_TABLE_SPEC, V11_TABLE_SPEC } from "../table/spec";
 import {
   RECORDING_SETS,
   compareRecording,
@@ -282,7 +282,7 @@ describe("the recording sets", () => {
     expect(closed).toBe(true);
     expect(() => openRecordingSet("v1.1-targets")).toThrow(/"v1\.1-targets" is closed/);
     expect(folder).toBe("src/harness/recordings/v1.1-targets");
-    expect(table).toBe(TABLE_SPEC);
+    expect(table).toBe(V11_FULL_TABLE_SPEC);
     expect(scenarios).toEqual([
       "game",
       "flipper-loop",
@@ -298,9 +298,16 @@ describe("the recording sets", () => {
     const { closed, folder, table, scenarios } = set("v1.1-missions");
     expect(closed).toBe(true);
     expect(folder).toBe("src/harness/recordings/v1.1-missions");
-    expect(table).toBe(TABLE_SPEC);
+    expect(table).toBe(V11_FULL_TABLE_SPEC);
     expect(scenarios).toEqual(["mission-game"]);
     expect(recordingSetFiles({ scenarios })).toEqual(["mission-game.txt", "approved-table.jsonl"]);
+  });
+
+  // A set that named the shipped table would play another game with the next new part.
+  it("no set names the table that ships, which has the same elements in the same order today (11 D-34)", () => {
+    for (const { name, table } of RECORDING_SETS) expect(table, name).not.toBe(TABLE_SPEC);
+    expect(TABLE_SPEC).not.toBe(V11_FULL_TABLE_SPEC);
+    expect(TABLE_SPEC.map((el) => el.id)).toEqual(V11_FULL_TABLE_SPEC.map((el) => el.id));
   });
 
   it("all three are refused, and none is open", () => {

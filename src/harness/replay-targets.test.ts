@@ -29,9 +29,9 @@ vi.setConfig({ testTimeout: 30_000 });
  * nothing about a place that no recorded ball reaches. New elements of the shipped table and
  * new values are allowed; one that is changed or missing fails and is named.
  *
- * The set names the table that ships, so a part that is added to it changes these replays. A
- * phase that adds one first gives the set a list of its own, as `V11_TABLE_SPEC` is for v1.1
- * (09 D-27). The test "the replays play just the approved elements" fails until then.
+ * The set has a frozen list of its own, `V11_FULL_TABLE_SPEC`, as `V11_TABLE_SPEC` is for v1.1
+ * (09 D-27, 11 D-34). A part that is added to the table that ships does not reach these replays.
+ * The test "the replays play just the approved elements" fails when the frozen list changes.
  *
  * Not covered, read from the stored files and from a run of the seven (09-REVIEW IN-02):
  * - A sweep of two targets. The only sweep that is played takes all three.

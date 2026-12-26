@@ -31,9 +31,9 @@ vi.setConfig({ testTimeout: 30_000 });
  * it. New elements of the shipped table and new values are allowed; one that is changed or
  * missing fails and is named.
  *
- * The set names the table that ships, so a part that is added to it changes this replay. A phase
- * that adds an element first gives the set a list of its own, as `V11_TABLE_SPEC` is for v1.1
- * (10 D-35). The test "the replays play just the approved elements" fails until then.
+ * The set has a frozen list of its own, `V11_FULL_TABLE_SPEC`, as `V11_TABLE_SPEC` is for v1.1
+ * (10 D-35, 11 D-34). A part that is added to the table that ships does not reach this replay.
+ * The test "the replays play just the approved elements" fails when the frozen list changes.
  *
  * Not covered:
  * - A completion on the step of a drain, a catch in the grace, the best rank in the browser, and

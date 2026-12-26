@@ -598,7 +598,7 @@ export const RESERVED_SPACE = {
  * The table the user approved on 2026-12-24. Never edited: the nine recordings in
  * `src/harness/recordings/v1.1` play on it (09 D-27), and `approved-table.test.ts`
  * compares its ids and values with the stored ones. A new part goes into
- * TARGET_ELEMENTS, never in here.
+ * TABLE_SPEC, never in here.
  */
 export const V11_TABLE_SPEC: TableSpec = [
   {
@@ -777,7 +777,10 @@ export const DROP_BANK_ELEMENTS: readonly ElementSpec[] = [
   dropTarget(2),
 ];
 
-/** The parts Phase 9 adds to the approved table. */
+/**
+ * The parts Phase 9 adds to the approved table. This list is closed too: it is a part of
+ * V11_FULL_TABLE_SPEC, which stored games play on. A new part goes into TABLE_SPEC.
+ */
 export const TARGET_ELEMENTS: readonly ElementSpec[] = [
   ...DROP_BANK_ELEMENTS,
   // The spinner across the right orbit lane (D-07).
@@ -820,6 +823,19 @@ export const TARGET_ELEMENTS: readonly ElementSpec[] = [
 ];
 
 /**
+ * The full table of Phases 9 and 10: the approved one with TARGET_ELEMENTS put in before the
+ * two flipper mounts. Never edited, like V11_TABLE_SPEC: the recordings of the sets
+ * `v1.1-targets` and `v1.1-missions` play on it (11 D-34), and `replay-targets.test.ts` and
+ * `replay-missions.test.ts` compare its ids with the stored ones. A new part goes into
+ * TABLE_SPEC, never in here.
+ */
+export const V11_FULL_TABLE_SPEC: TableSpec = [
+  ...V11_TABLE_SPEC.filter((el) => el.kind !== "flipper"),
+  ...TARGET_ELEMENTS,
+  ...V11_TABLE_SPEC.filter((el) => el.kind === "flipper"),
+];
+
+/**
  * Our original table (D-03). Outer cabinet with rounded top corners, a
  * right-side launch chute, a center-bottom drain funnel, and two lower flippers
  * in a classic inverted-V whose droop-limit tip gap is 1.7 ball widths. Right-hand
@@ -834,11 +850,11 @@ export const TARGET_ELEMENTS: readonly ElementSpec[] = [
  * and trap-sweep.test.ts drops balls all over the table. Run both whenever a
  * position moves.
  *
- * It is the approved table with the parts of Phase 9 put in before the two flipper
- * mounts. The order matters: the world makes its fixtures in it.
+ * It is the full table of Phases 9 and 10 in an array of its own. A new part goes in between
+ * its two lines, behind the older parts and before the two flipper mounts. The order matters:
+ * the world makes its fixtures in it.
  */
 export const TABLE_SPEC: TableSpec = [
-  ...V11_TABLE_SPEC.filter((el) => el.kind !== "flipper"),
-  ...TARGET_ELEMENTS,
-  ...V11_TABLE_SPEC.filter((el) => el.kind === "flipper"),
+  ...V11_FULL_TABLE_SPEC.filter((el) => el.kind !== "flipper"),
+  ...V11_FULL_TABLE_SPEC.filter((el) => el.kind === "flipper"),
 ];
