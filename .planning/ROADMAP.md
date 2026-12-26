@@ -383,6 +383,7 @@ Plans:
   - Handed over from Phase 8: a second ball needs a reset of the ball save, and the chute stacks two balls, one above the other.
   - Never feed the plunger while a ball is in the chute. The multiball save is armed once per multiball, never by a returned ball.
   - Check that neither doing nothing nor repeating one shot outscores simple aimed play, and that a jackpot sound is never cut off by bumpers.
+  - Handed over from Phase 10: every row "Phase 11" in `10-REVIEW-LEDGER.md`, "Handed on to later phases". Before the first new element, both recording sets get an element list of their own. The user still has to say where the tilt `WARNING` stands in the status line.
 
 **Plans**: TBD
 **UI hint**: yes
