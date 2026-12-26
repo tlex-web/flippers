@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-03-PLAN.md
-last_updated: "2026-12-26T21:24:18.853Z"
+stopped_at: Completed 11-04-PLAN.md
+last_updated: "2026-12-26T22:14:58.621Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: e9de0dc165ac560bff456cbbd882fd406407e93b
+state_head: 144f73484b7523834f7cf0bf5a4dd0a23424b07b
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 68
+  completed_plans: 69
   percent: 67
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 4 of 22
+Plan: 5 of 22
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 11 execution started
 
@@ -226,6 +226,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P01 | 18min | 3 tasks | 13 files |
 | Phase 11 P02 | 14 min | 2 tasks | 3 files |
 | Phase 11 P03 | 93min | 3 tasks | 23 files |
+| Phase 11 P04 | 41 min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -404,6 +405,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: [11-02] A held ball goes back to its exact place whenever it stops being solid, so no hit changes the way it is sent off
 - [Phase 11]: State of a ball (bat touch, cooldowns, kicks) lives in PerBall, four fixed places; its owner calls keep(balls) once per step
 - [Phase 11]: Every onSwitch() names its ball, NO_BALL for a turn of the spinner; only GameSession.onSwitch() has a default
+- [Phase 11]: Kept spinner turns name the ball they wait for (keptBy); a crossing of a ball in play is paid at once and leaves them alone, and a second launch over the line replaces the first
+- [Phase 11]: DropBank throws for a ball beyond its four records, before it changes anything, as PerBall does
 
 ### Pending Todos
 
@@ -457,8 +460,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T21:24:08.490Z
-Stopped at: Completed 11-03-PLAN.md
+Last session: 2026-12-26T22:14:49.488Z
+Stopped at: Completed 11-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
