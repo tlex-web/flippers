@@ -1,17 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { BallPaths } from "../game/ball-paths";
 import { GameSession, type SessionTargets } from "../game/game-session";
 import { BestRank, BESTRANK_KEY } from "../game/ranks";
 import {
   NUDGE_COOLDOWN_STEPS,
   ORBIT_POINTS,
   ROLLOVER_POINTS,
+  SAUCER_POINTS,
   SPINNER_POINTS,
 } from "../game/tuning";
 import type { FlipperSide } from "../input/flipper-input";
 import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
+import type { BallId, CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
 import { PLUNGER_REST, RESERVED_SPACE, SAUCER_RADIUS_M, V11_TABLE_SPEC } from "../table/spec";
 import {
   composeGame,
@@ -22,6 +24,7 @@ import {
   type ComposeOptions,
   type RulesWorld,
 } from "./compose-game";
+import { madeUpHit, TableWithHits } from "./table-with-hits";
 
 /**
  * The shared composition (09 D-34): the order of one fixed step, the held-key
@@ -766,3 +769,72 @@ describe.skipIf(BALL_RADIUS_M !== LAUNCH_BALL_RADIUS_M)(
     });
   },
 );
+
+describe("composeGame: a bat touch belongs to a ball (MBALL-05, 11 D-31)", () => {
+  const { center } = RESERVED_SPACE.saucer;
+  /** 1 cm outside the capture radius, right above the cup: a ball falls in by itself. */
+  const ABOVE_CUP = { x: center.x, y: center.y - SAUCER_RADIUS_M - 0.01 };
+  /** In an orbit lane, 0.1 m below its line. */
+  const IN_LEFT_LANE = { x: 0.35, y: 1.85 };
+
+  /** Ball A of the game, parked in the left orbit lane, and ball B at `at`. A bat touches both. */
+  function twoBalls(at: Vec2, options: ComposeOptions = {}) {
+    const world = new TableWithHits();
+    const game = composeGame(world, { spawn: IN_LEFT_LANE, ...options });
+    const { session, targets } = game;
+    const steps = (n: number): void => {
+      for (let i = 0; i < n; i++) {
+        game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+        world.step(FIXED_DT);
+        game.afterStep();
+      }
+    };
+    /** Send a ball up its lane at 4 m/s: over the orbit line, and not yet at the spinner's. */
+    const shoot = (id: BallId): void => {
+      const paths = new BallPaths();
+      const line = { y: 1.75, minX: 0, maxX: 2.95 };
+      let up = 0;
+      world.releaseBall(id, 0, -4);
+      for (let i = 0; i < 6; i++) {
+        paths.update(world.getBalls());
+        steps(1);
+        const ball = world.getBalls().find((b) => b.id === id);
+        if (ball && paths.crossed(ball, line) === "up") up++;
+      }
+      expect(up, "crossings of the orbit line").toBe(1);
+    };
+
+    start(game);
+    const a = session.activeBallId;
+    world.holdBall(a, IN_LEFT_LANE.x, IN_LEFT_LANE.y); // outside the rules: it stays in play
+    const b = world.addBall({ ...at, vx: 0, vy: 0 });
+    const bat = game.leftFlipperId;
+    world.hits.push(
+      madeUpHit("flipper", bat, undefined, a),
+      madeUpHit("flipper", bat, undefined, b),
+    );
+    return { world, game, session, targets, a, b, steps, shoot };
+  }
+
+  it("ball A keeps its orbit shot while ball B is caught in the saucer", () => {
+    const { session, targets, a, b, steps, shoot } = twoBalls(ABOVE_CUP);
+    for (let i = 0; targets.getHeldBallId() !== b; i++) {
+      if (i >= 60) throw new Error("ball B never fell into the cup");
+      steps(1);
+    }
+    expect(session.getScore()).toBe(SAUCER_POINTS);
+    shoot(a);
+    expect(session.getScore()).toBe(SAUCER_POINTS + ORBIT_POINTS);
+    // The touch of B went with its catch.
+    expect(targets.isOrbitLit()).toBe(false);
+  });
+
+  it("ball A keeps its orbit shot while ball B is in the launch chute", () => {
+    const { session, targets, a, steps, shoot } = twoBalls(PLUNGER_REST);
+    steps(10);
+    expect(session.getScore()).toBe(0);
+    shoot(a);
+    expect(session.getScore()).toBe(ORBIT_POINTS);
+    expect(targets.isOrbitLit()).toBe(false);
+  });
+});

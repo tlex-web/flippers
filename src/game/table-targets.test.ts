@@ -10,7 +10,7 @@ import {
 import { mulberry32 } from "../harness/prng";
 import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { BallState, CollisionEvent, Vec2 } from "../physics/types";
+import type { BallId, BallState, CollisionEvent, Vec2 } from "../physics/types";
 import { resolve } from "../table/resolve";
 import {
   DROP_BANK_ELEMENTS,
@@ -62,10 +62,10 @@ type Ball = { -readonly [K in keyof BallState]: BallState[K] };
 /** What the ball can touch in these cases. */
 type Touched = "flipper" | "bumper" | "slingshot" | "wall";
 
-function contact(elementKind: Touched): CollisionEvent {
+function contact(elementKind: Touched, ballId: BallId = 0): CollisionEvent {
   return {
     type: elementKind === "flipper" ? "ball-flipper" : "ball-wall",
-    ballId: 0,
+    ballId,
     elementKind,
     elementId: 1,
     point: { x: 0, y: 0 },
@@ -138,7 +138,7 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
   /** The same rules, as the session calls them. */
   const session: SessionTargets = targets;
   /** One bus batch: the ball touches these, in this order. */
-  const touch = (...kinds: Touched[]): void => send(...kinds.map(contact));
+  const touch = (...kinds: Touched[]): void => send(...kinds.map((kind) => contact(kind)));
   /** One bus batch of these events, in this order. */
   const send = (...events: CollisionEvent[]): void => {
     batch = events;
@@ -170,8 +170,9 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
   /** Put the ball just below the orbit line (above it for `down`), then take it across. */
   const orbit = (x: number, down = false, between: () => void = () => {}): void => {
     const side = down ? -0.04 : 0.04;
-    // No ball for one step, so that the way to the starting place crosses nothing.
-    balls.length = 0;
+    // Over the middle of the table, at the same height, so that the way to the starting place
+    // crosses no line: a ball that left the table would lose its bat touch (11 D-31).
+    place(1.45, ORBIT_Y + side, 0, 0);
     targets.service();
     place(x, ORBIT_Y + side, 0, down ? 5 : -5);
     targets.service();
@@ -524,7 +525,7 @@ describe("TableTargets: orbit shots (09-06, ORB-01, D-11)", () => {
       rig.place(x, ORBIT_Y + 0.04, 0, -5, 0);
       rig.targets.service();
       rig.balls.length = 0;
-      rig.touch("flipper");
+      rig.send(contact("flipper", 1));
       rig.place(x, ORBIT_Y - 0.04, 0, -5, 1);
       rig.targets.service();
       expect(rig.log).toEqual([]);
@@ -574,6 +575,48 @@ describe("TableTargets: orbit shots (09-06, ORB-01, D-11)", () => {
     rig.touch("flipper");
     rig.session.onReServe();
     expect(rig.targets.isOrbitLit()).toBe(false);
+  });
+
+  describe("two balls, each with a bat touch of its own (11 D-31)", () => {
+    /** Balls 0 and 1 below the two orbit lines, both touched by a bat. */
+    function bothBatted() {
+      const rig = makeRig();
+      for (const [ball, { x }] of LANES.entries()) rig.place(x, ORBIT_Y + 0.04, 0, -5, ball);
+      rig.targets.service();
+      rig.send(contact("flipper", 0), contact("flipper", 1));
+      return rig;
+    }
+
+    it("each is paid, on one step or on two, and the lamp is lit until the last of them was", () => {
+      const rig = bothBatted();
+      rig.place(LANES[1].x, ORBIT_Y - 0.04, 0, -5, 1);
+      rig.targets.service();
+      expect([rig.targets.getOrbitCount(), rig.targets.isOrbitLit()]).toEqual([1, true]);
+      rig.place(LANES[0].x, ORBIT_Y - 0.04, 0, -5, 0);
+      rig.targets.service();
+      expect([rig.targets.getOrbitCount(), rig.targets.isOrbitLit()]).toEqual([2, false]);
+      const together = bothBatted();
+      for (const [ball, { x }] of LANES.entries()) together.place(x, ORBIT_Y - 0.04, 0, -5, ball);
+      together.targets.service();
+      expect([together.targets.getOrbitCount(), together.targets.isOrbitLit()]).toEqual([2, false]);
+    });
+
+    it.each(["onServe", "onReServe", "onTilt"] as const)("%s takes the touch of both", (end) => {
+      const rig = bothBatted();
+      expect(rig.targets.isOrbitLit()).toBe(true);
+      rig.session[end]();
+      expect(rig.targets.isOrbitLit()).toBe(false);
+    });
+
+    it("a ball that leaves the table takes its own touch along", () => {
+      const rig = bothBatted();
+      rig.balls.splice(0, 1);
+      rig.run(1);
+      expect(rig.targets.isOrbitLit()).toBe(true);
+      rig.balls.length = 0;
+      rig.run(1);
+      expect(rig.targets.isOrbitLit()).toBe(false);
+    });
   });
 
   it("counts the awards, names the last lane and tells the age of the last one", () => {

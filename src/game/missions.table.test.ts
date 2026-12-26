@@ -160,9 +160,13 @@ function makeGame(ballSaveSteps = 0) {
   };
 
   const visitor = { id: -1 };
-  /** A second ball that shoots up over a line on its second step, and is gone after that. */
-  const visit = (x: number, y: number, speed: number, keys: Keys): void => {
+  /**
+   * A second ball that shoots up over a line on its second step, and is gone after that. Only
+   * its own bat touch makes that a shot (11 D-31).
+   */
+  const visit = (x: number, y: number, speed: number, offBat: boolean, keys: Keys): void => {
     visitor.id = world.addBall({ x, y: y + 1.5 * speed * FIXED_DT, vx: 0, vy: -speed });
+    if (offBat) world.hits.push(madeUpHit("flipper", 0, undefined, visitor.id));
     step(keys);
   };
   const visitorOver = (): void => {
@@ -191,9 +195,8 @@ function makeGame(ballSaveSteps = 0) {
       } else if (counts === "orbit" || counts === "spinner") {
         // On two steps in ten: the first brings the ball, the second takes it over the line.
         if (n % 10 === 1) {
-          if (counts === "orbit") world.hits.push(madeUpHit("flipper", 0));
-          if (counts === "orbit") visit(0.35, 1.75, 5, keys);
-          else visit(2.55, 1.6, 12, keys);
+          if (counts === "orbit") visit(0.35, 1.75, 5, true, keys);
+          else visit(2.55, 1.6, 12, false, keys);
           return;
         }
         step(keys);

@@ -285,10 +285,11 @@ function launch(hold: number): Launch {
  */
 function paidAfterABat({ heard }: Launch, kicks: boolean): number {
   const orbits = new Orbits();
-  orbits.onBat();
+  const ball = 0;
+  orbits.onBat(ball);
   for (const h of heard) {
-    if (h !== "kick") orbits.pass(h.up);
-    else if (kicks) orbits.onKick();
+    if (h !== "kick") orbits.pass(h.up, ball);
+    else if (kicks) orbits.onKick(ball);
   }
   return orbits.getCount();
 }

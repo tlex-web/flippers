@@ -33,8 +33,11 @@ export type BallRole = "plunger" | "inPlay" | "held";
  */
 export const LEDGER_PLACES = 4;
 
-/** What the ledger answers when there is no such ball. Never a ball's id. */
-const NO_BALL: BallId = -1;
+/**
+ * What the ledger answers when there is no such ball, and what a rule names when it knows of
+ * none. Never a ball's id.
+ */
+export const NO_BALL: BallId = -1;
 
 export class BallLedger {
   /** Ids in the order the balls came, front to back; places from `count` on are free. */

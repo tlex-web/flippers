@@ -29,9 +29,9 @@
  * Orbits (plan 09-06, ORB-01, D-11): a ball that goes up over the line of either orbit
  * lane pays `ORBIT_POINTS`, in the same order as a turn, if `Orbits` says so: after a bat
  * touch with no bumper or sling hit since, once per touch. The bats come from the
- * collision bus, the hits from the session. A ball in the chute has no bat touch any more
- * (plan 09-07). `isOrbitLit()` is the test the rule itself
- * makes, so a lamp that reads it never lies.
+ * collision bus, the hits from the session. Each ball has a bat touch of its own (11 D-31),
+ * and one in the chute has none any more (plan 09-07). `isOrbitLit()` asks the same flags as
+ * the rule: it is true while any ball could be paid, so a lamp that reads it never lies.
  *
  * Drop bank (plan 09-09, TARG-01, D-01, D-02): a real hit on the front of a standing target
  * drops it. The bus listener only records the hit. `service()` then handles the hits of the
@@ -56,7 +56,7 @@
  * is not caught again until it has left. All of this is mechanics, so it runs in every state of
  * the game: a ball held at a tilt comes out as usual (D-19). A catch pays `SAUCER_POINTS` and
  * is a switch only while the game is live (D-18). It always takes back the bat touch of the
- * orbits, so their lamps are dark while the ball lies in the cup.
+ * ball it caught, and of no other (11 D-31), so no orbit is lit for a ball in the cup.
  *
  * What the session knows reaches this class as `SessionTargets`: `composeGame` attaches
  * it, and the session calls it in the step it happens.
@@ -74,6 +74,7 @@ import type { CollisionRouter } from "../app/collision-router";
 import type { BallId, BallState, CollisionEvent, PhysicsWorld, Vec2 } from "../physics/types";
 import type { ResolvedElement } from "../table/resolve";
 import { CHUTE_TOP_Y, CHUTE_X } from "../table/spec";
+import { NO_BALL } from "./ball-ledger";
 import { BallPaths, type LevelLine } from "./ball-paths";
 import type { SaveLampPhase } from "./ball-save";
 import { DropBank, isRealHit } from "./drop-bank";
@@ -280,7 +281,7 @@ export class TableTargets implements SessionTargets {
   /** Bus listener, bound once: only records a bat contact (D-06, D-11) or a hit on a target. */
   private readonly onEvent = (e: CollisionEvent): void => {
     if (e.elementKind === "flipper") {
-      this.orbits.onBat();
+      this.orbits.onBat(e.ballId);
       this.bank.newShot();
     } else if (e.elementKind === "target") this.recordHit(e);
   };
@@ -314,7 +315,7 @@ export class TableTargets implements SessionTargets {
    * (R1-WR-01). The next crossing makes it pay again.
    */
   onServe(): void {
-    this.orbits.reset();
+    this.orbits.resetAll();
     for (let i = 0; i < this.spinners.length; i++) {
       const rule = this.spinners[i];
       if (!rule) continue;
@@ -332,7 +333,7 @@ export class TableTargets implements SessionTargets {
    * down (D-05).
    */
   onReServe(): void {
-    this.orbits.reset();
+    this.orbits.resetAll();
   }
 
   /** The ball in play is lost, tilted or not: the spinner goes dark (D-10). */
@@ -350,7 +351,7 @@ export class TableTargets implements SessionTargets {
   /** The table tilted: the spinner goes dark (D-10), and no orbit pays (D-11). */
   onTilt(): void {
     this.unlightSpinners();
-    this.orbits.reset();
+    this.orbits.resetAll();
   }
 
   /** The game is over: the attract mode shows three standing targets (09-UI-SPEC). */
@@ -361,10 +362,11 @@ export class TableTargets implements SessionTargets {
   /**
    * A scored switch, passed on by the session. Hits score only while the game is live, so
    * this needs no check of its own. Either inlane lights the spinner (COMBO-01), and a
-   * bumper or a sling takes back the bat touch (D-11).
+   * bumper or a sling takes back the bat touch (D-11): that of every ball, because the switch
+   * does not name its ball yet.
    */
   onSwitch(kind: SwitchKind): void {
-    if (kind === "bumper" || kind === "slingshot") this.orbits.onKick();
+    if (kind === "bumper" || kind === "slingshot") this.orbits.onKick(NO_BALL);
     if (kind !== "lane") return;
     for (let i = 0; i < this.spinners.length; i++) this.spinners[i]?.plate.light();
   }
@@ -374,10 +376,10 @@ export class TableTargets implements SessionTargets {
   }
 
   /**
-   * Where a launch stands (plan 09-07). In the chute the bat touch is forgotten and kept
-   * turns are lost. Once the whole ball is left of the chute wall, kept turns are paid.
-   * Between the two, over the open top of the chute, nothing changes. Written for the one
-   * ball in play.
+   * Where a launch stands (plan 09-07). In the chute the bat touch of that ball is forgotten
+   * and kept turns are lost. Once the whole ball is left of the chute wall, kept turns are
+   * paid. Between the two, over the open top of the chute, nothing changes. The kept turns are
+   * written for the one ball in play.
    */
   private followLaunch(balls: readonly BallState[]): void {
     for (let i = 0; i < balls.length; i++) {
@@ -385,7 +387,7 @@ export class TableTargets implements SessionTargets {
       if (!b) continue;
       if (isInChute(b)) {
         this.launching = true;
-        this.orbits.reset();
+        this.orbits.reset(b.id);
         this.settleKeptTurns("lost");
       } else if (this.launching && b.x + b.radius < CHUTE_X) {
         this.launching = false;
@@ -473,7 +475,7 @@ export class TableTargets implements SessionTargets {
       if (!(this.paths.distanceTo(b, cup.center) <= cup.radius + ROUNDING_M)) continue;
       this.saucer.catch(b.id);
       this.world.holdBall(b.id, cup.center.x, cup.center.y);
-      this.orbits.reset();
+      this.orbits.reset(b.id);
       this.hooks.onHold(b.id);
       if (!this.gate.isLive()) continue;
       this.gate.award(SAUCER_POINTS);
@@ -498,11 +500,12 @@ export class TableTargets implements SessionTargets {
   }
 
   /**
-   * One fixed step: see where a launch stands, raise or drop targets, find the crossings,
-   * pay the orbits, turn the plates, pay the turns, then the saucer.
+   * One fixed step: forget the balls that are gone, see where a launch stands, raise or drop
+   * targets, find the crossings, pay the orbits, turn the plates, pay the turns, then the saucer.
    */
   service(): void {
     const balls = this.world.getBalls();
+    this.orbits.keep(balls);
     this.followLaunch(balls);
     this.serviceBank(balls);
     if (this.orbitAge >= 0) this.orbitAge++;
@@ -511,7 +514,7 @@ export class TableTargets implements SessionTargets {
       if (!lane) continue;
       for (let j = 0; j < balls.length; j++) {
         const b = balls[j];
-        if (b && this.paths.crossed(b, lane.line) === "up") this.passOrbit(lane.id);
+        if (b && this.paths.crossed(b, lane.line) === "up") this.passOrbit(lane.id, b.id);
       }
     }
     for (let i = 0; i < this.spinners.length; i++) {
@@ -542,9 +545,9 @@ export class TableTargets implements SessionTargets {
     this.paths.update(balls);
   }
 
-  /** A ball went up over the line of lane `id`: points, then the rule hook, then the feedback. */
-  private passOrbit(id: number): void {
-    if (!this.isOrbitLit() || !this.orbits.pass(id)) return;
+  /** Ball `ballId` went up over the line of lane `id`: points, then rule hook, then feedback. */
+  private passOrbit(id: number, ballId: BallId): void {
+    if (!this.gate.isLive() || !this.orbits.pass(id, ballId)) return;
     this.orbitAge = 0;
     this.gate.award(ORBIT_POINTS);
     this.hooks.onSwitch("orbit", id, false);
@@ -665,7 +668,7 @@ export class TableTargets implements SessionTargets {
     return this.saucer.getEjectCount();
   }
 
-  /** Whether a ball that goes up through an orbit lane now would pay (D-11). */
+  /** Whether some ball that goes up through an orbit lane now would pay (D-11, 11 D-31). */
   isOrbitLit(): boolean {
     return this.gate.isLive() && this.orbits.isLit();
   }
