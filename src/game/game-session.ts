@@ -176,7 +176,7 @@ import {
 import { BALL_RADIUS_M, ballMass } from "../physics/constants";
 import type { BallId, BallSpec, BallState, CollisionEvent, PhysicsWorld } from "../physics/types";
 import { CHUTE_X, PLAYFIELD_CENTER_X, PLUNGER_ZONE } from "../table/spec";
-import { BallLedger, type BallRole } from "./ball-ledger";
+import { BallLedger, NO_BALL, type BallRole } from "./ball-ledger";
 import { BallSave, type SaveLampPhase } from "./ball-save";
 import { BonusCounters, BonusTally, bonusDurationSteps } from "./bonus";
 import { HighScore, type HighScoreSink } from "./high-score";
@@ -195,6 +195,7 @@ import {
   NUDGE_DIRS,
   NUDGE_SPEED,
   PLUNGER_HINT_SETTLE_STEPS,
+  SELF_START_REST_STEPS,
   WARNING_FLASH_STEPS,
   type NudgeDir,
 } from "./tuning";
@@ -261,6 +262,29 @@ export interface SessionTargets {
   getBonusMultiplier(): number;
 }
 
+/**
+ * What the session asks the rules of a multiball, and what it tells them (11 D-16, D-22,
+ * D-43). The rules decide who comes back; only the session puts balls on the table and takes
+ * them off. Implementations must not allocate per call.
+ */
+export interface MultiballRules {
+  /**
+   * Whether the multiball runs. While it does, every ball that comes to rest on the plunger
+   * starts by itself, and the player launches none.
+   */
+  isRunning(): boolean;
+  /**
+   * Whether the ball that just drained comes back. Asked once for each ball that drains while
+   * playing and that neither the ball save nor the grace of a kickback brings back.
+   */
+  isDrainSaved(): boolean;
+  /**
+   * Balls were lost for good on this step, and `left` are still on the table or owed (never
+   * 0: then the turn is over). Once per `service()`, after all drains of the step.
+   */
+  onBallsLeft(left: number): void;
+}
+
 /** Optional collaborators; every field has a default. */
 export interface GameSessionOptions {
   /**
@@ -298,9 +322,6 @@ export interface GameSessionOptions {
 const IDLE_PLUNGER: SessionPlunger = Object.freeze({
   getPhase: () => "idle" as const,
 });
-
-/** `activeBallId` when no ball is in play. */
-const NO_BALL: BallId = -1;
 
 export class GameSession implements RulesGate, RuleHooks {
   private readonly world: GameSessionWorld;
@@ -432,6 +453,15 @@ export class GameSession implements RulesGate, RuleHooks {
   /** The ball search gave up in this step's `tick()`: `service()` removes the balls. */
   private searchGaveUp = false;
 
+  /** Balls that are owed and wait for a free chute. Lives for a turn. */
+  private owed = 0;
+
+  /**
+   * Consecutive ticks on which every ball in the chute rested in `PLUNGER_ZONE`; 0 with none
+   * there. Restarted by every feed.
+   */
+  private chuteRestSteps = 0;
+
   /** Balls given up since construction (presentation counter). */
   private giveUpCount = 0;
 
@@ -457,6 +487,9 @@ export class GameSession implements RulesGate, RuleHooks {
   /** The rules of the new targets (`attachTargets`), or null: then nobody is told. */
   private targets: SessionTargets | null = null;
 
+  /** The rules of the multiball (`attachMultiball`), or null: then there is only ever one ball. */
+  private multiball: MultiballRules | null = null;
+
   constructor(
     world: GameSessionWorld,
     router: CollisionRouter,
@@ -480,6 +513,12 @@ export class GameSession implements RulesGate, RuleHooks {
   attachTargets(targets: SessionTargets): void {
     if (this.targets) throw new Error("the session already has its targets");
     this.targets = targets;
+  }
+
+  /** Ask and tell `rules` from now on. Once only: a second call throws. */
+  attachMultiball(rules: MultiballRules): void {
+    if (this.multiball) throw new Error("the session already has its multiball rules");
+    this.multiball = rules;
   }
 
   /**
@@ -539,16 +578,61 @@ export class GameSession implements RulesGate, RuleHooks {
       if (this.step >= this.bonusEndsAt || (this.skipRequested && !forfeit)) this.endBonus();
       return;
     }
-    if (this.ledger.size === 0) return; // game over: no turn to end
+    if (this.ledger.size + this.owed === 0) return; // game over: no turn to end
     for (let id = this.ledger.takeDrain(); id !== NO_BALL; id = this.ledger.takeDrain()) {
       this.drainCount++;
       this.dropBall(id);
-      if (this.state === "playing" && (this.save.canSave() || this.isGraceFor(id))) {
-        this.backstop(id);
-      }
+      if (this.state !== "playing") continue;
+      if (this.save.canSave() || this.isGraceFor(id)) this.backstop(id);
+      else if (this.multiball?.isDrainSaved()) this.oweSaved();
     }
     if (this.searchGaveUp) this.removeGivenUp();
-    if (this.ledger.size === 0) this.endTurn();
+    this.feedOwed();
+    if (this.ledger.size + this.owed === 0) this.endTurn();
+  }
+
+  /**
+   * The rules of the multiball bring a drained ball back (11 D-12, D-16): it is owed from now
+   * on, whatever becomes of their save while it waits.
+   */
+  private oweSaved(): void {
+    this.saveCount++;
+    this.reserveCount++;
+    this.lastSaveKind = "backstop";
+    this.lastSaveStep = this.step;
+    this.owed++;
+  }
+
+  /**
+   * Feed one ball that is owed, once the chute is free: never onto another one, because of two
+   * balls on top of each other the lower one cannot get out (11 D-16). Nothing else happens: no
+   * counter, no light, no tilt, no ball number and no skill shot is reset (11 D-08, D-31).
+   */
+  private feedOwed(): void {
+    if (this.owed === 0 || this.state !== "playing" || !this.isChuteFree()) return;
+    this.owed--;
+    this.ledger.setStartsItself(this.feedBall(), true);
+  }
+
+  /**
+   * Whether no tracked ball is in the chute. A held ball does not count, and a ball that the
+   * session does not track is never asked.
+   */
+  private isChuteFree(): boolean {
+    for (let i = 0; i < this.ledger.size; i++) {
+      if (this.ballInChute(this.ledger.at(i))) return false;
+    }
+    return true;
+  }
+
+  /**
+   * The state of ball `id` if it is in the chute, else null: not held, and not clear of the line
+   * of the chute wall. That has no upper edge on purpose, because a ball over the open top may
+   * still fall in.
+   */
+  private ballInChute(id: BallId): BallState | null {
+    const b = this.isHeld(id) ? null : this.findBall(id);
+    return b && !(b.x + b.radius < CHUTE_X) ? b : null;
   }
 
   /** Take a ball off the table and out of the ledger. */
@@ -734,6 +818,7 @@ export class GameSession implements RulesGate, RuleHooks {
     this.step++;
     this.tilt.update();
     this.updateRoles();
+    this.chuteRestSteps = this.isChuteAtRest() ? this.chuteRestSteps + 1 : 0;
     const phase = this.plunger.getPhase();
     // The ball snapshot is from the end of the previous world step, i.e. from
     // BEFORE this step's plunger edges. On the step the plunger leaves
@@ -759,6 +844,8 @@ export class GameSession implements RulesGate, RuleHooks {
    * Bring the role of each tracked ball up to date with where the ball is: in play once it
    * has cleared the launch chute (the test that starts the ball save), on the plunger again
    * once it rests there. A held ball stays held until the saucer lets it go.
+   * The mark of a ball that starts by itself goes with the chute, and a ball that comes to rest
+   * on the plunger while the multiball runs gets it (11 D-43).
    */
   private updateRoles(): void {
     for (let i = 0; i < this.ledger.size; i++) {
@@ -766,9 +853,31 @@ export class GameSession implements RulesGate, RuleHooks {
       if (this.isHeld(id)) continue;
       const b = this.findBall(id);
       if (!b) continue;
-      if (b.x + BALL_RADIUS_M < CHUTE_X) this.ledger.setRole(id, "inPlay");
-      else if (isRestingInZone(b, PLUNGER_ZONE)) this.ledger.setRole(id, "plunger");
+      if (b.x + BALL_RADIUS_M < CHUTE_X) {
+        this.ledger.setRole(id, "inPlay");
+        this.ledger.setStartsItself(id, false);
+      } else if (isRestingInZone(b, PLUNGER_ZONE)) {
+        this.ledger.setRole(id, "plunger");
+        if (this.isMultiballRunning()) this.ledger.setStartsItself(id, true);
+      }
     }
+  }
+
+  /** Whether the rules of the multiball say that it runs. Never on a tilted table. */
+  private isMultiballRunning(): boolean {
+    return this.state === "playing" && this.multiball !== null && this.multiball.isRunning();
+  }
+
+  /** Whether there is a ball in the chute and every one there rests in `PLUNGER_ZONE`. */
+  private isChuteAtRest(): boolean {
+    let resting = false;
+    for (let i = 0; i < this.ledger.size; i++) {
+      const b = this.ballInChute(this.ledger.at(i));
+      if (!b) continue;
+      if (!isRestingInZone(b, PLUNGER_ZONE)) return false;
+      resting = true;
+    }
+    return resting;
   }
 
   /** Whether ball `id` lies in the saucer. */
@@ -1121,13 +1230,18 @@ export class GameSession implements RulesGate, RuleHooks {
   /**
    * Whether the ball on the plunger is ready: it has rested in
    * PLUNGER_ZONE (the shared isRestingInZone test) for PLUNGER_HINT_SETTLE_STEPS
-   * consecutive ticks and still rests now; false with no ball there. The settle rides
+   * consecutive ticks and still rests now; false with no ball there, and for one that starts
+   * by itself: it does not wait for the player. The settle rides
    * out the bounce apexes of a weak-plunge fall-back (06.4.1.1-REVIEW CR-01).
    * Read-only; the bar hint reads it, and the count is never read by the sim
    * (06.4.1.1 D-01, D-02, D-10).
    */
   isBallOnPlunger(): boolean {
-    return this.restSteps >= PLUNGER_HINT_SETTLE_STEPS && this.restsOnPlunger();
+    return (
+      this.restSteps >= PLUNGER_HINT_SETTLE_STEPS &&
+      this.restsOnPlunger() &&
+      !this.ledger.startsItself(this.ledger.firstWithRole("plunger"))
+    );
   }
 
   /** The tilt meter level (read-only; for tests and diagnosis). */
@@ -1146,6 +1260,40 @@ export class GameSession implements RulesGate, RuleHooks {
     return inPlay !== NO_BALL ? inPlay : this.ledger.at(0);
   }
 
+  /**
+   * The ball that starts by itself on this step, or -1: a marked one, once every ball in the
+   * chute has lain still for `SELF_START_REST_STEPS` ticks (11 D-15). `composeGame()` gives it a
+   * full plunge right after `tick()`.
+   */
+  getSelfStartBallId(): BallId {
+    if (this.chuteRestSteps < SELF_START_REST_STEPS) return NO_BALL;
+    for (let i = 0; i < this.ledger.size; i++) {
+      const id = this.ledger.at(i);
+      if (this.ledger.startsItself(id) && this.ballInChute(id)) return id;
+    }
+    return NO_BALL;
+  }
+
+  /**
+   * The ball that a release of the plunger launches: `activeBallId`, but never one that starts
+   * by itself, and none at all while the multiball runs. So a key that is let go on the very
+   * step a ball comes to rest cannot launch it at another strength (11 D-15).
+   */
+  getHandBallId(): BallId {
+    const id = this.activeBallId;
+    return this.isMultiballRunning() || this.ledger.startsItself(id) ? NO_BALL : id;
+  }
+
+  /** Balls that will still be fed in this turn: they wait for a free chute (11 D-16). */
+  getOwedBalls(): number {
+    return this.owed;
+  }
+
+  /** Whether any ball is in play: clear of the chute and not held. */
+  isBallInPlay(): boolean {
+    return this.ledger.firstWithRole("inPlay") !== NO_BALL;
+  }
+
   /** Number of balls the session tracks: 0 in game over and during the bonus tally. */
   getBallCount(): number {
     return this.ledger.size;
@@ -1156,7 +1304,10 @@ export class GameSession implements RulesGate, RuleHooks {
     return this.ledger.roleOf(id);
   }
 
-  /** Whether a ball is held, tilted or not. It stops the spinner's lit time (10 D-11). */
+  /**
+   * Whether a ball is held, tilted or not. With none in play it stops the spinner's lit time
+   * (10 D-11).
+   */
   isBallHeld(): boolean {
     return this.ledger.firstWithRole("held") !== NO_BALL;
   }
@@ -1169,11 +1320,7 @@ export class GameSession implements RulesGate, RuleHooks {
    * plunger, so the clock runs on for about 1.1 s there. That is accepted (D-10).
    */
   isMissionClockRunning(): boolean {
-    return (
-      this.state === "playing" &&
-      !this.isBallHeld() &&
-      this.ledger.firstWithRole("inPlay") !== NO_BALL
-    );
+    return this.state === "playing" && !this.isBallHeld() && this.isBallInPlay();
   }
 
   /** The current ball number: 0 before the first game, then 1..BALLS_PER_GAME. */
@@ -1262,11 +1409,14 @@ export class GameSession implements RulesGate, RuleHooks {
 
   /**
    * Put one ball on the plunger and into the ledger: the only way a ball of the game gets on
-   * the table. What a new turn resets is up to `serveBall()`.
+   * the table. What a new turn resets is up to `serveBall()`. Returns the id of the ball.
    */
-  private feedBall(): void {
+  private feedBall(): BallId {
     this.restSteps = 0;
-    this.ledger.add(this.world.addBall(this.spawn), "plunger");
+    this.chuteRestSteps = 0;
+    const id = this.world.addBall(this.spawn);
+    this.ledger.add(id, "plunger");
+    return id;
   }
 
   /** Clear the tilt meter and the WARNING window (a new ball or a new game). */

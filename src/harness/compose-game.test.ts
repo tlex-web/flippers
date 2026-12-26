@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { NO_BALL } from "../game/ball-ledger";
 import { BallPaths } from "../game/ball-paths";
-import { GameSession, type SessionTargets } from "../game/game-session";
+import { GameSession, type MultiballRules, type SessionTargets } from "../game/game-session";
 import { BestRank, BESTRANK_KEY } from "../game/ranks";
 import { deriveKickFace, type SwitchKind } from "../game/reactive-elements";
 import {
@@ -11,6 +11,7 @@ import {
   ORBIT_POINTS,
   ROLLOVER_POINTS,
   SAUCER_POINTS,
+  SELF_START_REST_STEPS,
   SPINNER_POINTS,
 } from "../game/tuning";
 import type { FlipperSide } from "../input/flipper-input";
@@ -921,5 +922,170 @@ describe("composeGame: a bat touch belongs to a ball (MBALL-05, 11 D-31)", () =>
       orbit: [a],
       spinner: [],
     });
+  });
+});
+
+/** Rules of a multiball that a test sets by hand, and what they were told. */
+class HandRules implements MultiballRules {
+  running = true;
+  saved = true;
+  readonly left: number[] = [];
+
+  isRunning(): boolean {
+    return this.running;
+  }
+  isDrainSaved(): boolean {
+    return this.saved;
+  }
+  onBallsLeft(left: number): void {
+    this.left.push(left);
+  }
+}
+
+describe("composeGame: a saved ball waits in a queue and starts by itself (11 D-15, D-16)", () => {
+  /** A started game on the real table with `rules`, its first ball at rest on the plunger. */
+  function withRules(rules: HandRules, options: ComposeOptions = {}) {
+    const world = new TableWithHits();
+    const game = composeGame(world, { session: { ballSaveSteps: 0 }, ...options });
+    game.session.attachMultiball(rules);
+    /** The top of a step alone, with the launch key as given. */
+    const top = (key: { press?: boolean; release?: boolean } = {}, held = false): void =>
+      game.beforeStep(NO_FLIPPER_EDGES, { ...NO_PLUNGER_EDGES, ...key }, held, NO_GAME_EDGES);
+    const bottom = (): void => {
+      world.step(FIXED_DT);
+      game.afterStep();
+    };
+    const steps = (n: number): void => {
+      for (let i = 0; i < n; i++) {
+        top();
+        bottom();
+      }
+    };
+    const drain = (id: BallId): void =>
+      void world.hits.push(madeUpHit("drain", 600, undefined, id));
+    start(game);
+    bottom();
+    return { world, game, session: game.session, plunger: game.plunger, top, bottom, steps, drain };
+  }
+
+  it("tracer: the only ball drains, is fed on that step and starts after 12 ticks of rest", () => {
+    const { session, plunger, top, bottom, steps, drain } = withRules(new HandRules());
+    steps(200); // the first ball has started by itself and is on its way
+    const first = session.activeBallId;
+    expect(session.getBallRole(first)).toBe("inPlay");
+    const launches = plunger.getSelfLaunchCount();
+    drain(first);
+    steps(1);
+    expect(session.getState()).toBe("playing");
+    expect(session.getBall()).toBe(1);
+    expect(session.getBallCount()).toBe(1);
+    expect(session.getOwedBalls()).toBe(0);
+    const second = session.activeBallId;
+    expect(second).not.toBe(first);
+    expect(session.getBallRole(second)).toBe("plunger");
+    expect(session.getDrainCount()).toBe(1);
+    expect(session.getSaveCount()).toBe(1);
+    expect(session.getReserveCount()).toBe(1);
+    expect(session.getLastSaveKind()).toBe("backstop");
+    expect(session.getLastSaveStep()).toBe(session.getStep());
+
+    for (let i = 1; i <= SELF_START_REST_STEPS; i++) {
+      expect(plunger.getSelfLaunchCount(), `before tick ${i}`).toBe(launches);
+      top();
+      if (i < SELF_START_REST_STEPS) bottom();
+    }
+    expect(plunger.getSelfLaunchCount()).toBe(launches + 1);
+    expect(plunger.getReleaseCount()).toBe(0);
+    bottom();
+    steps(200);
+    expect(session.getBallRole(second)).toBe("inPlay");
+    expect(plunger.getSelfLaunchCount()).toBe(launches + 1);
+  });
+
+  it("shows no hint for a ball that starts by itself", () => {
+    const { session, plunger, steps, drain } = withRules(new HandRules());
+    steps(200);
+    drain(session.activeBallId);
+    const launches = plunger.getSelfLaunchCount();
+    for (let i = 0; plunger.getSelfLaunchCount() === launches; i++) {
+      if (i > 60) throw new Error("the ball did not start");
+      steps(1);
+      expect(session.isBallOnPlunger()).toBe(false);
+    }
+  });
+
+  it("rules that always say no change nothing: one game with and without them, step by step", () => {
+    const play = (attach: boolean) => {
+      const world = new PlanckWorld();
+      const game = composeGame(world);
+      const { session, plunger } = game;
+      const rules = new HandRules();
+      rules.running = false;
+      rules.saved = false;
+      if (attach) session.attachMultiball(rules);
+      const rows: string[] = [];
+      let charged = -1;
+      for (let i = 0; i < 40_000 && (i === 0 || session.getState() !== "game-over"); i++) {
+        const press = charged < 0 && session.isBallOnPlunger();
+        if (press) charged = 0;
+        const hold = 60 + 10 * session.getBall();
+        const release = charged >= hold;
+        const flip = i % 150;
+        game.beforeStep(
+          {
+            leftPress: flip === 0,
+            rightPress: flip === 0,
+            leftRelease: flip === 20,
+            rightRelease: flip === 20,
+          },
+          { press, release, cancel: false },
+          charged >= 0 && !release,
+          { ...NO_GAME_EDGES, start: i === 0, nudgeLeft: i % 400 === 0, nudgeUp: i % 700 === 0 },
+        );
+        if (release) charged = -1;
+        else if (charged >= 0) charged++;
+        world.step(FIXED_DT);
+        game.afterStep();
+        rows.push(
+          JSON.stringify([
+            world.getBalls(),
+            world.getFlippers().map((f) => f.angle),
+            session.getState(),
+            session.getScore(),
+            session.getBall(),
+            session.activeBallId,
+            session.isBallOnPlunger(),
+            session.getSaveLampPhase(),
+            session.getSkillPhase(),
+            plunger.getCharge(),
+          ]),
+        );
+      }
+      expect(session.getState()).toBe("game-over");
+      expect(session.getDrainCount()).toBeGreaterThanOrEqual(3);
+      expect(plunger.getReleaseCount()).toBeGreaterThanOrEqual(3);
+      expect(plunger.getSelfLaunchCount()).toBe(0);
+      expect(rules.left).toEqual([]);
+      return rows;
+    };
+    const alone = play(false);
+    const attached = play(true);
+    expect(attached.length).toBe(alone.length);
+    expect(attached.findIndex((row, i) => row !== alone[i])).toBe(-1);
+  });
+
+  it("the lit time of the spinner stands only while a ball is held and none is in play", () => {
+    const { game, session, steps } = withRules(new HandRules());
+    const holds = (game.targets as unknown as { holds: { isBallHeld(): boolean } }).holds;
+    steps(200);
+    const first = session.activeBallId;
+    expect([session.isBallInPlay(), holds.isBallHeld()]).toEqual([true, false]);
+    session.onHold(first);
+    expect([session.isBallInPlay(), holds.isBallHeld()]).toEqual([false, true]);
+    (session as unknown as { feedBall(): void }).feedBall();
+    expect(holds.isBallHeld(), "the second one lies on the plunger").toBe(true);
+    session.onRelease(session.activeBallId); // as if it were in play
+    expect(session.isBallInPlay()).toBe(true);
+    expect(holds.isBallHeld()).toBe(false);
   });
 });

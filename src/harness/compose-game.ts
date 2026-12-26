@@ -23,6 +23,7 @@
 import { CollisionRouter } from "../app/collision-router";
 import { FlipperController } from "../control/flipper-controller";
 import { PlungerController } from "../control/plunger-controller";
+import { NO_BALL } from "../game/ball-ledger";
 import {
   GameSession,
   type FlipperGate,
@@ -295,7 +296,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   const missions = new Missions(session, new Ranks(bestRank ?? new BestRank(null)));
   // The targets hear the bats on the bus, and the session tells them of a serve, a lost
   // ball, a tilt and each switch in the same step (09-06). Without their rules they hear
-  // neither. They ask the session whether a ball is held (10 D-11), and the missions how long
+  // neither. They ask the session whether a ball is held and none in play (10 D-11), and the missions how long
   // the saucer holds the ball it just caught (10 D-05).
   const targets = new TableTargets(
     rulesWorld,
@@ -304,7 +305,9 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     hooks,
     options.targetFeedback,
     {
-      isBallHeld: () => session.isBallHeld(),
+      // The lit time of the spinner stands only while no ball can reach it. With one ball
+      // that is whenever it is held.
+      isBallHeld: () => session.isBallHeld() && !session.isBallInPlay(),
       getHoldSteps: () => missions.getHoldSteps(),
     },
   );
@@ -344,14 +347,14 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       // Plunger: all of this window's edges go through applyEdges, which orders
       // them by the held state at drain time (IN-02): a release and re-press
       // inside one step launches, then starts a new charge. Release launches the
-      // ball in play only if it rests on the plunger; cancel (focus loss) drops
-      // the charge with no launch. Then advance the charge.
+      // ball in play only if it rests on the plunger and does not start by itself;
+      // cancel (focus loss) drops the charge with no launch. Then advance the charge.
       plunger.applyEdges(
         plungerEdges.press,
         plungerEdges.release,
         plungerEdges.cancel,
         plungerHeld,
-        session.activeBallId,
+        session.getHandBallId(),
       );
       plunger.update();
 
@@ -367,6 +370,10 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       if (gameEdges.nudgeRight) session.onNudge("right");
       if (gameEdges.nudgeUp) session.onNudge("up");
       session.tick();
+      // A ball that starts by itself (11 D-15), on the tick that says it has lain still long
+      // enough.
+      const ownStart = session.getSelfStartBallId();
+      if (ownStart !== NO_BALL) plunger.launchFull(ownStart);
       if (missionRules) missions.tick(session.isMissionClockRunning());
     },
 

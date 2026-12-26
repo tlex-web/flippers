@@ -416,3 +416,48 @@ describe("PlungerController: determinism and meter honesty (T-03-11, D-10)", () 
     }
   });
 });
+
+describe("PlungerController: a full plunge without the player (11 D-15)", () => {
+  it.each([0.1, 0.2])("gives a ball of %f m the impulse of a release at charge 1", (radius) => {
+    const { world, plunger } = rig(radius);
+    expect(plunger.launchFull(BALL)).toBe(true);
+    expect(world.calls).toEqual(chargeAndRelease(STEPS_TO_CAP, radius).world.calls);
+    expect(plunger.getSelfLaunchCount()).toBe(1);
+    // No release: that count has a meter and a sound of its own.
+    expect(plunger.getReleaseCount()).toBe(0);
+    expect(plunger.getLastReleaseCharge()).toBe(0);
+  });
+
+  it.each<[string, (world: SpyWorld) => void]>([
+    ["moves", (w) => w.putBall(BALL, PLUNGER_REST.x, PLUNGER_REST.y, 0, 0.05)],
+    ["is not in the zone", (w) => w.putBall(BALL, 1.5, 3)],
+    ["is another one", (w) => w.putBall(BALL + 1, PLUNGER_REST.x, PLUNGER_REST.y)],
+    ["is not there", () => {}],
+  ])("does nothing when the ball %s", (_, put) => {
+    const world = new SpyWorld();
+    put(world);
+    const plunger = new PlungerController(world);
+    expect(plunger.launchFull(BALL)).toBe(false);
+    expect(world.calls).toEqual([]);
+    expect(plunger.getSelfLaunchCount()).toBe(0);
+  });
+
+  it("leaves a charge that the player has begun as it is", () => {
+    const { world, plunger } = rig();
+    const twin = rig();
+    for (const p of [plunger, twin.plunger]) {
+      p.onPressEdge();
+      for (let i = 0; i < 30; i++) p.update();
+    }
+    const charge = plunger.getCharge();
+    expect(plunger.launchFull(BALL)).toBe(true);
+    expect(plunger.getPhase()).toBe("charging");
+    expect(plunger.getCharge()).toBe(charge);
+    for (const p of [plunger, twin.plunger]) {
+      p.update();
+      p.onReleaseEdge(BALL);
+    }
+    expect(world.calls.slice(1)).toEqual(twin.world.calls);
+    expect(plunger.getLastReleaseCharge()).toBe(twin.plunger.getLastReleaseCharge());
+  });
+});

@@ -18,8 +18,12 @@
  * order never hangs on the order of the contacts. A report is a mark on the ball's own
  * place: there is one per ball at most, and it goes when the ball goes.
  *
- * Pure: no world, no clock. `LEDGER_PLACES` places in arrays that are built once, nothing is
- * allocated afterwards.
+ * A ball that starts by itself (11 D-15, D-43) carries a mark for it. It is the ball's own and
+ * no question to the rules at the moment of the start, because a saved ball has to start by
+ * itself also when the multiball ended while it waited.
+ *
+ * Pure: no world, no clock. One record for each of the `LEDGER_PLACES` places, built once;
+ * nothing is allocated afterwards.
  */
 
 import type { BallId } from "../physics/types";
@@ -39,15 +43,26 @@ export const LEDGER_PLACES = 4;
  */
 export const NO_BALL: BallId = -1;
 
+/** What the ledger knows of the ball at one place. */
+interface BallRecord {
+  id: BallId;
+  role: BallRole;
+  /** Reported drained and not taken yet. */
+  drained: boolean;
+  /** Gets its full plunge without the player. */
+  startsItself: boolean;
+}
+
+const emptyRecord = (): BallRecord => ({
+  id: NO_BALL,
+  role: "inPlay",
+  drained: false,
+  startsItself: false,
+});
+
 export class BallLedger {
-  /** Ids in the order the balls came, front to back; places from `count` on are free. */
-  private readonly ids: BallId[] = new Array<BallId>(LEDGER_PLACES).fill(NO_BALL);
-
-  /** Role of the ball at the same place. */
-  private readonly roles: BallRole[] = new Array<BallRole>(LEDGER_PLACES).fill("inPlay");
-
-  /** Whether the ball at the same place was reported drained and not taken yet. */
-  private readonly drained: boolean[] = new Array<boolean>(LEDGER_PLACES).fill(false);
+  /** The balls in the order they came, front to back; records from `count` on are free. */
+  private readonly records: BallRecord[] = Array.from({ length: LEDGER_PLACES }, emptyRecord);
 
   private count = 0;
 
@@ -59,23 +74,23 @@ export class BallLedger {
   /** Put a ball at the end of the list. Throws when it is full or holds the ball already. */
   add(id: BallId, role: BallRole): void {
     if (id < 0 || this.has(id)) throw new Error(`the ledger cannot take ball ${id}`);
-    if (this.count >= LEDGER_PLACES) throw new Error(`the ledger is full (${LEDGER_PLACES} balls)`);
-    this.ids[this.count] = id;
-    this.roles[this.count] = role;
-    this.drained[this.count] = false;
+    const free = this.records[this.count];
+    if (!free) throw new Error(`the ledger is full (${LEDGER_PLACES} balls)`);
+    free.id = id;
+    free.role = role;
+    free.drained = false;
+    free.startsItself = false;
     this.count++;
   }
 
-  /** Take a ball off the list, with its drain report; the others move up. */
+  /** Take a ball off the list, with all that was known of it; the others move up. */
   remove(id: BallId): void {
     const at = this.placeOf(id);
-    if (at < 0) return;
+    const gone = this.records[at];
+    if (!gone) return;
+    this.records.copyWithin(at, at + 1, this.count);
     this.count--;
-    for (let i = at; i < this.count; i++) {
-      this.ids[i] = this.ids[i + 1] ?? NO_BALL;
-      this.roles[i] = this.roles[i + 1] ?? "inPlay";
-      this.drained[i] = this.drained[i + 1] ?? false;
-    }
+    this.records[this.count] = gone;
   }
 
   /** Whether the ball is tracked. */
@@ -85,47 +100,63 @@ export class BallLedger {
 
   /** Id of the ball at place `i` (0 is the one that came first), or -1. */
   at(i: number): BallId {
-    return i < this.count ? (this.ids[i] ?? NO_BALL) : NO_BALL;
+    return i < this.count ? (this.records[i]?.id ?? NO_BALL) : NO_BALL;
   }
 
   /** What the ball is doing, or null when it is not tracked. */
   roleOf(id: BallId): BallRole | null {
-    const at = this.placeOf(id);
-    return at < 0 ? null : (this.roles[at] ?? null);
+    return this.recordOf(id)?.role ?? null;
   }
 
   /** Give a tracked ball another role; ignored for any other ball. */
   setRole(id: BallId, role: BallRole): void {
-    const at = this.placeOf(id);
-    if (at >= 0) this.roles[at] = role;
+    const ball = this.recordOf(id);
+    if (ball) ball.role = role;
   }
 
   /** The ball that came first among those with `role`, or -1. */
   firstWithRole(role: BallRole): BallId {
-    for (let i = 0; i < this.count; i++) if (this.roles[i] === role) return this.at(i);
+    for (let i = 0; i < this.count; i++) if (this.records[i]?.role === role) return this.at(i);
     return NO_BALL;
+  }
+
+  /** Whether the ball gets its plunge without the player (11 D-15). False for any other ball. */
+  startsItself(id: BallId): boolean {
+    return this.recordOf(id)?.startsItself ?? false;
+  }
+
+  /** Say whether a tracked ball starts by itself; ignored for any other ball. */
+  setStartsItself(id: BallId, on: boolean): void {
+    const ball = this.recordOf(id);
+    if (ball) ball.startsItself = on;
   }
 
   /** Report a tracked ball drained; ignored for any other ball and for a second report. */
   recordDrain(id: BallId): void {
-    const at = this.placeOf(id);
-    if (at >= 0) this.drained[at] = true;
+    const ball = this.recordOf(id);
+    if (ball) ball.drained = true;
   }
 
   /** The drained ball with the smallest id, whose report ends with this call, or -1. */
   takeDrain(): BallId {
-    let first = -1;
+    let first: BallRecord | null = null;
     for (let i = 0; i < this.count; i++) {
-      if (this.drained[i] && (first < 0 || this.at(i) < this.at(first))) first = i;
+      const ball = this.records[i];
+      if (ball?.drained && (!first || ball.id < first.id)) first = ball;
     }
-    if (first < 0) return NO_BALL;
-    this.drained[first] = false;
-    return this.at(first);
+    if (!first) return NO_BALL;
+    first.drained = false;
+    return first.id;
+  }
+
+  /** The record of a tracked ball, or null. */
+  private recordOf(id: BallId): BallRecord | null {
+    return this.records[this.placeOf(id)] ?? null;
   }
 
   /** Place of a ball in the list, or -1. */
   private placeOf(id: BallId): number {
-    for (let i = 0; i < this.count; i++) if (this.ids[i] === id) return i;
+    for (let i = 0; i < this.count; i++) if (this.records[i]?.id === id) return i;
     return -1;
   }
 }

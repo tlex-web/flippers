@@ -549,3 +549,16 @@ export const MISSION_STEP_POINTS = 25000;
  * its first step, so a serve pays only this window (06.4.1.1 D-10).
  */
 export const PLUNGER_HINT_SETTLE_STEPS = 12;
+
+// ---------------------------------------------------------------------------
+// A ball that starts by itself (Phase 11, D-15, D-43)
+// ---------------------------------------------------------------------------
+
+/**
+ * Fixed steps (12 = 100 ms at 120 Hz) for which every ball in the launch chute has to lie still
+ * before a saved ball gets its full plunge. The number decides the way of the ball: after 3 or
+ * more steps of rest it takes the approved one, left orbit, left inlane, left bat. After fewer it
+ * has not settled yet and hits the left sling twice (11-RESEARCH, question 5;
+ * plunge-guide.test.ts).
+ */
+export const SELF_START_REST_STEPS = 12;

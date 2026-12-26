@@ -113,14 +113,21 @@ function stepGame(
   game.afterStep();
 }
 
-/**
- * Launch the first ball of a new game on `table` after `hold` charging steps. With
- * `flipAt` both bats flip that many steps after the release.
- */
-function launch(table: TableSpec, hold: number, flipAt = -1): Launch {
+/** A new game on `table` with its first ball served, and what `follow()` needs to watch a launch. */
+interface Watched {
+  readonly world: PlanckWorld;
+  readonly game: ComposedGame;
+  /**
+   * Follow the ball that was launched just now to the first bat or the drain. With `flipAt`
+   * both bats flip that many steps later. What was met before does not count.
+   */
+  follow(hold: number, flipAt?: number): Launch;
+}
+
+function watchedGame(table: TableSpec): Watched {
   const world = new PlanckWorld({ table });
   const game = composeGame(world, { session: { ballSaveSteps: 0 } });
-  const contacts: Contact[] = [];
+  let contacts: Contact[] = [];
   let bat: number | null = null;
   let drained = false;
   let speed = 0;
@@ -142,22 +149,50 @@ function launch(table: TableSpec, hold: number, flipAt = -1): Launch {
   });
 
   stepGame(world, game, { start: true });
+  const follow = (hold: number, flipAt = -1): Launch => {
+    const ball: BallState | undefined = world.getBalls()[0];
+    if (!ball) throw new Error("no ball was launched");
+    contacts = [];
+    bat = null;
+    drained = false;
+    let steps = 0;
+    for (; steps < LAUNCH_STEPS && bat === null && !drained; steps++) {
+      speed = Math.hypot(ball.vx, ball.vy);
+      if (steps === flipAt) stepGame(world, game, { bats: "press" });
+      else if (flipAt >= 0 && steps === flipAt + HOLD_BAT_STEPS) {
+        stepGame(world, game, { bats: "release" });
+      } else stepGame(world, game);
+    }
+    return { hold, bat, drained, steps, batSpeed, along, contacts };
+  };
+  return { world, game, follow };
+}
+
+/**
+ * Launch the first ball of a new game on `table` by hand, after `hold` charging steps. With
+ * `flipAt` both bats flip that many steps after the release.
+ */
+function launch(table: TableSpec, hold: number, flipAt = -1): Launch {
+  const { world, game, follow } = watchedGame(table);
   for (let i = 0; i < SETTLE_STEPS; i++) stepGame(world, game);
   stepGame(world, game, { press: true }, true);
   for (let i = 1; i < hold; i++) stepGame(world, game, {}, true);
   stepGame(world, game, { release: true });
-  const ball: BallState | undefined = world.getBalls()[0];
-  if (!ball) throw new Error("no ball was launched");
+  return follow(hold, flipAt);
+}
 
-  let steps = 0;
-  for (; steps < LAUNCH_STEPS && bat === null && !drained; steps++) {
-    speed = Math.hypot(ball.vx, ball.vy);
-    if (steps === flipAt) stepGame(world, game, { bats: "press" });
-    else if (flipAt >= 0 && steps === flipAt + HOLD_BAT_STEPS) {
-      stepGame(world, game, { bats: "release" });
-    } else stepGame(world, game);
-  }
-  return { hold, bat, drained, steps, batSpeed, along, contacts };
+/** `hold` of a launch that no key made. */
+const NO_KEY = -1;
+
+/**
+ * Launch the first ball of a new game without a key, after `rest` steps of lying still. The step
+ * that served it does not count.
+ */
+function launchFullAfter(rest: number): Launch {
+  const { world, game, follow } = watchedGame(TABLE_SPEC);
+  for (let i = 0; i < rest; i++) stepGame(world, game);
+  expect(game.plunger.launchFull(game.session.activeBallId)).toBe(true);
+  return follow(NO_KEY);
 }
 
 /** The route of a launch: the elements it met, each run of the same one named once. */
@@ -275,5 +310,68 @@ describe.runIf(IS_SHIPPED_BALL)("the guide above the drop bank", () => {
       hits++;
     }
     reportActivity("plunge-guide/no-guide", { launches: FULL_HOLDS.length, hits }, ["hits"]);
+  });
+});
+
+/**
+ * A ball that starts by itself takes the way that was approved for a full plunge (11 D-15).
+ * How long it lay still before decides that: it needs 3 steps to settle.
+ */
+describe.runIf(IS_SHIPPED_BALL)("a full plunge without a key (11 D-15)", () => {
+  const LEFT_SLING = "300";
+  /** Down the outer wall over the guide, left sling, left inlane, left funnel wall. */
+  const APPROVED_WAY = "100 160 100 160 300 100 500 120";
+  const byHand = launch(TABLE_SPEC, 80);
+
+  it("the way by hand is the one that is on record, up to the left bat", () => {
+    expect(routeOf(byHand)).toBe(APPROVED_WAY);
+    expect(byHand.bat).toBe(LEFT_BAT);
+  });
+
+  it("a saved ball lies still, starts by itself and meets the left bat by the approved way", () => {
+    const { world, game, follow } = watchedGame(TABLE_SPEC);
+    const { session, plunger } = game;
+    session.attachMultiball({
+      isRunning: () => true,
+      isDrainSaved: () => true,
+      onBallsLeft: () => {},
+    });
+    // The first ball starts without a key as well. Let it play until it drains.
+    const first = session.activeBallId;
+    for (let i = 0; session.activeBallId === first; i++) {
+      if (i > 20_000) throw new Error("the first ball never drained");
+      stepGame(world, game);
+    }
+    expect(session.getState()).toBe("playing");
+    expect(session.getReserveCount()).toBe(1);
+    const launches = plunger.getSelfLaunchCount();
+    for (let i = 0; plunger.getSelfLaunchCount() === launches; i++) {
+      if (i > 60) throw new Error("the saved ball did not start");
+      stepGame(world, game);
+    }
+    const saved = follow(NO_KEY);
+    console.info(`[plunge-guide] saved ball: ${describeLaunch(saved)}`);
+    expect(routeOf(saved)).toBe(routeOf(byHand));
+    expect(saved.bat).toBe(LEFT_BAT);
+    expect(plunger.getReleaseCount()).toBe(0);
+  });
+
+  it.each([3, 12])("after %i steps of rest it is the way of a full plunge by hand", (rest) => {
+    const l = launchFullAfter(rest);
+    console.info(`[plunge-guide] ${rest} steps of rest: ${describeLaunch(l)}`);
+    expect(routeOf(l)).toBe(routeOf(byHand));
+    expect(l.bat).toBe(LEFT_BAT);
+  });
+
+  it("RED control: after 2 steps of rest it is another way, with two hits on the left sling", () => {
+    const l = launchFullAfter(2);
+    console.info(`[plunge-guide] 2 steps of rest: ${describeLaunch(l)}`);
+    const hits = (x: Launch): number =>
+      routeOf(x)
+        .split(" ")
+        .filter((id) => id === LEFT_SLING).length;
+    expect(routeOf(l)).not.toBe(routeOf(byHand));
+    expect(hits(l)).toBe(2);
+    expect(hits(byHand)).toBe(1);
   });
 });

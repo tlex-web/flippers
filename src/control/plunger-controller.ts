@@ -95,6 +95,8 @@ export class PlungerController {
   private releaseCount = 0;
   /** Normalized charge the most recent counted release ended at. */
   private lastReleaseCharge = 0;
+  /** Full plunges without the player, since construction (presentation counter). */
+  private selfLaunchCount = 0;
 
   constructor(world: PlungerWorld, zone: PlungerZone = PLUNGER_ZONE) {
     this.world = world;
@@ -123,18 +125,19 @@ export class PlungerController {
     if (this.phase !== "charging") return;
     this.lastReleaseCharge = this.getCharge();
     this.releaseCount++;
-    const ball = this.restingBallInZone(ballId);
-    if (ball) {
-      // Blend between two impulses, not two speeds: blending the speeds rounds
-      // differently on 32 of the 81 charge steps, and those launches would no
-      // longer be v1.0's to the last bit.
-      const m = ballMass(ball.radius);
-      const min = PLUNGER_MIN_SPEED * m;
-      const max = PLUNGER_MAX_SPEED * m;
-      const mag = min + (max - min) * this.getCharge();
-      this.world.applyImpulse(ballId, PLUNGER_AXIS.x * mag, PLUNGER_AXIS.y * mag);
-    }
+    this.plunge(ballId, this.getCharge());
     this.reset();
+  }
+
+  /**
+   * Give `ballId` a full plunge without the player: the impulse of a release at charge 1, under
+   * the same rest gate (11 D-15). Returns whether it launched. It is no release, so it raises
+   * `getSelfLaunchCount()` alone, and a charge that the player has begun goes on untouched.
+   */
+  launchFull(ballId: BallId): boolean {
+    if (!this.plunge(ballId, 1)) return false;
+    this.selfLaunchCount++;
+    return true;
   }
 
   /** Focus lost mid-hold: drop the charge and launch nothing. */
@@ -217,6 +220,29 @@ export class PlungerController {
    */
   getLastReleaseCharge(): number {
     return this.lastReleaseCharge;
+  }
+
+  /** Full plunges without the player since construction (`launchFull()`; presentation counter). */
+  getSelfLaunchCount(): number {
+    return this.selfLaunchCount;
+  }
+
+  /**
+   * The one launch: an impulse along `PLUNGER_AXIS` for the normalized `charge`, only for a
+   * ball at rest inside the zone. Returns whether there was one.
+   */
+  private plunge(ballId: BallId, charge: number): boolean {
+    const ball = this.restingBallInZone(ballId);
+    if (!ball) return false;
+    // Blend between two impulses, not two speeds: blending the speeds rounds
+    // differently on 32 of the 81 charge steps, and those launches would no
+    // longer be v1.0's to the last bit.
+    const m = ballMass(ball.radius);
+    const min = PLUNGER_MIN_SPEED * m;
+    const max = PLUNGER_MAX_SPEED * m;
+    const mag = min + (max - min) * charge;
+    this.world.applyImpulse(ballId, PLUNGER_AXIS.x * mag, PLUNGER_AXIS.y * mag);
+    return true;
   }
 
   private reset(): void {
