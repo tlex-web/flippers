@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-01-PLAN.md
-last_updated: "2026-12-26T19:28:28.718Z"
+stopped_at: Completed 11-02-PLAN.md
+last_updated: "2026-12-26T19:45:38.497Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: 62a15ccef5108f476b76576721083dcb0d4bd928
+state_head: 521bedf83adae7341f4a69ffc90e2550a937ea7e
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 66
+  completed_plans: 67
   percent: 67
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 2 of 22
+Plan: 3 of 22
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 11 execution started
 
@@ -224,6 +224,7 @@ Progress: [███████░░░] 67%
 | Phase 10 P13 | 27min | 3 tasks | 21 files |
 | Phase 10 P14 | 2h 40min | 3 tasks | 13 files |
 | Phase 11 P01 | 18min | 3 tasks | 13 files |
+| Phase 11 P02 | 14 min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -398,6 +399,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 10]: 10-14: v1.1-missions is recorded on eeaa463 and closed, and no set is open; it shows no last second, no grace, no time-out and no rank above 2, so equal replays prove nothing about those
 - [Phase 11]: Both younger recording sets share one frozen list, V11_FULL_TABLE_SPEC, because they have the same 32 elements; a new part goes only into TABLE_SPEC (11-01)
 - [Phase 11]: lockRules hangs on missionRules, which already asks for the target rules and a saucer; it is off by default until 11-12 (11-01)
+- [Phase 11]: [11-02] A held ball is a static body only while another ball is on the table; alone it stays out of the simulation, so one-ball games are unchanged
+- [Phase 11]: [11-02] A held ball goes back to its exact place whenever it stops being solid, so no hit changes the way it is sent off
 
 ### Pending Todos
 
@@ -451,8 +454,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T19:28:14.017Z
-Stopped at: Completed 11-01-PLAN.md
+Last session: 2026-12-26T19:45:34.888Z
+Stopped at: Completed 11-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
