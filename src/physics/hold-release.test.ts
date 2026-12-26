@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { RESERVED_SPACE, TABLE_SPEC } from "../table/spec";
 import { FIXED_DT } from "./constants";
@@ -12,6 +12,8 @@ import type { BallId, BallState } from "./types";
  * While another ball is on the table a held ball is solid (11 D-30). Alone it stays out of
  * the simulation, so that a game with one ball plays as before.
  */
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 /** The cup of the shipped table (m). Nothing solid is within 0.5 m of it. */
 const CUP = RESERVED_SPACE.saucer.center;
@@ -269,6 +271,230 @@ describe("releaseBall()", () => {
     world.releaseBall(id, 0, 0);
     run(world, 10);
     expect(ballOf(world, id).y).toBeGreaterThan(CUP.y);
+  });
+});
+
+describe("hits on a held ball from all sides (11 D-30)", () => {
+  const DIRECTIONS = 72;
+  const SPEEDS = [1, 5, 10, 20];
+  const SHOTS = DIRECTIONS * SPEEDS.length;
+  /** Where the thrown ball starts, from the center of the cup (m). */
+  const THROWN_FROM = 0.45;
+  /** Longer than the slowest shot needs to the cup (steps). */
+  const FOLLOWED = 60;
+  /** The eject of the game (m/s), and how long its way is compared (steps). */
+  const EJECT = -0.85;
+  const EJECTED = 200;
+
+  /** What becomes of the thrown ball before the release. The control has the old hold. */
+  type Thrown = "removed" | "set aside" | "control";
+
+  interface Shot {
+    /** Direction and speed, for the message of a failure. */
+    readonly name: string;
+    readonly hit: boolean;
+    /** The nearest the two centers came after a step (m). */
+    readonly nearest: number;
+    /** The most speed the thrown ball gained in a step with a hit (m/s). */
+    readonly gained: number;
+    /** The way of the held ball after its release, empty for a shot that missed. */
+    readonly way: number[][];
+  }
+
+  /** Release the held ball and follow it. */
+  function eject(world: PlanckWorld, id: BallId): number[][] {
+    world.releaseBall(id, EJECT, 0);
+    return Array.from({ length: EJECTED }, () => {
+      run(world, 1);
+      return stateOf(world, id);
+    });
+  }
+
+  /**
+   * Throw a ball at the held one. The shot is over when the ball is back at the distance it
+   * came from: further on it meets a bat and moves it, and then the ball that is sent off
+   * later meets that bat in another place. That is no matter of the hold.
+   */
+  function shoot(direction: number, speed: number, then: Thrown): Shot {
+    const world = new PlanckWorld({ table: TABLE_SPEC });
+    if (then === "control") neverSolid(world);
+    const held = world.addBall({ x: 1.4, y: 4.6 });
+    world.holdBall(held, CUP.x, CUP.y);
+    const angle = (2 * Math.PI * direction) / DIRECTIONS;
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const thrown = world.addBall({
+      x: CUP.x + THROWN_FROM * cos,
+      y: CUP.y + THROWN_FROM * sin,
+      vx: -speed * cos,
+      vy: -speed * sin,
+    });
+    let hit = false;
+    let nearest = Infinity;
+    let gained = -Infinity;
+    let before = speed;
+    for (let i = 0; i < FOLLOWED; i++) {
+      run(world, 1);
+      const { x, y, vx, vy } = ballOf(world, thrown);
+      const now = Math.hypot(vx, vy);
+      const distance = Math.hypot(x - CUP.x, y - CUP.y);
+      nearest = Math.min(nearest, distance);
+      if (world.drainEvents().some((e) => e.elementKind === "ball")) {
+        hit = true;
+        gained = Math.max(gained, now - before);
+      }
+      before = now;
+      if (distance > THROWN_FROM + 0.01) break;
+    }
+    if (then === "set aside") world.holdBall(thrown, 1.4, 3);
+    else world.removeBall(thrown);
+    const name = `${(360 * direction) / DIRECTIONS} degrees at ${speed} m/s`;
+    return { name, hit, nearest, gained, way: hit ? eject(world, held) : [] };
+  }
+
+  const shootAll = (then: Thrown): Shot[] =>
+    SPEEDS.flatMap((speed) =>
+      Array.from({ length: DIRECTIONS }, (_, direction) => shoot(direction, speed, then)),
+    );
+
+  let shots: Shot[] = [];
+  beforeAll(() => {
+    shots = shootAll("removed");
+  });
+
+  it("at least 200 of the 288 shots hit", () => {
+    expect(shots).toHaveLength(SHOTS);
+    expect(SHOTS).toBe(288);
+    expect(shots.filter((s) => s.hit).length).toBeGreaterThanOrEqual(200);
+  });
+
+  it("no shot comes nearer than 0.18 m, center to center", () => {
+    const near = shots.filter((s) => !(s.nearest >= 0.18));
+    expect(near.map((s) => `${s.name}: ${s.nearest} m`)).toEqual([]);
+  });
+
+  it("no hit makes the other ball more than 0.05 m/s faster", () => {
+    const faster = shots.filter((s) => s.hit && !(s.gained <= 0.05));
+    expect(faster.map((s) => `${s.name}: ${s.gained} m/s`)).toEqual([]);
+  });
+
+  /** Shots after which the held ball takes another way than one that was never hit. */
+  function otherWays(hits: readonly Shot[]): string[] {
+    const world = new PlanckWorld({ table: TABLE_SPEC });
+    const id = world.addBall({ x: 1.4, y: 4.6 });
+    world.holdBall(id, CUP.x, CUP.y);
+    run(world, FOLLOWED);
+    const untouched = eject(world, id);
+    return hits.flatMap(({ name, way }) => {
+      expect(way).toHaveLength(EJECTED);
+      const step = way.findIndex((row, i) => row.some((v, k) => !Object.is(v, untouched[i]?.[k])));
+      return step < 0 ? [] : [`${name}: step ${step}`];
+    });
+  }
+
+  it("after any hit the held ball is sent off on the way of one that was never hit", () => {
+    const hits = shots.filter((s) => s.hit);
+    expect(hits.length).toBeGreaterThanOrEqual(200);
+    expect(otherWays(hits)).toEqual([]);
+  });
+
+  it("also when the other ball is still on the table, clear of that way", () => {
+    const hits = Array.from({ length: DIRECTIONS }, (_, d) => shoot(d, 10, "set aside")).filter(
+      (s) => s.hit,
+    );
+    expect(hits.length).toBeGreaterThan(50);
+    expect(otherWays(hits)).toEqual([]);
+  });
+
+  it("control: with the old hold no shot hits, and shots pass through the middle", () => {
+    const through = shootAll("control");
+    expect(through).toHaveLength(SHOTS);
+    expect(through.filter((s) => s.hit)).toEqual([]);
+    expect(through.filter((s) => s.nearest < 0.1).length).toBeGreaterThan(200);
+  });
+});
+
+describe("a held ball and another one beside or on it (11 D-30)", () => {
+  /** The two balls touch at this distance of their centers (m). */
+  const TOUCHING = 0.2;
+  /** What the engine leaves two bodies that lie on each other overlapping, rounded up (m). */
+  const SLOP = 0.006;
+
+  it.each([0, 45, 90, 135, 180, 225, 270, 315])(
+    "a catch with a ball 0.12 m beside the cup, at %i degrees, parts the two without a fling",
+    (degrees) => {
+      const world = new PlanckWorld({ table: TABLE_SPEC });
+      const angle = (degrees * Math.PI) / 180;
+      const beside = world.addBall({
+        x: CUP.x + 0.12 * Math.cos(angle),
+        y: CUP.y + 0.12 * Math.sin(angle),
+      });
+      const caught = world.addBall({ x: 1.4, y: 3 });
+      world.holdBall(caught, CUP.x, CUP.y);
+      let fastest = 0;
+      for (let i = 0; i < 30; i++) {
+        run(world, 1);
+        const { vx, vy } = ballOf(world, beside);
+        fastest = Math.max(fastest, Math.hypot(vx, vy));
+        expect(stateOf(world, caught).slice(2), `step ${i}`).toEqual([0, 0]);
+      }
+      // A ball that came from above lies on the held one by now, the others are gone.
+      const { x, y } = ballOf(world, beside);
+      expect(Math.hypot(x - CUP.x, y - CUP.y), "distance").toBeGreaterThan(TOUCHING - SLOP);
+      expect(fastest, "speed").toBeLessThan(1.5);
+    },
+  );
+
+  it.each<[string, (world: PlanckWorld, held: BallId) => void]>([
+    ["removed", (world, held) => world.removeBall(held)],
+    ["released", (world, held) => world.releaseBall(held, -0.85, 0)],
+  ])("a ball that rests on the held one falls when that one is %s", (_name, letGo) => {
+    const world = new PlanckWorld({ table: TABLE_SPEC });
+    const held = world.addBall({ x: 1.4, y: 4.6 });
+    world.holdBall(held, CUP.x, CUP.y);
+    const resting = world.addBall({ x: CUP.x, y: CUP.y - TOUCHING });
+    run(world, WATCHED);
+    const [, y = NaN, vx, vy] = stateOf(world, resting);
+    // It balances on the exact middle and has fallen asleep there.
+    expect([vx, vy]).toEqual([0, 0]);
+    expect(Math.abs(y - (CUP.y - TOUCHING))).toBeLessThan(0.01);
+    letGo(world, held);
+    run(world, 60);
+    expect(ballOf(world, resting).y).toBeGreaterThan(y + 0.1);
+  });
+
+  it("two held balls, let go in the other order: each release moves only its own ball", () => {
+    /** Clear of the cup and of the way of the ball that is sent off from it (m). */
+    const ABOVE = { x: CUP.x, y: CUP.y - 0.5 };
+    /** The way of the second ball, with the first one let go 20 steps later or never. */
+    const way = (letFirstGo: boolean): number[][] => {
+      const world = new PlanckWorld({ table: TABLE_SPEC });
+      const first = world.addBall({ x: 1.4, y: 3 });
+      const second = world.addBall({ x: 1.4, y: 3.4 });
+      world.holdBall(first, CUP.x, CUP.y);
+      run(world, 10);
+      world.holdBall(second, ABOVE.x, ABOVE.y);
+      run(world, 10);
+      world.releaseBall(second, 0.85, 0);
+      expect(stateOf(world, second)).toEqual([ABOVE.x, ABOVE.y, 0.85, 0]);
+      const rows: number[][] = [];
+      for (let i = 0; i < 40; i++) {
+        if (i === 20 && letFirstGo) {
+          const before = stateOf(world, second);
+          world.releaseBall(first, -0.85, 0);
+          expect(stateOf(world, second)).toEqual(before);
+          expect(stateOf(world, first)).toEqual([CUP.x, CUP.y, -0.85, 0]);
+        }
+        run(world, 1);
+        rows.push(stateOf(world, second));
+        if (i < 20 || !letFirstGo) {
+          expect(stateOf(world, first), `step ${i}`).toEqual([CUP.x, CUP.y, 0, 0]);
+        }
+      }
+      if (letFirstGo) expect(ballOf(world, first).x).toBeLessThan(CUP.x - 0.1);
+      expect(ballOf(world, second).x).toBeGreaterThan(ABOVE.x + 0.2);
+      return rows;
+    };
+    expect(way(true)).toStrictEqual(way(false));
   });
 });
 
