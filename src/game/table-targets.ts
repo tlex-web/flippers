@@ -169,6 +169,8 @@ interface TargetRule {
   solid: boolean;
   /** Whether a real hit of this step waits for `service()`, and what it was. */
   hit: boolean;
+  /** The ball that made that hit. */
+  ball: BallId;
   /** Number of the shot that hit it. */
   shot: number;
   /** Normal impulse of that hit (kg·m/s), and where it was (m). */
@@ -259,7 +261,16 @@ export class TableTargets implements SessionTargets {
       } else if (el.kind === "orbit") {
         this.orbitLanes.push({ id: el.id, line: lineOf(el) });
       } else if (el.kind === "target") {
-        this.targets.push({ id: el.id, solid: true, hit: false, shot: 0, impulse: 0, x: 0, y: 0 });
+        this.targets.push({
+          id: el.id,
+          solid: true,
+          hit: false,
+          ball: NO_BALL,
+          shot: 0,
+          impulse: 0,
+          x: 0,
+          y: 0,
+        });
         for (const v of el.vertices) {
           this.bankBox.minX = Math.min(this.bankBox.minX, v.x);
           this.bankBox.maxX = Math.max(this.bankBox.maxX, v.x);
@@ -293,6 +304,7 @@ export class TableTargets implements SessionTargets {
     const target = this.targets[index];
     if (!target || target.hit || !this.bank.isUp(index) || !isRealHit(e)) return;
     target.hit = true;
+    target.ball = e.ballId;
     target.shot = this.bank.getShot();
     target.impulse = e.normalImpulse;
     target.x = e.point.x;
@@ -362,11 +374,10 @@ export class TableTargets implements SessionTargets {
   /**
    * A scored switch, passed on by the session. Hits score only while the game is live, so
    * this needs no check of its own. Either inlane lights the spinner (COMBO-01), and a
-   * bumper or a sling takes back the bat touch (D-11): that of every ball, because the switch
-   * does not name its ball yet.
+   * bumper or a sling takes back the bat touch of the ball that hit it (D-11, 11 D-31).
    */
-  onSwitch(kind: SwitchKind): void {
-    if (kind === "bumper" || kind === "slingshot") this.orbits.onKick(NO_BALL);
+  onSwitch(kind: SwitchKind, _elementId: number, ballId: BallId): void {
+    if (kind === "bumper" || kind === "slingshot") this.orbits.onKick(ballId);
     if (kind !== "lane") return;
     for (let i = 0; i < this.spinners.length; i++) this.spinners[i]?.plate.light();
   }
@@ -424,7 +435,7 @@ export class TableTargets implements SessionTargets {
       this.gate.award(points.target);
       if (points.clear > 0) this.gate.award(points.clear);
       if (points.sweep > 0) this.gate.award(points.sweep);
-      this.hooks.onSwitch("target", target.id, false);
+      this.hooks.onSwitch("target", target.id, false, target.ball);
       this.feedback.onTarget?.(target.id, target.impulse, target.x, target.y);
     }
   }
@@ -479,7 +490,7 @@ export class TableTargets implements SessionTargets {
       this.hooks.onHold(b.id);
       if (!this.gate.isLive()) continue;
       this.gate.award(SAUCER_POINTS);
-      this.hooks.onSwitch("saucer", cup.id, false);
+      this.hooks.onSwitch("saucer", cup.id, false, b.id);
       // The countdown of this step is over, so this length counts from the end of the step.
       const steps = this.holds.getHoldSteps();
       if (steps !== SAUCER_HOLD_STEPS) this.saucer.extendHold(steps);
@@ -550,15 +561,18 @@ export class TableTargets implements SessionTargets {
     if (!this.gate.isLive() || !this.orbits.pass(id, ballId)) return;
     this.orbitAge = 0;
     this.gate.award(ORBIT_POINTS);
-    this.hooks.onSwitch("orbit", id, false);
+    this.hooks.onSwitch("orbit", id, false, ballId);
     this.feedback.onOrbit(id);
   }
 
-  /** One full turn: points, then the rule hook, then the feedback. Nothing while not live. */
+  /**
+   * One full turn: points, then the rule hook, then the feedback. Nothing while not live. The
+   * plate turns by itself after a pass, so its turns name no ball.
+   */
   private paySpin(id: number, rate: number, lit: boolean): void {
     if (!this.gate.isLive()) return;
     this.gate.award(lit ? SPINNER_LIT_POINTS : SPINNER_POINTS);
-    this.hooks.onSwitch("spinner", id, false);
+    this.hooks.onSwitch("spinner", id, false, NO_BALL);
     this.feedback.onSpin(id, rate, lit);
   }
 

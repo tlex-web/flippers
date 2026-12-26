@@ -141,7 +141,7 @@ export function cupRules(
       targets.service();
       if (targets.isHolding()) counts.heldSteps++;
     },
-    onSwitch: (kind) => targets.onSwitch(kind),
+    onSwitch: (kind, elementId, ballId) => targets.onSwitch(kind, elementId, ballId),
   };
 }
 

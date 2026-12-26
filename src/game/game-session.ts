@@ -249,8 +249,11 @@ export interface SessionTargets {
   onTilt(): void;
   /** The last ball's tally has ended. */
   onGameOver(): void;
-  /** A scored switch, the same call the session got through `RuleHooks`. */
-  onSwitch(kind: SwitchKind, elementId: number): void;
+  /**
+   * A scored switch, the same call the session got through `RuleHooks`. `ballId` is the ball
+   * that made it, or `NO_BALL` when there is none, as for a turn of the spinner (11 D-31).
+   */
+  onSwitch(kind: SwitchKind, elementId: number, ballId: BallId): void;
   /**
    * What the bonus of the ball is multiplied by, a whole number from 1 on. Asked once for each
    * ball that is lost untilted, after the hits of its last step and before `onBallLost()`.
@@ -878,10 +881,10 @@ export class GameSession implements RulesGate, RuleHooks {
    * `ReactiveElements`, after its own award. The first switch after the arm
    * resolves the skill shot; the lit rollover awards its value through
    * `award()`. It also feeds this ball's bonus counters (`bank`: the rollover
-   * completed the 3-lit bank), and goes on to the attached targets. Only awards and
-   * records; never touches the world.
+   * completed the 3-lit bank), and goes on to the attached targets with the ball that made it
+   * (`NO_BALL`: none). Only awards and records; never touches the world.
    */
-  onSwitch(kind: SwitchKind, elementId: number, bank = false): void {
+  onSwitch(kind: SwitchKind, elementId: number, bank = false, ballId: BallId = NO_BALL): void {
     if (kind === "lane" && this.state === "playing" && !this.scoredLanes.includes(elementId)) {
       this.scoredLanes.push(elementId);
     }
@@ -892,7 +895,7 @@ export class GameSession implements RulesGate, RuleHooks {
       this.lastSkillStep = this.step;
       this.lastSkillValue = v;
     }
-    this.targets?.onSwitch(kind, elementId);
+    this.targets?.onSwitch(kind, elementId, ballId);
   }
 
   /** Rule hook (`RuleHooks`): the saucer took a ball in. Ignored for one that is not tracked. */

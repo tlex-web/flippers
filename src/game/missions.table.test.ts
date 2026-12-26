@@ -90,9 +90,9 @@ function makeGame(ballSaveSteps = 0) {
   const game = composeGame(world, {
     session: { ballSaveSteps },
     hooksFor: (s) => ({
-      onSwitch(kind, id, bank) {
+      onSwitch(kind, id, bank, ballId) {
         scored.set(kind, (scored.get(kind) ?? 0) + 1);
-        s.onSwitch(kind, id, bank);
+        s.onSwitch(kind, id, bank, ballId);
       },
       trySave: (id) => s.trySave(id),
       onHold: (id) => s.onHold(id),

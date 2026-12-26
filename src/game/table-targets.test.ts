@@ -22,6 +22,7 @@ import {
   type TableSpec,
 } from "../table/spec";
 import type { GameSessionOptions, SessionTargets } from "./game-session";
+import type { SwitchKind } from "./reactive-elements";
 import { TableTargets } from "./table-targets";
 import {
   BANK_CLEARANCE_M,
@@ -92,11 +93,13 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
   const router = new CollisionRouter({ drainEvents: () => batch });
   // Stands for the reactive elements, which hear the bus first: a bumper or sling hit
   // reaches the targets through the session, inside the same event.
-  router.register(({ elementKind: kind, elementId }) => {
-    if (kind === "bumper" || kind === "slingshot") session.onSwitch(kind, elementId);
+  router.register(({ elementKind: kind, elementId, ballId }) => {
+    if (kind === "bumper" || kind === "slingshot") session.onSwitch(kind, elementId, ballId);
   });
   /** What the feedback heard of a dropped target, and what was written down just before. */
   const struck: { hit: readonly number[]; after: readonly unknown[] | undefined }[] = [];
+  /** Each switch the rule hook heard of, with the ball that made it (11 D-31). */
+  const makers: (readonly [SwitchKind, number, BallId])[] = [];
   const targets = new TableTargets(
     {
       getElements: () => elements,
@@ -124,7 +127,10 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
     router,
     gate,
     {
-      onSwitch: (kind, id, bank) => void log.push(["switch", kind, id, bank]),
+      onSwitch: (kind, id, bank, ballId) => {
+        log.push(["switch", kind, id, bank]);
+        makers.push([kind, id, ballId]);
+      },
       trySave: () => false,
       onHold: (id) => void log.push(["onHold", id]),
       onRelease: (id) => void log.push(["onRelease", id]),
@@ -185,6 +191,7 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
     session,
     balls,
     log,
+    makers,
     struck,
     gate,
     callsWhileDispatching,
@@ -364,7 +371,7 @@ describe("TableTargets: an inlane lights the spinner (09-06, COMBO-01, D-09, D-1
     for (const id of [500, 501]) {
       const rig = makeRig();
       expect(rig.targets.getSpinnerLampPhase()).toBe("off");
-      rig.session.onSwitch("lane", id);
+      rig.session.onSwitch("lane", id, 0);
       rig.run(1);
       expect(rig.targets.getSpinnerLampPhase(), `inlane ${id}`).toBe("steady");
     }
@@ -378,7 +385,7 @@ describe("TableTargets: an inlane lights the spinner (09-06, COMBO-01, D-09, D-1
       "orbit",
       "saucer",
     ] as const;
-    for (const kind of others) rig.session.onSwitch(kind, 1);
+    for (const kind of others) rig.session.onSwitch(kind, 1, 0);
     rig.run(1);
     expect(rig.targets.getSpinnerLampPhase()).toBe("off");
   });
@@ -386,7 +393,7 @@ describe("TableTargets: an inlane lights the spinner (09-06, COMBO-01, D-09, D-1
   it("a turn while lit pays 1,000 and tells the feedback so", () => {
     expect(SPINNER_LIT_POINTS).toBe(1000);
     const rig = makeRig();
-    rig.session.onSwitch("lane", 500);
+    rig.session.onSwitch("lane", 500, 0);
     rig.pass(7);
     rig.run(TO_REST);
     expect(rig.log).toHaveLength(6 * 3);
@@ -414,7 +421,7 @@ describe("TableTargets: an inlane lights the spinner (09-06, COMBO-01, D-09, D-1
       [SPINNER_LIT_STEPS + 1, 100],
     ] as const) {
       const rig = makeRig();
-      rig.session.onSwitch("lane", 500);
+      rig.session.onSwitch("lane", 500, 0);
       rig.run(turnOn - toTurn);
       rig.pass(ONE_TURN);
       rig.run(toTurn - 2);
@@ -427,7 +434,7 @@ describe("TableTargets: an inlane lights the spinner (09-06, COMBO-01, D-09, D-1
 
   it.each(["onBallLost", "onTilt"] as const)("%s puts it out at once", (end) => {
     const rig = makeRig();
-    rig.session.onSwitch("lane", 501);
+    rig.session.onSwitch("lane", 501, 0);
     rig.run(5);
     rig.session[end]();
     expect(rig.targets.getSpinnerLampPhase()).toBe("off");
@@ -553,7 +560,7 @@ describe("TableTargets: orbit shots (09-06, ORB-01, D-11)", () => {
     const rig = makeRig();
     rig.touch("flipper");
     for (const kind of ["rollover", "lane", "target", "spinner", "orbit"] as const) {
-      rig.session.onSwitch(kind, 1);
+      rig.session.onSwitch(kind, 1, 0);
     }
     expect(rig.targets.isOrbitLit()).toBe(true);
   });
@@ -1172,6 +1179,16 @@ describe("TableTargets: a sweep (09-09, COMBO-02, D-06)", () => {
     expect(rig.targets.getLastSweepValue()).toBe(5000);
   });
 
+  it("names the ball of each hit, also when two balls drop two targets in one step (11 D-31)", () => {
+    const rig = makeRig(WITH_BANK);
+    rig.send({ ...hitOn(721), ballId: 2 }, { ...hitOn(720), ballId: 4 });
+    rig.run(1);
+    expect(rig.makers).toEqual([
+      ["target", 720, 4],
+      ["target", 721, 2],
+    ]);
+  });
+
   it("goes by the element ids, not by the order of the table", () => {
     const rig = makeRig([...WITH_BANK].reverse());
     rig.send(hitOn(720), hitOn(721));
@@ -1246,12 +1263,12 @@ describe("the drop bank in a real game (09-09, TARG-01)", () => {
     const game = composeGame(world, {
       spawn: at,
       hooksFor: (session) => ({
-        onSwitch(kind, id, bank) {
+        onSwitch(kind, id, bank, ballId) {
           if (kind === "target") {
             drops.push(id);
             dropSteps.push(step);
           }
-          session.onSwitch(kind, id, bank);
+          session.onSwitch(kind, id, bank, ballId);
         },
         trySave: (ballId) => session.trySave(ballId),
         onHold: (ballId) => session.onHold(ballId),
@@ -1633,7 +1650,7 @@ describe("TableTargets: the spinner while a ball is held (09-17, D-10, D-19)", (
   it("lit with 100 steps left at the catch, it blinks on and has 100 left at the eject", () => {
     const rig = makeRig();
     const lamp = () => rig.targets.getSpinnerLampPhase();
-    rig.session.onSwitch("lane", 500);
+    rig.session.onSwitch("lane", 500, 0);
     rig.run(SPINNER_LIT_STEPS - 100 - 2);
     dropIn(rig);
     for (let i = 1; i <= 120; i++) {
@@ -1653,7 +1670,7 @@ describe("TableTargets: the spinner while a ball is held (09-17, D-10, D-19)", (
     /** The step of each paid turn, for a pass of ball 1 at 7 m/s with the spinner lit. */
     const paidOn = (held: boolean): number[] => {
       const rig = makeRig();
-      rig.session.onSwitch("lane", 500);
+      rig.session.onSwitch("lane", 500, 0);
       rig.pass(7, false, LANE_X, 1);
       if (held) dropIn(rig);
       else rig.run(2);
@@ -1693,7 +1710,7 @@ describe("TableTargets: the spinner while a ball is held (09-17, D-10, D-19)", (
     game.session.onStart();
     run(1);
     game.session.onSwitch("lane", 500);
-    alone.onSwitch("lane");
+    alone.onSwitch("lane", 500, 0);
     const lamps = () => [game.targets.getSpinnerLampPhase(), alone.getSpinnerLampPhase()];
     return { world, game, run, lamps };
   }
@@ -1942,7 +1959,7 @@ describe("TableTargets: while the game is not live", () => {
 describe("TableTargets: a table without the new parts", () => {
   it("scores nothing, throws nothing and shows a plate at rest", () => {
     const rig = makeRig(V11_TABLE_SPEC);
-    rig.session.onSwitch("lane", 500);
+    rig.session.onSwitch("lane", 500, 0);
     rig.touch("flipper");
     rig.orbit(LANE_X);
     rig.pass(13);

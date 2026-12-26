@@ -137,10 +137,10 @@ function makeGame({ table = TABLE_SPEC, hooksFor }: GameSetup = {}): Game {
     hooksFor: (theSession) => {
       const hooks = hooksFor?.(theSession) ?? theSession;
       return {
-        onSwitch: (kind, id, bank) => {
+        onSwitch: (kind, id, bank, ballId) => {
           if (watching && first === null && !UNSEEN_KINDS.has(kind))
             first = { kind, elementId: id };
-          hooks.onSwitch(kind, id, bank);
+          hooks.onSwitch(kind, id, bank, ballId);
         },
         trySave: (via) => hooks.trySave(via),
         onHold: (ballId) => hooks.onHold(ballId),
@@ -382,10 +382,10 @@ function decide(table: TableSpec, holdSteps: number): Decision {
   const g = makeGame({
     table,
     hooksFor: (session) => ({
-      onSwitch: (kind, id, bank) => {
+      onSwitch: (kind, id, bank, ballId) => {
         const armed = session.getSkillPhase() !== "off";
         if (armed && kind === "spinner") spins.push(session.getScore());
-        session.onSwitch(kind, id, bank);
+        session.onSwitch(kind, id, bank, ballId);
         if (armed && session.getSkillPhase() === "off") {
           by = { kind, id, award: session.getLastSkillValue() };
         }
@@ -456,9 +456,9 @@ function launchAt(charge: number): SpinRun {
   let paid = 0;
   const g = makeGame({
     hooksFor: (session) => ({
-      onSwitch: (kind, id, bank) => {
+      onSwitch: (kind, id, bank, ballId) => {
         if (kind === "spinner") paid++;
-        session.onSwitch(kind, id, bank);
+        session.onSwitch(kind, id, bank, ballId);
       },
       trySave: (via) => session.trySave(via),
       onHold: (ballId) => session.onHold(ballId),

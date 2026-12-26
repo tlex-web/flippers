@@ -137,8 +137,8 @@ describe("real shots at the bank (TARG-01)", () => {
           releaseAfter: HOLD_BAT_STEPS,
           rules: (world, router) => {
             const hooks: RuleHooks = {
-              onSwitch: (kind, id) => {
-                if (kind !== "target") return targets.onSwitch(kind);
+              onSwitch: (kind, id, _bank, ballId) => {
+                if (kind !== "target") return targets.onSwitch(kind, id, ballId);
                 fell.set(id, (fell.get(id) ?? 0) + 1);
                 drops++;
               },
@@ -330,7 +330,7 @@ describe("the bank comes back in every order of events (TARG-02, D-05)", () => {
   const OVER_THE_DRAIN: Vec2 = { x: 1.45, y: 4.9 };
   /** The save's bar never kicks, so a saved ball is always served again. */
   const noKick: ComposeOptions["hooksFor"] = (session) => ({
-    onSwitch: (kind, id, bank) => session.onSwitch(kind, id, bank),
+    onSwitch: (kind, id, bank, ballId) => session.onSwitch(kind, id, bank, ballId),
     trySave: () => false,
     onHold: (ballId) => session.onHold(ballId),
     onRelease: (ballId) => session.onRelease(ballId),

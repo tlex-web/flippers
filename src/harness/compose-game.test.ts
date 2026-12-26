@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { NO_BALL } from "../game/ball-ledger";
 import { BallPaths } from "../game/ball-paths";
 import { GameSession, type SessionTargets } from "../game/game-session";
 import { BestRank, BESTRANK_KEY } from "../game/ranks";
+import { deriveKickFace, type SwitchKind } from "../game/reactive-elements";
 import {
+  BUMPER_POINTS,
   NUDGE_COOLDOWN_STEPS,
   ORBIT_POINTS,
   ROLLOVER_POINTS,
@@ -221,7 +224,7 @@ describe("composeGame: the session tells the targets first, then the missions (1
       onBallLost: [],
       onTilt: [],
       onGameOver: [],
-      onSwitch: ["bumper", 200],
+      onSwitch: ["bumper", 200, 7],
     };
     for (const name of Object.keys(calls) as Told[]) {
       const order: string[] = [];
@@ -503,9 +506,9 @@ describe("composeGame: the targets", () => {
     const game = composeGame(world, {
       spawn: { x: 2.55, y: 1.4 }, // in the right orbit lane, above the spinner's line
       hooksFor: (session) => ({
-        onSwitch(kind, id, bank) {
+        onSwitch(kind, id, bank, ballId) {
           heard.push(`${kind} ${id} at ${session.getScore()}`);
-          session.onSwitch(kind, id, bank);
+          session.onSwitch(kind, id, bank, ballId);
         },
         trySave: (ballId) => session.trySave(ballId),
         onHold: (ballId) => session.onHold(ballId),
@@ -660,9 +663,9 @@ describe("composeGame: orbit shots (ORB-01, 09 D-11)", () => {
       { x: 0.35, y: 1.9 },
       {
         hooksFor: (session) => ({
-          onSwitch(kind, id, bank) {
+          onSwitch(kind, id, bank, ballId) {
             heard.push(`${kind} ${id} at ${session.getScore()}`);
-            session.onSwitch(kind, id, bank);
+            session.onSwitch(kind, id, bank, ballId);
           },
           trySave: (ballId) => session.trySave(ballId),
           onHold: (ballId) => session.onHold(ballId),
@@ -717,9 +720,9 @@ describe.skipIf(BALL_RADIUS_M !== LAUNCH_BALL_RADIUS_M)(
       let then = "";
       const game = composeGame(world, {
         hooksFor: (session) => ({
-          onSwitch(kind, id, bank) {
+          onSwitch(kind, id, bank, ballId) {
             const score = session.getScore();
-            session.onSwitch(kind, id, bank);
+            session.onSwitch(kind, id, bank, ballId);
             if (kind === "spinner") spins.push({ score, skillPhase: session.getSkillPhase() });
             else if (then === "") then = kind;
           },
@@ -776,6 +779,7 @@ describe("composeGame: a bat touch belongs to a ball (MBALL-05, 11 D-31)", () =>
   const ABOVE_CUP = { x: center.x, y: center.y - SAUCER_RADIUS_M - 0.01 };
   /** In an orbit lane, 0.1 m below its line. */
   const IN_LEFT_LANE = { x: 0.35, y: 1.85 };
+  const IN_RIGHT_LANE = { x: 2.55, y: 1.85 };
 
   /** Ball A of the game, parked in the left orbit lane, and ball B at `at`. A bat touches both. */
   function twoBalls(at: Vec2, options: ComposeOptions = {}) {
@@ -836,5 +840,86 @@ describe("composeGame: a bat touch belongs to a ball (MBALL-05, 11 D-31)", () =>
     shoot(a);
     expect(session.getScore()).toBe(ORBIT_POINTS);
     expect(targets.isOrbitLit()).toBe(false);
+  });
+
+  /** Ball B in the right lane hits a bumper, then A and B go up through their lanes. */
+  function bumperThenOrbits(options: ComposeOptions = {}) {
+    const { world, session, a, b, steps, shoot } = twoBalls(IN_RIGHT_LANE, options);
+    world.holdBall(b, IN_RIGHT_LANE.x, IN_RIGHT_LANE.y);
+    steps(1);
+    world.hits.push(madeUpHit("bumper", 200, undefined, b));
+    steps(1);
+    expect(session.getScore()).toBe(BUMPER_POINTS);
+    /** What the shot of a ball pays. */
+    const pays = (id: BallId): number => {
+      const before = session.getScore();
+      shoot(id);
+      return session.getScore() - before;
+    };
+    return { ofA: pays(a), ofB: pays(b) };
+  }
+
+  it("a bumper that ball B hits ends the shot of B and leaves ball A its own", () => {
+    const { ofA, ofB } = bumperThenOrbits();
+    expect(ofA).toBe(ORBIT_POINTS);
+    expect(ofB).toBe(0);
+  });
+
+  it("control: hooks that drop the ball take the shot of ball A away too", () => {
+    const dropTheBall: ComposeOptions["hooksFor"] = (session) => ({
+      onSwitch: (kind, id, bank) => session.onSwitch(kind, id, bank, NO_BALL),
+      trySave: (ballId) => session.trySave(ballId),
+      onHold: (ballId) => session.onHold(ballId),
+      onRelease: (ballId) => session.onRelease(ballId),
+    });
+    const { ofA, ofB } = bumperThenOrbits({ hooksFor: dropTheBall });
+    expect(ofA).toBe(0);
+    expect(ofB).toBe(0);
+  });
+
+  it("every switch names its ball, and a turn of the spinner names none", () => {
+    const { world, targets, a, b, steps, shoot } = twoBalls(ABOVE_CUP);
+    const heard: Partial<Record<SwitchKind, BallId[]>> = {};
+    const hear = targets.onSwitch.bind(targets);
+    vi.spyOn(targets, "onSwitch").mockImplementation((kind, elementId, ballId) => {
+      (heard[kind] ??= []).push(ballId);
+      hear(kind, elementId, ballId);
+    });
+    const sling = world.getElements().find((el) => el.id === 300);
+    const face = sling && deriveKickFace(sling);
+    if (!face) throw new Error("the table has no left sling");
+    const onFace = { x: (face.ax + face.bx) / 2, y: (face.ay + face.by) / 2 };
+    world.hits.push(
+      madeUpHit("bumper", 200, undefined, a),
+      madeUpHit("slingshot", 300, onFace, a),
+      madeUpHit("rollover", 401, undefined, a),
+      madeUpHit("lane", 500, undefined, a),
+      madeUpHit("target", 720, { x: 0.07, y: 2.28 }, a),
+    );
+    for (let i = 0; targets.getHeldBallId() !== b; i++) {
+      if (i >= 60) throw new Error("ball B never fell into the cup");
+      steps(1);
+    }
+    world.hits.push(madeUpHit("flipper", 0, undefined, a));
+    steps(1);
+    shoot(a);
+    // Down through the right lane, over the spinner alone.
+    world.holdBall(a, IN_RIGHT_LANE.x, 1.5);
+    steps(1);
+    world.releaseBall(a, 0, 7);
+    steps(20);
+
+    expect(heard.spinner?.length).toBeGreaterThan(0);
+    expect(new Set(heard.spinner)).toEqual(new Set([NO_BALL]));
+    expect({ ...heard, spinner: [] }).toEqual({
+      bumper: [a],
+      slingshot: [a],
+      rollover: [a],
+      lane: [a],
+      target: [a],
+      saucer: [b],
+      orbit: [a],
+      spinner: [],
+    });
   });
 });

@@ -97,9 +97,9 @@ function shoot(table: TableSpec, bat: 0 | 1, places: readonly number[]): BatShot
         rules: (world, router) => {
           // The session passes each registered switch on to the targets. There is none here.
           const hooks: RuleHooks = {
-            onSwitch: (kind) => {
+            onSwitch: (kind, id, _bank, ballId) => {
               if (kind in scored) scored[kind as Shot]++;
-              targets.onSwitch(kind);
+              targets.onSwitch(kind, id, ballId);
             },
             trySave: () => false,
             onHold: () => void (over = true),

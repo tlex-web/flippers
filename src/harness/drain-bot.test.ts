@@ -72,9 +72,9 @@ describe("the drain bot", () => {
       });
       return {
         service: () => targets.service(),
-        onSwitch: (kind) => {
+        onSwitch: (kind, elementId, ballId) => {
           switches++;
-          targets.onSwitch(kind);
+          targets.onSwitch(kind, elementId, ballId);
         },
       };
     };

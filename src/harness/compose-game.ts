@@ -212,9 +212,9 @@ function targetsThenMissions(targets: SessionTargets, missions: SessionTargets):
       targets.onGameOver();
       missions.onGameOver();
     },
-    onSwitch(kind, elementId): void {
-      targets.onSwitch(kind, elementId);
-      missions.onSwitch(kind, elementId);
+    onSwitch(kind, elementId, ballId): void {
+      targets.onSwitch(kind, elementId, ballId);
+      missions.onSwitch(kind, elementId, ballId);
     },
     getBonusMultiplier: () => missions.getBonusMultiplier(),
   } satisfies SessionTargets);

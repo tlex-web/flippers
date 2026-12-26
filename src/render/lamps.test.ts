@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
+import { NO_BALL } from "../game/ball-ledger";
 import type { SaveLampPhase } from "../game/ball-save";
 import type { GameState, SaveKind } from "../game/game-session";
 import { MISSIONS, NO_MISSION } from "../game/missions";
@@ -1174,7 +1175,7 @@ describe("the spinner's bolt: its light (09-08, COMBO-01, 09-UI-SPEC acceptance 
     const level = (): number => lamps.level(LAMP_SPINNER, 1);
     /** One fixed step: the rules, then the lamps. */
     const step = (inlane = false): number => {
-      if (inlane) targets.onSwitch("lane");
+      if (inlane) targets.onSwitch("lane", 500, NO_BALL);
       targets.service();
       lamps.update();
       return level();
@@ -1940,7 +1941,7 @@ describe("bolt, arrows and saucer ring in every state of a real game (09-UI-SPEC
       play: (g) => {
         g.touchBat();
         // What an inlane does.
-        g.game.targets.onSwitch("lane");
+        g.game.targets.onSwitch("lane", 500, NO_BALL);
         g.steps(4);
         expect(g.lamps.level(LAMP_ORBIT_740, 1)).toBe(1);
         intoTheCup(g);
@@ -1953,7 +1954,7 @@ describe("bolt, arrows and saucer ring in every state of a real game (09-UI-SPEC
       state: "tilted and held",
       options: { spawn: ABOVE_CUP },
       play: (g) => {
-        g.game.targets.onSwitch("lane");
+        g.game.targets.onSwitch("lane", 500, NO_BALL);
         g.world.holdBall(g.session.activeBallId, ABOVE_CUP.x, ABOVE_CUP.y);
         g.tilt();
         expect(g.lamps.level(LAMP_SAUCER, 1), "tilted and empty").toBe(0);

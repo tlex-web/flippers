@@ -31,7 +31,7 @@ import {
   ballMass,
 } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { BallState, FlipperState, Vec2 } from "../physics/types";
+import type { BallId, BallState, FlipperState, Vec2 } from "../physics/types";
 import { CHUTE_X, HEIGHT_M, PLUNGER_REST } from "../table/spec";
 import type { TableSpec } from "../table/spec";
 import { mulberry32 } from "./prng";
@@ -61,7 +61,7 @@ export interface ExtraRules {
   /** Once per step, right after the kicks. */
   service(): void;
   /** Each registered switch of the approved parts, as the game session would pass it on. */
-  onSwitch?(kind: SwitchKind, elementId: number): void;
+  onSwitch?(kind: SwitchKind, elementId: number, ballId: BallId): void;
 }
 
 /** What to play, and how well. */
@@ -169,7 +169,7 @@ export function playBall({
   let metAt = -1;
   let highest = Infinity;
   const hooks: RuleHooks = {
-    onSwitch: (kind, elementId) => extra?.onSwitch?.(kind, elementId),
+    onSwitch: (kind, elementId, _bank, ballId) => extra?.onSwitch?.(kind, elementId, ballId),
     trySave: () => {
       if (!save.canSave() || metAt >= 0) return false;
       metAt = step;

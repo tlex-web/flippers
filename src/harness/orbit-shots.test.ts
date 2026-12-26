@@ -91,7 +91,7 @@ function shotsFrom(bat: 0 | 1, places: readonly number[]): Shots {
         rules: (world, router) => {
           // The session passes each registered switch on to the targets. There is none here.
           const hooks: RuleHooks = {
-            onSwitch: (kind) => targets.onSwitch(kind),
+            onSwitch: (kind, id, _bank, ballId) => targets.onSwitch(kind, id, ballId),
             trySave: () => false,
             onHold: () => undefined,
             onRelease: () => undefined,
@@ -247,9 +247,9 @@ function launch(hold: number): Launch {
   let over = false;
   const game = composeGame(world, {
     hooksFor: (session) => ({
-      onSwitch: (kind, id, bank) => {
+      onSwitch: (kind, id, bank, ballId) => {
         if (kind === "bumper" || kind === "slingshot") heard.push("kick");
-        session.onSwitch(kind, id, bank);
+        session.onSwitch(kind, id, bank, ballId);
       },
       trySave: (via) => session.trySave(via),
       onHold: (ballId) => session.onHold(ballId),

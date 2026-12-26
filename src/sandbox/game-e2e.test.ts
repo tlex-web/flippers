@@ -1554,7 +1554,7 @@ describe("end-of-ball bonus (PLSH-06): a drained ball's tally is counted, then c
  */
 function noKickback(session: GameSession): RuleHooks {
   return {
-    onSwitch: (kind, elementId, bank) => session.onSwitch(kind, elementId, bank),
+    onSwitch: (kind, elementId, bank, ballId) => session.onSwitch(kind, elementId, bank, ballId),
     trySave: () => false,
     onHold: (ballId) => session.onHold(ballId),
     onRelease: (ballId) => session.onRelease(ballId),
