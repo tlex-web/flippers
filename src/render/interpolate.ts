@@ -33,13 +33,17 @@ export function lerpAngle(a: number, b: number, t: number): number {
 }
 
 /**
- * Interpolate balls between two index-paired snapshots into the pooled `out`.
+ * Interpolate the balls of two snapshots into the pooled `out`.
  *
- * A ball whose id matches the previous ball at the same index is lerped in x, y,
- * vx and vy at `alpha`; otherwise (a respawn or swap-remove broke the pairing)
- * the current state is copied as-is, so no ghost streak is drawn between two
- * different balls. `radius` and `angle` always come from the current state.
- * `out` grows only when the count grows and its length ends equal to `cur`'s.
+ * Each ball of `cur` is lerped in x, y, vx and vy at `alpha` from its own earlier state, found
+ * in `prev` by its id. The place in the list says nothing: when a ball is removed, the world
+ * moves its last one up, and the ball that is left would stand still for a frame (11 D-31). A
+ * ball that `prev` lacks is copied as it is now, so no ghost streak is drawn between two
+ * different balls. One that `cur` lacks is not drawn. `radius` and `angle` always come from
+ * the current state. `out` has the order of `cur`, grows only when the count grows, and its
+ * length ends equal to that of `cur`.
+ *
+ * A plain nested loop, because it runs on every frame and there are two balls at most.
  */
 export function interpolateBalls(
   prev: readonly BallState[],
@@ -55,8 +59,14 @@ export function interpolateBalls(
     const c = cur[i];
     const o = out[i];
     if (!c || !o) continue;
-    const pv = prev[i];
-    const p = pv && pv.id === c.id ? pv : c;
+    let p = c;
+    for (let k = 0; k < prev.length; k++) {
+      const pv = prev[k];
+      if (pv && pv.id === c.id) {
+        p = pv;
+        break;
+      }
+    }
     o.id = c.id;
     o.x = lerp(p.x, c.x, alpha);
     o.y = lerp(p.y, c.y, alpha);

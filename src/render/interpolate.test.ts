@@ -11,7 +11,7 @@ import {
 
 /**
  * Pure interpolation helpers (RND-02, 05-08): linear and shortest-arc lerps,
- * the id-mismatch rule for balls, and pooled output arrays.
+ * balls matched by id (11 D-31), and pooled output arrays.
  */
 
 function ball(id: number, x: number, y: number, vx = 0, vy = 0): BallState {
@@ -67,7 +67,36 @@ describe("interpolateBalls", () => {
     expect(o?.angle).toBe(cur[0]?.angle);
   });
 
-  it("copies the current state as-is when the ids at an index differ (no ghost streak)", () => {
+  // The world moves its last ball into the place of a removed one, so ball 4 changes its place
+  // in the list on the step on which ball 3 drains (UI acceptance 12 of Phase 11).
+  it.each([0, 0.25, 0.5, 0.75, 0.99])(
+    "draws the ball that is left after a drain between its own two places, at alpha %d",
+    (alpha) => {
+      const prev = [ball(3, 1, 9, 0, 5), ball(4, 2, 4, 1, -2)];
+      const cur = [ball(4, 2.5, 3, 3, -4)];
+      const out: MutableBall[] = [];
+      interpolateBalls(prev, cur, alpha, out);
+      // Ball 3 is gone and is not drawn.
+      expect(out.map((b) => b.id)).toEqual([4]);
+      expect(out[0]?.x).toBeCloseTo(2 + 0.5 * alpha, 12);
+      expect(out[0]?.y).toBeCloseTo(4 - alpha, 12);
+      expect(out[0]?.vx).toBeCloseTo(1 + 2 * alpha, 12);
+      expect(out[0]?.vy).toBeCloseTo(-2 - 2 * alpha, 12);
+    },
+  );
+
+  it("draws each of two balls on its own way when their order changed", () => {
+    const prev = [ball(3, 0, 0), ball(4, 10, 10)];
+    const cur = [ball(4, 12, 14), ball(3, 2, 4)];
+    const out: MutableBall[] = [];
+    interpolateBalls(prev, cur, 0.5, out);
+    expect(out.map(({ id, x, y }) => [id, x, y])).toEqual([
+      [4, 11, 12],
+      [3, 1, 2],
+    ]);
+  });
+
+  it("copies the current state of a new ball in the place of another one (no ghost streak)", () => {
     const prev = [ball(1, 0, 0)];
     const cur = [ball(2, 5, 5, 1, 1)];
     const out: MutableBall[] = [];
@@ -105,6 +134,23 @@ describe("interpolateBalls", () => {
     interpolateBalls([], [ball(1, 0, 0), ball(2, 0, 0), ball(3, 0, 0)], 0, out);
     expect(out).toHaveLength(3);
     expect(out[0]).toBe(first);
+  });
+});
+
+describe("interpolateBalls with two balls, called every frame", () => {
+  it("makes no new object after the first call", () => {
+    const prev = [ball(3, 0, 0), ball(4, 10, 10)];
+    const cur = [ball(4, 12, 14), ball(3, 2, 4)];
+    const out: MutableBall[] = [];
+    interpolateBalls(prev, cur, 0, out);
+    const [first, second] = out;
+    for (let frame = 1; frame <= 100; frame++) {
+      interpolateBalls(prev, cur, frame / 101, out);
+      expect(out).toHaveLength(2);
+      expect(out[0]).toBe(first);
+      expect(out[1]).toBe(second);
+    }
+    expect(first).not.toBe(second);
   });
 });
 
