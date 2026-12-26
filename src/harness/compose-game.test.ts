@@ -1015,21 +1015,16 @@ describe("composeGame: a saved ball waits in a queue and starts by itself (11 D-
   });
 
   it("rules that always say no change nothing: one game with and without them, step by step", () => {
-    const play = (attach: boolean) => {
+    const rules = new HandRules();
+    rules.running = false;
+    rules.saved = false;
+    const [alone, asked] = [false, true].map((attach) => {
       const world = new PlanckWorld();
       const game = composeGame(world);
-      const { session, plunger } = game;
-      const rules = new HandRules();
-      rules.running = false;
-      rules.saved = false;
-      if (attach) session.attachMultiball(rules);
-      const rows: string[] = [];
-      let charged = -1;
-      for (let i = 0; i < 40_000 && (i === 0 || session.getState() !== "game-over"); i++) {
-        const press = charged < 0 && session.isBallOnPlunger();
-        if (press) charged = 0;
-        const hold = 60 + 10 * session.getBall();
-        const release = charged >= hold;
+      if (attach) game.session.attachMultiball(rules);
+      /** Everything the two games are compared by, written over on each step. */
+      const now: (string | number | boolean)[] = [];
+      const step = (i: number, press: boolean, release: boolean, held: boolean): void => {
         const flip = i % 150;
         game.beforeStep(
           {
@@ -1039,40 +1034,46 @@ describe("composeGame: a saved ball waits in a queue and starts by itself (11 D-
             rightRelease: flip === 20,
           },
           { press, release, cancel: false },
-          charged >= 0 && !release,
+          held,
           { ...NO_GAME_EDGES, start: i === 0, nudgeLeft: i % 400 === 0, nudgeUp: i % 700 === 0 },
         );
-        if (release) charged = -1;
-        else if (charged >= 0) charged++;
         world.step(FIXED_DT);
         game.afterStep();
-        rows.push(
-          JSON.stringify([
-            world.getBalls(),
-            world.getFlippers().map((f) => f.angle),
-            session.getState(),
-            session.getScore(),
-            session.getBall(),
-            session.activeBallId,
-            session.isBallOnPlunger(),
-            session.getSaveLampPhase(),
-            session.getSkillPhase(),
-            plunger.getCharge(),
-          ]),
-        );
+        const { session, plunger } = game;
+        now.length = 0;
+        now.push(session.getState(), session.getScore(), session.getBall());
+        now.push(session.activeBallId, session.isBallOnPlunger(), session.isBallInPlay());
+        now.push(session.getSaveLampPhase(), session.getSkillPhase(), plunger.getCharge());
+        for (const b of world.getBalls()) now.push(b.id, b.x, b.y, b.vx, b.vy, b.angle);
+        for (const f of world.getFlippers()) now.push(f.angle);
+      };
+      return { game, now, step };
+    });
+    if (!alone || !asked) throw new Error("two games are needed");
+    const { session, plunger } = alone.game;
+    let charged = -1;
+    let differs = -1;
+    for (let i = 0; i < 40_000 && (i === 0 || session.getState() !== "game-over"); i++) {
+      const press = charged < 0 && session.isBallOnPlunger();
+      if (press) charged = 0;
+      const release = charged >= 60 + 10 * session.getBall();
+      const held = charged >= 0 && !release;
+      alone.step(i, press, release, held);
+      asked.step(i, press, release, held);
+      if (release) charged = -1;
+      else if (held) charged++;
+      if (alone.now.length !== asked.now.length || alone.now.some((v, k) => v !== asked.now[k])) {
+        differs = i;
+        break;
       }
-      expect(session.getState()).toBe("game-over");
-      expect(session.getDrainCount()).toBeGreaterThanOrEqual(3);
-      expect(plunger.getReleaseCount()).toBeGreaterThanOrEqual(3);
-      expect(plunger.getSelfLaunchCount()).toBe(0);
-      expect(rules.left).toEqual([]);
-      return rows;
-    };
-    const alone = play(false);
-    const attached = play(true);
-    expect(attached.length).toBe(alone.length);
-    expect(attached.findIndex((row, i) => row !== alone[i])).toBe(-1);
-  });
+    }
+    expect(differs, "the first step that differs").toBe(-1);
+    expect(session.getState()).toBe("game-over");
+    expect(session.getDrainCount()).toBeGreaterThanOrEqual(3);
+    expect(plunger.getReleaseCount()).toBeGreaterThanOrEqual(3);
+    expect(asked.game.plunger.getSelfLaunchCount()).toBe(0);
+    expect(rules.left).toEqual([]);
+  }, 30_000); // a whole game, twice
 
   it("the lit time of the spinner stands only while a ball is held and none is in play", () => {
     const { game, session, steps } = withRules(new HandRules());
