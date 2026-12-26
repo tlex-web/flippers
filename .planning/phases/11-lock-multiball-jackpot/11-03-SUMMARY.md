@@ -180,7 +180,7 @@ There is no single run of `npm run check` with exit 0 on the last commit. All fi
 
 ## Decisions Made
 
-- **The id is required in `TableTargets.onSwitch()` as well.** The plan asks for it in the two interfaces. With it in the class, `tsc` found five of the wrappers by itself, because they called it with too few values.
+- **The id is required in `TableTargets.onSwitch()` as well.** The plan asks for it in the two interfaces. With it in the class, a wrapper that calls `targets.onSwitch(kind)` alone no longer compiles. Five did so.
 - **One ball is queued once per element and step.** The bumpers get this from their cooldown. The center post has none, so without the check two reports of one overlap could have been two kicks.
 
 ## Deviations from Plan
