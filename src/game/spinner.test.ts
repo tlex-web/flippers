@@ -102,6 +102,28 @@ describe("Spinner turns per crossing speed (D-08)", () => {
   });
 });
 
+describe("Spinner: what cross() says of a pass (R2-IN-01, 11 D-31)", () => {
+  it("false below 0.8 turns per second and for no number, true from there on", () => {
+    const s = new Spinner();
+    for (const speed of [0, -5, NaN, 0.5, SLOWEST * 0.999]) {
+      expect(s.cross(speed), `${speed} m/s`).toBe(false);
+    }
+    expect(s.isMoving()).toBe(false);
+    expect(new Spinner().cross(SLOWEST * 1.001)).toBe(true);
+    expect(new Spinner().cross(99)).toBe(true);
+  });
+
+  it("the same on a plate that already turns faster", () => {
+    const s = new Spinner();
+    s.cross(13);
+    const rate = s.getRate();
+    expect(s.cross(2)).toBe(true);
+    expect(s.cross(0.5)).toBe(false);
+    expect(s.cross(NaN)).toBe(false);
+    expect(s.getRate()).toBe(rate);
+  });
+});
+
 describe("Spinner second pass (D-08)", () => {
   it("takes the higher rate and does not add to it", () => {
     const s = new Spinner();

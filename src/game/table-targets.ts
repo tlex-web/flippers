@@ -149,7 +149,11 @@ interface SpinnerRule {
   readonly id: number;
   readonly line: LevelLine;
   readonly plate: Spinner;
-  /** Set by the latest crossing, and by where that ball goes then. */
+  /**
+   * Set by the latest crossing that was fast enough to turn the plate, and by where that ball
+   * goes then. It holds for all turns still to come: after a fast second pass the old and the
+   * new ones are one motion and cannot be told apart.
+   */
   turnsAre: TurnsAre;
   /** Turns kept so far, and the rate of the latest one (turns per second). */
   keptTurns: number;
@@ -535,7 +539,7 @@ export class TableTargets implements SessionTargets {
         for (let j = 0; j < balls.length; j++) {
           const b = balls[j];
           if (!b || this.paths.crossed(b, rule.line) === "none") continue;
-          rule.plate.cross(Math.hypot(b.vx, b.vy));
+          if (!rule.plate.cross(Math.hypot(b.vx, b.vy))) continue;
           rule.turnsAre = this.launching ? "kept" : "paid";
         }
       }

@@ -10,7 +10,7 @@
  * - `cross(speed)`: a ball passes. The rate becomes the higher of today's rate and
  *   `SPINNER_RATE_PER_SPEED` times the speed, which is capped at `SPINNER_MAX_SPEED`. It
  *   never adds up. A plate at rest or settling starts at angle 0.5. A pass too slow for
- *   `SPINNER_MIN_RATE` does nothing;
+ *   `SPINNER_MIN_RATE` does nothing, and the call says so by returning false;
  * - `step()`: turns the plate by one step, multiplies the rate by `SPINNER_DECAY` and
  *   returns the turns completed. Below `SPINNER_MIN_RATE` the plate stops;
  * - a stopped plate eases to the half of the turn it is in over `SPINNER_SETTLE_STEPS`.
@@ -56,15 +56,19 @@ export class Spinner {
   /** Step ends the spinner is still lit for, this one included; 0 when not lit. */
   private litLeft = 0;
 
-  /** A ball passes at `speed` (m/s). A speed that is no number does nothing. */
-  cross(speed: number): void {
+  /**
+   * A ball passes at `speed` (m/s). Returns whether that is fast enough to turn the plate,
+   * also when it already turns faster. A speed that is no number does nothing.
+   */
+  cross(speed: number): boolean {
     const rate = SPINNER_RATE_PER_SPEED * Math.min(speed, SPINNER_MAX_SPEED);
-    if (!(rate >= SPINNER_MIN_RATE)) return;
+    if (!(rate >= SPINNER_MIN_RATE)) return false;
     if (this.rate === 0) {
       this.angle = REST_ANGLE;
       this.settleLeft = 0;
     }
     if (rate > this.rate) this.rate = rate;
+    return true;
   }
 
   /**

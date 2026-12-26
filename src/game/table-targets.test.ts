@@ -331,6 +331,17 @@ describe("TableTargets: turns left over from a lost ball (R1-WR-01)", () => {
     expect(rig.paid()).toBe(6);
   });
 
+  it("a pass too slow to turn the plate does not bring the pay back", () => {
+    const rig = makeRig();
+    rig.pass(13);
+    rig.run(30);
+    rig.session.onServe();
+    rig.log.length = 0;
+    rig.pass(0.5);
+    rig.run(TO_REST);
+    expect(rig.log).toEqual([]);
+  });
+
   it("in a real game: spin, drain, tally skipped, and ball 2 starts without points", () => {
     const world = new PlanckWorld({ table: TABLE_SPEC });
     const game = composeGame(world, { session: { ballSaveSteps: 0 } });
