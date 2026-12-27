@@ -132,7 +132,7 @@ Two shapes were tried and dropped [MEAS]: a half disc on one wide bar looked lik
 | Attract | the lap of today, without the new lamps | none | none | none | the lap |
 
 - **Lock lit blinks, jackpot lit is steady.** A blinking sun means "shoot this", as with every goal. A blinking ray means "running out", as with the save ring and the bolt, because D-23 gives the blink to the last chance.
-- **Relighting has no lamp of its own.** Both green arrows blink: an orbit pays now, and it brings the jackpot back. They blink whether or not a bat has touched the ball, and in the dark half they are dark even if one has. While a mission's goal blinks, they use its blink clock, so that arrow and diamond in one lane never flash in turn. The arrow of the lane that was just paid stays on for 60 steps [CODE].
+- **Relighting has no lamp of its own.** Both green arrows blink: an orbit pays now, and it brings the jackpot back. They blink whether or not a bat has touched the ball, and in the dark half they are dark even if one has. While a mission's goal blinks, they use its blink clock, so that arrow and diamond in one lane never flash in turn. If its lit half has begun already, they wait for the next one, half a second at most (R1-IN-07). The arrow of the lane that was just paid stays on for 60 steps [CODE].
 - The lit lock shows from the first step of the next ball, "on" first.
 - The skill chevrons stay dark for the second ball and for a saved ball [CTX D-09], but for their turn in the sunrise. Today only `serveBall()` arms the skill shot and `reServe()` disarms it [CODE]; the new feed path must not arm it.
 - "One of two" needs no second meaning: one sun is up, the other is a shadow. For the first lock of a game the two suns stand for two fallen targets, for a later one for two banks [USER D-01].
@@ -163,8 +163,8 @@ It begins on the step on which the second ball leaves the chute. **Two suns rise
 - Each lamp is on for 18 steps and then fades in the usual 15. All is dark by step 131 (1.1 s). At most three are at full light at a time.
 - Like the lap of Phase 10 it only adds light: a lamp shows the brighter of the two.
 - The second sun rises with the second swell of the sound, 0.4 s in.
-- A tilt or game over ends it on that step, with the usual fade. A lap after a completed mission runs beside it.
-- The lap of Phase 10 keeps its 19 lamps and 120 steps. The new lamps have no turn in it. Its last lamp is the white diamond, also in multiball; the blink that follows comes only if a mission can start.
+- A tilt or game over ends it on that step, with the usual fade. A lap after a completed mission runs beside it. The two orbit arrows have no turn in a lap that comes to them in the first 188 steps of Double Dawn, up to a second after 741's turn in the sunrise. With the climb and the blink of an unlit jackpot they would come on four times in a second (R1-IN-07).
+- The lap of Phase 10 keeps its 19 lamps and 120 steps, but for the arrows as said above. The new lamps have no turn in it. Its last lamp is the white diamond, also in multiball; the blink that follows comes only if a mission can start.
 - **Reduced motion:** no climb. Both suns are steady for 120 steps, then fade.
 
 ### Payoff of a jackpot
@@ -194,7 +194,7 @@ It begins on the step on which the second ball leaves the chute. **Two suns rise
 | Climb of the cup's ring | 60 | [CODE] | [CODE] |
 | Plunger of a ball that starts by itself | 12, then 24 | Pull, snap, settling | Same, like the player's own pull [CODE] |
 
-Points, times, messages and sounds are the same with reduced motion. Everything stops with the simulation on a hidden tab. No lamp changes faster than 2 Hz.
+Points, times, messages and sounds are the same with reduced motion. Everything stops with the simulation on a hidden tab. No blink is faster than 2 Hz, and no lamp comes on more than three times in a second, whatever comes together (WCAG 2.3.1, R1-IN-07).
 
 ## HUD Contract
 
@@ -367,10 +367,10 @@ Each line is yes or no. **P** = picture, **T** = test, **F** = frame measurement
 
 **Lamps**
 1. **T** 22 lamps. In every row of "What shows at the saucer" exactly the named lamps have the named state. The diamond never blinks with a lit lock, a locked ball, in multiball or in the last chance.
-2. **T** Every blink has 2 Hz and starts with "on". The one exception: with a mission running the arrows blink in step with its goal lamps, whatever half those are in.
+2. **T** Every blink has 2 Hz and starts with "on". The one exception: with a mission running the arrows blink in step with its goal lamps, from the next lit half on.
 3. **T** One of two, a fallen target for the first lock of a game and a bank for a later one: left sun 1, right sun 0.25, also after a drain, in the tally and on the next ball. A new game shows none.
 4. **T** The save ring is steady from the lock to step 959 after the start, blinks to 1199, and is dark from 1200 on, while a drain at 1439 is still saved.
-5. **T** The sunrise lights its 12 lamps in the order and on the steps given, and is dark by step 131. A tilt ends it. With reduced motion only the suns are on, for 120 steps. The lap of Phase 10 is unchanged.
+5. **T** The sunrise lights its 12 lamps in the order and on the steps given, and is dark by step 131. A tilt ends it. With reduced motion only the suns are on, for 120 steps. The lap of Phase 10 is unchanged, but for the arrows in the first 188 steps.
 6. **T** Rays stay for 60 steps after a jackpot. In the last chance they blink for 360 steps not counting a hold, then go out.
 7. **T** No glow of a new lamp reaches another lens, a bat, a sling or a bumper's flash. At level 0 a new lamp draws nothing, and the static layer is the same with and without them.
 8. **T** `DAWN_LIT` equals no other palette value, has a contrast of at least 5 on `#151f43`, and is used by the three lamps and the two jackpot particles only.

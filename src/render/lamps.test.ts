@@ -4020,6 +4020,22 @@ describe("every combination of mission, lock, multiball, jackpot, tilt and tally
     expect(wrong.slice(0, 20)).toEqual([]);
   });
 
+  it("the arrows join the blink of a running mission with its next lit half, never in the middle of one (R1-IN-07)", () => {
+    for (const joins of [1, 10, 29, 30, 45, 59, 60]) {
+      const s = stage("jackpot lit", "used", true, false);
+      const seen: number[] = [];
+      for (let t = 0; t < 200; t++) {
+        if (t === joins) s.multiball.jackpotLit = false;
+        s.read.update();
+        seen.push(s.read.level(LAMP_ORBIT_740, 1));
+        if (t >= 60) {
+          expect(seen[t], `joins ${joins}, step ${t}`).toBe(s.read.level(LAMP_GOAL_BUMPERS, 1));
+        }
+      }
+      expect(seen.slice(0, 60), `joins ${joins}`).toEqual(Array(60).fill(0));
+    }
+  });
+
   it("a jackpot that is lit again within its 60 steps keeps its rays on", () => {
     const s = stage("jackpot paid", "used", false, false);
     for (let t = 0; t < 200; t++) {
@@ -4089,6 +4105,7 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
     };
     return { ...rig, multiball, lamps, at };
   }
+  const ORBIT_ARROWS: readonly number[] = [LAMP_ORBIT_740, LAMP_ORBIT_741];
   /** Those that are on whatever the climb does. */
   const BESIDE: readonly number[] = [LAMP_JACKPOT, LAMP_SAUCER];
 
@@ -4156,13 +4173,15 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
 
   /**
    * A sunrise with a lap that begins on step `lapAt` of it and a jackpot paid on step `paidAt`,
-   * Infinity for none of it: how often any lamp comes on within a second.
+   * Infinity for none of it: how often any lamp comes on within a second. A mission that began on
+   * step `missionAt` runs until the lap, and the arrows then blink on the clock of its goal.
    */
-  function mostRises(lapAt: number, paidAt: number): number {
+  function mostRises(lapAt: number, paidAt: number, missionAt = Infinity): number {
     const { missions, multiball, lamps, at } = dawnRig();
     const rises = Array.from({ length: LAMP_COUNT }, (): number[] => []);
     let [before, rising] = [levels(lamps), levels(lamps).map(() => true)];
     for (let t = -120; t < 400; t++) {
+      if (t === missionAt) missions.start(0);
       if (t === lapAt) missions.complete(0);
       if (t === paidAt) multiball.jackpotLit = false;
       if (t < 0) lamps.update();
@@ -4170,7 +4189,11 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
       const now = levels(lamps);
       for (const [turn, lamp] of SUNRISE_TURNS) {
         const lap = SWEEP.indexOf(lamp);
-        const want = Math.max(sunriseLevel(turn, t), lap < 0 ? 0 : sweepLevel(lap, t - lapAt));
+        const lapTurn = lapAt + 6 * lap;
+        // An arrow has no turn in a lap from the start of Double Dawn to a second after 741's own.
+        const without =
+          lap < 0 || (ORBIT_ARROWS.includes(lamp) && lapTurn >= 0 && lapTurn < 68 + 120);
+        const want = Math.max(sunriseLevel(turn, t), without ? 0 : sweepLevel(lap, t - lapAt));
         const is = now[lamp] ?? 0;
         if (is < want - 1e-5) {
           throw new Error(`lamp ${lamp}, step ${t}, lap at ${lapAt}: ${is}, not ${want}`);
@@ -4200,6 +4223,44 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
     for (let paidAt = 61; paidAt <= 180; paidAt++)
       most = Math.max(most, mostRises(Infinity, paidAt));
     expect(most).toBe(3);
+  });
+
+  it("with a lap and an unlit jackpot at once no lamp comes on more than three times in a second either (R1-IN-07)", () => {
+    let most = 0;
+    for (let lapAt = -120; lapAt <= 190; lapAt += 9)
+      for (let paidAt = 61; paidAt <= 190; paidAt += 7)
+        most = Math.max(most, mostRises(lapAt, paidAt));
+    expect(most).toBe(3);
+  });
+
+  it("nor when the arrows join the blink of a running mission (R1-IN-07)", () => {
+    let most = 0;
+    for (let missionAt = -60; missionAt < 0; missionAt += 3)
+      for (let paidAt = 61; paidAt <= 121; paidAt += 3)
+        most = Math.max(most, mostRises(Infinity, paidAt, missionAt));
+    expect(most).toBe(3);
+  });
+
+  it("nor when that mission is completed, and its lap comes on top (R1-IN-07)", () => {
+    let most = 0;
+    for (let missionAt = -60; missionAt < 0; missionAt += 12)
+      for (let paidAt = 61; paidAt <= 190; paidAt += 13)
+        for (let lapAt = 0; lapAt <= 190; lapAt += 11)
+          most = Math.max(most, mostRises(lapAt, paidAt, missionAt));
+    expect(most).toBe(3);
+  });
+
+  it("an arrow turns with the lap again once a second has passed since its turn in the sunrise", () => {
+    const { missions, lamps, at } = dawnRig();
+    // Its place in the lap is the 13th, so 741 has its turn 72 steps after the lap began.
+    for (let t = 0; t < 300; t++) {
+      if (t === 120) missions.complete(0);
+      at(t);
+      expect(lamps.level(LAMP_ORBIT_741, 1), `step ${t}`).toBeCloseTo(
+        Math.max(sunriseLevel(68, t), sweepLevel(12, t - 120)),
+        5,
+      );
+    }
   });
 
   it("with reduced motion both suns are steady for 120 steps, and no other lamp of the climb comes on", () => {

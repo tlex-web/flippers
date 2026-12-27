@@ -68,13 +68,16 @@
  *   tilt and in the tally none blinks: a lit lock shows two steady suns there.
  *   Rays: steady in Double Dawn with a lit jackpot and for LAMP_AWARD_HOLD_STEPS after a paid
  *   one, blinking in the last chance. With an unlit jackpot both orbit arrows blink instead, in
- *   step with the goal of a running mission. The save ring follows the save of the multiball
- *   while one is on.
+ *   step with the goal of a running mission, from its next lit half on. The save ring follows the
+ *   save of the multiball while one is on.
  *   Neither lap has suns or rays, and dark they cannot be seen, like a goal.
  * - Sunrise (11-14, 11-UI-SPEC "The sunrise"): from the first step of Double Dawn light climbs the
  *   left side of the table and then the right one (SUNRISE_ORDER). Like the lap it only adds light,
  *   and it runs beside one. The multiball's own clock drives it, so a tilt ends it on its step.
  *   With reduced motion nothing climbs: both suns are steady for LAMP_DAWN_STEPS.
+ *   The arrows are in the climb, in the lap and in the blink of an unlit jackpot. So that they
+ *   never come on more than three times in a second (WCAG 2.3.1), the lap goes without them from
+ *   the start of Double Dawn on for ARROW_REST_STEPS.
  *
  * Post flourish (06-10, D-07): a `getSaveCount()` increment whose
  * `getLastSaveKind()` is "kickback" starts the flourish clock on the update
@@ -534,6 +537,9 @@ export const SUNRISE_ORDER: readonly (readonly [number, number])[] = [
   [98, LAMP_SKILL_401],
   [98, LAMP_ROLLOVER_401],
 ];
+
+/** Steps of Double Dawn without the arrows in a lap: until 1 s after the last one's turn above. */
+const ARROW_REST_STEPS = 68 + 120;
 
 /** Step of the lap on which its last lamp, the saucer's goal, has its turn. */
 const SWEEP_LAST_TURN = (LAMP_SWEEP_ORDER.length - 1) * LAMP_SWEEP_STEP_STEPS;
@@ -1156,6 +1162,8 @@ export class LampTracker {
   private wasSunBlink = false;
   private wasRayBlink = false;
   private wasArrowBlink = false;
+  /** The arrows joined the blink of a goal in the middle of its lit half, and wait for the next. */
+  private arrowsWait = false;
 
   /**
    * Without `targets` the lamps of the new targets stay unlit, and without `missions` those of
@@ -1230,7 +1238,8 @@ export class LampTracker {
     if (this.multiball) this.updateMultiball(target, this.multiball);
     // Behind every other target, because it only adds light.
     if (this.missions && sweep < LAMP_SWEEP_STEPS) {
-      this.addSweep(target, this.missions, sweep, reducedMotion);
+      const dawn = this.multiball ? this.multiball.getStartAge() : -1;
+      this.addSweep(target, this.missions, sweep, dawn, reducedMotion);
     }
     if (this.multiball) this.addSunrise(target, this.multiball.getStartAge(), reducedMotion);
 
@@ -1363,11 +1372,15 @@ export class LampTracker {
     return this.sweepStart < 0 ? Infinity : this.lampStep - this.sweepStart;
   }
 
-  /** The light of the sweep at `age`: the lap, or with reduced motion the finished goals. */
+  /**
+   * The light of the sweep at `age`: the lap, or with reduced motion the finished goals. `dawn` is
+   * the age of Double Dawn, -1 for none: an arrow whose turn begins early in it has none.
+   */
   private addSweep(
     target: Float32Array,
     missions: LampMissions,
     age: number,
+    dawn: number,
     reducedMotion: boolean,
   ): void {
     if (reducedMotion) {
@@ -1377,7 +1390,11 @@ export class LampTracker {
     }
     for (let k = 0; k < LAMP_SWEEP_ORDER.length; k++) {
       const t = age - k * LAMP_SWEEP_STEP_STEPS;
-      if (t >= 0 && t < LAMP_SWEEP_ON_STEPS) target[LAMP_SWEEP_ORDER[k] ?? 0] = 1;
+      if (t < 0 || t >= LAMP_SWEEP_ON_STEPS) continue;
+      const lamp = LAMP_SWEEP_ORDER[k] ?? 0;
+      const arrow = lamp === LAMP_ORBIT_740 || lamp === LAMP_ORBIT_741;
+      if (arrow && dawn >= t && dawn - t < ARROW_REST_STEPS) continue;
+      target[lamp] = 1;
     }
   }
 
@@ -1524,15 +1541,21 @@ export class LampTracker {
   /**
    * The orbit arrows while an orbit would light the jackpot again: both blink, whether or not a bat
    * touched a ball, and only the one of the lane that just paid stays on. While the goal of a
-   * mission blinks they keep step with it, and with its pace when it is done.
+   * mission blinks they keep step with it, and with its pace when it is done. They join it with
+   * its next lit half, because the rest of one would be a flash too many.
    */
   private updateRelight(target: Float32Array, unlit: boolean): void {
+    const joins = unlit && !this.wasArrowBlink;
     if (unlit && this.goal.length > 0) this.arrowBlinkStart = this.goalBlinkStart;
-    else if (unlit && !this.wasArrowBlink) this.arrowBlinkStart = this.lampStep;
+    else if (joins) this.arrowBlinkStart = this.lampStep;
     this.wasArrowBlink = unlit;
 
     if (!unlit) return;
-    const level = this.isBlinkOn(this.arrowBlinkStart) ? 1 : 0;
+    const on = this.isBlinkOn(this.arrowBlinkStart);
+    if (joins)
+      this.arrowsWait = (this.lampStep - this.arrowBlinkStart) % LAMP_BLINK_PERIOD_STEPS > 0;
+    if (!on) this.arrowsWait = false;
+    const level = on && !this.arrowsWait ? 1 : 0;
     target[LAMP_ORBIT_740] = level;
     target[LAMP_ORBIT_741] = level;
     if (this.orbitHeld) target[this.orbitHoldLamp] = 1;
