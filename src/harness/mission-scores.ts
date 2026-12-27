@@ -19,7 +19,10 @@ export type Player = "idle" | "bumpers" | "aiming" | "saucer";
 export interface MissionGame {
   readonly seed: number;
   readonly score: number;
-  /** Seconds with a ball in play, without the time in the saucer and on the plunger. */
+  /**
+   * Seconds with a ball in play, without the time in the saucer and on the plunger. Two balls in
+   * play at once count once.
+   */
   readonly seconds: number;
   /** Fixed steps of the whole game. */
   readonly steps: number;
@@ -32,6 +35,13 @@ export interface MissionGame {
   /** Balls from the saucer that came to lie on the left bat, and were then shot with aim. */
   readonly aimed: number;
   readonly flips: number;
+  /** Balls locked in the saucer (11 D-08). This and the next three are 0 without the lock rules. */
+  readonly locks: number;
+  /** Starts of Double Dawn. */
+  readonly multiballs: number;
+  readonly jackpots: number;
+  /** Balls that came back while one was locked or Double Dawn ran. */
+  readonly savedInMultiball: number;
 }
 
 /** A number with its standard error. */
@@ -55,6 +65,12 @@ export interface GamesSummary {
   readonly catches: number;
   readonly aimed: number;
   readonly flips: number;
+  readonly locks: number;
+  /** In how many of the games a ball was locked at all (11 D-05). */
+  readonly gamesWithLock: number;
+  readonly multiballs: number;
+  readonly jackpots: number;
+  readonly savedInMultiball: number;
   readonly longestSteps: number;
 }
 
@@ -80,6 +96,11 @@ export function summarizeGames(played: readonly MissionGame[]): GamesSummary {
     catches: sum((g) => g.catches),
     aimed: sum((g) => g.aimed),
     flips: sum((g) => g.flips),
+    locks: sum((g) => g.locks),
+    gamesWithLock: played.filter((g) => g.locks > 0).length,
+    multiballs: sum((g) => g.multiballs),
+    jackpots: sum((g) => g.jackpots),
+    savedInMultiball: sum((g) => g.savedInMultiball),
     longestSteps: Math.max(0, ...played.map((g) => g.steps)),
   };
 }

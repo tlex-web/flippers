@@ -6,7 +6,7 @@
  * |---|---|
  * | `idle` | launches each ball and never flips |
  * | `bumpers` | shoots the bumpers, whatever the mission asks for |
- * | `aiming` | shoots what blinks: the saucer, or the goal of the running mission |
+ * | `aiming` | shoots what blinks: the saucer, or the goal of the running mission. A lit lock or a lit jackpot comes first, both at the saucer. In Double Dawn with a dark jackpot it is an orbit, which lights it again |
  * | `saucer` | always shoots the saucer |
  *
  * The last three play alike but for the shot they choose. They flip when the drain bot would
@@ -16,6 +16,12 @@
  * unsteady: every one of these times has a normal error of `NOISE_STEPS`, drawn from the seed.
  * It is the "trapper" of 10-RESEARCH.md, "How it was measured", now with the real missions.
  *
+ * With two balls (11-12, 11 D-32) each bat takes the first ball in play that it would flip at,
+ * and a player still catches only one ball at a time: the one that the saucer sent off last.
+ * The plunger is for a ball that the player launches by hand. Those that start by themselves in
+ * Double Dawn are left alone. All four play on through a lock, the idle one too, when a ball
+ * falls into the saucer by chance.
+ *
  * A player uses the keys, and decides at the top of a fixed step from what is on the table
  * then. The same player and seed always give the same game.
  *
@@ -24,14 +30,16 @@
  */
 
 import { isRestingInZone } from "../control/plunger-controller";
-import { MISSIONS } from "../game/missions";
+import { NO_BALL } from "../game/ball-ledger";
+import { MISSIONS, type Missions } from "../game/missions";
+import type { Multiball } from "../game/multiball";
 import type { SwitchKind } from "../game/reactive-elements";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
 import { FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { BallState, FlipperState } from "../physics/types";
+import type { BallId, BallState, FlipperState } from "../physics/types";
 import { PLUNGER_ZONE } from "../table/spec";
 import { composeGame, type ComposedGame } from "./compose-game";
 import { wantsFlip } from "./drain-bot";
@@ -82,6 +90,8 @@ const PLUNGE_STEPS_RANGE = 39;
 export const GAME_STEP_CAP = 200_000;
 
 export interface MissionGameOptions {
+  /** The switch of Phase 11 (11 D-33). Default: that of `composeGame()`. */
+  readonly lockRules?: boolean;
   /** Called after each step, for a test that compares two games. */
   readonly onStep?: (game: ComposedGame, ball: BallState | undefined) => void;
   /** Default: `GAME_STEP_CAP`. */
@@ -104,11 +114,29 @@ interface Finger {
   releaseAt: number;
 }
 
+/** What the player wants to hit now, with a caught ball. An idle player never asks. */
+export function shotOf(
+  player: Player,
+  {
+    missions,
+    multiball,
+  }: {
+    readonly missions: Pick<Missions, "getMission">;
+    readonly multiball: Pick<Multiball, "isLockLit" | "isJackpotLit" | "isRunning">;
+  },
+): Shot {
+  if (player === "saucer") return "saucer";
+  if (player === "bumpers") return "bumper";
+  if (multiball.isLockLit() || multiball.isJackpotLit()) return "saucer";
+  if (multiball.isRunning()) return "orbit";
+  return (MISSIONS[missions.getMission()]?.counts as Shot | undefined) ?? "saucer";
+}
+
 /** Play the game of `seed` from the start key to its end. */
 export function playMissionGame(
   player: Player,
   seed: number,
-  { onStep, cap = GAME_STEP_CAP }: MissionGameOptions = {},
+  { onStep, cap = GAME_STEP_CAP, lockRules }: MissionGameOptions = {},
 ): MissionGame {
   const rng = mulberry32(seed);
   const noise = (): number =>
@@ -117,8 +145,16 @@ export function playMissionGame(
   const batKeys = new FlipperInput();
   const plungerKey = new PlungerInput();
   const gameKeys = new GameInput();
-  const game = composeGame(world, { isHeld: (side) => batKeys.isHeld(side) });
-  const { session, targets, missions, plunger } = game;
+  const game = composeGame(world, {
+    isHeld: (side) => batKeys.isHeld(side),
+    ...(lockRules === undefined ? {} : { lockRules }),
+  });
+  const { session, targets, missions, multiball, plunger } = game;
+
+  /** Ball `id` while the balls count. Nothing to do without one: attract, tally, tilt. */
+  function liveBall(id: BallId): BallState | undefined {
+    return session.isLive() ? world.getBalls().find((b) => b.id === id) : undefined;
+  }
 
   function finger(code: string, id: number): Finger {
     const bat = world.getFlippers().find((f) => f.id === id);
@@ -140,15 +176,24 @@ export function playMissionGame(
     batKeys.handleKeyUp(key(f.code));
   }
 
-  /** A flip without aim: a ball on the bat, or about to be. */
-  function useBat(f: Finger, step: number, ball: BallState | undefined): void {
+  /** Whether any ball in play is on the bat, or about to be. */
+  function wantsAnyFlip(f: Finger): boolean {
+    if (!session.isLive()) return false;
+    for (const ball of world.getBalls()) {
+      if (session.getBallRole(ball.id) === "inPlay" && wantsFlip(ball, f.bat, f.aim)) return true;
+    }
+    return false;
+  }
+
+  /** A flip without aim. */
+  function useBat(f: Finger, step: number): void {
     if (step === f.releaseAt) {
       release(f);
       f.releaseAt = -1;
       f.aim = 0.1 + 0.35 * rng();
     }
     if (f.releaseAt >= 0) return;
-    if (f.pressAt < 0 && ball && wantsFlip(ball, f.bat, f.aim)) {
+    if (f.pressAt < 0 && wantsAnyFlip(f)) {
       f.pressAt = step + Math.floor(DELAY_STEPS * rng());
     }
     if (step !== f.pressAt) return;
@@ -157,27 +202,24 @@ export function playMissionGame(
     f.releaseAt = step + UP_STEPS + Math.floor(UP_STEPS_RANGE * rng());
   }
 
-  /** What the player wants to hit now. */
-  function shot(): Shot {
-    if (player === "saucer") return "saucer";
-    if (player === "bumpers") return "bumper";
-    return (MISSIONS[missions.getMission()]?.counts as Shot | undefined) ?? "saucer";
-  }
-
   /** The aimed shot: raise the left bat, wait for the ball to lie still, drop it, flip. */
   let trap: "none" | "raise" | "wait" | "flip" = "none";
   let trapAt = 0;
   let still = 0;
-  let wasHeld = false;
+  let held: BallId = NO_BALL;
+  /** The ball that the saucer sent off last. */
+  let caught: BallId = NO_BALL;
   let aimed = 0;
-  function useTrap(step: number, ball: BallState | undefined): void {
-    const held = targets.isHolding();
-    if (ball && wasHeld && !held) {
+  function useTrap(step: number): void {
+    const before = held;
+    held = targets.getHeldBallId();
+    if (before !== NO_BALL && held !== before && liveBall(before)) {
+      caught = before;
       trap = "raise";
       trapAt = step + CATCH_STEPS + Math.max(0, noise());
     }
-    wasHeld = held;
     if (trap === "none") return;
+    const ball = liveBall(caught);
     if (!ball) {
       release(left);
       trap = "none";
@@ -194,7 +236,7 @@ export function playMissionGame(
       const lies = still > STILL_STEPS;
       if (!lies && step <= trapAt + PATIENCE_STEPS) return;
       release(left);
-      const steps = lies ? FLIP_STEPS[shot()] : FLIP_STEPS_UNSTEADY;
+      const steps = lies ? FLIP_STEPS[shotOf(player, game)] : FLIP_STEPS_UNSTEADY;
       trapAt = step + Math.max(1, steps + noise());
       trap = "flip";
       if (lies) aimed++;
@@ -206,7 +248,8 @@ export function playMissionGame(
   }
 
   let plungeUntil = -1;
-  function usePlunger(step: number, ball: BallState | undefined): void {
+  function usePlunger(step: number): void {
+    const ball = liveBall(session.getHandBallId());
     if (step === plungeUntil) {
       plungerKey.handleKeyUp(key("Space"));
       plungeUntil = -1;
@@ -222,27 +265,28 @@ export function playMissionGame(
   }
 
   let inPlay = 0;
+  let savedInMultiball = 0;
   for (let step = 0; step < cap; step++) {
-    // Nothing to do without a ball that counts: attract, tally, tilt.
-    const ball = session.isLive() ? world.getBalls()[0] : undefined;
     if (step === 0) gameKeys.handleKeyDown(key("Enter"));
     if (step === 1) gameKeys.handleKeyUp(key("Enter"));
     if (player !== "idle") {
-      useTrap(step, ball);
-      if (trap === "none") useBat(left, step, ball);
-      useBat(right, step, ball);
+      useTrap(step);
+      if (trap === "none") useBat(left, step);
+      useBat(right, step);
     }
-    usePlunger(step, ball);
+    usePlunger(step);
 
     const batEdges = batKeys.drainEdges();
     const plungerEdges = plungerKey.drainEdges();
     game.beforeStep(batEdges, plungerEdges, plungerKey.isHeld(), gameKeys.drainEdges());
     world.step(FIXED_DT);
+    const saves = session.getSaveCount();
+    const guarded = multiball.isActive();
     game.afterStep();
 
-    const now = world.getBalls()[0];
-    if (now && session.getBallRole(now.id) === "inPlay") inPlay++;
-    onStep?.(game, now);
+    if (guarded) savedInMultiball += session.getSaveCount() - saves;
+    if (session.isBallInPlay()) inPlay++;
+    onStep?.(game, world.getBalls()[0]);
     if (session.getState() !== "game-over") continue;
     return {
       seed,
@@ -256,6 +300,10 @@ export function playMissionGame(
       catches: targets.getCatchCount(),
       aimed,
       flips,
+      locks: multiball.getLockCount(),
+      multiballs: multiball.getStartCount(),
+      jackpots: multiball.getJackpotCount(),
+      savedInMultiball,
     };
   }
   throw new Error(`mission-players: ${player}, seed ${seed}: no end after ${cap} steps`);

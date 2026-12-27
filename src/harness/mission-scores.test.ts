@@ -24,6 +24,10 @@ function game(seed: number, over: Partial<MissionGame> = {}): MissionGame {
     catches: 3,
     aimed: 2,
     flips: 5,
+    locks: 1,
+    multiballs: 1,
+    jackpots: 2,
+    savedInMultiball: 1,
     ...over,
   };
 }
@@ -61,8 +65,8 @@ describe("the reference of the scripted players keeps D-37", () => {
 describe("the judge of the scripted players", () => {
   it("sums up games by hand-checked numbers", () => {
     const r = summarizeGames([
-      game(1, { score: 100, seconds: 30, rank: 1 }),
-      game(2, { score: 300, seconds: 90, rank: 2 }),
+      game(1, { score: 100, seconds: 30, rank: 1, locks: 0, multiballs: 0, jackpots: 0 }),
+      game(2, { score: 300, seconds: 90, rank: 2, locks: 3, multiballs: 2, jackpots: 5 }),
     ]);
     expect(r.score.mean).toBe(200);
     // Both are 100 from the mean: sqrt(2 * 100^2) / 2.
@@ -72,6 +76,8 @@ describe("the judge of the scripted players", () => {
     expect(r.perMinute.error).toBeCloseTo(0, 9);
     expect(r.ranks).toEqual([1, 1, 0, 0, 0]);
     expect([r.games, r.started, r.completed, r.failed, r.longestSteps]).toEqual([2, 4, 2, 2, 200]);
+    expect([r.locks, r.gamesWithLock, r.multiballs, r.jackpots]).toEqual([3, 1, 2, 5]);
+    expect(r.savedInMultiball).toBe(2);
   });
 
   it("puts the limits two errors of the difference away", () => {
