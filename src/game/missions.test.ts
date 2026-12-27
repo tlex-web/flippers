@@ -509,6 +509,56 @@ describe("Missions: the clock and the grace (10 D-10, D-12, MISS-04)", () => {
   );
 });
 
+describe("Missions: the time that a lock leaves (11 D-26)", () => {
+  /** Ten seconds, written out. */
+  const RESUME = 1200;
+
+  it.each<[string, number, number]>([
+    ["40 s", CLOCK, CLOCK],
+    ["20 s", 2400, 2400],
+    ["one step more than 10 s", RESUME + 1, RESUME + 1],
+    ["10 s", RESUME, RESUME],
+    ["one step less", RESUME - 1, RESUME],
+    ["3 s", 360, RESUME],
+    ["one step", 1, RESUME],
+    ["the first step of the grace", 0, RESUME],
+    ["the last step of the grace", 1 - GRACE, RESUME],
+  ])("with %s left it goes on with at least 10 s, and its grace after that", (_, left, then) => {
+    const { missions, awards, catchBall, hit, run } = makeGame();
+    catchBall();
+    hit("bumper", 9);
+    run(CLOCK - left);
+    expect([missions.getStepsLeft(), missions.isInGrace()]).toEqual([Math.max(0, left), left <= 0]);
+    missions.freezeForLock();
+    expect([missions.getStepsLeft(), missions.isInGrace()]).toEqual([then, false]);
+    expect([missions.getMission(), missions.getProgress(), missions.isReady()]).toEqual([
+      0,
+      9,
+      false,
+    ]);
+    expect([missions.getStartCount(), missions.getFailCount()]).toEqual([1, 0]);
+    run(then);
+    expect([missions.getStepsLeft(), missions.isInGrace()]).toEqual([0, true]);
+    run(GRACE - 1);
+    expect(missions.getTimeOutCount()).toBe(0);
+    hit("bumper");
+    expect(awards).toEqual([50_000]);
+  });
+
+  it("a second one adds nothing, and without a mission there is none", () => {
+    const { missions, catchBall, run } = makeGame();
+    missions.freezeForLock();
+    expect([missions.getMission(), missions.getStepsLeft()]).toEqual([NO_MISSION, 0]);
+    run(2 * CLOCK);
+    expect([missions.getTimeOutCount(), missions.getFailCount()]).toEqual([0, 0]);
+    catchBall();
+    run(CLOCK - 100);
+    missions.freezeForLock();
+    missions.freezeForLock();
+    expect(missions.getStepsLeft()).toBe(RESUME);
+  });
+});
+
 describe("Missions: counters and ages for the readers", () => {
   it("before anything happened there is no last completion and no age", () => {
     const { missions } = makeRig();

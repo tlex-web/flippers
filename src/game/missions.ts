@@ -16,6 +16,9 @@
  *   says that it runs, so it stands while the ball is held, on the plunger, or in the chute at
  *   a launch or after a ball save (D-10). A hidden grace of `MISSION_GRACE_STEPS` follows, in
  *   which hits still count and the display shows 0. Then the time is out (D-12).
+ * - From a lock to the end of multiball the clock stands too, while hits still count. A mission
+ *   that has less than `MISSION_RESUME_STEPS` left gets them on the step of the lock (11 D-25,
+ *   D-26).
  * - A catch in the grace fails the old mission, which is no time-out, and starts the next one.
  *   A catch before that is a plain one (D-06).
  * - A time-out, a lost ball and a tilt fail the running mission: its progress is gone and
@@ -53,6 +56,7 @@ import {
   MISSION_DYNAMO_SPINS,
   MISSION_GRACE_STEPS,
   MISSION_POINTS,
+  MISSION_RESUME_STEPS,
   MISSION_SHUTTERS_TARGETS,
   MISSION_START_HOLD_STEPS,
   MISSION_STEP_POINTS,
@@ -160,7 +164,7 @@ export class Missions implements SessionTargets {
 
   /**
    * One fixed step, at its top: the ages go on, and with `clockRuns` the time of the running
-   * mission too (`GameSession.isMissionClockRunning()`).
+   * mission too (`GameSession.isMissionClockRunning()`, and no multiball).
    */
   tick(clockRuns: boolean): void {
     if (this.startAge >= 0) this.startAge++;
@@ -172,6 +176,17 @@ export class Missions implements SessionTargets {
     this.fail();
     this.timeOuts++;
     this.timeOutAge = 0;
+  }
+
+  /**
+   * The ball was locked in this step: the running mission has at least `MISSION_RESUME_STEPS` left
+   * from now on, also when it was in its grace, and its whole grace after them (11 D-26). `tick()`
+   * is told that the clock stands until multiball is over (11 D-25), so this is the time it goes
+   * on with. Without a mission nothing happens.
+   */
+  freezeForLock(): void {
+    if (!this.running) return;
+    this.countdown = Math.max(this.countdown, MISSION_RESUME_STEPS + MISSION_GRACE_STEPS);
   }
 
   /** A new game: everything that lives for a game or a ball starts afresh. */

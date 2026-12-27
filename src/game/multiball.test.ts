@@ -82,7 +82,7 @@ function makeRig() {
   };
   const tick = (inPlay = true, held = false): void => {
     multiball.tick(inPlay, held);
-    missions.tick(true);
+    missions.tick(!multiball.isActive());
   };
   const happen = (event: Event): void => {
     switch (event) {
@@ -553,6 +553,50 @@ describe("Multiball: what a catch does (11 D-07)", () => {
       expect(read()).toEqual(before);
     },
   );
+});
+
+describe("Multiball: the time of a mission from the lock on (11 D-25, D-26)", () => {
+  /** A mission `steps` steps old, and the lock lit. */
+  function missionAt(steps: number) {
+    const rig = makeRig();
+    rig.play("catch", ...after([], steps), "target", "target");
+    return rig;
+  }
+  const time = ({ missions }: ReturnType<typeof makeRig>) => [
+    missions.getStepsLeft(),
+    missions.isInGrace(),
+  ];
+
+  it.each([
+    ["20 s", 2400, 2400],
+    ["3 s", 4440, 1200],
+    ["its grace", 4900, 1200],
+  ])("with %s left it stands from the step of the lock to the end of multiball", (_, at, left) => {
+    const rig = missionAt(at);
+    for (const events of [
+      ["catch"],
+      after([], 50, "held step"),
+      ["start"],
+      after([], 50),
+      ["catch"],
+      after([], 50, "held step"),
+      ["orbit", "one left"],
+    ] as const) {
+      rig.play(...events);
+      expect(time(rig), `after ${events[0]}`).toEqual([left, false]);
+    }
+    rig.play(...after([], 100));
+    expect(rig.multiball.isLastChance()).toBe(true);
+    expect(time(rig)).toEqual([left - 100, false]);
+  });
+
+  it("only the lock gives it time: no other catch does", () => {
+    const rig = missionAt(2000);
+    rig.play("catch", "step", "start", "one left", ...after([], 2700));
+    expect(time(rig)).toEqual([100, false]);
+    rig.play("catch", "step");
+    expect(time(rig)).toEqual([99, false]);
+  });
 });
 
 describe("Multiball: the ball save of Double Dawn (MBALL-03, 11 D-12, D-13, D-17)", () => {

@@ -12,7 +12,7 @@ import type { PlungerEdges } from "../input/plunger-input";
 import { FIXED_DT } from "../physics/constants";
 import type { BallId, BallState, CollisionEvent, Vec2 } from "../physics/types";
 import { CHUTE_X, PLUNGER_REST, RESERVED_SPACE, SAUCER_RADIUS_M } from "../table/spec";
-import { NO_MISSION } from "./missions";
+import { MISSIONS, NO_MISSION } from "./missions";
 import { Multiball } from "./multiball";
 import type { Ranks } from "./ranks";
 
@@ -378,6 +378,18 @@ describe("from two fallen targets to Double Dawn (LOCK-01, MBALL-01)", () => {
   });
 });
 
+/** Nudge until the table tilts. */
+function tilt(g: Game): void {
+  g.until(
+    () => {
+      if (g.session.getState() === "playing") g.step({ game: { nudgeUp: true } });
+      return g.session.getState() === "tilted";
+    },
+    200,
+    "tilt",
+  );
+}
+
 /** What the jackpot shows a reader. */
 const jackpot = ({ multiball }: Game) => ({
   lit: multiball.isJackpotLit(),
@@ -530,14 +542,7 @@ describe("the jackpot of Double Dawn (JACK-01, 11 D-18 to D-21)", () => {
     const g = doubleDawn();
     const { session, missions, multiball, second } = g;
     g.park(second);
-    g.until(
-      () => {
-        if (session.getState() === "playing") g.step({ game: { nudgeUp: true } });
-        return session.getState() === "tilted";
-      },
-      200,
-      "tilt",
-    );
+    tilt(g);
     expect(jackpot(g)).toMatchObject({ lit: false, last: 0, paid: 0 });
     const score = session.getScore();
     g.catchBall(second);
@@ -772,6 +777,235 @@ describe("an orbit and a catch on one step, by two balls (JACK-01, ordering)", (
   });
 });
 
+describe("a mission waits while multiball lasts (JACK-01, MBALL-04, 11 D-25, D-26)", () => {
+  /** A place in the right lane from which a fast shot crosses the line of the spinner next. */
+  const SPIN_SPEED = 12;
+  const BELOW_SPINNER: Vec2 = { x: 2.55, y: 1.6 + 1.5 * SPIN_SPEED * FIXED_DT };
+
+  /**
+   * Mission `number` runs, its ball is still in play, and the lock is lit. The missions before it
+   * in the queue have failed. One target is hit before its start and one after it, so Clear the
+   * Shutters lacks one more.
+   */
+  function missionWithLock(number: number): Game {
+    const g = makeGame();
+    const { session, targets, missions, multiball, first } = g;
+    for (let i = 0; i < number; i++) {
+      session.onSwitch("saucer", 750);
+      missions.onBallLost();
+    }
+    g.hitTargets(first, 720);
+    g.catchBall(first);
+    expect(missions.getMission()).toBe(number);
+    g.until(() => !targets.isHolding(), 180, "eject");
+    g.steps(CLEAR_OF_CUP);
+    g.park(first);
+    g.hitTargets(first, 721);
+    expect(multiball.isLockLit()).toBe(true);
+    return g;
+  }
+  /** Lock the first ball and start Double Dawn. Both balls are in play and still. */
+  function start(g: Game) {
+    const second = g.lockLit(g.first);
+    g.steps(20);
+    g.park(second, ASIDE);
+    g.until(() => g.multiball.isRunning(), 2, "start of Double Dawn");
+    g.until(() => !g.targets.isHolding(), WARNING, "eject");
+    g.park(g.first);
+    return { ...g, second };
+  }
+  /** One shot of ball `id` at what the running mission counts. */
+  function shoot(g: Game, id: BallId): void {
+    const { world, missions } = g;
+    switch (MISSIONS[missions.getMission()]?.counts) {
+      case "bumper":
+        world.hits.push(madeUpHit("bumper", 200, undefined, id));
+        return g.steps(40);
+      case "spinner":
+        g.park(id, BELOW_SPINNER);
+        world.releaseBall(id, 0, -SPIN_SPEED);
+        g.steps(2);
+        g.park(id);
+        return g.steps(40);
+      case "target":
+        return g.hitTargets(id, 722);
+      case "orbit":
+        g.shootOrbit(id);
+        return g.step();
+      default:
+        throw new Error("no mission to shoot at");
+    }
+  }
+  const time = ({ missions }: Game) => ({
+    left: missions.getStepsLeft(),
+    seconds: missions.getSecondsLeft(),
+    grace: missions.isInGrace(),
+  });
+
+  it.each([
+    ["20 s", 2400, 2400, 20],
+    ["one step more than 10 s", 1201, 1201, 11],
+    ["one step less than 10 s", 1199, 1200, 10],
+    ["3 s", 360, 1200, 10],
+  ])(
+    "locked with %s left, its time stands from that step to the end, then it runs",
+    (_, at, left, seconds) => {
+      const g = missionWithLock(0);
+      // The catch is on the third step from here.
+      g.until(() => g.missions.getStepsLeft() === at + 3, 4800, "time of the lock");
+      waits(g, left, seconds);
+    },
+  );
+
+  it("locked in its grace, it has 10 s from that step on, and no grace shows", () => {
+    const g = missionWithLock(0);
+    g.until(() => g.missions.isInGrace(), 4800, "grace");
+    g.steps(100);
+    waits(g, 1200, 10);
+  });
+
+  /** Lock the ball and play Double Dawn to its end. The time is `left` on each step, then it runs. */
+  function waits(g: Game, left: number, seconds: number): void {
+    const { session, missions, multiball, first } = g;
+    const frozen = { left, seconds, grace: false };
+    const stand = (steps: number, what: string): void => {
+      for (let i = 0; i < steps; i++) {
+        g.step();
+        expect(time(g), `${what}, step ${i}`).toEqual(frozen);
+      }
+    };
+    const second = g.lockLit(first);
+    expect(time(g), "on the step of the lock").toEqual(frozen);
+    stand(300, "the second ball waits");
+    g.park(second, ASIDE);
+    expect(multiball.getStartAge()).toBe(0);
+    stand(WARNING, "the first ball is about to leave");
+    g.park(first);
+    expect(session.isMissionClockRunning(), "for one ball the clock would run").toBe(true);
+    stand(200, "two balls in play and none held");
+    g.catchBall(second);
+    stand(HOLD, "one of them held again");
+    g.park(second, ASIDE);
+    g.shootOrbit(first);
+    g.until(() => multiball.getStartAge() === 1449, 1449, "step 1,449");
+    expect(time(g)).toEqual(frozen);
+    g.drain(first);
+    expect([multiball.getPhase(), multiball.isLastChance()]).toEqual(["none", true]);
+    expect(time(g), "on the step of the loss").toEqual(frozen);
+    for (let i = 1; i <= 400; i++) {
+      g.step();
+      expect(missions.getStepsLeft(), `step ${i} after it`).toBe(left - i);
+    }
+    expect(multiball.isLastChance()).toBe(false);
+    expect([missions.getMission(), missions.getFailCount()]).toEqual([0, 0]);
+  }
+
+  it.each(MISSIONS.map(({ kind }, number) => ({ kind, number })))(
+    "$kind is completed in it by the shots of both balls, and no other one starts before its end",
+    ({ number }) => {
+      const g = start(missionWithLock(number));
+      const { targets, missions, multiball, first, second } = g;
+      const before = {
+        rank: missions.getRank(),
+        starts: missions.getStartCount(),
+        fails: missions.getFailCount(),
+      };
+      const by = [0, 0];
+      for (let i = 0; missions.getCompletionCount() === 0; i++) {
+        if (i > 20) throw new Error("the mission did not end");
+        const done = missions.getProgress();
+        shoot(g, i % 2 === 0 ? second : first);
+        const now = missions.getCompletionCount() === 1 ? done + 1 : missions.getProgress();
+        by[i % 2] = (by[i % 2] ?? 0) + now - done;
+      }
+      expect(by[0], "hits of the second ball").toBeGreaterThan(0);
+      if (MISSIONS[number]?.counts !== "target") expect(by[1]).toBeGreaterThan(0);
+      expect([missions.getMission(), missions.getLastCompleted()]).toEqual([NO_MISSION, number]);
+      expect([missions.getLastAward(), missions.wasPromoted()]).toEqual([50_000, true]);
+      expect(missions.getRank()).toBe(before.rank + 1);
+
+      // A jackpot, then a plain catch: neither starts the next one, though one could.
+      expect(missions.isReady()).toBe(true);
+      for (const use of ["jackpot", "plain"]) {
+        g.park(first);
+        expect(catchOf(g, second)).toMatchObject({ use, missions: before.starts, hold: HOLD });
+        sitOut(g, second);
+      }
+      g.park(first);
+      g.until(() => multiball.getStartAge() >= 1440, 1440, "end of the save");
+      g.drain(first);
+      expect([multiball.getPhase(), multiball.isLastChance()]).toEqual(["none", false]);
+      expect(catchOf(g, second)).toMatchObject({ use: "mission", missions: before.starts + 1 });
+      expect(missions.getMission()).toBe((number + 1) % MISSIONS.length);
+      expect(missions.getFailCount()).toBe(before.fails);
+      g.until(() => !targets.isHolding(), 180, "eject");
+      g.steps(10);
+      expect(missions.getStepsLeft()).toBe(4790);
+    },
+  );
+
+  it("a completion and a jackpot on one step: both pay, and the first ones promote by two", () => {
+    const g = start(missionWithLock(0));
+    const { world, session, missions, multiball, first, second } = g;
+    for (let i = 0; i < 9; i++) shoot(g, first);
+    expect([missions.getProgress(), missions.getRank()]).toEqual([9, 1]);
+    g.park(second);
+    g.park(second, ABOVE);
+    const score = session.getScore();
+    world.hits.push(madeUpHit("bumper", 200, undefined, first));
+    world.releaseBall(second, 0, 2);
+    g.step();
+    expect([missions.getCompletionAge(), multiball.getJackpotAge()]).toEqual([0, 0]);
+    expect(session.getScore() - score).toBe(1000 + 50_000 + CATCH_POINTS + 40_000);
+    expect([missions.wasPromoted(), multiball.didJackpotPromote()]).toEqual([true, true]);
+    expect(missions.getRank()).toBe(3);
+    expect([missions.getMission(), missions.getStartCount()]).toEqual([NO_MISSION, 1]);
+  });
+
+  it.each<[string, (g: Game) => void]>([
+    [
+      "a tilt with a locked ball",
+      (g) => {
+        g.lockLit(g.first);
+        tilt(g);
+      },
+    ],
+    ["a tilt in Double Dawn", (g) => tilt(start(g))],
+    [
+      "both balls on one step",
+      (g) => {
+        const { first, second, drainAt } = start(g);
+        drainAt(1440, first, second);
+      },
+    ],
+    [
+      "one ball, and later the other",
+      (g) => {
+        const { first, second, drainAt, drain, steps } = start(g);
+        drainAt(1440, first);
+        steps(10);
+        drain(second);
+      },
+    ],
+  ])("%s fails it, and the time of the next one runs", (_, end) => {
+    const g = missionWithLock(0);
+    const { session, targets, missions, multiball } = g;
+    end(g);
+    expect([missions.getMission(), missions.getFailCount()]).toEqual([NO_MISSION, 1]);
+    expect(multiball.getPhase()).toBe("none");
+    for (let i = 0; session.getState() !== "playing"; i++) {
+      if (i > 2000) throw new Error("no next ball");
+      if (session.getState() === "tilted") g.drain(...g.world.getBalls().map(({ id }) => id));
+      else g.step();
+    }
+    g.catchBall(session.activeBallId);
+    expect(missions.getMission()).toBe(1);
+    g.until(() => !targets.isHolding(), 180, "eject");
+    g.steps(10);
+    expect(missions.getStepsLeft()).toBe(4790);
+  });
+});
+
 /** What a new ball of the game would reset. */
 function kept({ session }: Game) {
   const { bonusCounters } = session as unknown as { bonusCounters: Record<string, unknown> };
@@ -825,10 +1059,10 @@ describe("a catch locks only with a lit lock, and then always (LOCK-01, 11 D-07)
       mission: missions.getMission(),
       starts: missions.getStartCount(),
       fails: missions.getFailCount(),
-      grace: missions.isInGrace(),
     });
     const before = read();
     g.lock(g.first);
+    expect(missions.isInGrace(), "it has time again (11 D-26)").toBe(false);
     expect(multiball.getLockCount()).toBe(1);
     expect(read()).toEqual(before);
     g.steps(300);
@@ -1443,12 +1677,25 @@ describe("losing one of two balls costs nothing (MBALL-02, 11 D-22, D-24)", () =
     return { lost, whole };
   }
 
+  /** The values of each step without the time of the mission, and that time. */
+  function splitTime(after: readonly ReturnType<typeof turn>[]) {
+    return {
+      rest: after.map((now) => ({ ...now, mission: { ...now.mission, stepsLeft: 0 } })),
+      time: after.map(({ mission }) => mission.stepsLeft),
+    };
+  }
+
   it("multiball ends on that step, and every value of the turn goes on as with both balls", () => {
     const { lost, whole } = withAndWithout();
     expect(lost.onStep).toEqual({ phase: "none", ends: 1, age: 0, balls: 1 });
     expect(whole.onStep).toEqual({ phase: "running", ends: 0, age: -1, balls: 2 });
     expect(lost.before).toEqual(whole.before);
-    expect(lost.after).toEqual(whole.after);
+    const [one, two] = [splitTime(lost.after), splitTime(whole.after)];
+    expect(one.rest).toEqual(two.rest);
+    // But for the time of the mission: it goes on from the next step on, and stands with both.
+    const { stepsLeft } = lost.before.mission;
+    expect(one.time).toEqual(one.time.map((_, i) => stepsLeft - i));
+    expect(two.time).toEqual(two.time.map(() => stepsLeft));
     // Nor does the step itself change more than what it pays, and what runs by the clock.
     const { before } = lost;
     const [now] = lost.after;
@@ -1457,7 +1704,6 @@ describe("losing one of two balls costs nothing (MBALL-02, 11 D-22, D-24)", () =
       score: before.score + ROLLOVER_POINTS,
       counters: { ...before.counters, rollovers: 2 },
       tilt: now?.tilt,
-      mission: { ...before.mission, stepsLeft: before.mission.stepsLeft - 1 },
     });
   });
 

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   composeGame,
@@ -30,6 +30,8 @@ vi.setConfig({ testTimeout: 30_000 });
  * rules as one of the table does: a bumper, a target and a bat as events on the bus, a turn of
  * the spinner and an orbit by a second ball that is not part of the game. Every ending comes
  * through the session: a drain on the bus, the nudge key, the clock, or the ball search.
+ *
+ * All of it runs without the rules of the lock and with them, which change nothing for one ball.
  *
  * Teeth: three controls play the same steps on a wiring that breaks one rule, and get the wrong
  * result (10-VALIDATION, "Deliberately Failing Controls").
@@ -82,12 +84,25 @@ interface OnStep {
   readonly drainOn?: number;
 }
 
+/**
+ * With the rules of the lock and without them, for one ball (11 D-33). The two targets of Clear
+ * the Shutters would light the first lock of a game, and the next catch would lock its ball. So
+ * these games stand behind their first lock: each later one takes two whole banks, and no row
+ * clears one.
+ */
+const SWITCH = [
+  { rules: "lockRules off", lockRules: false },
+  { rules: "lockRules on", lockRules: true },
+];
+let lockRules = false;
+
 function makeGame(ballSaveSteps = 0) {
   const world = new TableWithHits();
   /** Switches that scored, by kind, and the bonuses credited, in this game. */
   const scored = new Map<SwitchKind, number>();
   let credited = 0;
   const game = composeGame(world, {
+    lockRules,
     session: { ballSaveSteps },
     hooksFor: (s) => ({
       onSwitch(kind, id, bank, ballId) {
@@ -253,6 +268,8 @@ function makeGame(ballSaveSteps = 0) {
     credited = 0;
     step({ game: { start: true } });
     expect(session.getState()).toBe("playing");
+    expect(game.lockRules).toBe(lockRules);
+    if (lockRules) (game.multiball as unknown as { firstLock: boolean }).firstLock = false;
   };
 
   /** Complete the missions the queue offers next, by the hook of the rules alone. */
@@ -472,12 +489,14 @@ function play(row: Row): Game {
   return g;
 }
 
-describe("every mission to every ending (10 D-13, D-14, MISS-05)", () => {
+describe.each(SWITCH)("every mission to every ending (10 D-13, D-14, MISS-05), $rules", (row) => {
+  beforeEach(() => void (lockRules = row.lockRules));
+
   const ran = new Map<string, number>();
   afterAll(() => {
     const rows = [...ran.values()].reduce((sum, n) => sum + n, 0);
     const each = [...ran].map(([ending, n]) => `${ending} ${n}`).join(", ");
-    console.info(`[missions-table] ${rows} rows, the mission over in each: ${each}`);
+    console.info(`[missions-table] ${row.rules}: ${rows} rows, the mission over in each: ${each}`);
   });
 
   it("has 80 rows", () => {
@@ -554,7 +573,9 @@ function stepOfCompletion(mission: number): number {
 /** Steps before the first shot, enough for the three nudges before the one that tilts. */
 const WAIT = 100;
 
-describe("two endings on one step (10 D-13)", () => {
+describe.each(SWITCH)("two endings on one step (10 D-13), $rules", (row) => {
+  beforeEach(() => void (lockRules = row.lockRules));
+
   it.each(EACH_MISSION)("$name: the drain on the step of the time-out", ({ mission }) => {
     const g = startMission(mission);
     bringTo(g, "grace");
@@ -623,7 +644,9 @@ function save(g: Game, how: "post" | "plunger"): void {
   expect(session.getReserveCount()).toBe(how === "post" ? 0 : 1);
 }
 
-describe("a ball save ends nothing (10 D-13)", () => {
+describe.each(SWITCH)("a ball save ends nothing (10 D-13), $rules", (row) => {
+  beforeEach(() => void (lockRules = row.lockRules));
+
   it.each(
     EACH_MISSION.flatMap((row) => (["post", "plunger"] as const).map((how) => ({ ...row, how }))),
   )("$name: saved by the $how, it goes on with its hits and its time", ({ mission, how }) => {
@@ -644,6 +667,8 @@ describe("a ball save ends nothing (10 D-13)", () => {
 });
 
 describe("the controls: a wiring that breaks one rule gets the wrong result", () => {
+  beforeEach(() => void (lockRules = false));
+
   it("control: missions that hear a step's switches after session.service() lose the completion on the drain", () => {
     const n = stepOfCompletion(0);
     const g = startMission(0);

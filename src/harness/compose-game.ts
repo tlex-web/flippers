@@ -380,8 +380,8 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       // Then each latched nudge (R9): the session applies it only while playing
       // and outside the cooldown, as a velocity impulse at the top of this step.
       // Then the session clock advances one fixed step, after it that of the multiball, and
-      // that of the missions when the session says that it runs: before this step's hits, and
-      // after a nudge that tilts.
+      // that of the missions when the session says that it runs and no multiball is on (11 D-25):
+      // before this step's hits, and after a nudge that tilts.
       if (gameEdges.start && session.onStart()) reactive.resetLights();
       if (gameEdges.nudgeLeft) session.onNudge("left");
       if (gameEdges.nudgeRight) session.onNudge("right");
@@ -392,7 +392,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       // enough.
       const ownStart = session.getSelfStartBallId();
       if (ownStart !== NO_BALL) plunger.launchFull(ownStart);
-      if (missionRules) missions.tick(session.isMissionClockRunning());
+      if (missionRules) missions.tick(session.isMissionClockRunning() && !multiball.isActive());
     },
 
     // Every simulated step's events reach the listeners as exactly one batch, so

@@ -75,7 +75,7 @@ export type MultiballTable = Pick<GameSession, "award" | "lockBall">;
 export class Multiball implements SessionTargets, MultiballRules {
   private readonly table: MultiballTable;
   private readonly bank: Pick<TableTargets, "getClearCount">;
-  private readonly missions: Pick<Missions, "isReady">;
+  private readonly missions: Pick<Missions, "isReady" | "freezeForLock">;
   private readonly ranks: Pick<Ranks, "onJackpot">;
 
   /** Lives for a turn, but not past a tilt. */
@@ -135,7 +135,7 @@ export class Multiball implements SessionTargets, MultiballRules {
   constructor(
     table: MultiballTable,
     bank: Pick<TableTargets, "getClearCount">,
-    missions: Pick<Missions, "isReady">,
+    missions: Pick<Missions, "isReady" | "freezeForLock">,
     ranks: Pick<Ranks, "onJackpot">,
   ) {
     this.table = table;
@@ -247,6 +247,8 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.lockAge = -1;
     this.jackpots = 0;
     this.locks++;
+    // Before the missions hear of this catch.
+    this.missions.freezeForLock();
     this.table.lockBall();
   }
 
@@ -302,7 +304,7 @@ export class Multiball implements SessionTargets, MultiballRules {
     return this.phase;
   }
 
-  /** Whether a ball is locked or Double Dawn runs. */
+  /** Whether a ball is locked or Double Dawn runs. The clock of a mission stands meanwhile (11 D-25). */
   isActive(): boolean {
     return this.phase !== "none";
   }

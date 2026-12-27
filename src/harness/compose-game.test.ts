@@ -408,6 +408,25 @@ describe("composeGame: the session says when the clock of a mission runs (10 D-1
     expect(missions.getStepsLeft()).toBe(4799);
   });
 
+  it.each([
+    [true, true, false],
+    [true, false, true],
+    [false, true, false],
+    [false, false, false],
+  ])(
+    "with lockRules: one ball says %s, multiball active %s, so the clock runs: %s (11 D-25)",
+    (oneBall, active, runs) => {
+      const { missions, multiball, session, beforeStep } = composeGame(new PlanckWorld(), {
+        lockRules: true,
+      });
+      vi.spyOn(session, "isMissionClockRunning").mockReturnValue(oneBall);
+      vi.spyOn(multiball, "isActive").mockReturnValue(active);
+      const tick = vi.spyOn(missions, "tick");
+      beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+      expect(tick.mock.calls).toEqual([[runs]]);
+    },
+  );
+
   it("control: a clock that always runs has lost the hold by then", () => {
     const { game, step, until } = serveAt(ABOVE_CUP);
     const { missions, session } = game;

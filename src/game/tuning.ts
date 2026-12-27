@@ -604,3 +604,9 @@ export const JACKPOT_STEP_POINTS = 20_000;
  * at 120 Hz, 11 D-23). They stand still while the ball that is left is held.
  */
 export const LAST_CHANCE_STEPS = 360;
+
+/**
+ * Fixed steps that a running mission has left at least when a ball is locked (1,200 = 10 s at
+ * 120 Hz, 11 D-26). Its clock stands then until multiball is over.
+ */
+export const MISSION_RESUME_STEPS = 1200;
