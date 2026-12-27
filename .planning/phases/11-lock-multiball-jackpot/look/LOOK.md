@@ -213,6 +213,18 @@ Frame limit: not measured on a quiet computer, for the user to decide
 - **The paired differences are the part that can be used.** Both scenes of a pair meet the same load. All of them are negative: with a paid jackpot or with the sunrise a frame costs less than the same busy moment before this phase. Still, the saving of the rings shrinks on a quiet computer (see above), so on one the differences may be closer to 0.
 - **Which run stands in the three lines:** of each comparison the one with the lowest load. The load of a run is the highest of its three values, before, during and after.
 
+### The user's decision
+
+Asked on 2026-12-27, with the numbers of the busiest moment, the load and the paired differences above. There were three options: measure again (recommended), accept it as it is, or save more with the ball as one picture. The user's answer, word for word, on 2026-12-27:
+
+> Accept it as it is
+
+Frame decision: accepted, "Accept it as it is"
+
+- **What was accepted:** that the limit of 6.9 ms for 144 Hz was not shown to be kept. The option said: "No new measurement. A 144 Hz screen may drop a frame now and then in the busiest moments, and how often stays unknown."
+- **What this does not say:** that the limit is kept. No later document may write that on the strength of this answer.
+- None of the savings below is built. The user did not ask for one.
+
 ### The scenes
 
 | Scene | What it is |
