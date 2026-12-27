@@ -83,6 +83,13 @@ export interface RecordingSet {
  *
  * No set names the table that ships, so a new part cannot change its replays. The three
  * younger sets share one frozen list, because all of them have the same 32 elements (11 D-34).
+ *
+ * WHEN EVERY SET DIFFERS AT ONCE, look at Node before the game: compare `process.version` with
+ * `node=` in the header of the files. Planck and the table use `sin`, `cos` and `atan2`, and
+ * JavaScript leaves their last bits to the program that runs it. Node 26.15.1 and Chrome 159
+ * round them differently (R1-IN-04 of Phase 11), and one last bit is another game after a few
+ * bounces. An update of Node that brings another V8 can do the same. Then nothing is wrong with
+ * the rules, and no recording is ever made to fit: play the sets on the Node they name.
  */
 export const RECORDING_SETS: readonly RecordingSet[] = [
   {
