@@ -15,7 +15,8 @@
  *   for each watched flipper (a same-step tap is up then down; the tilt drop
  *   counts here, ahead of `"tilt"`);
  * - `"launch"`: once per plunger release-count increment, at the charge that
- *   release ended at (a sub-window tap launches at 0, a cancel counts nothing);
+ *   release ended at (a sub-window tap launches at 0, a cancel counts nothing), and once per
+ *   ball that starts by itself, at strength 1 (11-15, 11 D-15, D-43);
  * - `"nudge"` (element id = direction: left 0, right 1, up 2): once per
  *   accepted nudge (`getNudgeCount()` increment) at strength 1, so the cabinet
  *   thump is heard (06-09, D-17, D-25); a cooldown-rejected nudge counts nothing;
@@ -24,10 +25,10 @@
  * - `"rankUp"` or `"missionDone"` (10-07, 10 D-22): a mission was completed on this step, with or
  *   without a promotion. Never both. A jackpot that promotes on this very step tells the rank in
  *   its own fanfare, so the mission is then `"missionDone"`. From this step, and from that of a
- *   jackpot, to `FANFARE_QUIET_STEPS` after it no other
- *   headline sound starts: `"skillShot"`, `"bankClear"` and `"sweep"` are left out here, and
- *   `"orbit"` in `CueFeedback`. An orbit that was paid in the same step before the hit that
- *   completes the mission, or before a jackpot, is in the ring already and is taken back. What these events do besides
+ *   jackpot, to `FANFARE_QUIET_STEPS` after it no other headline sound starts: `"skillShot"`,
+ *   `"bankClear"`, `"lockLit"` and `"sweep"` are left out here, and `"orbit"` in `CueFeedback`.
+ *   The orbits that were paid in the same step before the hit that completes the mission, or
+ *   before a jackpot, are in the ring already and are taken back. What these events do besides
  *   their sound stays. `"highScore"` is never left out, because the user has approved it;
  * - `"skillShot"` (on the lane the shot went through): once per skill-shot
  *   count increment, at strength value / `SKILL_SHOT_MAX_POINTS` (06-04, D-25;
@@ -35,11 +36,17 @@
  * - the drop bank (09-15), after the `"target"` clack that the rules pushed during the step.
  *   `"bankClear"`: the clear count went up. `"sweep"`: a sweep was paid by a drop that did
  *   not clear the bank, so one drop never has two award sounds. A sweep that grows from two to
- *   three targets raises its value and not its count. `"bankReset"`: fallen targets rose, for
- *   whatever reason; a serve with a standing bank raises nothing;
+ *   three targets raises its value and not its count. `"lockLit"` (11-15): the drop lit the lock,
+ *   and this sound takes the place of the other two, whose notes it begins with.
+ *   `"bankReset"`: fallen targets rose, for whatever reason; a serve with a standing bank raises
+ *   nothing;
  * - the saucer (09-19). `"saucerEject"`, `"saucerCatch"` and `"saucerWarn"`: their counts went
  *   up. The warning is the first of the last 60 steps of a hold. All three are heard tilted
  *   or not, because the ball still moves then (D-19);
+ * - the lock and Double Dawn (11-15). `"ballLocked"`: a catch locked its ball. `"doubleDawn"`:
+ *   the second ball left the chute. `"jackpotLit"`: an orbit lit the jackpot again; it takes the
+ *   place of every `"orbit"` of the step. The first of two targets or banks for the lock and the
+ *   ends of the save and of the last chance have no sound of their own;
  * - `"jackpotUp"` or `"jackpot"` (11-15, 11 D-21, D-37): a jackpot was paid, with or without a
  *   promotion. Never both. Its strength is its place in the multiball, (n - 1) / 5, which the
  *   recipe turns into semitones;
@@ -47,19 +54,21 @@
  *   one ran out. Every other failure is silent: a lost ball has its drain, a tilt its buzzer and
  *   a catch in the grace its new mission (10 D-23). `"missionTick"`: the shown second became 5,
  *   4, 3, 2 or 1. None at 0, so none in the grace, and none while the clock stands (10 D-12);
- * - `"drain"` (on the drain element, plus a drain-apron flash): once per
- *   `getDrainCount()` increment, i.e. on the drain step itself, not when the
- *   next ball is served after the bonus tally (06-06, research Pitfall 2);
+ * - a drain (`getDrainCount()` went up), i.e. on the drain step itself, not when the
+ *   next ball is served after the bonus tally (06-06, research Pitfall 2). It is told by what the
+ *   session says after it and not by the number of balls (11-15, 11 D-22). The last ball, one or
+ *   both in the step, or the only one, saved or not: one `"drain"` on the drain element and a full
+ *   flash of the drain apron. One of two is lost: `"multiballEnd"` and a weaker flash. One or both
+ *   come back in a multiball, or another ball is left on a tilted table: the weaker flash alone;
  * - `"ballLost"`: once per `getGiveUpCount()` increment (09-15, D-33). Ball search took a
  *   ball off the table that no kick had freed. It never reached the drain, so there is no
  *   `"drain"`, no flash and no shake (06.2 WR-01);
- * - `"ballSave"`: once per `getSaveCount()` increment, kickback or backstop, at
- *   strength 1 on no element (06-10, D-10, D-25); a backstop save also raises
- *   the drain count on the same step, so it is heard as the drain growl, then
- *   the save sting. A backstop re-serve that adds no save (a drain inside a
- *   kickback's grace, `getReserveCount()` up by more than `getSaveCount()`)
- *   pushes the sting too, so the re-served ball never sounds lost (06-REVIEW
- *   WR-01);
+ * - `"ballSave"`: `getSaveCount()` went up, kickback or backstop, at
+ *   strength 1 on no element (06-10, D-10, D-25), once for two balls saved on one step (11-15).
+ *   A backstop save of the only ball also raises the drain count on the same step, so it is heard
+ *   as the drain growl, then the save sting. A backstop re-serve that adds no save (a drain
+ *   inside a kickback's grace, `getReserveCount()` alone went up) pushes the sting too, so the
+ *   re-served ball never sounds lost (06-REVIEW WR-01);
  * - `"bonusTick"`: once per increase of `revealedRowCount(places, elapsed)`
  *   while in `"bonus"`, so one tick per reveal of an item row (the first on the
  *   drain step, after the drain cue) and one for the rank row (10 D-26), none per
@@ -74,8 +83,9 @@
  *
  * Effects (06-09, D-17): with an `ObserverFx` attached, every nudge-count
  * increment calls `fx.onNudge(dir)` after its cue (the view kicks), the tilt
- * edge calls `fx.onTilt()` after its cue and every drain-count increment calls
- * `fx.onDrain()` after its cue and flash, so tilts and drains shake the view.
+ * edge calls `fx.onTilt()` after its cue and every drain that is heard as `"drain"` calls
+ * `fx.onDrain()` after its cue and flash, so tilts and drains shake the view. The lighter
+ * drains of a multiball do not (11 D-22).
  * A backstop-saved drain (06-07) also raises the drain count, so it shakes too.
  * Every skill-shot count increment calls `fx.onSkillShot(getLastSkillLane())`
  * and every save-count increment `fx.onSave(getLastSaveKind())`, each after its
@@ -113,6 +123,7 @@ export type ObserverSession = Pick<
   | "getLastSkillValue"
   | "getLastSkillLane"
   | "getDrainCount"
+  | "getBallCount"
   | "getGiveUpCount"
   | "getLastGiveUpX"
   | "getLastGiveUpY"
@@ -126,8 +137,11 @@ export type ObserverSession = Pick<
   | "getBonusElapsed"
 >;
 
-/** The plunger's read-only release counter. */
-export type ObserverPlunger = Pick<PlungerController, "getReleaseCount" | "getLastReleaseCharge">;
+/** The plunger's read-only counters: releases, and starts without the player (11-15). */
+export type ObserverPlunger = Pick<
+  PlungerController,
+  "getReleaseCount" | "getLastReleaseCharge" | "getSelfLaunchCount"
+>;
 
 /** The flipper controller's read-only coil counters. */
 export type ObserverFlippers = Pick<FlipperController, "getCoilOnCount" | "getCoilOffCount">;
@@ -159,7 +173,16 @@ export type ObserverMissions = Pick<
 /** The read-only counters of the lock, Double Dawn and the jackpots (11-14, 11-15). */
 export type ObserverMultiball = Pick<
   Multiball,
-  "getJackpotCount" | "getJackpotAge" | "getJackpotNumber" | "didJackpotPromote"
+  | "isActive"
+  | "getLockLitCount"
+  | "getLockCount"
+  | "getStartCount"
+  | "getEndCount"
+  | "getRelitCount"
+  | "getJackpotCount"
+  | "getJackpotAge"
+  | "getJackpotNumber"
+  | "didJackpotPromote"
 >;
 
 /** Where the observer's game events reach the effects (defined in app/cue-queue). */
@@ -170,6 +193,9 @@ const NO_ELEMENT = -1;
 
 /** After so many jackpots of one multiball the next ones sound no higher (11-UI-SPEC). */
 const JACKPOT_PITCH_STEPS = 5;
+
+/** The flash of the drain apron for a drain that ends no turn (11 D-22, 11-UI-SPEC). */
+const LIGHT_DRAIN_FLASH = 0.4;
 
 /** The nudge cue's element id: its direction (left 0, right 1, up 2). */
 function nudgeElementId(dir: NudgeDir): number {
@@ -189,7 +215,7 @@ export class PresentationObserver {
   private readonly targets: ObserverTargets | null;
   /** The missions (optional: without them nothing of them is heard). */
   private readonly missions: ObserverMissions | null;
-  /** The lock and Double Dawn (optional: without them no jackpot is shown). */
+  /** The lock and Double Dawn (optional: without them nothing of them is heard or shown). */
   private readonly multiball: ObserverMultiball | null;
 
   private prevState: GameState;
@@ -213,7 +239,13 @@ export class PresentationObserver {
   private prevCompletions = 0;
   private prevTimeOuts = 0;
   private prevSeconds = 0;
-  private prevJackpots: number;
+  private prevSelfLaunches: number;
+  private prevLockLits = 0;
+  private prevLocks = 0;
+  private prevDawns = 0;
+  private prevEnds = 0;
+  private prevRelits = 0;
+  private prevJackpots = 0;
   /**
    * Bonus tally rows, the rank row included, revealed at the previous observe (0 outside a
    * tickable tally).
@@ -241,7 +273,7 @@ export class PresentationObserver {
     this.targets = targets;
     this.missions = missions;
     this.multiball = multiball;
-    this.prevJackpots = multiball?.getJackpotCount() ?? 0;
+    if (multiball) this.rememberMultiball(multiball);
     this.flash = flash;
     this.session = session;
     this.plunger = plunger;
@@ -249,6 +281,7 @@ export class PresentationObserver {
     this.prevState = session.getState();
     this.prevWarning = session.isWarning();
     this.prevReleases = plunger.getReleaseCount();
+    this.prevSelfLaunches = plunger.getSelfLaunchCount();
     this.prevSkillShots = session.getSkillShotCount();
     this.prevDrains = session.getDrainCount();
     this.prevGiveUps = session.getGiveUpCount();
@@ -310,6 +343,9 @@ export class PresentationObserver {
       for (let n = this.prevReleases; n < releases; n++)
         this.cues.push("launch", NO_ELEMENT, charge);
     }
+    const selfLaunches = this.plunger.getSelfLaunchCount();
+    if (selfLaunches > this.prevSelfLaunches) this.cues.push("launch", NO_ELEMENT, 1);
+    this.prevSelfLaunches = selfLaunches;
 
     if (nudges > this.prevNudges) {
       const dir = this.session.getLastNudgeDir();
@@ -328,7 +364,7 @@ export class PresentationObserver {
     if (warning && !this.prevWarning) this.cues.push("warning", NO_ELEMENT, 1);
 
     if (this.missions && this.missions.getCompletionCount() > this.prevCompletions) {
-      this.withdrawOrbit();
+      this.withdrawOrbits();
       const rankUp = this.missions.wasPromoted() && !this.promotesNow();
       this.cues.push(rankUp ? "rankUp" : "missionDone", NO_ELEMENT, 1);
     }
@@ -346,31 +382,22 @@ export class PresentationObserver {
       this.observeBank(this.targets, fanfare);
       this.observeSaucer(this.targets);
     }
-    if (this.multiball) this.observeJackpot(this.multiball);
+    if (this.multiball) this.observeMultiball(this.multiball);
     if (this.missions) this.observeMissions(this.missions);
 
-    for (let n = this.prevDrains; n < drains; n++) {
-      this.cues.push("drain", this.drainElementId, 1);
-      this.flash.record(this.drainElementId, 1);
-      if (this.fx) this.fx.onDrain();
-    }
+    if (drains > this.prevDrains) this.observeDrain(state);
 
     for (let n = this.prevGiveUps; n < giveUps; n++) {
       this.cues.push("ballLost", NO_ELEMENT, 1);
       if (this.fx) this.fx.onGiveUp(this.session.getLastGiveUpX(), this.session.getLastGiveUpY());
     }
 
-    if (saves > this.prevSaves) {
-      const kind = this.session.getLastSaveKind();
-      for (let n = this.prevSaves; n < saves; n++) {
-        this.cues.push("ballSave", NO_ELEMENT, 1);
-        if (this.fx) this.fx.onSave(kind);
-      }
+    // A re-serve without a new save spent none (a kickback's grace backstop): still a saved
+    // ball, so the sting, but no save sparks.
+    if (saves > this.prevSaves || reserves > this.prevReserves) {
+      this.cues.push("ballSave", NO_ELEMENT, 1);
+      if (saves > this.prevSaves && this.fx) this.fx.onSave(this.session.getLastSaveKind());
     }
-    // Re-serves beyond this step's new saves spent no save (a kickback's grace
-    // backstop): still a saved ball, so the sting, but no save sparks.
-    const graceReserves = reserves - this.prevReserves - (saves - this.prevSaves);
-    for (let n = 0; n < graceReserves; n++) this.cues.push("ballSave", NO_ELEMENT, 1);
 
     for (let n = this.prevRevealed; n < revealed; n++) this.cues.push("bonusTick", NO_ELEMENT, 1);
 
@@ -389,13 +416,39 @@ export class PresentationObserver {
     this.prevReserves = reserves;
     this.prevNewBests = newBests;
     this.prevRevealed = revealed;
+    if (this.multiball) this.rememberMultiball(this.multiball);
   }
 
-  /** The sounds of the drop bank: at most one award, none during a fanfare, then the reset. */
+  /**
+   * The drains of a step, one or more. The session has dealt with them: after a tilt it says
+   * whether another ball is left, and otherwise the multiball says whether it goes on or has just
+   * ended with one ball. Everything else is a drain as in a game with one ball.
+   */
+  private observeDrain(state: GameState): void {
+    const { multiball } = this;
+    const oneLeft = multiball !== null && multiball.getEndCount() > this.prevEnds;
+    const oneTilted = state === "tilted" && this.session.getBallCount() > 0;
+    if (oneTilted || oneLeft || multiball?.isActive()) {
+      if (oneLeft) this.cues.push("multiballEnd", NO_ELEMENT, 1);
+      this.flash.record(this.drainElementId, LIGHT_DRAIN_FLASH);
+      return;
+    }
+    this.cues.push("drain", this.drainElementId, 1);
+    this.flash.record(this.drainElementId, 1);
+    if (this.fx) this.fx.onDrain();
+  }
+
+  /**
+   * The sounds of the drop bank: at most one award, none during a fanfare, then the reset. A lock
+   * that lights is heard in place of the award.
+   */
   private observeBank(targets: ObserverTargets, fanfare: boolean): void {
-    if (targets.getClearCount() > this.prevClears) {
+    const cleared = targets.getClearCount() > this.prevClears;
+    if (cleared && this.fx) this.fx.onBankClear();
+    if (this.multiball && this.multiball.getLockLitCount() > this.prevLockLits) {
+      if (!fanfare) this.cues.push("lockLit", NO_ELEMENT, 1);
+    } else if (cleared) {
       if (!fanfare) this.cues.push("bankClear", NO_ELEMENT, 1);
-      if (this.fx) this.fx.onBankClear();
     } else if (
       targets.getSweepCount() > this.prevSweeps ||
       targets.getLastSweepValue() > this.prevSweepValue
@@ -433,16 +486,33 @@ export class PresentationObserver {
     this.prevEjects = targets.getEjectCount();
   }
 
-  /** The fanfare and the light of a paid jackpot, beside the clonk and the ring of its catch. */
-  private observeJackpot(multiball: ObserverMultiball): void {
-    const jackpots = multiball.getJackpotCount();
-    if (jackpots > this.prevJackpots) {
-      this.withdrawOrbit();
+  /**
+   * Lock, start and relight, then the fanfare and the light of a paid jackpot, beside the clonk
+   * and the ring of its catch. A lit lock is heard with the bank, the end with the drains.
+   */
+  private observeMultiball(multiball: ObserverMultiball): void {
+    if (multiball.getLockCount() > this.prevLocks) this.cues.push("ballLocked", NO_ELEMENT, 1);
+    if (multiball.getStartCount() > this.prevDawns) this.cues.push("doubleDawn", NO_ELEMENT, 1);
+    if (multiball.getRelitCount() > this.prevRelits) {
+      this.withdrawOrbits();
+      this.cues.push("jackpotLit", NO_ELEMENT, 1);
+    }
+    if (multiball.getJackpotCount() > this.prevJackpots) {
+      this.withdrawOrbits();
       const place = (multiball.getJackpotNumber() - 1) / JACKPOT_PITCH_STEPS;
       this.cues.push(multiball.didJackpotPromote() ? "jackpotUp" : "jackpot", NO_ELEMENT, place);
       if (this.fx) this.fx.onJackpot();
     }
-    this.prevJackpots = jackpots;
+  }
+
+  /** At the end of a step, because the drains and the fanfare of a mission ask for it too. */
+  private rememberMultiball(multiball: ObserverMultiball): void {
+    this.prevLockLits = multiball.getLockLitCount();
+    this.prevLocks = multiball.getLockCount();
+    this.prevDawns = multiball.getStartCount();
+    this.prevEnds = multiball.getEndCount();
+    this.prevRelits = multiball.getRelitCount();
+    this.prevJackpots = multiball.getJackpotCount();
   }
 
   /** Whether a jackpot of this very step promotes. */
@@ -452,9 +522,13 @@ export class PresentationObserver {
     return multiball.didJackpotPromote();
   }
 
-  /** Take back the hum of an orbit that was paid on this step, before a more important sound. */
-  private withdrawOrbit(): void {
-    if (this.targets?.getOrbitAge() === 0) this.cues.withdraw("orbit");
+  /**
+   * Take back the hums of the orbits that were paid on this step, before a more important sound.
+   * With two balls there can be two of them (11-RESEARCH, P2).
+   */
+  private withdrawOrbits(): void {
+    let more = this.targets?.getOrbitAge() === 0;
+    while (more) more = this.cues.withdraw("orbit");
   }
 
   /** Start, time-out and tick of a mission. Its fanfare is above, at the skill shot. */

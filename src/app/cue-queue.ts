@@ -18,8 +18,8 @@
  * construction (D-03).
  *
  * One headline sound at a time (10 D-22): while the fanfare of a completed mission or of a jackpot
- * rings (`fanfareRings`), `orbit` is left out here and `bankClear`, `sweep` and `skillShot` in
- * the presentation observer. Only the sound is: points, lamps, glints and texts stay.
+ * rings (`fanfareRings`), `orbit` is left out here and `bankClear`, `lockLit`, `sweep` and
+ * `skillShot` in the presentation observer. Only the sound is: points, lamps, glints and texts stay.
  *
  * Engine-agnostic and DOM-free: the only imports from the rules are types and two
  * tuning values.
@@ -233,6 +233,7 @@ export interface FxSink {
 export interface ObserverFx {
   onNudge(dir: NudgeDir): void;
   onTilt(): void;
+  /** A drain that costs the ball, or that the save of the only ball brings back (11 D-22). */
   onDrain(): void;
   /** A skill-shot award through rollover `laneId` (06-13). */
   onSkillShot(laneId: number): void;

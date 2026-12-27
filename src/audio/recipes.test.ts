@@ -704,6 +704,8 @@ describe('the sounds of lock, Double Dawn and jackpot (11-15, 11-UI-SPEC "Sound 
         ({ offset, envelope: e }) => offset + e.attack + e.hold + e.decay,
       ),
     );
+  const waves = (kind: CueKind): string[] =>
+    RECIPES[kind].layers.map((l) => `${l.source} ${l.wave}`);
   /** Everything of a recipe but its layers. */
   const rest = (kind: CueKind) => ({ ...RECIPES[kind], layers: undefined });
   const fixed = {
@@ -749,7 +751,97 @@ describe('the sounds of lock, Double Dawn and jackpot (11-15, 11-UI-SPEC "Sound 
     }
   });
 
-  it("each rises by a semitone per fifth of strength, up to five, at the same level", () => {
+  it("a lit lock is the fanfare of the bank, whose place it takes, with two soft sines behind it, 1.17 s", () => {
+    const { layers } = RECIPES.lockLit;
+    expect(layers.slice(0, 4)).toEqual(RECIPES.bankClear.layers);
+    expect(layers.slice(4).map(tone)).toEqual([
+      [294, 0.3, -7, 0.12, 0.25, 0.4],
+      [587, 0.5, -9, 0.12, 0.15, 0.4],
+    ]);
+    expect(waves("lockLit").slice(4)).toEqual(["osc sine", "osc sine"]);
+    expect(lengthOf("lockLit")).toBeCloseTo(1.17, 2);
+    expect(rest("lockLit")).toEqual({ ...fixed, peak: 0.5, priority: "high" });
+  });
+
+  it("a locked ball is two triangle notes that settle over a soft 110 Hz, 0.77 s", () => {
+    expect(waves("ballLocked")).toEqual(["osc sine", "osc triangle", "osc triangle"]);
+    expect(RECIPES.ballLocked.layers.map(tone)).toEqual([
+      [110, 0, -8, 0.02, 0.35, 0.4],
+      [294, 0.08, 0, 0.004, 0.04, 0.12],
+      [220, 0.22, 0, 0.004, 0.12, 0.4],
+    ]);
+    expect(lengthOf("ballLocked")).toBeCloseTo(0.77, 2);
+    expect(rest("ballLocked")).toEqual({ ...fixed, peak: 0.28, priority: "middle" });
+  });
+
+  it("Double Dawn is two swells of sawtooths behind an opening low-pass, the second one with the second sun, 1.70 s", () => {
+    const { layers } = RECIPES.doubleDawn;
+    expect(layers.map(tone)).toEqual([
+      [196, 0, -8, 0.2, 0.25, 0.5],
+      [294, 0, -10, 0.2, 0.25, 0.5],
+      [294, 0.4, -8, 0.2, 0.45, 0.65],
+      [392, 0.4, -8, 0.2, 0.45, 0.65],
+      [587, 0.4, -10, 0.2, 0.45, 0.65],
+    ]);
+    for (const l of layers) {
+      expect([l.source, l.wave, l.f1, l.sweep]).toEqual(["osc", "sawtooth", l.f0, 0]);
+      expect(l.filter).toMatchObject({ type: "lowpass", f0: 300, f1: 2400 });
+    }
+    expect(lengthOf("doubleDawn")).toBeCloseTo(1.7, 2);
+    // The second climb of the lamps begins on step 48.
+    expect(48 * FIXED_DT).toBeCloseTo(0.4, 12);
+    expect(rest("doubleDawn")).toEqual({ ...fixed, peak: 0.5, priority: "high" });
+  });
+
+  it("a jackpot lit again is two triangle notes a fifth apart over a soft 392 Hz, 0.50 s", () => {
+    expect(waves("jackpotLit")).toEqual(["osc sine", "osc triangle", "osc triangle"]);
+    expect(RECIPES.jackpotLit.layers.map(tone)).toEqual([
+      [392, 0, -10, 0.02, 0.15, 0.3],
+      [784, 0, 0, 0.004, 0.03, 0.12],
+      [1175, 0.1, 0, 0.004, 0.06, 0.34],
+    ]);
+    expect(lengthOf("jackpotLit")).toBeCloseTo(0.5, 2);
+    expect(rest("jackpotLit")).toEqual({ ...fixed, peak: 0.34, priority: "middle" });
+  });
+
+  it("losing one of two balls is two soft sines that sink, without noise and far below the drain, 0.74 s (D-22)", () => {
+    expect(waves("multiballEnd")).toEqual(["osc sine", "osc sine"]);
+    expect(RECIPES.multiballEnd.layers.map(tone)).toEqual([
+      [392, 0, 0, 0.02, 0.08, 0.25],
+      [294, 0.2, 0, 0.02, 0.12, 0.4],
+    ]);
+    expect(lengthOf("multiballEnd")).toBeCloseTo(0.74, 2);
+    expect(rest("multiballEnd")).toEqual({ ...fixed, peak: 0.3, priority: "middle" });
+    expect(RECIPES.multiballEnd.peak).toBeLessThan(RECIPES.drain.peak / 2);
+  });
+
+  it("two balls are a dry click of 31 ms, louder for a harder hit, two at a time", () => {
+    const [click, over, ...more] = RECIPES.ballClack.layers;
+    if (!click || !over) throw new Error("a layer is missing");
+    expect(more).toEqual([]);
+    expect([click.wave, click.f0, click.f1, over.wave, over.f0, over.f1]).toEqual([
+      "sine",
+      2100,
+      1700,
+      "sine",
+      3400,
+      3400,
+    ]);
+    expect([tone(click), tone(over)]).toEqual([
+      [2100, 0, 0, 0.001, 0, 0.03],
+      [3400, 0, -8, 0.001, 0, 0.015],
+    ]);
+    expect(rest("ballClack")).toEqual({
+      ...fixed,
+      peak: 0.35,
+      cap: 2,
+      jitterCents: 20,
+      priority: "low",
+      levelFromStrength: true,
+    });
+  });
+
+  it("each jackpot rises by a semitone per fifth of strength, up to five, at the same level", () => {
     expect(rest("jackpot")).toEqual({ ...fixed, peak: 0.6, maxSemitones: 5, priority: "high" });
     expect(rest("jackpotUp")).toEqual({ ...fixed, peak: 0.48, maxSemitones: 5, priority: "high" });
     const [low, ...higher] = [0, 0.2, 0.4, 0.6, 0.8, 1].map((s) => voice("jackpot", s, -1));

@@ -41,6 +41,8 @@ class FakeSession implements ObserverSession {
   lastSkillValue = 0;
   lastSkillLane = -1;
   drains = 0;
+  /** Balls that are left after the step. */
+  balls = 0;
   nudges = 0;
   lastNudgeDir: NudgeDir = "left";
   saves = 0;
@@ -72,6 +74,9 @@ class FakeSession implements ObserverSession {
   }
   getDrainCount(): number {
     return this.drains;
+  }
+  getBallCount(): number {
+    return this.balls;
   }
   getNudgeCount(): number {
     return this.nudges;
@@ -135,6 +140,10 @@ class FakePlunger implements ObserverPlunger {
   }
   getLastReleaseCharge(): number {
     return this.lastCharge;
+  }
+  selfLaunches = 0;
+  getSelfLaunchCount(): number {
+    return this.selfLaunches;
   }
 }
 
@@ -230,6 +239,30 @@ class FakeMultiball implements ObserverMultiball {
   }
   didJackpotPromote(): boolean {
     return this.promoted;
+  }
+  lockLits = 0;
+  locks = 0;
+  starts = 0;
+  relits = 0;
+  ends = 0;
+  active = false;
+  getLockLitCount(): number {
+    return this.lockLits;
+  }
+  getLockCount(): number {
+    return this.locks;
+  }
+  getStartCount(): number {
+    return this.starts;
+  }
+  getRelitCount(): number {
+    return this.relits;
+  }
+  getEndCount(): number {
+    return this.ends;
+  }
+  isActive(): boolean {
+    return this.active;
   }
   /** Pay jackpot `number` of the multiball, as the rules do on the step of a catch. */
   pay(number: number, promoted = false): void {
@@ -1293,6 +1326,7 @@ describe("PresentationObserver: the missions (10-07, 10 D-12, D-22, D-23)", () =
 
   /** One of each headline sound that comes from the observer, and what it does besides. */
   const HEADLINES: readonly (readonly [CueKind, (r: Rig) => void, readonly string[]])[] = [
+    ["lockLit", (r) => void r.multiball.lockLits++, []],
     ["bankClear", (r) => void r.targets.clears++, ["clear"]],
     ["sweep", (r) => void r.targets.sweeps++, []],
     [
@@ -1342,11 +1376,25 @@ describe("PresentationObserver: the missions (10-07, 10 D-12, D-22, D-23)", () =
       [["bankReset"], (r) => void r.targets.raises++],
       [["saucerCatch"], (r) => void r.targets.catches++],
       [["ballSave"], (r) => void r.session.saves++],
+      [["ballLocked"], (r) => void r.multiball.locks++],
+      [["doubleDawn"], (r) => void r.multiball.starts++],
+      [["jackpotLit"], (r) => void r.multiball.relits++],
+      [
+        ["multiballEnd"],
+        (r) => {
+          r.session.drains++;
+          r.multiball.ends++;
+        },
+      ],
+      [["jackpot"], (r) => r.multiball.pay(2)],
+      [["missionDone"], (r) => void r.missions.completions++],
+      [["rankUp"], (r) => void Object.assign(r.missions, { completions: 1, promoted: true })],
     ];
     for (const age of [0, 80, 160]) {
       for (const [kinds, happen] of cases) {
         const r = rig("playing", 1);
         r.missions.completionAge = age;
+        r.multiball.jackpotAge = age;
         happen(r);
         expect(step(r), `age ${age}`).toEqual(kinds);
       }
@@ -1541,6 +1589,23 @@ describe("PresentationObserver: a paid jackpot (11-14, JACK-01, 11-UI-SPEC, Payo
     expect(step(r)).toEqual(["rankUp"]);
   });
 
+  it("of two orbits paid on the step of a fanfare or a relight neither hums (11-RESEARCH, P2)", () => {
+    for (const [happen, kinds] of [
+      [(r: Rig) => r.multiball.pay(2), ["spin", "jackpot"]],
+      [(r: Rig) => void r.missions.completions++, ["spin", "missionDone"]],
+      [(r: Rig) => void r.multiball.relits++, ["spin", "jackpotLit"]],
+    ] as const) {
+      const r = rig("playing", 1);
+      r.cues.push("orbit", 740, 1);
+      r.cues.push("spin", 730, 1);
+      r.cues.push("orbit", 741, 1);
+      r.targets.orbitAge = 0;
+      happen(r);
+      r.observer.observe();
+      expect(Array.from({ length: r.cues.size }, (_, i) => r.cues.at(i)?.kind)).toEqual(kinds);
+    }
+  });
+
   it("an orbit paid earlier on its step has no hum, and one of the step before keeps it", () => {
     for (const [orbitAge, left] of [
       [0, ["jackpot"]],
@@ -1558,11 +1623,12 @@ describe("PresentationObserver: a paid jackpot (11-14, JACK-01, 11-UI-SPEC, Payo
 
   it("construction snapshots the count, and without the multiball or the effects nothing is called", () => {
     const paid = new FakeMultiball();
-    paid.jackpots = 3;
+    Object.assign(paid, { jackpots: 3, lockLits: 2, locks: 2, starts: 2, relits: 4, ends: 1 });
     const fx = new SpyFx();
+    const cues = new CueQueue();
     const build = (sink: SpyFx | null, multiball?: FakeMultiball): PresentationObserver =>
       new PresentationObserver(
-        new CueQueue(),
+        cues,
         new SpyFlash(),
         new FakeSession(),
         new FakePlunger(),
@@ -1576,9 +1642,81 @@ describe("PresentationObserver: a paid jackpot (11-14, JACK-01, 11-UI-SPEC, Payo
       );
     build(fx, paid).observe();
     build(fx).observe();
+    expect(cues.size).toBe(0);
     const blind = build(null, paid);
     paid.jackpots++;
     blind.observe();
     expect(fx.calls).toEqual([]);
+  });
+});
+
+describe("PresentationObserver: lock, Double Dawn and its drains (11-15, 11-UI-SPEC, Sound Contract)", () => {
+  it("lock, start and relight are one cue each, on no element, on their own step alone", () => {
+    for (const [kind, happen] of [
+      ["ballLocked", (r: Rig) => void r.multiball.locks++],
+      ["doubleDawn", (r: Rig) => void r.multiball.starts++],
+      ["jackpotLit", (r: Rig) => void r.multiball.relits++],
+      ["lockLit", (r: Rig) => void r.multiball.lockLits++],
+    ] as const) {
+      const r = rig("playing", 1);
+      happen(r);
+      expect(step(r)).toEqual([kind]);
+      expect(r.cues.at(0)).toEqual({ kind, elementId: -1, strength: 1 });
+      expect(step(r), `${kind}, a step later`).toEqual([]);
+      expect(r.fx.calls).toEqual([]);
+      expect(r.flash.records).toEqual([]);
+    }
+  });
+
+  it("a lock that lights takes the place of the award of its drop, and the light of the bank stays", () => {
+    const r = rig("playing", 1);
+    r.multiball.lockLits++;
+    Object.assign(r.targets, { clears: 1, sweeps: 1, sweepValue: 10_000 });
+    expect(step(r)).toEqual(["lockLit"]);
+    expect(r.fx.calls).toEqual(["clear"]);
+    expect(step(r)).toEqual([]);
+  });
+
+  it("a ball that starts by itself is a launch at full strength, beside the player's own release", () => {
+    const r = rig("playing", 1);
+    r.plunger.selfLaunches++;
+    expect(step(r)).toEqual(["launch"]);
+    expect(r.cues.at(0)).toEqual({ kind: "launch", elementId: -1, strength: 1 });
+    expect(step(r)).toEqual([]);
+    Object.assign(r.plunger, { releases: 1, lastCharge: 0.3 });
+    expect(step(r)).toEqual(["launch"]);
+    expect(r.cues.at(0)?.strength).toBeCloseTo(0.3, 12);
+  });
+
+  it("two balls drained on one step are one sound, whatever becomes of them", () => {
+    const LIGHT = [{ id: DRAIN, strength: 0.4 }];
+    const saved = rig("playing", 1);
+    saved.multiball.active = true;
+    saved.session.drains += 2;
+    saved.session.saves += 2;
+    saved.session.reserves += 2;
+    expect(step(saved)).toEqual(["ballSave"]);
+    expect([saved.flash.records, saved.fx.calls]).toEqual([LIGHT, ["save:none"]]);
+
+    const lost = rig("playing", 1);
+    lost.multiball.active = true;
+    step(lost);
+    lost.multiball.active = false;
+    lost.session.drain();
+    lost.session.drains++;
+    expect(step(lost)).toEqual(["drain"]);
+    expect(lost.flash.records).toEqual([{ id: DRAIN, strength: 1 }]);
+    expect(lost.fx.calls).toEqual(["drain"]);
+  });
+
+  it("a drain on the step of the tilt has no sound of its own when another ball is left", () => {
+    const r = rig("playing", 1);
+    r.multiball.active = true;
+    step(r);
+    Object.assign(r.multiball, { active: false });
+    Object.assign(r.session, { state: "tilted", drains: 1, balls: 1 });
+    expect(step(r)).toEqual(["tilt"]);
+    expect(r.flash.records).toEqual([{ id: DRAIN, strength: 0.4 }]);
+    expect(r.fx.calls).toEqual(["tilt"]);
   });
 });

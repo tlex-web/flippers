@@ -16,7 +16,8 @@
  *   adds TRAUMA_TARGET times the hit's strength and throws round(5 + 3 * strength) sparks
  *   of its own kind from the contact point, away from the wall (09-14);
  * - `ObserverFx` (from `PresentationObserver`): an accepted nudge kicks the view,
- *   a tilt adds TRAUMA_TILT, a drain adds TRAUMA_DRAIN; a skill-shot award
+ *   a tilt adds TRAUMA_TILT, a drain adds TRAUMA_DRAIN, unless a multiball brings the ball back
+ *   or another one is left (11-15): then the observer does not report it here; a skill-shot award
  *   plays the reward glint and motes in the skill kinds at the awarded lane, and
  *   a kickback save throws SAVE_SPARK_COUNT save sparks along the top of the post
  *   within SAVE_SPARK_SPREAD_RAD of straight up (06-13); a backstop save throws

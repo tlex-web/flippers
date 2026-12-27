@@ -3,6 +3,7 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
 import {
+  CUE_KINDS,
   CueFeedback,
   CueQueue,
   FANFARE_QUIET_STEPS,
@@ -45,6 +46,7 @@ import type { PlungerEdges } from "../input/plunger-input";
 import { FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, CollisionEvent, Vec2 } from "../physics/types";
+import { ContactFlash } from "../render/contact-flash";
 import { EffectsTracker } from "../render/effects";
 import { LAMP_SWEEP_ORDER, LampTracker } from "../render/lamps";
 import { SPARK_BUMPER } from "../render/particles";
@@ -1266,5 +1268,448 @@ describe("a jackpot, from the catch to its last sample (11-15, D-37, 11-UI-SPEC 
     expect(code.split("attachMultiball(")).toHaveLength(2);
     // And before the first frame.
     expect(attached).toBeLessThan(code.indexOf("new FixedStepLoop("));
+  });
+});
+
+describe("lock, start and relight of Double Dawn on the real table (11-15, 11-UI-SPEC, Rules)", () => {
+  it("one of two pushes no new sound, the second fallen target lockLit beside its clack, and a sweep gives way to it", () => {
+    expect(dawnGame().lightLock()).toEqual([["target"], ["target", "lockLit"]]);
+
+    const g = dawnGame();
+    const shot = (id: number, y: number): CueKind[] => {
+      // A sweep belongs to the ball that makes both hits.
+      g.world.hit("target", id, y, g.first);
+      return g.step();
+    };
+    expect(shot(720, 2.28)).toEqual(["target"]);
+    expect(shot(721, 2.51)).toEqual(["target", "lockLit"]);
+    expect(g.targets.getSweepAge()).toBe(0);
+  });
+
+  it("a catch that locks is ballLocked beside saucerCatch, and the start is one doubleDawn, on the step the second ball is clear of the chute", () => {
+    const g = dawnGame();
+    g.lightLock();
+    expect(g.catchBall(g.first)).toEqual(["saucerCatch", "ballLocked"]);
+    // The player's own full plunge.
+    g.until(() => g.session.isBallOnPlunger(), 60, "second ball");
+    g.step({ plunger: { press: true }, plungerHeld: true });
+    for (let i = 0; i < 100; i++) g.step({ plungerHeld: true });
+    expect(g.step({ plunger: { release: true } })).toEqual(["launch"]);
+    g.until(() => g.multiball.getStartCount() === 1, 120, "Double Dawn");
+    expect(g.latest().at(-1)).toMatchObject({ kind: "doubleDawn", elementId: -1, strength: 1 });
+    expect(g.multiball.getStartAge()).toBe(0);
+    g.steps(300);
+    expect(g.heard.filter(([, kind]) => kind === "doubleDawn")).toHaveLength(1);
+  });
+
+  it("an orbit that relights the jackpot is jackpotLit and no orbit, also over a fanfare; the next one hums again", () => {
+    const g = dawnGame();
+    const second = g.dawn();
+    for (const wait of [0, 170]) {
+      g.catchBall(g.first);
+      g.steps(wait);
+      expect(g.orbit(second)).toEqual(["jackpotLit"]);
+      expect(g.targets.getOrbitAge()).toBe(0);
+      g.takeOut(g.first);
+    }
+    g.steps(170);
+    expect(g.orbit(second)).toEqual(["orbit"]);
+  });
+
+  it("two orbits on the step of a relight lose both hums", () => {
+    const g = dawnGame();
+    const second = g.dawn();
+    g.catchBall(g.first);
+    g.takeOut(g.first);
+    g.steps(170);
+    const paid = g.targets.getOrbitCount();
+    for (const [id, x] of [
+      [g.first, 0.35],
+      [second, 2.55],
+    ] as const) {
+      g.park(id, { x, y: 1.81 });
+    }
+    g.step();
+    for (const id of [g.first, second]) {
+      g.world.releaseBall(id, 0, -5);
+      g.world.hit("flipper", 0, 1, id);
+    }
+    let kinds: CueKind[] = [];
+    for (let i = 0; g.targets.getOrbitCount() === paid && i < 5; i++) kinds = g.step();
+    expect(g.targets.getOrbitCount() - paid).toBe(2);
+    expect(kinds).toEqual(["jackpotLit"]);
+  });
+
+  it("a later lock: the first bank is a bankClear, and the second one lockLit in its place", () => {
+    const g = dawnGame();
+    const second = g.dawn();
+    while (g.multiball.getStartAge() < 1440) g.step();
+    g.world.hit("drain", 600, 6, second);
+    g.step();
+    /** The bank goes down target by target. Returns the cues of the last one. */
+    const clearBank = (): CueKind[] => {
+      let kinds: CueKind[] = [];
+      for (const [id, y] of [
+        [720, 2.28],
+        [721, 2.51],
+        [722, 2.74],
+      ] as const) {
+        if (!g.targets.isTargetUp(id)) continue;
+        g.steps(70);
+        g.world.hit("target", id, y);
+        kinds = g.step();
+      }
+      g.until(() => g.targets.isTargetUp(720), 400, "the bank rises");
+      return kinds;
+    };
+    expect(clearBank()).toEqual(["target", "bankClear"]);
+    expect(clearBank()).toEqual(["target", "lockLit"]);
+    // With the lock lit a bank is a bank again.
+    expect(clearBank()).toEqual(["target", "bankClear"]);
+  });
+
+  it("the end of the save, of its grace and of the last chance are silent", () => {
+    const g = dawnGame();
+    const second = g.dawn();
+    const from = g.stepCount();
+    while (g.multiball.getStartAge() < 1500) g.step();
+    g.world.hit("drain", 600, 6, second);
+    g.step();
+    const lost = g.stepCount();
+    g.steps(500);
+    expect(g.multiball.isLastChance()).toBe(false);
+    expect(g.heard.filter(([at]) => at > from)).toEqual([[lost, "multiballEnd"]]);
+  });
+
+  it("acceptance 25: a mission locked with 4 s left ticks no more, not at the jump to 10 s either, and goes on ticking from 5 when Double Dawn is over", () => {
+    const g = dawnGame();
+    g.catchBall(g.first);
+    g.takeOut(g.first);
+    const { missions, multiball } = g;
+    const ticks = (from: number): number[] =>
+      g.heard.flatMap(([at, kind]) => (kind === "missionTick" && at > from ? [at] : []));
+    g.until(() => missions.getSecondsLeft() === 4, 5000, "4 s left");
+    expect(ticks(0)).toHaveLength(2);
+    g.lightLock();
+    g.catchBall(g.first);
+    const locked = g.stepCount();
+    expect(missions.getSecondsLeft()).toBe(10);
+    g.steps(700);
+    const second = g.launch();
+    g.takeOut(g.first);
+    while (multiball.getStartAge() < 1500) g.step();
+    expect([missions.getSecondsLeft(), ticks(locked)]).toEqual([10, []]);
+    g.world.hit("drain", 600, 6, second);
+    g.step();
+    const over = g.stepCount();
+    g.steps(1600);
+    expect(ticks(locked).map((at) => at - over)).toEqual([600, 720, 840, 960, 1080]);
+    expect(g.heard.at(-1)?.[1]).toBe("missionFail");
+  });
+});
+
+describe("what a drain sounds and looks like (11-15, D-22, 11-UI-SPEC, When a ball drains, acceptance 23)", () => {
+  type Dawn = ReturnType<typeof dawnGame>;
+  const drain = (g: Dawn, ...ids: BallId[]): void => {
+    for (const id of ids) g.world.hit("drain", 600, 6, id);
+  };
+  const toAge = (g: Dawn, age: number): void => {
+    while (g.multiball.getStartAge() < age) g.step();
+  };
+  const tilt = (g: Dawn): void => {
+    g.until(
+      () => {
+        if (g.session.getState() !== "tilted") g.step({ game: { nudgeUp: true } });
+        return g.session.getState() === "tilted";
+      },
+      200,
+      "tilt",
+    );
+  };
+  /** In Double Dawn, `age` steps after its start, or a little later. */
+  const inDawn = (age: number): [Dawn, BallId] => {
+    const g = dawnGame();
+    const second = g.dawn();
+    toAge(g, age);
+    return [g, second];
+  };
+
+  /**
+   * The rows of the contract, each played up to the step before it. `flash` is that of the drain
+   * line, `shakes` the number of shakes. "Today" is what a game with one ball does since Phase 6.
+   */
+  const ROWS: readonly {
+    readonly row: string;
+    readonly play: () => Dawn;
+    readonly sounds: readonly CueKind[];
+    readonly flash: number;
+    readonly shakes: number;
+  }[] = [
+    {
+      row: "saved in multiball, one",
+      play: () => {
+        const [g, second] = inDawn(300);
+        drain(g, second);
+        return g;
+      },
+      sounds: ["ballSave"],
+      flash: 0.4,
+      shakes: 0,
+    },
+    {
+      row: "saved in multiball, both in a step",
+      play: () => {
+        const [g, second] = inDawn(300);
+        drain(g, g.first, second);
+        return g;
+      },
+      sounds: ["ballSave"],
+      flash: 0.4,
+      shakes: 0,
+    },
+    {
+      row: "saved in the hidden grace",
+      play: () => {
+        const [g, second] = inDawn(1300);
+        drain(g, second);
+        return g;
+      },
+      sounds: ["ballSave"],
+      flash: 0.4,
+      shakes: 0,
+    },
+    {
+      row: "one of two is lost",
+      play: () => {
+        const [g, second] = inDawn(1440);
+        drain(g, second);
+        return g;
+      },
+      sounds: ["multiballEnd"],
+      flash: 0.4,
+      shakes: 0,
+    },
+    {
+      row: "the last one, in the last chance",
+      play: () => {
+        const [g, second] = inDawn(1440);
+        drain(g, second);
+        g.steps(100);
+        drain(g, g.first);
+        return g;
+      },
+      sounds: ["drain"],
+      flash: 1,
+      shakes: 1,
+    },
+    {
+      row: "both lost in one step",
+      play: () => {
+        const [g, second] = inDawn(1440);
+        drain(g, g.first, second);
+        return g;
+      },
+      sounds: ["drain"],
+      flash: 1,
+      shakes: 1,
+    },
+    {
+      row: "after a tilt, not the last ball",
+      play: () => {
+        const [g, second] = inDawn(300);
+        tilt(g);
+        g.steps(10);
+        drain(g, second);
+        return g;
+      },
+      sounds: [],
+      flash: 0.4,
+      shakes: 0,
+    },
+    {
+      row: "after a tilt, the last ball",
+      play: () => {
+        const [g, second] = inDawn(300);
+        tilt(g);
+        g.steps(10);
+        drain(g, second);
+        g.steps(10);
+        drain(g, g.first);
+        return g;
+      },
+      sounds: ["drain"],
+      flash: 1,
+      shakes: 1,
+    },
+    {
+      row: "after a tilt, both in one step",
+      play: () => {
+        const [g, second] = inDawn(300);
+        tilt(g);
+        g.steps(10);
+        drain(g, g.first, second);
+        return g;
+      },
+      sounds: ["drain"],
+      flash: 1,
+      shakes: 1,
+    },
+    {
+      row: "today: the ball save brings the only ball back",
+      play: () => {
+        const g = dawnGame();
+        g.steps(20);
+        drain(g, g.first);
+        return g;
+      },
+      sounds: ["drain", "ballSave"],
+      flash: 1,
+      shakes: 1,
+    },
+    {
+      row: "today: the only ball is lost",
+      play: () => {
+        const g = dawnGame();
+        g.steps(1500);
+        drain(g, g.first);
+        return g;
+      },
+      sounds: ["drain"],
+      flash: 1,
+      shakes: 1,
+    },
+    {
+      row: "today: the only ball after a tilt",
+      play: () => {
+        const g = dawnGame();
+        tilt(g);
+        g.steps(10);
+        drain(g, g.first);
+        return g;
+      },
+      sounds: ["drain"],
+      flash: 1,
+      shakes: 1,
+    },
+  ];
+
+  it.each(ROWS)("$row", ({ play, sounds, flash, shakes }) => {
+    const g = play();
+    const trauma = vi.spyOn(g.effects.shake, "addTrauma");
+    g.flash.records.length = 0;
+    // The first row of the tally ticks on the step of the drain, as it always did.
+    expect(g.step().filter((kind) => kind !== "bonusTick")).toEqual(sounds);
+    expect(g.flash.records).toEqual([{ elementId: 600, strength: flash }]);
+    expect(trauma).toHaveBeenCalledTimes(shakes);
+    // And it is over with that step.
+    const more = Array.from({ length: 10 }, () => g.step()).flat();
+    expect(more.filter((kind) => kind !== "bankReset")).toEqual([]);
+    expect(g.flash.records).toHaveLength(1);
+    expect(trauma).toHaveBeenCalledTimes(shakes);
+  });
+
+  it("a saved ball that starts by itself is one launch at full strength, one for each ball", () => {
+    const [g, second] = inDawn(300);
+    drain(g, g.first, second);
+    g.step();
+    const from = g.stepCount();
+    const launches: number[] = [];
+    for (let i = 0; i < 300; i++) {
+      g.step();
+      for (const { kind, elementId, strength } of g.latest()) {
+        if (kind !== "launch") continue;
+        expect([elementId, strength]).toEqual([-1, 1]);
+        launches.push(g.stepCount() - from);
+      }
+    }
+    expect(launches).toHaveLength(2);
+    expect(launches[0]).toBeLessThan(30);
+  });
+});
+
+describe("a game with one ball sounds as before Phase 11 (11-15, D-33)", () => {
+  /**
+   * A whole game with the rules of the lock off: every ball is plunged, the bats go up and down at
+   * random, and now and then the ball in play hits a target or a bumper that it did not. Every cue,
+   * every flash and every shake of a drain, each with its step, as one text.
+   */
+  function wholeGame(seed: number) {
+    const g = presentedGame({ lockRules: false });
+    const { session, world, game } = g;
+    const log: string[] = [];
+    new ContactFlash(game.router, g.flash);
+    const shaken = vi.spyOn(g.effects, "onDrain");
+    const rng = mulberry32(seed);
+    let n = 0;
+    let held = 0;
+    let left = false;
+    let right = false;
+    const step = (): void => {
+      n++;
+      let press = false;
+      let release = false;
+      if (held === 0 && session.isBallOnPlunger()) {
+        press = true;
+        held = 1;
+      } else if (held > 0 && ++held > 100) {
+        release = true;
+        held = 0;
+      }
+      const l = rng() < 0.03 ? !left : left;
+      const r = rng() < 0.03 ? !right : right;
+      const id = session.activeBallId;
+      if (n % 97 === 0 && session.isBallInPlay() && session.getState() === "playing") {
+        const which = Math.floor(rng() * 5);
+        const y = [2.28, 2.51, 2.74][which];
+        if (y !== undefined) world.hits.push(madeUpHit("target", 720 + which, { x: 0.07, y }, id));
+        else if (which === 3) world.hits.push(madeUpHit("bumper", 200, { x: 1, y: 2 }, id));
+      }
+      const storm = session.getBall() === 2 && n % 40 === 0 && rng() < 0.12;
+      g.flash.records.length = 0;
+      g.step({
+        flippers: {
+          leftPress: l && !left,
+          leftRelease: !l && left,
+          rightPress: r && !right,
+          rightRelease: !r && right,
+        },
+        plunger: { press, release },
+        plungerHeld: held > 0,
+        game: { start: n === 1, nudgeUp: storm },
+      });
+      left = l;
+      right = r;
+      for (const f of g.flash.records)
+        log.push(`${n} flash ${f.elementId} ${f.strength.toFixed(6)}`);
+      for (const c of g.latest()) {
+        log.push(`${n} ${c.kind} ${c.elementId} ${c.strength.toFixed(6)}`);
+      }
+      if (shaken.mock.calls.length > 0) log.push(`${n} shake`);
+      shaken.mockClear();
+    };
+    do step();
+    while (session.getState() !== "game-over" && n < 60_000);
+    for (let i = 0; i < 10; i++) step();
+    let hash = 0x811c9dc5;
+    for (const c of `${log.join("\n")}\n`) {
+      hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
+    }
+    return {
+      taken: [n, log.length, hash.toString(16)],
+      kinds: new Set(g.heard.map(([, kind]) => kind)),
+    };
+  }
+
+  it("three whole games push the same cues on the same steps as on 679a45f, and nothing of Double Dawn", () => {
+    // Steps, lines and FNV-1a hash of the text, taken on 679a45f, before the first sound of 11-15.
+    const games = [9, 45, 61].map(wholeGame);
+    expect(games.map(({ taken }) => taken)).toEqual([
+      [7174, 805, "10f77362"],
+      [5974, 736, "1f0911bd"],
+      [9655, 1084, "79f6a16f"],
+    ]);
+    const heard = CUE_KINDS.filter((kind) => games.some(({ kinds }) => kinds.has(kind)));
+    expect(heard.length).toBeGreaterThanOrEqual(28);
+    expect(heard.filter((kind) => CUE_KINDS.indexOf(kind) >= 33)).toEqual([]);
   });
 });
