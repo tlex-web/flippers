@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-11-PLAN.md
-last_updated: "2026-12-27T05:14:40.403Z"
+stopped_at: Completed 11-12-PLAN.md
+last_updated: "2026-12-27T06:17:04.819Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: e59baac3e92374227fc5be028247798a411d0252
+state_head: 7b6c60c09f8acc5dbdfad60ae23e6cf8920ddcca
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 76
+  completed_plans: 77
   percent: 67
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 12 of 22
+Plan: 13 of 22
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 11 execution started
 
@@ -234,6 +234,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P09 | 45 min | 3 tasks | 6 files |
 | Phase 11 P10 | 38 min | 3 tasks | 10 files |
 | Phase 11 P11 | 60 min | 3 tasks | 11 files |
+| Phase 11 P12 | 57 min | 3 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -430,6 +431,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: 11-10: The age of a relight ends with the turn, a tilt and the next Double Dawn, not when the jackpot is collected; readers ask isJackpotLit() too
 - [Phase 11]: 11-11: With two balls on the table the ball search also looks in play: after 240 still steps with both bats at rest one ball gets its kick, in turns, and none is given up. Two balls could wedge each other between the bats for good
 - [Phase 11]: 11-11: The limit of 1,200 steps from a tilt to the next serve stays (longest case 1,076). A tilt with one ball on the plunger is not measured against it, that time is the player's
+- [Phase 11]: Lock, multiball and jackpot are on by default since 0c0e8a3 (11-12). No value of D-01 or D-19 changed: all three ratios of D-32 are kept with 400 games per scripted player
+- [Phase 11]: Aiming pays 1.18 +- 0.06 times what the bumpers pay (1.29 in Phase 10, at least 1.15 asked): measure again after any change of D-01 or D-19 (11-12)
 
 ### Pending Todos
 
@@ -483,8 +486,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T05:14:37.361Z
-Stopped at: Completed 11-11-PLAN.md
+Last session: 2026-12-27T06:16:53.892Z
+Stopped at: Completed 11-12-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
