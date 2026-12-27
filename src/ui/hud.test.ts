@@ -264,6 +264,21 @@ describe("statusText (GAME-02/03, 06-UI-SPEC status line)", () => {
     ["attract", 0, "PRESS ENTER TO START"],
     ["gameOver", 0, "GAME OVER · PRESS ENTER"],
     ["warning", 0, "WARNING"],
+    // The texts of the lock and of Double Dawn (11-UI-SPEC, "Copywriting Contract").
+    ["ballLocked", 0, "BALL LOCKED · LAUNCH"],
+    ["lock", 1, "LOCK LIT AT THE SAUCER"],
+    ["lock", 2, "LOCK: 1 MORE TARGET"],
+    ["lock", 3, "LOCK NEEDS 1 MORE BANK"],
+    ["doubleDawn", 0, "DOUBLE DAWN MULTIBALL"],
+    ["jackpot", 40_000, "JACKPOT 40,000"],
+    ["jackpot", 1_000_000, "JACKPOT 1,000,000"],
+    ["jackpotLit", 60_000, "JACKPOT LIT 60,000"],
+    ["jackpotLit", 1_000_000, "JACKPOT LIT 1,000,000"],
+    ["lastChance", 0, "JACKPOT · LAST CHANCE"],
+    ["oneBall", 0, "BACK TO ONE BALL"],
+    // A number that is no state of the lock never becomes an "undefined" on the page.
+    ["lock", 0, ""],
+    ["lock", 4, ""],
     // HudView marks the bar hint ready (data-ready) only when the status code
     // is none, and the hint shares the status cell, so none must stay the
     // empty string (06.4.1.1 D-03).
@@ -2172,6 +2187,11 @@ describe("rank line and mission line (10 D-17, D-19, MISS-03, MISS-06, RANK-02)"
     }
     // Rank 0: the mission rules are off, so the saucer starts nothing.
     expect(missionText("playing", 0, NO_MISSION)).toBe("");
+    // With two balls it is not always the saucer (11-UI-SPEC, "Mission line").
+    expect(missionText("playing", 1, NO_MISSION, "launch")).toBe("LAUNCH THE BALL");
+    expect(missionText("playing", 1, NO_MISSION, "orbit")).toBe("SHOOT AN ORBIT");
+    expect(missionText("playing", 1, 0, "orbit")).toBe("STOKE THE COILS");
+    expect(missionText("tilted", 1, NO_MISSION, "launch")).toBe("");
     // A number that is no mission never becomes an "undefined" on the page.
     for (const none of [NO_MISSION, MISSIONS.length]) {
       expect(missionText("playing", 1, none)).toBe("SHOOT THE SAUCER");

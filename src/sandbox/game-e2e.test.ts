@@ -6,6 +6,7 @@ import { BONUS_MAX_ROWS, bonusDurationSteps } from "../game/bonus";
 import type { GameSession, GameSessionOptions } from "../game/game-session";
 import { HighScore } from "../game/high-score";
 import type { Missions } from "../game/missions";
+import type { Multiball } from "../game/multiball";
 import { BestRank } from "../game/ranks";
 import type { ReactiveElements, RuleHooks } from "../game/reactive-elements";
 import type { TableTargets } from "../game/table-targets";
@@ -29,7 +30,7 @@ import {
   PLUNGER_MAX_CHARGE,
 } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { BallId, BallState, CollisionEvent } from "../physics/types";
+import type { BallId, BallState, CollisionEvent, Vec2 } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
 import {
   CHUTE_X,
@@ -38,7 +39,14 @@ import {
   RESERVED_SPACE,
   SAUCER_RADIUS_M,
 } from "../table/spec";
-import { BonusView, formatScore, HudView, NEW_BEST_STATUS_STEPS, type TextSink } from "../ui/hud";
+import {
+  BonusView,
+  formatScore,
+  HudView,
+  NEW_BEST_STATUS_STEPS,
+  RANK_NAMES,
+  type TextSink,
+} from "../ui/hud";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
 // this file alone gets 30 s (05-REVIEW IN-07; the fast suites keep the default).
@@ -109,6 +117,7 @@ interface Game {
   readonly session: GameSession;
   readonly reactive: ReactiveElements;
   readonly missions: Missions;
+  readonly multiball: Multiball;
   readonly targets: TableTargets;
   readonly plunger: PlungerController;
   readonly plungerInput: PlungerInput;
@@ -151,6 +160,7 @@ function makeGame(
     session,
     reactive,
     missions,
+    multiball,
     targets,
     leftFlipperId,
     rightFlipperId,
@@ -191,6 +201,7 @@ function makeGame(
     session,
     reactive,
     missions,
+    multiball,
     targets,
     plunger,
     plungerInput,
@@ -898,100 +909,107 @@ describe("Stoke the Coils from the cup to the HUD (MISS-01, RANK-01, 10 D-02, D-
   });
 });
 
+const CUP = RESERVED_SPACE.saucer.center;
+/** On the way into the cup from above. */
+const TO_CUP = [
+  { x: CUP.x, y: 3.5 },
+  { x: CUP.x, y: CUP.y - SAUCER_RADIUS_M - 0.01 },
+];
+/** The capture radius, the eject and the way out of it. */
+const CLEAR_OF_CUP = 40;
+/** The time of a mission and its grace. */
+const CLOCK = 4800;
+const GRACE = 240;
+
+/**
+ * A game whose every text is written down, with balls that the test moves by hand. Between the
+ * shots it holds a ball still in the field, where it stays "in play" for the rules.
+ */
+function walk(options: GameSessionOptions, compose: ComposeOptions = {}) {
+  const world = new TableWithHits();
+  const g = makeGame(options, undefined, compose, world);
+  const other = new CountingSink();
+  const status = new CountingSink();
+  /** What the status line said, in order, each with the step on which it came. */
+  const said: [string, number][] = [];
+  const [rank, ball, bestRank, mission, best, count, time] = Array.from(
+    { length: 7 },
+    () => new CountingSink(),
+  );
+  if (!rank || !ball || !bestRank || !mission || !best || !count || !time) throw new Error();
+  const [timeAttrs, hintAttrs] = [new Map<string, string>(), new Map<string, string>()];
+  const sinkOf = (attrs: Map<string, string>) => ({
+    setAttribute: (name: string, value: string) => void attrs.set(name, value),
+    removeAttribute: (name: string) => void attrs.delete(name),
+  });
+  const timeAttr = sinkOf(timeAttrs);
+  const lines = { missions: g.missions, rank, bestRank, mission, count, time, timeAttr };
+  const hint = sinkOf(hintAttrs);
+  const hud = new HudView(other, ball, status, best, null, hint, g.targets, lines, g.multiball);
+  g.onFrame = () => {
+    hud.update(g.session);
+    const text = status.textContent ?? "";
+    if (text !== said.at(-1)?.[0]) said.push([text, g.session.getStep()]);
+  };
+  const step = (n = 1): void => runSteps(g, FRAME_120_HZ, n);
+  const until = (done: () => boolean, cap: number, what: string): void => {
+    for (let i = 0; !done(); i++) {
+      if (i >= cap) throw new Error(`${what}: not within ${cap} steps`);
+      step();
+    }
+  };
+  /** Rank line and mission line, each as its left and its right part. */
+  const shown = (): string[] =>
+    [
+      [rank.textContent, `${ball.textContent}${bestRank.textContent}`],
+      [`${mission.textContent}${best.textContent}`, `${count.textContent} ${time.textContent}`],
+    ].map((line) => line.join(" | ").trim());
+  const park = (id = g.session.activeBallId, at: Vec2 = ballById(g, id)): void =>
+    world.holdBall(id, at.x, at.y);
+  /** Take a ball to the cup, up to the step of the catch. */
+  const catchBall = (id = g.session.activeBallId): void => {
+    for (const place of TO_CUP) {
+      world.holdBall(id, place.x, place.y);
+      step();
+    }
+    world.releaseBall(id, 0, 2);
+    step();
+    expect(g.session.isBallHeld()).toBe(true);
+  };
+  /** Until the cup has sent the ball off. */
+  const eject = (): void => until(() => !g.session.isBallHeld(), 300, "eject");
+  const drain = (id = g.session.activeBallId): void => {
+    world.hits.push(madeUpHit("drain", 600, undefined, id));
+    step();
+  };
+  return {
+    g,
+    world,
+    status,
+    said,
+    mission,
+    time,
+    isLow: () => timeAttrs.get("data-low") === "true",
+    isHintReady: () => hintAttrs.get("data-ready") === "true",
+    step,
+    until,
+    shown,
+    park,
+    catchBall,
+    eject,
+    drain,
+  };
+}
+
+/** The texts of a line, each with the steps it stood for, the last one up to step `end`. */
+const lengths = (said: readonly [string, number][], end: number): [string, number][] =>
+  said.map(([text, step], i) => [text, (said[i + 1]?.[1] ?? end) - step]);
+
 /**
  * Rank line and mission line in every state of a game that is really played (10-05, MISS-03,
- * RANK-02): the clock comes from the session, which knows where the ball is. Between the shots
- * the test holds the ball still in the field, where it stays "in play" for the rules.
+ * RANK-02): the clock comes from the session, which knows where the ball is.
  */
 describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK-02, 10 D-17, D-19)", () => {
-  const CUP = RESERVED_SPACE.saucer.center;
-  /** On the way into the cup from above. */
-  const TO_CUP = [
-    { x: CUP.x, y: 3.5 },
-    { x: CUP.x, y: CUP.y - SAUCER_RADIUS_M - 0.01 },
-  ];
-  /** The capture radius, the eject and the way out of it. */
-  const CLEAR_OF_CUP = 40;
-  const CLOCK = 4800;
-  const GRACE = 240;
-
-  function walk(options: GameSessionOptions, compose: ComposeOptions = {}) {
-    const world = new TableWithHits();
-    const g = makeGame(options, undefined, compose, world);
-    const other = new CountingSink();
-    const status = new CountingSink();
-    /** What the status line said, in order, each with the step on which it came. */
-    const said: [string, number][] = [];
-    const [rank, ball, bestRank, mission, best, count, time] = Array.from(
-      { length: 7 },
-      () => new CountingSink(),
-    );
-    if (!rank || !ball || !bestRank || !mission || !best || !count || !time) throw new Error();
-    let low = false;
-    const timeAttr = {
-      setAttribute: (name: string, value: string) => {
-        if (name === "data-low" && value === "true") low = true;
-      },
-      removeAttribute: () => void (low = false),
-    };
-    const lines = { missions: g.missions, rank, bestRank, mission, count, time, timeAttr };
-    const hud = new HudView(other, ball, status, best, null, null, g.targets, lines);
-    g.onFrame = () => {
-      hud.update(g.session);
-      const text = status.textContent ?? "";
-      if (text !== said.at(-1)?.[0]) said.push([text, g.session.getStep()]);
-    };
-    const step = (n = 1): void => runSteps(g, FRAME_120_HZ, n);
-    const until = (done: () => boolean, cap: number, what: string): void => {
-      for (let i = 0; !done(); i++) {
-        if (i >= cap) throw new Error(`${what}: not within ${cap} steps`);
-        step();
-      }
-    };
-    /** Rank line and mission line, each as its left and its right part. */
-    const shown = (): string[] =>
-      [
-        [rank.textContent, `${ball.textContent}${bestRank.textContent}`],
-        [`${mission.textContent}${best.textContent}`, `${count.textContent} ${time.textContent}`],
-      ].map((line) => line.join(" | ").trim());
-    const park = (): void => {
-      const { id, x, y } = g.ball();
-      world.holdBall(id, x, y);
-    };
-    /** Take the ball to the cup, up to the step of the catch. */
-    const catchBall = (): void => {
-      const id = g.session.activeBallId;
-      for (const place of TO_CUP) {
-        world.holdBall(id, place.x, place.y);
-        step();
-      }
-      world.releaseBall(id, 0, 2);
-      step();
-      expect(g.session.isBallHeld()).toBe(true);
-    };
-    /** Until the cup has sent the ball off. */
-    const eject = (): void => until(() => !g.session.isBallHeld(), 300, "eject");
-    const drain = (): void => {
-      world.hits.push(madeUpHit("drain", 600, undefined, g.session.activeBallId));
-      step();
-    };
-    return {
-      g,
-      world,
-      status,
-      said,
-      time,
-      isLow: () => low,
-      step,
-      until,
-      shown,
-      park,
-      catchBall,
-      eject,
-      drain,
-    };
-  }
-
   it("UI acceptance 6: from the prompt over a mission, a tilt and a tally to game over", () => {
     const stored = (value: string) => ({ getItem: () => value, setItem: () => {} });
     const { g, world, step, until, shown, park, catchBall, eject, drain } = walk(
@@ -1164,10 +1182,6 @@ describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK
     expect(isLow()).toBe(false);
   });
 
-  /** Each text with the steps it stood for, the last one up to step `end`. */
-  const lengths = (said: readonly [string, number][], end: number): [string, number][] =>
-    said.map(([text, step], i) => [text, (said[i + 1]?.[1] ?? end) - step]);
-
   it("the status line hears of start and time-out only, never of count or clock (T-10-14, 10 D-18)", () => {
     const { g, world, said, step, until, park, catchBall, eject } = walk(NO_SAVE);
     pressEnter(g);
@@ -1275,6 +1289,149 @@ describe("rank line and mission line through a real game (MISS-03, MISS-06, RANK
     step(SETTLE_STEPS);
     catchBall();
     expect(shown()).toEqual(["| BALL 1 / 3", "|"]);
+  });
+});
+
+/**
+ * Lock, Double Dawn and jackpot on the HUD (11-13, LOCK-01, MBALL-01, MBALL-02, JACK-01): what a
+ * player who has never heard of them reads, from the first fallen target to the last ball. The
+ * second ball is launched with the key; the other ways of the balls are the test's.
+ */
+describe("two balls on the HUD (LOCK-01, MBALL-01, MBALL-02, JACK-01, 11 D-38, D-39)", () => {
+  /** Places in play that no other ball passes: over the cup, and at the right side. */
+  const OVER_CUP: Vec2 = { x: CUP.x, y: 3.5 };
+  const ASIDE: Vec2 = { x: 2.3, y: 3.2 };
+  /** In the left orbit lane, right below the line that counts. */
+  const BELOW_ORBIT: Vec2 = { x: 0.35, y: 1.81 };
+  const TARGET_Y = { 720: 2.28, 721: 2.51, 722: 2.74 } as const;
+  /** The steps after the start in which a drained ball comes back. */
+  const SAVED = 1440;
+
+  /** A started game whose first ball hangs still over the cup. */
+  function start(compose: ComposeOptions = {}) {
+    const w = walk(NO_SAVE, compose);
+    const { g, world, step, until, park, catchBall } = w;
+    pressEnter(g);
+    until(() => g.session.isBallOnPlunger(), 120, "ball on the plunger");
+    const first = g.session.activeBallId;
+    park(first, OVER_CUP);
+    step(2);
+    /** One step in which `first` shoots down a target, off the bat. */
+    const hitTarget = (id: keyof typeof TARGET_Y): void => {
+      world.hits.push(madeUpHit("flipper", 0, undefined, first));
+      world.hits.push(madeUpHit("target", id, { x: 0.07, y: TARGET_Y[id] }, first));
+      step();
+    };
+    /** Two targets and a catch: `first` is locked. Returns the second ball. */
+    const lock = (): BallId => {
+      hitTarget(720);
+      hitTarget(721);
+      catchBall(first);
+      return g.session.activeBallId;
+    };
+    /** Hold the key for `steps` steps and let go. */
+    const plunge = (steps: number): void => {
+      g.plungerInput.handleKeyDown(SPACE);
+      step(steps);
+      g.plungerInput.handleKeyUp(SPACE);
+      step();
+    };
+    /** Launch the second ball with the key and hold it still. Ends with the step of the start. */
+    const launch = (second: BallId): void => {
+      until(() => inZone(ballById(g, second)), 60, "second ball at rest");
+      step(20);
+      plunge(FULL_HOLD_STEPS);
+      until(() => g.multiball.isRunning(), 120, "start of Double Dawn");
+      park(second, ASIDE);
+    };
+    /** Wait for the eject and hold `first` still over the cup again. */
+    const takeOut = (): void => {
+      w.eject();
+      park(first, OVER_CUP);
+    };
+    /** Shoot `first` up the left orbit. Ends with the step on which it is paid. */
+    const shootOrbit = (): void => {
+      park(first, BELOW_ORBIT);
+      step();
+      world.hits.push(madeUpHit("flipper", 0, undefined, first));
+      world.releaseBall(first, 0, -5);
+      const paid = g.targets.getOrbitCount();
+      until(() => g.targets.getOrbitCount() > paid, 5, "orbit");
+      park(first, OVER_CUP);
+    };
+    return { ...w, first, hitTarget, lock, plunge, launch, takeOut, shootOrbit };
+  }
+
+  it("tracer: from the first target to one ball, both lines say what to do", () => {
+    const w = start();
+    const { g, said, mission, step, until, first, hitTarget, catchBall, takeOut } = w;
+    const reads = (): (string | undefined | null)[] => [said.at(-1)?.[0], mission.textContent];
+    expect(reads()).toEqual(["", "SHOOT THE SAUCER"]);
+
+    hitTarget(720);
+    expect(reads()).toEqual(["LOCK: 1 MORE TARGET", "SHOOT THE SAUCER"]);
+    hitTarget(721);
+    expect(reads()).toEqual(["LOCK LIT AT THE SAUCER", "SHOOT THE SAUCER"]);
+    catchBall(first);
+    expect(g.multiball.getPhase()).toBe("locked");
+    expect(reads()).toEqual(["BALL LOCKED · LAUNCH", "LAUNCH THE BALL"]);
+    const second = g.session.activeBallId;
+    expect(second).not.toBe(first);
+
+    w.launch(second);
+    const dawn = said.length - 1;
+    expect(g.multiball.getStartAge()).toBe(0);
+    expect(reads()).toEqual(["DOUBLE DAWN MULTIBALL", "SHOOT THE SAUCER"]);
+    takeOut();
+    until(() => g.multiball.getStartAge() === 180, 180, "first 180 steps");
+    expect(reads()).toEqual(["JACKPOT LIT 40,000", "SHOOT THE SAUCER"]);
+    step(200);
+    expect(reads()).toEqual(["", "SHOOT THE SAUCER"]);
+
+    catchBall(first);
+    expect(reads()).toEqual(["JACKPOT 40,000", "SHOOT AN ORBIT"]);
+    expect(g.missions.getRank()).toBe(2);
+    takeOut();
+    step(300);
+    expect(reads()).toEqual(["", "SHOOT AN ORBIT"]);
+    w.shootOrbit();
+    expect(reads()).toEqual(["JACKPOT LIT 60,000", "SHOOT THE SAUCER"]);
+
+    // The save is over: one of the two is lost while the jackpot is lit.
+    until(() => g.multiball.getStartAge() === SAVED, SAVED, "end of the save");
+    w.drain(second);
+    expect(g.multiball.getEndCount()).toBe(1);
+    expect(reads()).toEqual(["JACKPOT · LAST CHANCE", "SHOOT THE SAUCER"]);
+    step(500);
+    expect(reads()).toEqual(["", "SHOOT THE SAUCER"]);
+    expect([g.session.getState(), g.session.getBall()]).toEqual(["playing", 1]);
+
+    const texts = lengths(said.slice(dawn), g.session.getStep());
+    expect(texts.filter(([text]) => text !== "")).toEqual([
+      ["DOUBLE DAWN MULTIBALL", 180],
+      ["JACKPOT LIT 40,000", 180],
+      ["JACKPOT 40,000", 180],
+      [`RANK UP ${RANK_NAMES[1]}`, 180],
+      ["JACKPOT LIT 60,000", 180],
+      ["JACKPOT · LAST CHANCE", 360],
+    ]);
+  });
+
+  it("with the switch off the same shots read as in Phase 10", () => {
+    const w = start({ lockRules: false });
+    const { g, said, mission, step, first, hitTarget, catchBall } = w;
+    const from = said.length;
+    hitTarget(720);
+    hitTarget(721);
+    step(300);
+    expect(said.slice(from)).toEqual([]);
+    expect(mission.textContent).toBe("SHOOT THE SAUCER");
+    catchBall(first);
+    w.takeOut();
+    step(200);
+    expect(g.multiball.getLockCount()).toBe(0);
+    expect(said.slice(from).map(([text]) => text)).toEqual(["HIT 10 BUMPERS", ""]);
+    expect(mission.textContent).toBe("STOKE THE COILS");
   });
 });
 

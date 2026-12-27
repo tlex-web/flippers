@@ -189,6 +189,7 @@ function main(): void {
     reactive,
     targets,
     missions,
+    multiball,
     leftFlipperId,
     rightFlipperId,
     beforeStep,
@@ -363,7 +364,8 @@ function main(): void {
   // #hud-hint is the attribute sink for the bar hint's data-ready flag
   // (06.4.1.1 D-03): set only while the ball rests on the plunger, no status. The targets
   // give the age of their latest award (09-10). The missions fill the other cells of
-  // the rank line and the mission line (10-05); #hud-mission-time also gets data-low.
+  // the rank line and the mission line (10-05); #hud-mission-time also gets data-low. The
+  // multiball says what to do with two balls (11-13).
   const hudBest = requireElement("hud-best");
   const hudTime = requireElement("hud-mission-time");
   const hudView = new HudView(
@@ -383,6 +385,7 @@ function main(): void {
       time: hudTime,
       timeAttr: hudTime,
     },
+    multiball,
   );
   // End-of-ball bonus overlay (06-UI-SPEC, D-12): the tally row by row, shown
   // only in the bonus state; each row, label, value, the rank row and TOTAL written

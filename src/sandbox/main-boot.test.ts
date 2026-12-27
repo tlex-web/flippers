@@ -6,7 +6,8 @@ import { BESTRANK_KEY } from "../game/ranks";
 
 // The real page boot (RANK-03): index.html's body, then main.ts, then one frame. Every other
 // test of the best rank hands its own storage to the parts, so none of them notices when
-// main.ts hands them another one, or none. Only the canvas, the frame clock and matchMedia,
+// main.ts hands them another one, or none. The same goes for the HUD and the rules of the
+// multiball (11-13). Only the canvas, the frame clock and matchMedia,
 // which jsdom does not have, are stood in for.
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -34,8 +35,8 @@ function localStorageGetter(get: () => unknown): void {
   Object.defineProperty(window, "localStorage", { configurable: true, get });
 }
 
-/** Load the page as after a reload and run its first frame. */
-async function loadPage(): Promise<void> {
+/** Load the page as after a reload and run its first frame. Returns what runs the next one. */
+async function loadPage(): Promise<() => void> {
   vi.resetModules();
   const page = new DOMParser().parseFromString(indexHtml, "text/html");
   page.querySelectorAll("script").forEach((script) => script.remove());
@@ -51,9 +52,14 @@ async function loadPage(): Promise<void> {
     () => blankContext() as never,
   );
   await import("./main");
-  const first = frames[0];
-  if (!first) throw new Error("main.ts asked for no frame");
-  first(performance.now() + 16);
+  let now = performance.now();
+  const next = (): void => {
+    const frame = frames.shift();
+    if (!frame) throw new Error("main.ts asked for no frame");
+    frame((now += 17));
+  };
+  next();
+  return next;
 }
 
 const bestRankLine = (): string | null | undefined =>
@@ -82,5 +88,22 @@ describe("the best rank on the page after a reload (RANK-03)", () => {
     await loadPage();
     expect(bestRankLine()).toBe("");
     expect(document.getElementById("hud-score")?.textContent).toBe("0");
+  });
+});
+
+describe("the multiball on the page (11 D-39, T-11-31)", () => {
+  it("both lines read the rules of the game that main.ts plays", async () => {
+    localStorageGetter(() => null);
+    const next = await loadPage();
+    const text = (id: string) => document.getElementById(id)?.textContent;
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter" }));
+    next();
+    expect([text("hud-status"), text("hud-mission")]).toEqual(["", "SHOOT THE SAUCER"]);
+    // The same module that main.ts has loaded. Nothing but the HUD asks for the phase.
+    const { Multiball } = await import("../game/multiball");
+    vi.spyOn(Multiball.prototype, "getPhase").mockReturnValue("locked");
+    next();
+    expect(text("hud-status")).toBe("BALL LOCKED · LAUNCH");
+    expect(text("hud-mission")).toBe("LAUNCH THE BALL");
   });
 });

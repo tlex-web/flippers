@@ -24,8 +24,9 @@
  *   after it (`rankText`), at the right the ball line, or outside a game `BEST SKYKEEPER`
  *   (`bestRankText`). The one is always empty when the other stands there;
  * - mission line (optional, 10-02, 10-05): while playing `STOKE THE COILS`, `7/10` and `40s`, or
- *   `SHOOT THE SAUCER` (`missionText`, `missionCountText`, `missionTimeText`), and after a game
- *   the best line in the place of the name. `data-low="true"` on the time marks its last
+ *   without a mission what to do next, `SHOOT THE SAUCER`, `LAUNCH THE BALL` or `SHOOT AN
+ *   ORBIT` (`missionText`, `missionCountText`, `missionTimeText`), and after a game the best
+ *   line in the place of the name. `data-low="true"` on the time marks its last
  *   `MISSION_LAST_SECONDS`, down to the end of the mission. Neither line is announced;
  * - status: one message at a time, the highest one of the table at `StatusCode`
  *   (`statusText`). It is the only HUD line announced to assistive tech; the score and the
@@ -53,6 +54,7 @@
 import { BONUS_MAX_ROWS, rowRevealed, rowShownValue, type BonusRowKind } from "../game/bonus";
 import { BALLS_PER_GAME, type GameSession, type GameState } from "../game/game-session";
 import { MISSIONS, NO_MISSION, type MissionKind, type Missions } from "../game/missions";
+import type { Multiball } from "../game/multiball";
 import type { TableTargets } from "../game/table-targets";
 import { BANK_CLEAR_POINTS, MISSION_LAST_SECONDS, ORBIT_POINTS } from "../game/tuning";
 
@@ -123,6 +125,27 @@ export type HudMissions = Pick<
 >;
 
 /**
+ * What the HUD reads from the lock and Double Dawn (11-13): the phase, what is lit, numbers, and
+ * ages as in `HudTargets`.
+ */
+export type HudMultiball = Pick<
+  Multiball,
+  | "getPhase"
+  | "isLockLit"
+  | "isFirstLock"
+  | "getLockAge"
+  | "getStartAge"
+  | "getEndAge"
+  | "isLastChance"
+  | "isJackpotLit"
+  | "getJackpotValue"
+  | "getRelitAge"
+  | "getLastJackpot"
+  | "getJackpotAge"
+  | "didJackpotPromote"
+>;
+
+/**
  * The missions, and the cells of the rank line and the mission line that show them. The ball
  * line and the best line stand in the same two lines, but not in here.
  */
@@ -184,24 +207,39 @@ export function ballText(state: GameState, ball: number): string {
 }
 
 /**
- * What the status line shows, highest first (10-UI-SPEC, "Status line, highest first"). Each
+ * What the status line shows, highest first (11-UI-SPEC, "Status line, highest first"). Each
  * lasts `STATUS_TRANSIENT_STEPS` where nothing else is said.
  *
  *  1. `tilt`, then `tiltNoBonus` for the forfeit hold;
  *  2. `newHighScore`, `NEW_BEST_STATUS_STEPS` after a game over that set a new best;
  *  3. `warning`, for its `WARNING_FLASH_STEPS`: the next nudge may cost the ball (11 D-38);
- *  4. `missionStarted`: what to hit, for the whole hold of the ball. It goes with its mission;
- *  5. `missionDone`, in play and in the tally, and on into the next ball;
- *  6. `rankUp`, for as long after it, only with a promotion;
- *  7. `bonus`, the whole tally, or what 5 and 6 leave of it: the total also stands in the panel;
- *  8. `ballSaved` or `skillShot`, the newer of the two;
- *  9. `missionTimeUp`;
- * 10. `bankCleared`, then `sweep`, then `orbit`;
- * 11. `attract` and `gameOver`, the prompts;
- * 12. `none`: empty, and the bar hint when the ball is on the plunger.
+ *  4. `ballLocked`, from the lock until the second ball has left the chute, however long the
+ *     player takes: without it the game looks as if it had stopped (11 D-39);
+ *  5. `missionStarted`: what to hit, for the whole hold of the ball. It goes with its mission;
+ *  6. `lastChance`, as long as the jackpot of a multiball that is over can still be collected;
+ *  7. `jackpot`, in play and in the tally, and on into the next ball;
+ *  8. `doubleDawn`, the start of the multiball;
+ *  9. `missionDone`, as 7;
+ * 10. `rankUp`, for as long after 7 or 9, whichever promoted last;
+ * 11. `bonus`, the whole tally, or what 7, 9 and 10 leave of it: the total also stands in the
+ *     panel;
+ * 12. `ballSaved` or `skillShot`, the newer of the two;
+ * 13. `jackpotLit` with what the next one pays, while it is lit: after an orbit that lit it
+ *     again, and for as long after 8;
+ * 14. `lock`: lit, or what is missing, `LOCK_STATUS_STEPS` from the target or bank that counted
+ *     or until the lock is used;
+ * 15. `missionTimeUp`;
+ * 16. `bankCleared`, then `sweep`, then `orbit`;
+ * 17. `oneBall`, the end of the multiball;
+ * 18. `attract` and `gameOver`, the prompts;
+ * 19. `none`: empty, and the bar hint when the ball is on the plunger.
  *
- * A covered message shows for what is left of its own time, or not at all: nothing queues. 4, 8,
- * 9 and 10 end with the ball, and a tilt and game over end every one from 3 to 10.
+ * The rule behind it: what stops the game, what the player must do now (3 to 6), what just began
+ * or happened (7 to 12), what comes next (13 and 14), the rest.
+ *
+ * A covered message shows for what is left of its own time, or not at all: nothing queues. 7, 9
+ * and 10 go on when the ball is lost. All others from 3 to 17 but 11 end with it, and a tilt and
+ * game over end every one from 3 to 17.
  */
 export type StatusCode =
   | "none"
@@ -209,23 +247,31 @@ export type StatusCode =
   | "tiltNoBonus"
   | "newHighScore"
   | "warning"
+  | "ballLocked"
   | "missionStarted"
+  | "lastChance"
+  | "jackpot"
+  | "doubleDawn"
   | "missionDone"
   | "rankUp"
   | "bonus"
   | "skillShot"
   | "ballSaved"
+  | "jackpotLit"
+  | "lock"
   | "missionTimeUp"
   | "bankCleared"
   | "sweep"
   | "orbit"
+  | "oneBall"
   | "attract"
   | "gameOver";
 
 /**
- * How long a transient status holds (SKILL SHOT, BALL SAVED, BANK CLEARED, SWEEP, ORBIT and
- * the four of the missions), in fixed physics steps: 180 steps = 1.5 s at 120 Hz. Counted on
- * the step clocks of the rules, never the wall clock, so it freezes on tab blur.
+ * How long a transient status holds (SKILL SHOT, BALL SAVED, BANK CLEARED, SWEEP, ORBIT, the
+ * four of the missions and four of the multiball), in fixed physics steps: 180 steps = 1.5 s at
+ * 120 Hz. Counted on the step clocks of the rules, never the wall clock, so it freezes on tab
+ * blur.
  */
 export const STATUS_TRANSIENT_STEPS = 180;
 
@@ -236,12 +282,31 @@ export const STATUS_TRANSIENT_STEPS = 180;
 export const NEW_BEST_STATUS_STEPS = 360;
 
 /**
+ * How long the texts of the lock hold: 360 steps. The hit that lights it may also complete Clear
+ * the Shutters, and then 180 of them are left behind MISSION DONE.
+ */
+export const LOCK_STATUS_STEPS = 360;
+
+/** The values of the code `lock`: what the lock says about itself. */
+const LOCK_LIT = 1;
+const LOCK_ONE_TARGET = 2;
+const LOCK_ONE_BANK = 3;
+
+const LOCK_TEXTS: Readonly<Record<number, string>> = {
+  [LOCK_LIT]: "LOCK LIT AT THE SAUCER",
+  [LOCK_ONE_TARGET]: "LOCK: 1 MORE TARGET",
+  [LOCK_ONE_BANK]: "LOCK NEEDS 1 MORE BANK",
+};
+
+/**
  * The status line text for a resolved code. `value` is used only by codes that
  * carry a number (`skillShot`: the points just paid, 5,000 to 25,000; `bankCleared`,
  * `sweep`, `orbit` and `missionDone`: what that award paid, without the others; `bonus`: the
  * tally total, known at the drain; `missionStarted`: the number of the mission; `rankUp`: the
- * rank); built from fixed strings and `formatScore` only (T-6-06).
- * The longest text is the 23-character game-over prompt; MISSION DONE 125,000 is 20.
+ * rank; `jackpot`: what it paid, without the points of the catch; `jackpotLit`: what the next one
+ * pays; `lock`: 1 lit, 2 one more target, 3 one more bank); built from fixed strings and
+ * `formatScore` only (T-6-06, T-11-30).
+ * The longest text is the 23-character game-over prompt; LOCK LIT AT THE SAUCER is 22.
  */
 export function statusText(code: StatusCode, value: number): string {
   switch (code) {
@@ -253,6 +318,20 @@ export function statusText(code: StatusCode, value: number): string {
       return `BONUS ${formatScore(value)}`;
     case "newHighScore":
       return "NEW HIGH SCORE";
+    case "ballLocked":
+      return "BALL LOCKED · LAUNCH";
+    case "lastChance":
+      return "JACKPOT · LAST CHANCE";
+    case "jackpot":
+      return `JACKPOT ${formatScore(value)}`;
+    case "doubleDawn":
+      return "DOUBLE DAWN MULTIBALL";
+    case "jackpotLit":
+      return `JACKPOT LIT ${formatScore(value)}`;
+    case "lock":
+      return LOCK_TEXTS[value] ?? "";
+    case "oneBall":
+      return "BACK TO ONE BALL";
     case "missionStarted":
       return MISSION_ORDERS[value] ?? "";
     case "missionDone":
@@ -339,14 +418,38 @@ export function bestRankText(state: GameState, best: number): string {
   return state === "game-over" && name !== undefined ? `BEST ${name}` : "";
 }
 
+/** What the player should do next while no mission runs. */
+export type NextShot = "saucer" | "launch" | "orbit";
+
+const NEXT_SHOTS: Readonly<Record<NextShot, string>> = {
+  saucer: "SHOOT THE SAUCER",
+  launch: "LAUNCH THE BALL",
+  orbit: "SHOOT AN ORBIT",
+};
+
 /**
- * The first cell of the mission line while playing: the name of the running mission, or what
- * starts one. "" in every other state, because the saucer starts nothing there, and with rank
+ * What comes next by the rules of the lock: the launch while a ball is locked, the orbit that
+ * lights the jackpot again, else the saucer, which starts a mission, locks and pays the jackpot.
+ */
+function nextShot(multiball: HudMultiball | null): NextShot {
+  const phase = multiball?.getPhase() ?? "none";
+  if (phase === "locked") return "launch";
+  return phase === "running" && multiball?.isJackpotLit() === false ? "orbit" : "saucer";
+}
+
+/**
+ * The first cell of the mission line while playing: the name of the running mission, or what to
+ * do without one. "" in every other state, because the saucer starts nothing there, and with rank
  * 0, because then there are no mission rules.
  */
-export function missionText(state: GameState, rank: number, mission: number): string {
+export function missionText(
+  state: GameState,
+  rank: number,
+  mission: number,
+  next: NextShot = "saucer",
+): string {
   if (state !== "playing" || rank < 1) return "";
-  return MISSION_NAMES[mission] ?? "SHOOT THE SAUCER";
+  return MISSION_NAMES[mission] ?? NEXT_SHOTS[next];
 }
 
 /** Hits so far and the goal of the running mission, `7/10`. "" without one. */
@@ -361,11 +464,17 @@ export function missionTimeText(mission: number, seconds: number): string {
 }
 
 /**
- * Whether an award of the new targets or an event of the missions is still shown, by its age in
- * step ends: 0 at the end of its own step, -1 before any and once the rules have ended it.
+ * Whether an award of the new targets or an event of the missions or the multiball is still
+ * shown, by its age in step ends: 0 at the end of its own step, -1 before any and once the rules
+ * have ended it.
  */
-function isFresh(age: number): boolean {
-  return age >= 0 && age < STATUS_TRANSIENT_STEPS;
+function isFresh(age: number, steps = STATUS_TRANSIENT_STEPS): boolean {
+  return age >= 0 && age < steps;
+}
+
+/** The age of the later of two events, each -1 for none. */
+function latest(a: number, b: number): number {
+  return a < 0 || b < 0 ? Math.max(a, b) : Math.min(a, b);
 }
 
 export class HudView {
@@ -381,6 +490,8 @@ export class HudView {
   private readonly targets: HudTargets | null;
   /** The missions with their cells (optional: without them none of these is written). */
   private readonly missions: HudMissionLines | null;
+  /** The lock and the multiball (optional: without them every text is that of one ball). */
+  private readonly multiball: HudMultiball | null;
 
   /** Whether any line has been written; false so the first update writes all of them. */
   private written = false;
@@ -403,9 +514,10 @@ export class HudView {
   /** The numbers the cells of the rank line were last written from (with `lastState`). */
   private lastRank = 0;
   private lastBestRank = 0;
-  /** The same for the mission line. The name also depends on whether `lastPlaying`. */
+  /** The same for the mission line. The name also depends on `lastPlaying` and `lastNext`. */
   private lastPlaying = false;
   private lastMission = NO_MISSION;
+  private lastNext: NextShot = "saucer";
   private lastProgress = 0;
   private lastSeconds = 0;
   private lastLow = false;
@@ -419,6 +531,7 @@ export class HudView {
     hint: AttrSink | null = null,
     targets: HudTargets | null = null,
     missions: HudMissionLines | null = null,
+    multiball: HudMultiball | null = null,
   ) {
     this.score = score;
     this.ball = ball;
@@ -428,6 +541,7 @@ export class HudView {
     this.hint = hint;
     this.targets = targets;
     this.missions = missions;
+    this.multiball = multiball;
   }
 
   /**
@@ -515,6 +629,21 @@ export class HudView {
       state === "playing" && mission !== NO_MISSION && isFresh(missions?.getStartAge() ?? -1);
     const timeUpOn = state === "playing" && isFresh(missions?.getTimeOutAge() ?? -1);
     const doneAge = missions?.getCompletionAge() ?? -1;
+    // A jackpot is read in the tally as a completed mission is. All else ends with the turn.
+    const paid = state === "playing" || state === "bonus" ? this.multiball : null;
+    const jackpotAge = paid?.getJackpotAge() ?? -1;
+    const promotionAge = latest(
+      missions?.wasPromoted() ? doneAge : -1,
+      paid?.didJackpotPromote() ? jackpotAge : -1,
+    );
+    const multiball = state === "playing" ? this.multiball : null;
+    const startAge = multiball?.getStartAge() ?? -1;
+    const lockOn = multiball !== null && isFresh(multiball.getLockAge(), LOCK_STATUS_STEPS);
+    // The start of Double Dawn lights the jackpot too, but only an orbit counts as a relight.
+    const jackpotLitOn =
+      multiball !== null &&
+      multiball.isJackpotLit() &&
+      (isFresh(multiball.getRelitAge()) || isFresh(startAge - STATUS_TRANSIENT_STEPS));
     let code: StatusCode;
     let value = 0;
     if (state === "tilted") {
@@ -529,13 +658,22 @@ export class HudView {
       code = "newHighScore";
     } else if (src.isWarning()) {
       code = "warning";
+    } else if (multiball?.getPhase() === "locked") {
+      code = "ballLocked";
     } else if (startOn) {
       code = "missionStarted";
       value = mission;
+    } else if (multiball?.isLastChance()) {
+      code = "lastChance";
+    } else if (paid !== null && isFresh(jackpotAge)) {
+      code = "jackpot";
+      value = paid.getLastJackpot();
+    } else if (isFresh(startAge)) {
+      code = "doubleDawn";
     } else if (missions !== undefined && isFresh(doneAge)) {
       code = "missionDone";
       value = missions.getLastAward();
-    } else if (missions?.wasPromoted() && isFresh(doneAge - STATUS_TRANSIENT_STEPS)) {
+    } else if (missions !== undefined && isFresh(promotionAge - STATUS_TRANSIENT_STEPS)) {
       code = "rankUp";
       value = missions.getRank();
     } else if (state === "bonus") {
@@ -546,6 +684,16 @@ export class HudView {
     } else if (skillOn) {
       code = "skillShot";
       value = src.getLastSkillValue();
+    } else if (jackpotLitOn) {
+      code = "jackpotLit";
+      value = multiball.getJackpotValue();
+    } else if (lockOn) {
+      code = "lock";
+      value = multiball.isLockLit()
+        ? LOCK_LIT
+        : multiball.isFirstLock()
+          ? LOCK_ONE_TARGET
+          : LOCK_ONE_BANK;
     } else if (timeUpOn) {
       code = "missionTimeUp";
     } else if (bankOn) {
@@ -557,6 +705,8 @@ export class HudView {
     } else if (orbitOn) {
       code = "orbit";
       value = ORBIT_POINTS;
+    } else if (isFresh(multiball?.getEndAge() ?? -1)) {
+      code = "oneBall";
     } else if (state === "game-over") {
       code = src.hasPlayed() ? "gameOver" : "attract";
     } else {
@@ -608,9 +758,11 @@ export class HudView {
     const mission = playing ? missions.getMission() : NO_MISSION;
     const progress = missions.getProgress();
     const seconds = missions.getSecondsLeft();
+    // Behind the name of a mission it has no text.
+    const next = playing && mission === NO_MISSION ? nextShot(this.multiball) : "saucer";
     const other = first || mission !== this.lastMission;
-    if (other || playing !== this.lastPlaying) {
-      lines.mission.textContent = missionText(state, rank, mission);
+    if (other || playing !== this.lastPlaying || next !== this.lastNext) {
+      lines.mission.textContent = missionText(state, rank, mission, next);
     }
     if (other || progress !== this.lastProgress) {
       lines.count.textContent = missionCountText(mission, progress);
@@ -628,6 +780,7 @@ export class HudView {
     this.lastBestRank = bestRank;
     this.lastPlaying = playing;
     this.lastMission = mission;
+    this.lastNext = next;
     this.lastProgress = progress;
     this.lastSeconds = seconds;
     this.lastLow = low;
