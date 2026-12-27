@@ -142,3 +142,57 @@ Other changes: none
 Session 1 verdict: go on, "1 out of 3, ok, balls feel good"
 
 The user did not say "go on". The verdict follows from the rule of plan 11-16: both required answers are there, how often multiball comes and how two balls feel, and the user named nothing that has to be met first.
+
+## After session 1
+
+2026-12-27, plan 11-17. One row per decision line of session 1.
+
+| Decision line | Before | After | Commit |
+|---|---|---|---|
+| Multiball often enough: yes | Two fallen targets light the first lock (D-01) | The same | nothing to change |
+| Clear what to do: not commented | | The same | nothing to change |
+| Feel of two balls: fine | | The same | nothing to change |
+| Save and relaunch: change | The plunger stood still, or where the player's pull held it, while a ball started by itself | It pulls back, snaps forward, and the ball leaves in the frame of the snap | `7dd8568` |
+| Save and relaunch, the length of the save: not commented | 10 s and 2 hidden ones | The same | nothing to change |
+| Jackpot values: not commented | 40,000, then 20,000 more each time | The same | nothing to change |
+| Losing one of two: not commented | | The same | nothing to change |
+| Look and sound: fine, for the click only | | The same | nothing to change |
+| Other changes: none | | | nothing to change |
+
+Not a decision line, but asked: the tilt with a locked ball and the silent kick after 2 s. Not commented, nothing changed.
+
+**How well the pull can be seen.** A ball starts after 12 steps of rest (100 ms, `SELF_START_REST_STEPS`), and that did not change. The plunger does not move for the first 3 of them, because a ball that bounces in the chute counts as still for up to 3 steps at the top of a bounce, and the plunger would twitch under it. Looked at frame by frame at 60 Hz, in the page as it is, with multiball rules set by hand:
+
+| | 1440 x 900 | 812 x 375 |
+|---|---|---|
+| Way of the full pull | about 20 pixels | about 8 pixels |
+| Frames in which the plunger is seen drawn back before the ball leaves | 3 to 4, the last 2 all the way or nearly | the same |
+| Behind a ball that leaves an empty chute | about 16 pixels further up, then back over about 10 frames | about 6 pixels |
+| When the upper one of two leaves | No way beyond its place, because the lower ball lies there | the same |
+
+So pull and snap are there in the pictures, but the pull is short: about 60 ms. Whether that is enough in motion was not judged. Only the user can say it, in session 2. A longer pull would need a longer wait before the start. That would move the games with two balls and ask for a new measurement, so it was not done.
+
+## Open for session 2
+
+Every point without a comment in session 1, and the one that is new:
+
+1. **New:** the plunger of a ball that starts by itself. Can the pull and the snap be seen, above all with two balls on each other? Is the pull long enough?
+2. Is it clear what lights the lock, that the second ball waits for a launch, and that an orbit brings the jackpot back?
+3. The length of the save, 10 seconds and 2 hidden ones.
+4. The jackpot of 40,000 and 20,000 more each time.
+5. Losing one of two balls: light enough?
+6. The suns.
+7. Following both balls among the lamps.
+8. The blinking.
+9. A tilt with a ball in the cup costs the lock: fair?
+10. The silent kick after 2 s of rest: does it ever look wrong?
+11. Is motion on in the user's browser, or reduced? Only with motion does light climb the table at the start of Double Dawn.
+
+## Changes since session 1
+
+What the user will notice:
+
+- A ball that starts by itself no longer shoots out of a plunger that stands still. The plunger pulls back, snaps forward, and the ball leaves with the snap. With two balls on each other it does that once for each, the upper ball first as before.
+- With Space held meanwhile the plunger snaps too, and then shows the held pull again. The charge meter shows only the player's own charge, as before.
+
+Nothing else changed: no rule, value, text, lamp or sound, and nothing in a game with one ball.
