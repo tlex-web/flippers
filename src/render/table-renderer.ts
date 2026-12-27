@@ -234,8 +234,13 @@ export interface RenderFrame {
   readonly balls: readonly BallState[];
   /** Interpolated bat angles (rad), in `getFlippers()` order. */
   readonly flipperAngles: readonly number[];
-  /** Plunger charge in [0, 1]. */
+  /** Plunger charge in [0, 1]: what the charge meter shows. */
   readonly plungerCharge: number;
+  /**
+   * How far the plunger is drawn back, as a share of a full pull; negative: beyond its place, into
+   * the chute (`PlungerMotion.pullAt()`, 11-17). Absent: as far as the charge.
+   */
+  readonly plungerPull?: number;
   /** Insert lamp levels, or absent / null to draw every lamp unlit (06-03). */
   readonly lamps?: LampReader | null;
   /** Element flash levels, or null to draw no flashes. */
@@ -730,7 +735,8 @@ export class TableRenderer {
     if (frame.targets) this.drawSpinner(frame, frame.targets, reduced);
     if (frame.lamps) this.drawPost(frame.lamps, frame.alpha);
     this.drawFlippers(frame.flipperAngles);
-    this.drawPlunger(frame.plungerCharge);
+    this.drawMeter(frame.plungerCharge);
+    this.drawPlunger(frame.plungerPull ?? frame.plungerCharge, frame.balls);
     const { targets } = frame;
     const held = this.cupAt && targets?.isHolding() ? targets.getHeldBallId() : NO_BALL;
     this.drawBallShadows(frame.balls, held);
@@ -1211,8 +1217,8 @@ export class TableRenderer {
     }
   }
 
-  /** The charge meter beside the chute and the plunger tip and rod under the resting ball. */
-  private drawPlunger(charge: number): void {
+  /** The charge meter beside the chute. It shows the player's charge alone. */
+  private drawMeter(charge: number): void {
     const ctx = this.ctx;
     const c = Math.min(Math.max(Number.isFinite(charge) ? charge : 0, 0), 1);
     const z = PLUNGER_ZONE;
@@ -1238,8 +1244,25 @@ export class TableRenderer {
     ctx.globalAlpha = 1;
     ctx.lineWidth = SENSOR_LINE_M;
     ctx.strokeRect(x, top, w, h);
+  }
 
-    const tipY = PLUNGER_REST.y + BALL_RADIUS_M + c * PULLBACK_M;
+  /**
+   * The plunger's tip and rod under the resting ball. Beyond its place it stops at the lowest of
+   * `balls` in the chute: it never gets ahead of the one it launched, nor into one that still
+   * lies there.
+   */
+  private drawPlunger(pull: number, balls: readonly BallState[]): void {
+    const ctx = this.ctx;
+    const z = PLUNGER_ZONE;
+    const rest = PLUNGER_REST.y + BALL_RADIUS_M;
+    const p = Math.min(Math.max(Number.isFinite(pull) ? pull : 0, -1), 1);
+    let tipY = rest + p * PULLBACK_M;
+    if (p < 0) {
+      for (let i = 0; i < balls.length; i++) {
+        const b = balls[i];
+        if (b && b.x > z.minX) tipY = Math.max(tipY, Math.min(b.y + b.radius, rest));
+      }
+    }
     const tipX0 = z.minX + PLUNGER_TIP_INSET_M;
     const tipX1 = z.maxX - PLUNGER_TIP_INSET_M;
     ctx.fillStyle = PLUNGER;

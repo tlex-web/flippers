@@ -13,11 +13,13 @@ import { PlanckWorld } from "../physics/planck-world";
 import type { BallState } from "../physics/types";
 import { FixedStepLoop } from "../sim/loop";
 import {
-  TABLE_SPEC,
-  V11_TABLE_SPEC,
   type Bar,
   type ElementKind,
+  PLUNGER_REST,
+  PLUNGER_ZONE,
+  TABLE_SPEC,
   type TableSpec,
+  V11_TABLE_SPEC,
 } from "../table/spec";
 import {
   CONTACT_FLASH_PEAK,
@@ -94,6 +96,7 @@ import {
   LAMP_HOTSPOT,
   ORBIT_LIT,
   ORBIT_UNLIT,
+  PLUNGER,
   ROLLOVER_LIT,
   RUBBER_LINE_M,
   SAUCER_HOLE,
@@ -129,7 +132,13 @@ import {
   type CallEntry,
   type Recorder,
 } from "./test/recording-context";
-import { computeView, tableBounds, type ViewTransform } from "./view-transform";
+import {
+  computeView,
+  METER_GAP_M,
+  PULLBACK_M,
+  tableBounds,
+  type ViewTransform,
+} from "./view-transform";
 
 /**
  * RND-02 frame contract (plan 05-02 Task 2, research Pitfalls 3-4, T-05-08):
@@ -3469,4 +3478,63 @@ describe("TableRenderer with all new parts", () => {
       expect((inner - ballEdge) * view.scale).toBeGreaterThan(2);
     },
   );
+});
+
+describe("the plunger and the charge meter (11-17, 11-UI-SPEC, Around it)", () => {
+  /** Top of the plunger's tip and height of the meter's fill (m), as drawn. */
+  function drawn(extra: Partial<RenderFrame>, rig = makeRig()) {
+    rig.rec.clear();
+    rig.renderer.draw(frameOf(rig.world, extra));
+    const tip = callAfterSet(rig.rec, "fillStyle", PLUNGER, "fillRect");
+    const fill = callsOf(rig.rec).find(
+      ({ name, args }) => name === "fillRect" && args[0] === PLUNGER_ZONE.maxX + METER_GAP_M,
+    );
+    const [, y, , thick] = (rig.rec.log[tip] as CallEntry).args as number[];
+    return { tip: y ?? NaN, bottom: (y ?? NaN) + (thick ?? NaN), meter: fill?.args[3] ?? 0 };
+  }
+  const REST_Y = PLUNGER_REST.y + BALL_RADIUS_M;
+
+  it("without a pull of its own the plunger is where the charge is, as before", () => {
+    for (const plungerCharge of [0, 0.25, 1]) {
+      const { tip } = drawn({ plungerCharge });
+      expect(tip).toBeCloseTo(REST_Y + plungerCharge * PULLBACK_M, 12);
+      expect(drawn({ plungerCharge, plungerPull: plungerCharge }).tip).toBe(tip);
+    }
+  });
+
+  it("a ball that starts by itself pulls the plunger and leaves the meter empty", () => {
+    const { tip, meter } = drawn({ plungerCharge: 0, plungerPull: 1 });
+    expect(tip).toBeCloseTo(REST_Y + PULLBACK_M, 12);
+    expect(meter).toBe(0);
+  });
+
+  it("the meter shows the player's charge while the plunger snaps", () => {
+    const { tip, meter } = drawn({ plungerCharge: 1, plungerPull: 0, balls: [] });
+    expect(tip).toBeCloseTo(REST_Y, 12);
+    expect(meter).toBeCloseTo(PLUNGER_ZONE.maxY - PLUNGER_ZONE.minY, 12);
+  });
+
+  it("follows a ball into the chute and never into one", () => {
+    const at = (y: number, x = PLUNGER_REST.x) => ball(x, y);
+    const follow = { plungerCharge: 0, plungerPull: -0.8 };
+    const free = REST_Y - 0.8 * PULLBACK_M;
+    expect(drawn({ ...follow, balls: [] }).tip).toBeCloseTo(free, 12);
+    // A ball elsewhere on the table, as low as the plunger, is not in the way.
+    expect(drawn({ ...follow, balls: [at(REST_Y - 0.05, 1.45)] }).tip).toBeCloseTo(free, 12);
+    // The lower one of two still lies there, or the ball itself has only just left.
+    expect(drawn({ ...follow, balls: [at(PLUNGER_REST.y), at(3)] }).tip).toBeCloseTo(REST_Y, 12);
+    const near = drawn({ ...follow, balls: [at(PLUNGER_REST.y - 0.05)] }).tip;
+    expect(near).toBeCloseTo(REST_Y - 0.05, 12);
+    // A ball that sits a hair deeper in the floor does not push it back.
+    expect(drawn({ ...follow, balls: [at(PLUNGER_REST.y + 0.01)] }).tip).toBeCloseTo(REST_Y, 12);
+  });
+
+  it("stays between the room below the cabinet and the chute for any number", () => {
+    const { maxY } = tableBounds(makeRig().world.getElements());
+    for (const plungerPull of [7, -7, NaN, Infinity, -Infinity]) {
+      const { tip, bottom } = drawn({ plungerPull, balls: [] });
+      expect(bottom).toBeLessThan(maxY);
+      expect(tip).toBeGreaterThanOrEqual(REST_Y - PULLBACK_M - 1e-12);
+    }
+  });
 });

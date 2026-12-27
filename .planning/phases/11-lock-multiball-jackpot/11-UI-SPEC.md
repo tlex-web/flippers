@@ -16,6 +16,8 @@ created: "2026-12-26"
 >
 > **Amended on 2026-12-26 after the research**, for two answers of the user: the first lock of a game lights with the second fallen target (D-01), and a ball that falls back into the chute during multiball starts by itself (D-43). The changed lines name D-01 or D-43. The new text and the sound on a target hit are [SPEC] and were not rendered.
 >
+> **Amended on 2026-12-27 after play session 1:** a ball that starts by itself shows the plunger ("Around it", "Motion Contract", acceptance 18).
+>
 > **Tags.** **[USER D-nn]**: decision in `11-CONTEXT.md` that the user made. **[USER]** without a number: chosen by the user on 2026-12-26 when asked about this contract. **[CTX D-nn]**: other decision there, a default of Claude. **[MEAS]**: measured or seen on 2026-12-26 in a scratch copy. **[CODE]**: exists today, checked in `src/`. **[SPEC]**: default of this contract. A value with no tag is [SPEC]. The user was asked four questions about this contract and judges the rest at the two play sessions [CTX D-41].
 >
 > **How it was checked.** Lamps, particles, HUD texts and sounds were built in a scratch copy with the real renderer, `HudView` and recipe format, and run in headless Chrome.
@@ -190,6 +192,7 @@ It begins on the step on which the second ball leaves the chute. **Two suns rise
 | Rays after a jackpot | 60, then fade | Steady | Same |
 | Ring and sparks of a jackpot | 24, up to 38 | Grow and fly | Same [CODE] |
 | Climb of the cup's ring | 60 | [CODE] | [CODE] |
+| Plunger of a ball that starts by itself | 12, then 24 | Pull, snap, settling | Same, like the player's own pull [CODE] |
 
 Points, times, messages and sounds are the same with reduced motion. Everything stops with the simulation on a hidden tab. No lamp changes faster than 2 Hz.
 
@@ -216,8 +219,12 @@ The first cell always says what to shoot, in lantern white, and is never empty w
 ### Around it
 
 - **Rank line:** no change. The ball number stays the same with two balls [CTX D-08].
-- **Hint in bar and column:** not shown from the lock until multiball is over, and never for a ball that starts by itself. A saved ball lies on the plunger for a moment and starts by itself [USER D-15], so `Hold Space to launch` would be wrong. Today's rule would show it after 12 steps of rest. The same goes for a ball in play that falls back into the chute during multiball [USER D-43]: no hint, no text, no charge meter, and `launch` at strength 1 when it starts.
-- **Charge meter:** the relaunch does not draw it. Only the player's own pull does.
+- **Hint in bar and column:** not shown from the lock until multiball is over, and never for a ball that starts by itself. A saved ball lies on the plunger for a moment and starts by itself [USER D-15], so `Hold Space to launch` would be wrong. Today's rule would show it after 12 steps of rest. The same goes for a ball in play that falls back into the chute during multiball [USER D-43]: no hint, no text, no charge meter, and `launch` at strength 1 when it starts. The plunger does move (next line).
+- **Plunger of a ball that starts by itself** [USER, play session 1]: it pulls back, snaps forward, and the ball leaves with the snap. The user had seen that "if two balls get stuck on top of each other in the start sling, the first shoots out first before the sling is released", and chose "Show the plunger". It holds for every such ball. When a ball starts does not change (12 steps of rest, the upper one of two first).
+  - From the 4th step of rest it comes all the way back in 5 steps and waits there. On the step of the start it is at its place, goes up to 0.12 m into the chute behind the ball, and settles by step 24. It never passes the ball and never enters one that still lies there.
+  - If the rest is broken off, or a tilt takes the ball, it goes back in 8 steps without a snap.
+  - A pull that the player holds meanwhile does not keep it back: it snaps, and shows the player's pull again while it settles.
+- **Charge meter:** the relaunch does not draw it. Only the player's own pull does. The plunger is drawn apart from it.
 - **Bonus panel:** never with a ball in play [CTX D-29]. No new row.
 - Layouts, panel sizes and the reserve of 23 characters stay.
 
@@ -377,7 +384,7 @@ Each line is yes or no. **P** = picture, **T** = test, **F** = frame measurement
 15. **T** `WARNING` shows over every message but `TILT` and `NEW HIGH SCORE`, for 120 steps, and the covered one comes back for the rest of its time.
 16. **T** `BALL LOCKED · LAUNCH` shows on every step from the lock to the start but under `WARNING`, also for a ball that waits 60 s and after a weak plunge.
 17. **T** The mission line has the texts of its table. `data-frozen` is set exactly from the lock to the end of multiball, never together with `data-low`. A mission locked at 3 s, or in the grace, reads `10s` from the lock on and goes on from 10 s.
-18. **T** The hint is not shown from the lock to the end of multiball, and never for a saved ball at rest on the plunger, also when multiball ended while that ball waited.
+18. **T** The hint is not shown from the lock to the end of multiball, and never for a saved ball at rest on the plunger, also when multiball ended while that ball waited. The plunger is all the way back in the last frame before such a ball starts, and at its place or beyond in the frame in which the ball leaves. The meter stays empty.
 19. **T** After a tilt with a locked ball: `TILT` until the last ball is gone, then `TILT · NO BONUS`. Nothing else shows.
 
 **Sound**

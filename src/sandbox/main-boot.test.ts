@@ -118,4 +118,20 @@ describe("the multiball on the page (11 D-39, T-11-31)", () => {
     expect(use).toHaveBeenCalled();
     expect(count).toHaveBeenCalled();
   });
+
+  it("draws the plunger of a ball that starts by itself, at the render point of the frame (11-17)", async () => {
+    localStorageGetter(() => null);
+    const next = await loadPage();
+    const { PlungerMotion } = await import("../render/plunger-motion");
+    const { TableRenderer } = await import("../render/table-renderer");
+    const update = vi.spyOn(PlungerMotion.prototype, "update");
+    const pullAt = vi.spyOn(PlungerMotion.prototype, "pullAt").mockReturnValue(0.625);
+    const draw = vi.spyOn(TableRenderer.prototype, "draw");
+    next();
+    expect(update).toHaveBeenCalled();
+    const frame = draw.mock.lastCall?.[0];
+    expect(frame?.plungerPull).toBe(0.625);
+    expect(frame?.plungerCharge).toBe(0);
+    expect(pullAt).toHaveBeenLastCalledWith(0, frame?.alpha);
+  });
 });

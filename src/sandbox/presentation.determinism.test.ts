@@ -44,6 +44,7 @@ import {
   type LampReader,
 } from "../render/lamps";
 import { MovingParts, type MovingPartsReader } from "../render/moving-parts";
+import { PlungerMotion } from "../render/plunger-motion";
 import { DAWN_LIT, TARGET_BODY } from "../render/palette";
 import { RING_BALL, RING_SAUCER } from "../render/particles";
 import {
@@ -88,14 +89,14 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * FlashTracker, the EffectsTracker, CueFeedback (with the effects) as the feedback of the
  * composition, ContactFlash, the PresentationObserver (with the effects as its
  * fx), the LampTracker over the reactive elements, the session, the targets and the
- * missions and the multiball (11-14), the MovingParts, an AudioEngine over a FakeAudioContext (unlocked before the
+ * missions and the multiball (11-14), the MovingParts, the PlungerMotion (11-17), an AudioEngine over a FakeAudioContext (unlocked before the
  * first frame), a TableRenderer over a recording context, and HudView (score, ball, status,
  * best, best attribute, hint attribute) and BonusView over counting text and
  * attribute sinks.
  * HudView also reads the targets, for the text of an orbit (09-10), the missions, for the
  * rank line and the mission line (10-05), and the multiball, for what to do with two balls (11-13).
  * `onPostStep` runs main.ts's order (the game's `afterStep`, observer.observe,
- * lamps.update, movingParts.update, effects.tick, flash.tick).
+ * lamps.update, movingParts.update, plungerMotion.update, effects.tick, flash.tick).
  * Every frame then tallies the queued cue kinds, flushes them to audio,
  * interpolates balls and bats, draws a frame carrying the lamps, effects and
  * reducedMotion, and updates the HUD (dt = steps * FIXED_DT) and the bonus
@@ -257,6 +258,8 @@ interface DrawnParts {
   readonly glowRadii: Set<number>;
   /** Frames with the ring or the sparks of a jackpot (11-14). */
   jackpotFrames: number;
+  /** Frames in which the plunger was drawn elsewhere than at the charge (11-17). */
+  ownPlungerFrames: number;
 }
 
 /** game.determinism.test.ts's Outcome, plus the presentation tally. */
@@ -394,6 +397,7 @@ function play(
       : null;
   const lamps = presented ? new LampTracker(reactive, session, targets, missions, multiball) : null;
   const movingParts = presented ? new MovingParts(targets, world.getElements()) : null;
+  const plungerMotion = presented ? new PlungerMotion(session, plunger) : null;
   const fake = presented ? new FakeAudioContext() : null;
   const audio = fake ? new AudioEngine(() => fake, mulberry32(0x0506)) : null;
   // The first trusted gesture, before the first frame.
@@ -477,6 +481,7 @@ function play(
     if (observer) observer.observe();
     if (lamps) lamps.update(reducedMotion);
     if (movingParts) movingParts.update();
+    if (plungerMotion) plungerMotion.update();
     ballClack?.tick();
     if (effects) effects.tick();
     if (flash) flash.tick();
@@ -623,6 +628,7 @@ function play(
     balls: readonly BallState[];
     flipperAngles: readonly number[];
     plungerCharge: number;
+    plungerPull: number;
     lamps: LampReader | null;
     flash: FlashReader | null;
     alpha: number;
@@ -634,6 +640,7 @@ function play(
     balls: interpolated,
     flipperAngles,
     plungerCharge: 0,
+    plungerPull: 0,
     lamps,
     flash,
     alpha: 0,
@@ -655,6 +662,7 @@ function play(
     plateHalfHeights: new Set(),
     glowRadii: new Set(),
     jackpotFrames: 0,
+    ownPlungerFrames: 0,
   };
   const targetIds = world.getElements().flatMap((el) => (el.kind === "target" ? [el.id] : []));
   const axleY = world.getElements().find((el) => el.kind === "spinner")?.vertices[0]?.y ?? NaN;
@@ -703,6 +711,8 @@ function play(
       flipperAngles,
     );
     renderFrame.plungerCharge = plunger.getCharge();
+    renderFrame.plungerPull = plungerMotion?.pullAt(plunger.getCharge(), loop.alpha) ?? 0;
+    if (renderFrame.plungerPull !== renderFrame.plungerCharge) drawn.ownPlungerFrames++;
     renderFrame.alpha = loop.alpha;
     renderer.draw(renderFrame);
     frames++;
@@ -1167,6 +1177,9 @@ describe("a lock, Double Dawn and a jackpot, with their texts, the frozen time a
     const [thrown = 0, , still] = runs.map((run) => run.presentation?.drawn.jackpotFrames);
     expect(thrown).toBeGreaterThan(24);
     expect(still).toBe(thrown);
+    // No ball of this game is fed onto the plunger, so it never moves by itself. It does in
+    // plunger-motion.test.ts.
+    for (const run of runs) expect(run.presentation?.drawn.ownPlungerFrames).toBe(0);
   });
 });
 
@@ -1543,6 +1556,7 @@ describe("the whole new presentation at once", () => {
       slidingFrames: 0,
       unlikeRules: 0,
       jackpotFrames: 0,
+      ownPlungerFrames: 0,
       plateHalfHeights: new Set([0.07]),
       glowRadii: new Set([rounded(2.2 * BALL_RADIUS_M)]),
     });
@@ -1563,6 +1577,7 @@ describe("the whole new presentation at once", () => {
       slidingFrames: 0,
       unlikeRules: 0,
       jackpotFrames: 0,
+      ownPlungerFrames: 0,
       plateHalfHeights: new Set(),
       glowRadii: new Set(),
     });

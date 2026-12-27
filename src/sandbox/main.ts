@@ -64,7 +64,8 @@
  *   `reactive.service()` (kicks), then `targets.service()` (drop targets, orbits,
  *   spinner, saucer), then `session.service()` (takes a drained ball off and serves the
  *   next one), then `observer.observe()` (game-event cues), then `lamps.update()` (the
- *   insert lamp levels, PLSH-04) and `movingParts.update()` (plate, targets, held ball),
+ *   insert lamp levels, PLSH-04), `movingParts.update()` (plate, targets, held ball) and
+ *   `plungerMotion.update()` (the plunger of a ball that starts by itself),
  *   then `ballClack.tick()` (the wait after a click of two balls), then `effects.tick()` (the screen shake, PLSH-01), then `flash.tick()` (the flash
  *   clock, RND-03).
  *
@@ -114,6 +115,7 @@ import { EffectsTracker, type EffectsReader } from "../render/effects";
 import { FlashTracker, maxElementId } from "../render/flash";
 import { LampTracker, type LampReader } from "../render/lamps";
 import { MovingParts, type MovingPartsReader } from "../render/moving-parts";
+import { PlungerMotion } from "../render/plunger-motion";
 import type { LayerFactory } from "../render/static-layer";
 import { TableRenderer, type FlashReader, type TargetsView } from "../render/table-renderer";
 import { barOrColumn, computeView, sideHudFits, tableBounds } from "../render/view-transform";
@@ -241,6 +243,8 @@ function main(): void {
   const lamps = new LampTracker(reactive, session, targets, missions, multiball);
   // What the moving parts of the new targets need between the rules' steps (09 D-22).
   const movingParts = new MovingParts(targets, world.getElements());
+  // The plunger pulls back and snaps for a ball that starts by itself (11-17).
+  const plungerMotion = new PlungerMotion(session, plunger);
 
   // Audio: the factory runs only inside the first trusted gesture (a context
   // built here at boot would start suspended). The DOM factory is handed to a
@@ -283,6 +287,7 @@ function main(): void {
     // Reduced motion has steady goals in place of the lap after a completed mission (10-06).
     lamps.update(reducedMotion);
     movingParts.update();
+    plungerMotion.update();
     // The wait between two clicks of the balls.
     ballClack.tick();
     // The effect clocks (shake trauma decay) advance after this step's inputs.
@@ -446,6 +451,7 @@ function main(): void {
     balls: readonly BallState[];
     flipperAngles: readonly number[];
     plungerCharge: number;
+    plungerPull: number;
     lamps: LampReader | null;
     flash: FlashReader | null;
     alpha: number;
@@ -457,6 +463,7 @@ function main(): void {
     balls: interpolated,
     flipperAngles,
     plungerCharge: 0,
+    plungerPull: 0,
     lamps,
     flash,
     alpha: 0,
@@ -534,11 +541,13 @@ function main(): void {
     }
 
     // The charge meter reads the live controller value every frame (not the
-    // HUD throttle), so the meter tracks the hold step by step.
+    // HUD throttle), so the meter tracks the hold step by step. The plunger is drawn where the
+    // charge is too, but for a ball that starts by itself.
     if (tableRenderer) {
       renderFrame.balls = interpolated;
       renderFrame.flipperAngles = flipperAngles;
       renderFrame.plungerCharge = plunger.getCharge();
+      renderFrame.plungerPull = plungerMotion.pullAt(renderFrame.plungerCharge, alpha);
       renderFrame.lamps = lamps;
       renderFrame.flash = flash;
       renderFrame.alpha = loop.alpha;

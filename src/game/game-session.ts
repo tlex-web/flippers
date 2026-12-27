@@ -1349,6 +1349,16 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
+   * How long the ball that will start by itself has waited for it: ticks in a row on which
+   * every ball in the chute lay still, `SELF_START_REST_STEPS` or more on the tick of the start.
+   * 0 when none will, and 0 again when the rest is broken off. For the drawing of the plunger
+   * (`PlungerMotion`): no rule asks for it.
+   */
+  getSelfStartRest(): number {
+    return this.ledger.startsItself(this.upperOnPlunger()) ? this.chuteRestSteps : 0;
+  }
+
+  /**
    * The ball that a release of the plunger launches: `activeBallId`, and of two on the plunger
    * the upper one, but never one that starts by itself, and none at all while the multiball runs.
    * So a key that is let go on the very step a ball comes to rest cannot launch it at another
