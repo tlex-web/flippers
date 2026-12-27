@@ -161,18 +161,23 @@ const LAMP_COLORS: readonly string[] = [...new Set(LAMP_SHAPES.map((s) => s.lit)
 /** Lamp halo sprites baked per resize: one per distinct lit color (06-03, D-21). */
 const LAMP_HALO_LAYERS = LAMP_COLORS.length;
 
+/** The lit colors of the lamps whose lens is a picture, in table order. */
+const BAKED_COLORS: readonly string[] = [
+  ...new Set(LAMP_SHAPES.filter((s) => s.baked).map((s) => s.lit)),
+];
+
 /** Reward star sprites baked per resize: one per glint color, after the lamp halos (06-13, D-19). */
 const STAR_LAYERS = 5;
 
 /** The flash of the cabinet's outline (09-20). */
 const OUTLINE_LAYERS = 1;
 
-/** The lit lens of each goal lamp, baked last (10-12). */
+/** The lit lens of each goal lamp and of the two rings, baked last (10-12, 11-08). */
 const LENS_LAYERS = LAMP_SHAPES.filter((s) => s.baked).length;
 
 /**
  * Every layer one resize creates: the static layer, the halos, the shadow, the
- * lamp halos, the reward stars, the cabinet's flash and the goals' lenses.
+ * lamp halos, the reward stars, the cabinet's flash and the baked lenses.
  */
 const LAYERS_PER_RESIZE =
   1 + HALO_LAYERS + SHADOW_LAYERS + LAMP_HALO_LAYERS + STAR_LAYERS + OUTLINE_LAYERS + LENS_LAYERS;
@@ -2068,18 +2073,22 @@ describe("TableRenderer ball in the saucer (09-19, SCOOP-01, 09 D-22)", () => {
     return { rig, halo, at: (name: string, i: number) => stateAt(rig.rec, i, name, null) };
   }
 
-  it("the ring at its level: a blue stroke 0.3 radii wide, its glow under lighter, and the hole dark again over the glow", () => {
+  it("the ring at its level: a picture of a blue stroke 0.3 radii wide, its glow under lighter, and the hole dark again over the glow", () => {
     for (const level of [0.3, 1]) {
       const { rig, halo, at } = drawRing(level, 0);
       const { log } = rig.rec;
-      const stroke = callAfterSet(rig.rec, "strokeStyle", SAUCER_LIT, "stroke");
-      expect(at("lineWidth", stroke)).toBeCloseTo(0.3 * BALL_RADIUS_M, 12);
-      expect([at("globalAlpha", stroke), at("globalCompositeOperation", stroke)]).toEqual([
+      const [lens, ...lenses] = lensDraws(rig, SAUCER_LIT);
+      if (!lens) throw new Error("no ring");
+      expect(lenses).toEqual([]);
+      const stroke = callAfterSet(lens.baked, "strokeStyle", SAUCER_LIT, "stroke");
+      expect(stateAt(lens.baked, stroke, "lineWidth", 0)).toBeCloseTo(0.3 * BALL_RADIUS_M, 12);
+      expect([at("globalAlpha", lens.at), at("globalCompositeOperation", lens.at)]).toEqual([
         level,
         "source-over",
       ]);
       if (!halo) throw new Error("no glow");
       const glow = log.indexOf(halo);
+      expect(glow).toBeGreaterThan(lens.at);
       expect(halo.args[0]).toBe(lampHaloCanvas(rig, SAUCER_LIT));
       expect([at("globalAlpha", glow), at("globalCompositeOperation", glow)]).toEqual([
         level,
@@ -2173,19 +2182,23 @@ describe("TableRenderer ball in the saucer (09-19, SCOOP-01, 09 D-22)", () => {
 });
 
 describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10, D-24)", () => {
-  it("the ring at level 1: SAVE_LIT closed lens stroke at 0.035 m, the SAVE_LIT halo under lighter, and no white line (phase 9, D-26, UI-04)", () => {
+  it("the ring at level 1: the picture of a closed SAVE_LIT stroke at 0.035 m, the SAVE_LIT halo under lighter, and no white line (phase 9, D-26, UI-04)", () => {
     const rig = makeRig();
     const s = shapeOf(LAMP_SAVE);
     rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt({ [LAMP_SAVE]: 1 }) }));
 
-    // 1. The lens: the 48-point ring, closed, stroked SAVE_LIT at the ring width.
-    expect(styledCalls(rig.rec, "strokeStyle", SAVE_LIT, "stroke")).toBe(1);
-    const lens = callAfterSet(rig.rec, "strokeStyle", SAVE_LIT, "stroke");
+    // 1. The lens: a picture of the 48-point ring, closed, stroked SAVE_LIT at the ring width.
+    expect(styledCalls(rig.rec, "strokeStyle", SAVE_LIT, "stroke")).toBe(0);
+    const [picture, ...pictures] = lensDraws(rig, SAVE_LIT);
+    if (!picture) throw new Error("no ring");
+    expect(pictures).toEqual([]);
+    const { at: lens, baked } = picture;
     expect(stateAt(rig.rec, lens, "globalAlpha", 1)).toBe(1);
     expect(stateAt(rig.rec, lens, "globalCompositeOperation", "source-over")).toBe("source-over");
-    expect(stateAt(rig.rec, lens, "lineWidth", 0)).toBe(0.035);
-    const begin = lastCallIndexBefore(rig.rec, lens, "beginPath");
-    const path = rig.rec.log.slice(begin, lens).filter((e): e is CallEntry => e.kind === "call");
+    const stroke = callAfterSet(baked, "strokeStyle", SAVE_LIT, "stroke");
+    expect(stateAt(baked, stroke, "lineWidth", 0)).toBe(0.035);
+    const begin = lastCallIndexBefore(baked, stroke, "beginPath");
+    const path = baked.log.slice(begin, stroke).filter((e): e is CallEntry => e.kind === "call");
     expect(path.filter((c) => c.name === "moveTo")).toHaveLength(1);
     expect(path.filter((c) => c.name === "lineTo")).toHaveLength(47);
     expect(path.filter((c) => c.name === "closePath")).toHaveLength(1);
@@ -2235,12 +2248,31 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     const spots = paints.filter(({ color }) => color === LAMP_HOTSPOT).map(({ i }) => i);
     expect(Math.min(...spots)).toBeGreaterThan(last);
     const lenses = paints.filter(({ i, color }) => i < first && lensColors.includes(color));
-    expect(lenses.length + goalLensDraws(rig).length).toBe(LAMP_SHAPES.length);
-    expect(Math.max(...goalLensDraws(rig).map((d) => d.at))).toBeLessThan(first);
+    const pictures = BAKED_COLORS.flatMap((color) => lensDraws(rig, color));
+    expect(lenses.length + pictures.length).toBe(LAMP_SHAPES.length);
+    expect(Math.max(...pictures.map((d) => d.at))).toBeLessThan(first);
     const changes = rec.log.slice(first, last).filter((e) => e.name === "globalCompositeOperation");
     expect(changes).toEqual([]);
     expect(stateAt(rec, first, "globalCompositeOperation", "")).toBe("lighter");
     expect(stateAt(rec, Math.min(...spots), "globalCompositeOperation", "")).toBe("source-over");
+  });
+
+  it("with every lamp lit the live frame strokes no closed path of a lamp: both rings and the six goals are pictures (11 D-36)", () => {
+    const rig = makeRig();
+    const { rec } = rig;
+    rig.renderer.draw(frameOf(rig.world, { lamps: allLampsAt(1) }));
+    const strokes = rec.log.flatMap((e, i) => {
+      if (e.kind !== "call" || e.name !== "stroke") return [];
+      const color = stateAt(rec, i, "strokeStyle", "") as string;
+      if (!LAMP_COLORS.includes(color)) return [];
+      const path = rec.log.slice(lastCallIndexBefore(rec, i, "beginPath"), i);
+      return [{ color, closed: path.some((p) => p.name === "closePath") }];
+    });
+    expect(strokes.filter(({ closed }) => closed)).toEqual([]);
+    // The open ones, the three rollovers, are found: the search does not pass by being blind.
+    expect(strokes.map(({ color }) => color)).toEqual([ROLLOVER_LIT, ROLLOVER_LIT, ROLLOVER_LIT]);
+    const pictures = [SAVE_LIT, SAUCER_LIT, GOAL_LIT].map((color) => lensDraws(rig, color).length);
+    expect(pictures).toEqual([1, 1, 6]);
   });
 
   it("a post at age 0 (rise start, flash 1): after the flash pass and before the bats, a dim SAVE_LIT bar at 0.7 of its size, a 0.02 m SAVE_LIT rim, and the ring's SAVE_LIT halo under lighter", () => {
@@ -2817,10 +2849,10 @@ function bakedLayer(rig: Rig): Recorder {
   return layer.recorder;
 }
 
-/** The baked lenses of goal lamps that the last frame drew: each draw and what is baked in it. */
-function goalLensDraws(rig: Rig): { at: number; args: number[]; baked: Recorder }[] {
+/** The baked lenses in `color` that the last frame drew: each draw and what is baked in it. */
+function lensDraws(rig: Rig, color: string): { at: number; args: number[]; baked: Recorder }[] {
   const lenses = rig.layers.layers.filter(
-    ({ recorder }) => styledCalls(recorder, "strokeStyle", GOAL_LIT, "stroke") > 0,
+    ({ recorder }) => styledCalls(recorder, "strokeStyle", color, "stroke") > 0,
   );
   return rig.rec.log.flatMap((e, at) => {
     if (e.kind !== "call" || e.name !== "drawImage") return [];
@@ -2828,6 +2860,8 @@ function goalLensDraws(rig: Rig): { at: number; args: number[]; baked: Recorder 
     return layer ? [{ at, args: e.args.slice(1) as number[], baked: layer.recorder }] : [];
   });
 }
+
+const goalLensDraws = (rig: Rig) => lensDraws(rig, GOAL_LIT);
 
 /** All new parts of Phase 9 together, through the game's own classes (09-20). */
 describe("TableRenderer with all new parts", () => {
@@ -2991,16 +3025,16 @@ describe("TableRenderer with all new parts", () => {
     expect(rig.layers.createCount).toBe(atResize);
   });
 
-  it("a goal lamp is drawn as the picture of its stroke, on whole device pixels, at its level and under its glow (10-12)", () => {
+  it("a goal lamp and a closed ring are drawn as the picture of their stroke, on whole device pixels, at their level and under their glow (10-12, 11-08)", () => {
     const rig = makeRig();
     const { scale, offX, offY } = rig.view;
-    const goals = LAMP_SHAPES.filter((s) => s.lit === GOAL_LIT);
-    expect(goals).toHaveLength(6);
-    for (const goal of goals) {
+    const closed = LAMP_SHAPES.filter((s) => s.style === "stroke" && s.closed);
+    expect(closed).toHaveLength(8);
+    for (const shape of closed) {
       rig.rec.clear();
-      rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt({ [goal.lamp]: 0.6 }) }));
-      const [lens, ...more] = goalLensDraws(rig);
-      if (!lens) throw new Error(`lamp ${goal.lamp} is not drawn`);
+      rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt({ [shape.lamp]: 0.6 }) }));
+      const [lens, ...more] = lensDraws(rig, shape.lit);
+      if (!lens) throw new Error(`lamp ${shape.lamp} is not drawn`);
       expect(more).toEqual([]);
       expect(stateAt(rig.rec, lens.at, "globalAlpha", 1)).toBe(0.6);
       expect(stateAt(rig.rec, lens.at, "globalCompositeOperation", "")).toBe("source-over");
@@ -3021,17 +3055,19 @@ describe("TableRenderer with all new parts", () => {
       expect(transform?.args[4]).toBeCloseTo(offX - left, 6);
       expect(transform?.args[5]).toBeCloseTo(offY - top, 6);
       const corners = callsOf(baked).filter((c) => c.name === "moveTo" || c.name === "lineTo");
-      expect(corners.map((c) => c.args)).toEqual(Array.from(goal.xs, (px, i) => [px, goal.ys[i]]));
+      expect(corners.map((c) => c.args)).toEqual(
+        Array.from(shape.xs, (px, i) => [px, shape.ys[i]]),
+      );
       expect(baked.calls("closePath")).toHaveLength(1);
-      const stroke = callAfterSet(baked, "strokeStyle", GOAL_LIT, "stroke");
-      expect(stateAt(baked, stroke, "lineWidth", 0)).toBe(goal.lineWidth);
+      const stroke = callAfterSet(baked, "strokeStyle", shape.lit, "stroke");
+      expect(stateAt(baked, stroke, "lineWidth", 0)).toBe(shape.lineWidth);
       expect(stateAt(baked, stroke, "lineJoin", "")).toBe("round");
       // Nothing of the line is cut off.
-      const reach = goal.lineWidth / 2;
-      expect(x).toBeLessThan(Math.min(...goal.xs) - reach);
-      expect(x + w).toBeGreaterThan(Math.max(...goal.xs) + reach);
-      expect(y).toBeLessThan(Math.min(...goal.ys) - reach);
-      expect(y + h).toBeGreaterThan(Math.max(...goal.ys) + reach);
+      const reach = shape.lineWidth / 2;
+      expect(x).toBeLessThan(Math.min(...shape.xs) - reach);
+      expect(x + w).toBeGreaterThan(Math.max(...shape.xs) + reach);
+      expect(y).toBeLessThan(Math.min(...shape.ys) - reach);
+      expect(y + h).toBeGreaterThan(Math.max(...shape.ys) + reach);
     }
   });
 
@@ -3149,11 +3185,10 @@ describe("TableRenderer with all new parts", () => {
     expect(side).toBeCloseTo(6 * BALL_RADIUS_M, 12);
     expect(x + side / 2).toBeCloseTo(1.45, 12);
     expect(y + side / 2).toBeCloseTo(4.35, 12);
-    const ring = callAfterSet(rig.rec, "strokeStyle", SAUCER_LIT, "stroke");
-    const from = lastCallIndexBefore(rig.rec, ring, "beginPath");
-    const points = callsOf({ ...rig.rec, log: rig.rec.log.slice(from, ring) }).filter((c) =>
-      /To$/.test(c.name),
-    );
+    const [ring, ...rings] = lensDraws(rig, SAUCER_LIT);
+    if (!ring) throw new Error("no ring");
+    expect(rings).toEqual([]);
+    const points = callsOf(ring.baked).filter((c) => /To$/.test(c.name));
     expect(points).toHaveLength(48);
     for (const { args } of points) {
       const [px = NaN, py = NaN] = args as number[];

@@ -1487,7 +1487,7 @@ describe("the saucer's ring: its lens (09-19, 09 D-21, D-23, 09-UI-SPEC, 5. Sauc
     expect(more).toEqual([]);
     if (!ring) throw new Error("no ring");
     expect([ring.style, ring.closed, ring.elementDrawn]).toEqual(["stroke", true, false]);
-    expect([ring.lit, ring.unlit]).toEqual([SAUCER_LIT, SAUCER_UNLIT]);
+    expect([ring.lit, ring.unlit, ring.baked]).toEqual([SAUCER_LIT, SAUCER_UNLIT, true]);
     const [first, last] = [
       ring.lensRadius - ring.lineWidth / 2,
       ring.lensRadius + ring.lineWidth / 2,
