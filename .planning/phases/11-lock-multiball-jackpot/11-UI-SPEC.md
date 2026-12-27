@@ -242,7 +242,7 @@ Eight new cues, 41 in all. Numbers are starting points to tune by ear. Peak is t
 
 | Cue | When | Recipe direction | Length | Peak (rendered) | Cap | Priority |
 |---|---|---|---|---|---|---|
-| `lockLit` | The lock lights. From a cleared bank it takes the place of `bankClear` on that step. From the second fallen target of a game [USER D-01] it sounds together with the target's own hit | The four notes of `bankClear`, then two soft sines, 294 Hz at 0.30 s and 587 Hz at 0.50 s | 1.17 s | 0.50 (0.44) | 1 | **high** |
+| `lockLit` | The lock lights. From a cleared bank it takes the place of `bankClear` on that step. From the second fallen target of a game [USER D-01] it sounds together with the target's own hit. When both targets fell to one shot, it takes the place of `sweep` too; the points and the count of the sweep stay | The four notes of `bankClear`, then two soft sines, 294 Hz at 0.30 s and 587 Hz at 0.50 s | 1.17 s | 0.50 (0.44) | 1 | **high** |
 | `ballLocked` | The catch that locks, with `saucerCatch` | Two triangle notes that settle, 294 Hz at 0.08 s and 220 Hz at 0.22 s, over a soft 110 Hz sine | 0.77 s | 0.28 (0.39) | 1 | middle |
 | `doubleDawn` | The second ball leaves the chute | Two swells, not a fanfare. Sawtooths behind a low-pass that opens from 300 to 2400 Hz: 196 and 294 Hz, then from 0.40 s on 294, 392 and 587 Hz | 1.70 s | 0.50 (0.39) | 1 | **high** |
 | `jackpot` | A jackpot is paid | Brass of the fanfares, quick: 523, 659, 784 Hz, 0.08 s apart, then 1047 Hz ringing over 523 Hz with a bell at 2093 Hz | 1.09 s | 0.60 (0.50) | 1 | **high** |
@@ -263,12 +263,13 @@ Envelopes (attack, hold, decay in s; level in dB):
 
 **Rules**
 - **Each jackpot of a multiball sounds higher.** The nth one has strength (n - 1) / 5, up to 1, and `maxSemitones` 5: one semitone more each time, up to five. The level stays the same. A new multiball starts low again.
-- **One jackpot, one fanfare.** The step pushes `jackpot` or `jackpotUp`, never both and never `rankUp` beside it.
+- **One jackpot, one fanfare.** The step pushes `jackpot` or `jackpotUp`, never both. A promotion is heard once: a mission that is completed on the step of a jackpot that promotes is `missionDone`, never `rankUp`. Beside a later jackpot, which promotes nobody, a mission that promotes keeps its `rankUp`.
 - **Never cut off by bumpers** [CTX D-37]. The pool stops the least important voice first [CODE]. Of its 16 voices all high caps together take 12 (8 today, 4 new), so there is always a lower one to give way. Two jackpots are at least 1 s apart, because the first ball is held that long: at worst a new one cuts the last tenth of the old one.
 - **The quiet time of a fanfare** (`FANFARE_QUIET_STEPS`, 160 [CODE]) also follows a jackpot. In it `bankClear`, `lockLit`, `sweep`, `orbit` and `skillShot` are left out; their points, lamps and texts stay.
 - **Always heard, also in it:** `jackpot`, `jackpotUp`, `jackpotLit`, `doubleDawn`, `ballLocked`, `missionDone`, `rankUp`, `multiballEnd`, and all that Phase 10 names. When both balls earn a fanfare at once, both are heard. The first jackpot of a multiball shares the notes 523, 659 and 784 Hz with them.
 - **`ballClack`** [USER] only for a hit that changes a ball's speed by at least 1 m/s, and at most once in 12 steps, or two balls that lie together would rattle. Strength as for a bumper. A hit on the ball in the cup clicks too. No spark, flash or shake.
 - Lighting progress "one of two" keeps `bankClear`, or for the first lock the sound of the target. The end of the last chance and the end of the save are silent.
+- **The kick that frees two wedged balls is silent** (11-11), and so nothing tells why a ball jumps. It comes once and rarely, when nobody touches the keys for 2 s. The user is asked in session 2.
 
 ### When a ball drains
 
