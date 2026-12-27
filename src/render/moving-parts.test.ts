@@ -142,8 +142,36 @@ describe("MovingParts: the size of a ball in the saucer (09-19, D-22, 09-UI-SPEC
     rules.held = 8;
     parts.update();
     expect([parts.ballScale(8, 0), parts.ballScale(8, 1)]).toEqual([1, 0.99]);
-    expect(parts.ballScale(7, 1)).toBe(1);
+    // The first one is still on its way up (11-14).
+    expect(parts.ballScale(7, 0)).toBeCloseTo(0.96, 12);
+    expect(parts.ballScale(7, 1)).toBeCloseTo(0.97, 12);
   });
+
+  it.each([1, 3, 6, 40])(
+    "two balls: one rises out of the cup while the other sinks in %i steps later, each with its own size on every step",
+    (gap) => {
+      const { rules, parts } = cup();
+      rules.held = 7;
+      for (let i = 0; i < 60; i++) parts.update();
+      // 7 goes off on step 0, 8 is caught on step `gap`, leaves 60 later, and 7 is back then.
+      const size = (sunk: number): number => 1 - 0.01 * Math.min(6, Math.max(0, sunk));
+      for (let n = 0; n < gap + 60; n++) {
+        rules.held = n < gap ? -1 : 8;
+        parts.update();
+        for (const a of ALPHAS) {
+          expect(parts.ballScale(7, a), `7, step ${n} + ${a}`).toBeCloseTo(size(6 - n - a), 12);
+          expect(parts.ballScale(8, a), `8, step ${n} + ${a}`).toBeCloseTo(size(n - gap + a), 12);
+          expect(parts.ballScale(9, a)).toBe(1);
+        }
+      }
+      rules.held = 7;
+      parts.update();
+      expect([parts.ballScale(7, 1), parts.ballScale(8, 1)]).toEqual([
+        expect.closeTo(0.99, 12),
+        expect.closeTo(0.95, 12),
+      ]);
+    },
+  );
 
   it("keeps alpha within the step", () => {
     const { rules, parts } = cup();

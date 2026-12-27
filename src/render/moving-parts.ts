@@ -12,7 +12,8 @@
  * above has no "down". A pose is how far it stands out, 1 all the way and 0 in the wall.
  *
  * A ball in the saucer lies deeper than the playfield, so it is drawn a little smaller. It
- * sinks in within `HELD_BALL_STEPS` and comes up in as many. Where it is drawn is the
+ * sinks in within `HELD_BALL_STEPS` and comes up in as many. With two balls one can still rise
+ * while the next one sinks, so each has its own way (11-14). Where it is drawn is the
  * renderer's part: at the center of the cup, from the first frame on.
  *
  * `MovingParts` holds what a frame cannot read from the rules, on the fixed-step clock like
@@ -108,11 +109,11 @@ export class MovingParts {
   /** How far it stood out then: 1 before most drops, less for a target hit while it rises. */
   private readonly from: Float64Array;
 
-  /** The ball that lies in the saucer or left it last, or -1. */
-  private cupBall: BallId = -1;
-  /** Steps it has sunk in: all of `HELD_BALL_STEPS` at the bottom, 0 when it is out. */
-  private sunk = 0;
-  private previousSunk = 0;
+  /** The last two balls of the saucer, or -1: one lies in it at most, the others left it. */
+  private readonly cupBalls: BallId[] = [-1, -1];
+  /** Steps each has sunk in: all of `HELD_BALL_STEPS` at the bottom, 0 when it is out. */
+  private readonly sunk = [0, 0];
+  private readonly previousSunk = [0, 0];
 
   /** `elements`: the resolved table, for the ids of its drop targets. */
   constructor(parts: MovingRules, elements: readonly ResolvedElement[]) {
@@ -131,24 +132,31 @@ export class MovingParts {
     if (this.parts.isSpinnerMoving()) this.outlineLeft = SPIN_OUTLINE_FADE_STEPS;
     else if (this.outlineLeft > 0) this.outlineLeft--;
     for (let i = 0; i < this.targetIds.length; i++) this.updateTarget(this.targetIds[i] ?? -1);
-    this.updateCupBall(this.parts.getHeldBallId());
+    this.updateCupBalls(this.parts.getHeldBallId());
   }
 
-  /** One step of the ball in the saucer. The next one caught starts at the top. */
-  private updateCupBall(held: BallId): void {
-    if (held >= 0 && held !== this.cupBall) {
-      this.cupBall = held;
-      this.sunk = 0;
+  /** One step of the balls of the saucer. A new one takes the place of the one that is up further. */
+  private updateCupBalls(held: BallId): void {
+    const { cupBalls, sunk, previousSunk } = this;
+    if (held >= 0 && !cupBalls.includes(held)) {
+      const i = (sunk[0] ?? 0) <= (sunk[1] ?? 0) ? 0 : 1;
+      cupBalls[i] = held;
+      sunk[i] = 0;
     }
-    this.previousSunk = this.sunk;
-    if (held >= 0) this.sunk = Math.min(this.sunk + 1, HELD_BALL_STEPS);
-    else if (this.sunk > 0) this.sunk--;
+    for (let i = 0; i < cupBalls.length; i++) {
+      const now = sunk[i] ?? 0;
+      previousSunk[i] = now;
+      if (held >= 0 && cupBalls[i] === held) sunk[i] = Math.min(now + 1, HELD_BALL_STEPS);
+      else if (now > 0) sunk[i] = now - 1;
+    }
   }
 
   /** Drawn size of ball `id` at the render point, as a share of its own: 1 for any but the saucer's. */
   ballScale(id: BallId, alpha: number): number {
-    if (id !== this.cupBall) return 1;
-    const sunk = this.previousSunk + (this.sunk - this.previousSunk) * within(alpha);
+    const i = this.cupBalls.indexOf(id);
+    if (i < 0) return 1;
+    const previous = this.previousSunk[i] ?? 0;
+    const sunk = previous + ((this.sunk[i] ?? 0) - previous) * within(alpha);
     return 1 - ((1 - HELD_BALL_SCALE) * sunk) / HELD_BALL_STEPS;
   }
 

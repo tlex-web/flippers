@@ -35,7 +35,11 @@ import {
   LAMP_GOAL_BUMPERS,
   LAMP_GOAL_ORBIT_740,
   LAMP_GOAL_SAUCER,
+  LAMP_JACKPOT,
+  LAMP_LOCK_LEFT,
+  LAMP_LOCK_RIGHT,
   LampTracker,
+  SUNRISE_ORDER,
   type LampReader,
 } from "../render/lamps";
 import { MovingParts, type MovingPartsReader } from "../render/moving-parts";
@@ -83,7 +87,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * FlashTracker, the EffectsTracker, CueFeedback (with the effects) as the feedback of the
  * composition, ContactFlash, the PresentationObserver (with the effects as its
  * fx), the LampTracker over the reactive elements, the session, the targets and the
- * missions, the MovingParts, an AudioEngine over a FakeAudioContext (unlocked before the
+ * missions and the multiball (11-14), the MovingParts, an AudioEngine over a FakeAudioContext (unlocked before the
  * first frame), a TableRenderer over a recording context, and HudView (score, ball, status,
  * best, best attribute, hint attribute) and BonusView over counting text and
  * attribute sinks.
@@ -382,7 +386,7 @@ function play(
           missions,
         )
       : null;
-  const lamps = presented ? new LampTracker(reactive, session, targets, missions) : null;
+  const lamps = presented ? new LampTracker(reactive, session, targets, missions, multiball) : null;
   const movingParts = presented ? new MovingParts(targets, world.getElements()) : null;
   const fake = presented ? new FakeAudioContext() : null;
   const audio = fake ? new AudioEngine(() => fake, mulberry32(0x0506)) : null;
@@ -1089,7 +1093,7 @@ describe("a completed mission, with its goal lamps and its lap of light attached
  * locks it (11-13). Every ball is fed above the cup, so the second one starts Double Dawn at once,
  * and the balls that come back in its save fall into the cup and collect the jackpot.
  */
-describe("a lock, Double Dawn and a jackpot, with their texts and the frozen time attached", () => {
+describe("a lock, Double Dawn and a jackpot, with their texts, the frozen time and all their lamps attached", () => {
   const setup: PlaySetup = {
     spawn: { x: 1.45, y: 4.3 },
     steps: 2400,
@@ -1125,6 +1129,16 @@ describe("a lock, Double Dawn and a jackpot, with their texts and the frozen tim
       );
       expect([...(presentation?.timeAttrs ?? [])]).toContain(FROZEN_TIME_ATTR);
     }
+    // The lamps of lock and jackpot. Light climbs both sides of the table, and with reduced motion
+    // it does not (11-UI-SPEC, "The sunrise").
+    const [normal, , reduced] = runs.map((run) => run.presentation?.litLamps ?? new Set());
+    for (const lamp of [LAMP_LOCK_LEFT, LAMP_LOCK_RIGHT, LAMP_JACKPOT]) {
+      expect([normal?.has(lamp), reduced?.has(lamp)], `lamp ${lamp}`).toEqual([true, true]);
+    }
+    const climbs = (lit?: ReadonlySet<unknown>) =>
+      SUNRISE_ORDER.filter(([, lamp]) => !lit?.has(lamp)).length;
+    expect(climbs(normal)).toBe(0);
+    expect(climbs(reduced)).toBeGreaterThan(0);
   });
 });
 

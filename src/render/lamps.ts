@@ -71,6 +71,10 @@
  *   step with the goal of a running mission. The save ring follows the save of the multiball
  *   while one is on.
  *   Neither lap has suns or rays, and dark they cannot be seen, like a goal.
+ * - Sunrise (11-14, 11-UI-SPEC "The sunrise"): from the first step of Double Dawn light climbs the
+ *   left side of the table and then the right one (SUNRISE_ORDER). Like the lap it only adds light,
+ *   and it runs beside one. The multiball's own clock drives it, so a tilt ends it on its step.
+ *   With reduced motion nothing climbs: both suns are steady for LAMP_DAWN_STEPS.
  *
  * Post flourish (06-10, D-07): a `getSaveCount()` increment whose
  * `getLastSaveKind()` is "kickback" starts the flourish clock on the update
@@ -168,6 +172,7 @@ export type LampMultiball = Pick<
   | "getSaucerUse"
   | "getLockProgress"
   | "getJackpotAge"
+  | "getStartAge"
   | "getSaveLampPhase"
 >;
 
@@ -215,6 +220,10 @@ export const LAMP_SWEEP_STEP_STEPS = 6;
 export const LAMP_SWEEP_ON_STEPS = 12;
 /** Steps until the last lamp of the lap starts to fade (1.0 s at 120 Hz). */
 export const LAMP_SWEEP_STEPS = 120;
+/** Steps each lamp of the sunrise at the start of Double Dawn is on before it fades. */
+export const LAMP_SUNRISE_ON_STEPS = 18;
+/** Steps the two suns stay on in its place with reduced motion (1.0 s at 120 Hz). */
+export const LAMP_DAWN_STEPS = 120;
 /** Level of the saucer's ring while a ball lies in the cup, before the warning. */
 export const LAMP_HELD_LEVEL = 0.3;
 /** Level of the right sun while one of two is done for the lock: a shadow of the one that is up. */
@@ -507,6 +516,25 @@ export const LAMP_SWEEP_ORDER: readonly number[] = [
   LAMP_SAUCER,
   LAMP_GOAL_SAUCER,
 ];
+/**
+ * The sunrise at the start of Double Dawn: the step of each turn, and its lamp. One sun rises on
+ * the left side, a second one on the right, and both meet over the middle top lane.
+ */
+export const SUNRISE_ORDER: readonly (readonly [number, number])[] = [
+  [0, LAMP_INLANE_500],
+  [10, LAMP_LOCK_LEFT],
+  [20, LAMP_ORBIT_740],
+  [30, LAMP_SKILL_400],
+  [40, LAMP_ROLLOVER_400],
+  [48, LAMP_INLANE_501],
+  [58, LAMP_LOCK_RIGHT],
+  [68, LAMP_ORBIT_741],
+  [78, LAMP_SKILL_402],
+  [88, LAMP_ROLLOVER_402],
+  [98, LAMP_SKILL_401],
+  [98, LAMP_ROLLOVER_401],
+];
+
 /** Step of the lap on which its last lamp, the saucer's goal, has its turn. */
 const SWEEP_LAST_TURN = (LAMP_SWEEP_ORDER.length - 1) * LAMP_SWEEP_STEP_STEPS;
 
@@ -1204,6 +1232,7 @@ export class LampTracker {
     if (this.missions && sweep < LAMP_SWEEP_STEPS) {
       this.addSweep(target, this.missions, sweep, reducedMotion);
     }
+    if (this.multiball) this.addSunrise(target, this.multiball.getStartAge(), reducedMotion);
 
     for (let i = 0; i < LAMP_COUNT; i++) {
       const c = cur[i] ?? 0;
@@ -1349,6 +1378,21 @@ export class LampTracker {
     for (let k = 0; k < LAMP_SWEEP_ORDER.length; k++) {
       const t = age - k * LAMP_SWEEP_STEP_STEPS;
       if (t >= 0 && t < LAMP_SWEEP_ON_STEPS) target[LAMP_SWEEP_ORDER[k] ?? 0] = 1;
+    }
+  }
+
+  /** The light of the sunrise `age` steps after the start of Double Dawn, none for -1. */
+  private addSunrise(target: Float32Array, age: number, reducedMotion: boolean): void {
+    if (age < 0) return;
+    if (reducedMotion) {
+      if (age >= LAMP_DAWN_STEPS) return;
+      target[LAMP_LOCK_LEFT] = 1;
+      target[LAMP_LOCK_RIGHT] = 1;
+      return;
+    }
+    for (let k = 0; k < SUNRISE_ORDER.length; k++) {
+      const turn = SUNRISE_ORDER[k];
+      if (turn && age >= turn[0] && age < turn[0] + LAMP_SUNRISE_ON_STEPS) target[turn[1]] = 1;
     }
   }
 
