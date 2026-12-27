@@ -15,7 +15,7 @@ provides:
   - "playTwoBallCase(seed, { bullet, prepare }), seedsFrom(), sumTwoBallCases(), describeCrossing() and twoBallGate(part) in src/harness/two-balls.ts"
   - "Activity labels two-balls/a, two-balls/b and two-balls/unit, asked for by scripts/check.mjs"
   - "The ledger check of playScriptedGame() allows two balls, or none while one is owed, with lockRules on"
-affects: [11-07, 11-11, 11-12, 11-20, Phase 12]
+affects: [11-07, 11-11, 11-12, Phase 12]
 
 # chars/4 over the diff of the two commits (23,882 characters).
 actuals:
@@ -94,7 +94,7 @@ coverage:
         status: pass
     human_judgment: false
 
-duration: 78 min
+duration: 77 min
 completed: 2026-12-27
 status: complete
 ---
@@ -105,9 +105,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** 78 min, most of it full checks and waiting for a quiet computer
+- **Duration:** 77 min, most of it full checks and waiting for a quiet computer
 - **Started:** 2026-12-26T23:05Z
-- **Completed:** 2026-12-27T00:23Z
+- **Completed:** 2026-12-27T00:22Z
 - **Tasks:** 2
 - **Files modified:** 6
 

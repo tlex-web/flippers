@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-05-PLAN.md
-last_updated: "2026-12-26T22:46:53.870Z"
+stopped_at: Completed 11-06-PLAN.md
+last_updated: "2026-12-27T00:22:07.829Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: b45cb0f9d3467102fb6d661d0cd7e309b7f41779
+state_head: 0c31937cda5dd31afc7df1f390cf0b25f6b3a6fd
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 70
+  completed_plans: 71
   percent: 67
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 6 of 22
+Plan: 7 of 22
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 11 execution started
 
@@ -228,6 +228,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P03 | 93min | 3 tasks | 23 files |
 | Phase 11 P04 | 41 min | 2 tasks | 9 files |
 | Phase 11 P05 | 27 min | 3 tasks | 11 files |
+| Phase 11 P06 | 77 min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -411,6 +412,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: Of two balls on the plunger the upper one counts, for the start by itself, the launch key and the hint
 - [Phase 11]: On a tilted table the session treats the multiball as not running, so a single ball on the plunger can still be launched by hand
 - [Phase 11]: After a tilt with two balls, on the table or owed, one at rest on the plunger is given up on that step, also with the ball search off
+- [Phase 11]: 11-06: the soak with two balls also fails when a ball changes sides of a bat over several steps, or passes through the held ball
+- [Phase 11]: 11-06: ballHits and heldHits are counted apart, and balls that stay in touch count as one hit
 
 ### Pending Todos
 
@@ -464,8 +467,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T22:46:31.663Z
-Stopped at: Completed 11-05-PLAN.md
+Last session: 2026-12-27T00:22:03.209Z
+Stopped at: Completed 11-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
