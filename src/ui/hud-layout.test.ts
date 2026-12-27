@@ -21,6 +21,7 @@ import {
   bestRankText,
   bestText,
   HINT_READY_ATTR,
+  FROZEN_TIME_ATTR,
   LOW_TIME_ATTR,
   MISSION_NAMES,
   missionCountText,
@@ -427,6 +428,14 @@ describe("index.html rank line and mission line (10-05; MISS-03, RANK-02)", () =
     // Weight and color, and nothing else: a monospace bold is as wide as the regular one.
     const low = new RegExp(String.raw`\.hud-mission-time\[${LOW_TIME_ATTR}="true"\]\s*\{([^}]*)\}`);
     expect(declarations(low)).toEqual({ "font-weight": "700", color: "var(--status)" });
+  });
+
+  it("the frozen time is muted and as light as the count (UI acceptance 17, 11 D-25)", () => {
+    expect(FROZEN_TIME_ATTR).toBe("data-frozen");
+    const frozen = new RegExp(
+      String.raw`\.hud-mission-time\[${FROZEN_TIME_ATTR}="true"\]\s*\{([^}]*)\}`,
+    );
+    expect(declarations(frozen)).toEqual({ "font-weight": "400", color: "var(--text-muted)" });
   });
 
   it("are never announced: the page has two live regions, status line and mute (T-10-14)", () => {

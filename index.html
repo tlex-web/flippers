@@ -279,6 +279,11 @@
         font-weight: 700;
         color: var(--status);
       }
+      /* From a lock to the end of the multiball the clock stands (11 D-25): not urgent. */
+      .hud-mission-time[data-frozen="true"] {
+        font-weight: 400;
+        color: var(--text-muted);
+      }
       /* High score (PLSH-08): HIGH SCORE <best> in game over, empty otherwise.
          Past 8 digits the left-anchored panel grows rightward. */
       .hud-best {

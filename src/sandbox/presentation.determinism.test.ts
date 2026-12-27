@@ -55,7 +55,14 @@ import {
 import { computeView, tableBounds } from "../render/view-transform";
 import { FixedStepLoop } from "../sim/loop";
 import { PLUNGER_ZONE, TABLE_SPEC, V11_TABLE_SPEC, type TableSpec } from "../table/spec";
-import { BonusView, HINT_READY_ATTR, HudView, type AttrSink, type TextSink } from "../ui/hud";
+import {
+  BonusView,
+  FROZEN_TIME_ATTR,
+  HINT_READY_ATTR,
+  HudView,
+  type AttrSink,
+  type TextSink,
+} from "../ui/hud";
 import { PresentationObserver } from "./presentation-observer";
 
 // Heavy simulation suite: the 5 s default timeout is too tight under load, so
@@ -80,8 +87,8 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * first frame), a TableRenderer over a recording context, and HudView (score, ball, status,
  * best, best attribute, hint attribute) and BonusView over counting text and
  * attribute sinks.
- * HudView also reads the targets, for the text of an orbit (09-10), and the missions, for the
- * rank line and the mission line (10-05).
+ * HudView also reads the targets, for the text of an orbit (09-10), the missions, for the
+ * rank line and the mission line (10-05), and the multiball, for what to do with two balls (11-13).
  * `onPostStep` runs main.ts's order (the game's `afterStep`, observer.observe,
  * lamps.update, movingParts.update, effects.tick, flash.tick).
  * Every frame then tallies the queued cue kinds, flushes them to audio,
@@ -171,8 +178,11 @@ class CountingSink implements TextSink {
 /** A fake element that is both a text and an attribute sink, counting writes. */
 class CountingElement extends CountingSink implements AttrSink {
   attrWrites = 0;
-  setAttribute(): void {
+  /** The names of all attributes that were ever set. */
+  readonly attrNames = new Set<string>();
+  setAttribute(name: string): void {
     this.attrWrites++;
+    this.attrNames.add(name);
   }
   removeAttribute(): void {
     this.attrWrites++;
@@ -217,6 +227,9 @@ interface PresentationTally {
   readonly bestAttrWrites: number;
   /** Writes to the rank and to the mission line, the hidden first ones included. */
   readonly lineWrites: number;
+  /** Every text of the status line, and every attribute that the time of a mission got. */
+  readonly statusTexts: ReadonlySet<string>;
+  readonly timeAttrs: ReadonlySet<string>;
   /** Bonus overlay attribute and text writes. */
   readonly bonusWrites: number;
   /** The bar hint's attribute writes in order, through main.ts's #hud-hint sink (06.4.1.1 WR-02). */
@@ -253,6 +266,8 @@ interface Outcome {
   readonly drainCount: number;
   /** Missions started and completed, and the rank (10-06). */
   readonly missions: readonly number[];
+  /** Balls locked, starts of Double Dawn and jackpots (11-13). */
+  readonly multiball: readonly number[];
   readonly best: number;
   readonly isNewBest: boolean;
   readonly sawTilt: boolean;
@@ -338,6 +353,7 @@ function play(
     reactive,
     targets,
     missions,
+    multiball,
     leftFlipperId,
     rightFlipperId,
     beforeStep,
@@ -397,12 +413,19 @@ function play(
     time: hudTime,
   };
   const hudView = presented
-    ? new HudView(hudScore, hudBall, hudStatus, hudBest, hudBest, hudHint, targets, {
-        missions,
-        ...hudCells,
-        timeAttr: hudTime,
-      })
+    ? new HudView(
+        hudScore,
+        hudBall,
+        hudStatus,
+        hudBest,
+        hudBest,
+        hudHint,
+        targets,
+        { missions, ...hudCells, timeAttr: hudTime },
+        multiball,
+      )
     : null;
+  const statusTexts = new Set<string>();
   const bonusOverlay = new CountingElement();
   const slots = (): CountingElement[] =>
     Array.from({ length: BONUS_MAX_ROWS }, () => new CountingElement());
@@ -679,6 +702,7 @@ function play(
     }
     hudView.update(session, n * FIXED_DT, reducedMotion);
     bonusView.update(session, reducedMotion);
+    statusTexts.add(hudStatus.textContent ?? "");
     return n;
   }
 
@@ -711,6 +735,7 @@ function play(
     lastSaveKind: session.getLastSaveKind(),
     drainCount: session.getDrainCount(),
     missions: [missions.getStartCount(), missions.getCompletionCount(), missions.getRank()],
+    multiball: [multiball.getLockCount(), multiball.getStartCount(), multiball.getJackpotCount()],
     best: session.getBest(),
     isNewBest: session.isNewBest(),
     sawTilt,
@@ -734,6 +759,8 @@ function play(
             litLamps,
             lineWrites:
               hudTime.attrWrites + Object.values(hudCells).reduce((n, c) => n + c.writes, 0),
+            statusTexts,
+            timeAttrs: hudTime.attrNames,
             hudWrites: hudScore.writes + hudBall.writes + hudStatus.writes + hudBest.writes,
             bestAttrWrites: hudBest.attrWrites,
             bonusWrites,
@@ -1054,6 +1081,50 @@ describe("a completed mission, with its goal lamps and its lap of light attached
       false,
       false,
     ]);
+  });
+});
+
+/**
+ * Here two thrown balls light the lock while the first ball of the game falls into the cup, which
+ * locks it (11-13). Every ball is fed above the cup, so the second one starts Double Dawn at once,
+ * and the balls that come back in its save fall into the cup and collect the jackpot.
+ */
+describe("a lock, Double Dawn and a jackpot, with their texts and the frozen time attached", () => {
+  const setup: PlaySetup = {
+    spawn: { x: 1.45, y: 4.3 },
+    steps: 2400,
+    throws: [2.28, 2.51].map((y, i) => ({
+      step: 1 + 2 * i,
+      until: 60 + 2 * i,
+      ball: { x: 0.4, y, vx: -8 },
+    })),
+  };
+
+  it("changes nothing in the game, at 144 and 60 Hz and under reduced motion", () => {
+    const bare = play(FRAME_144_HZ, false, false, setup);
+    const runs = [
+      play(FRAME_144_HZ, true, false, setup),
+      play(FRAME_60_HZ, true, false, setup),
+      play(FRAME_144_HZ, true, true, setup),
+    ];
+    for (const run of runs) {
+      expect({ ...run, presentation: null }).toEqual(bare);
+      expect(run.presentation?.heard).toEqual(runs[0]?.presentation?.heard);
+    }
+    // Another ball size takes other ways.
+    if (BALL_RADIUS_M !== 0.1) return;
+    expect(bare.multiball).toEqual([1, 1, 1]);
+    for (const { presentation } of runs) {
+      expect(presentation?.dropped).toBe(0);
+      expect([...(presentation?.statusTexts ?? [])]).toEqual(
+        expect.arrayContaining([
+          "LOCK LIT AT THE SAUCER",
+          "DOUBLE DAWN MULTIBALL",
+          "JACKPOT 40,000",
+        ]),
+      );
+      expect([...(presentation?.timeAttrs ?? [])]).toContain(FROZEN_TIME_ATTR);
+    }
   });
 });
 

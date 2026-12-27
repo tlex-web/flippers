@@ -2456,8 +2456,9 @@ describe("rank line and mission line (10 D-17, D-19, MISS-03, MISS-06, RANK-02)"
     };
     const writes = (): number => cells.reduce((n, c) => n + c.writes, timeAttr.calls);
     const low = (): string | undefined => timeAttr.attrs.get("data-low");
+    const frozen = (): string | undefined => timeAttr.attrs.get("data-frozen");
     const cellsOf = { rank, bestRank, mission, count, time };
-    return { src, missions, multiball, view, shown, writes, low, ...cellsOf };
+    return { src, missions, multiball, view, shown, writes, low, frozen, ...cellsOf };
   }
 
   const RUNNING = { mission: 2, progress: 1, seconds: 31 };
@@ -2701,6 +2702,45 @@ describe("rank line and mission line (10 D-17, D-19, MISS-03, MISS-06, RANK-02)"
     }
   });
 
+  it("UI acceptance 17: data-frozen from the lock to the end of multiball, never beside data-low", () => {
+    const { src, missions, multiball, shown, low, frozen, writes } = makeLines();
+    Object.assign(src, PLAY);
+    Object.assign(missions, { mission: 1, seconds: 3 });
+    /** What the time shows: its text, low and frozen. */
+    const time = (): unknown[] => [shown()[4], low(), frozen()];
+    expect(time()).toEqual(["3s", "true", undefined]);
+    // The rules give it at least 10 s on the step of the lock.
+    Object.assign(multiball, { phase: "locked" });
+    missions.seconds = 10;
+    expect(time()).toEqual(["10s", undefined, "true"]);
+    Object.assign(multiball, { phase: "running", jackpotLit: true });
+    const before = writes();
+    expect(time()).toEqual(["10s", undefined, "true"]);
+    expect(writes()).toBe(before);
+    // Not even if the rules left it less.
+    missions.seconds = 2;
+    expect(time()).toEqual(["2s", undefined, "true"]);
+    Object.assign(multiball, { phase: "none", lastChance: true });
+    expect(time()).toEqual(["2s", "true", undefined]);
+
+    // Without a mission too, and in no state but play.
+    for (const phase of ["locked", "running"] as const) {
+      for (const mission of [NO_MISSION, 1]) {
+        for (const state of ["playing", "tilted", "bonus", "game-over"] as const) {
+          Object.assign(multiball, { phase });
+          Object.assign(missions, { mission });
+          src.state = "playing";
+          shown();
+          expect(frozen()).toBe("true");
+          src.state = state;
+          shown();
+          const want = state === "playing" ? "true" : undefined;
+          expect([low(), frozen()], `${phase}, ${state}`).toEqual([undefined, want]);
+        }
+      }
+    }
+  });
+
   it("writes each cell only when its own numbers change", () => {
     const { src, missions, view, shown, rank, bestRank, mission, count, time } = makeLines();
     Object.assign(src, PLAY);
@@ -2747,7 +2787,7 @@ describe("rank line and mission line (10 D-17, D-19, MISS-03, MISS-06, RANK-02)"
     Object.assign(missions, rules);
     view.update(src);
     const first = writes();
-    expect(first).toBe(8);
+    expect(first).toBe(9);
     for (let i = 0; i < 100; i++) {
       src.step++;
       view.update(src);

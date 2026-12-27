@@ -994,6 +994,7 @@ function walk(options: GameSessionOptions, compose: ComposeOptions = {}) {
     mission,
     time,
     isLow: () => timeAttrs.get("data-low") === "true",
+    isFrozen: () => timeAttrs.get("data-frozen") === "true",
     hinted,
     step,
     until,
@@ -1730,6 +1731,63 @@ describe("two balls on the HUD (LOCK-01, MBALL-01, MBALL-02, JACK-01, 11 D-38, D
       [`RANK UP ${RANK_NAMES[1]}`, 180],
     ]);
     expect(texts.at(-1)?.[0]).toBe("");
+  });
+
+  it.each([
+    ["3 s before its end", 360],
+    ["in its grace", 0],
+  ])("UI acceptance 17: a mission locked %s reads 10s until multiball is over", (_, left) => {
+    const w = start();
+    const { g, step, until, first, isLow, isFrozen } = w;
+    w.catchBall(first);
+    w.takeOut();
+    // The lock is lit already when the time runs out.
+    w.hitTarget(720);
+    w.hitTarget(721);
+    until(() => g.missions.getStepsLeft() === left, 4800, "end of the time");
+    if (left === 0) step(100);
+    expect(g.missions.isInGrace()).toBe(left === 0);
+    expect([w.shown()[1], isLow(), isFrozen()]).toEqual([
+      `STOKE THE COILS | 0/10 ${left / 120}s`,
+      true,
+      false,
+    ]);
+    const HOLDS = "STOKE THE COILS | 0/10 10s";
+    /** On every step: the time stands exactly while the multiball is on. */
+    const follow = (done: () => boolean, cap: number, what: string): void =>
+      until(
+        () => {
+          const on = g.multiball.isActive();
+          expect(isFrozen(), what).toBe(on);
+          if (on) expect([w.shown()[1], isLow()], what).toEqual([HOLDS, false]);
+          return done();
+        },
+        cap,
+        what,
+      );
+    // Three steps for the way to the cup, which count for the mission.
+    w.catchBall(first);
+    expect(g.multiball.getPhase()).toBe("locked");
+    const second = g.session.activeBallId;
+    follow(() => g.session.isBallOnPlunger(), 60, "locked");
+    g.plungerInput.handleKeyDown(SPACE);
+    let held = 0;
+    follow(() => held++ === FULL_HOLD_STEPS, 200, "charge");
+    g.plungerInput.handleKeyUp(SPACE);
+    follow(() => g.multiball.isRunning(), 120, "launch");
+    w.park(second, { x: 2.3, y: 3.2 });
+    follow(() => !g.session.isBallHeld(), 120, "eject");
+    w.park(first, { x: CUP.x, y: 3.5 });
+    follow(() => g.multiball.getStartAge() === SAVED, SAVED, "Double Dawn");
+
+    // The end, with the last chance: bright again, and the time goes on from 10 s.
+    w.drain(second);
+    expect(g.multiball.isLastChance()).toBe(true);
+    expect([w.shown()[1], isLow(), isFrozen()]).toEqual([HOLDS, false, false]);
+    step(121);
+    expect(w.shown()[1]).toBe("STOKE THE COILS | 0/10 9s");
+    until(() => isLow(), 500, "last 5 s");
+    expect(w.shown()[1]).toBe("STOKE THE COILS | 0/10 5s");
   });
 
   it("with the switch off the same shots read as in Phase 10", () => {

@@ -27,7 +27,8 @@
  *   without a mission what to do next, `SHOOT THE SAUCER`, `LAUNCH THE BALL` or `SHOOT AN
  *   ORBIT` (`missionText`, `missionCountText`, `missionTimeText`), and after a game the best
  *   line in the place of the name. `data-low="true"` on the time marks its last
- *   `MISSION_LAST_SECONDS`, down to the end of the mission. Neither line is announced;
+ *   `MISSION_LAST_SECONDS`, down to the end of the mission, and `data-frozen="true"` that it
+ *   stands, from a lock to the end of the multiball. Neither line is announced;
  * - status: one message at a time, the highest one of the table at `StatusCode`
  *   (`statusText`). It is the only HUD line announced to assistive tech; the score and the
  *   time of a mission change too often to announce. The mute announcer (`MuteView`'s
@@ -157,7 +158,7 @@ export interface HudMissionLines {
   readonly mission: TextSink;
   readonly count: TextSink;
   readonly time: TextSink;
-  /** Gets `LOW_TIME_ATTR`. */
+  /** Gets `LOW_TIME_ATTR` and `FROZEN_TIME_ATTR`. */
   readonly timeAttr: AttrSink;
 }
 
@@ -173,6 +174,13 @@ export const HINT_READY_ATTR = "data-ready";
  * `MISSION_LAST_SECONDS`, the grace included. index.html colors the time by it.
  */
 export const LOW_TIME_ATTR = "data-low";
+
+/**
+ * The attribute HudView sets to "true" on the time of a mission from a lock to the end of the
+ * multiball: the clock stands then (11 D-25). index.html mutes the time by it. Never beside
+ * `LOW_TIME_ATTR`, because a clock that stands is not urgent.
+ */
+export const FROZEN_TIME_ATTR = "data-frozen";
 
 /** Built once: en-US thousands grouping, integers only. */
 const SCORE_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -522,6 +530,7 @@ export class HudView {
   private lastProgress = 0;
   private lastSeconds = 0;
   private lastLow = false;
+  private lastFrozen = false;
 
   constructor(
     score: TextSink,
@@ -777,10 +786,16 @@ export class HudView {
     if (other || seconds !== this.lastSeconds) {
       lines.time.textContent = missionTimeText(mission, seconds);
     }
-    const low = mission !== NO_MISSION && seconds <= MISSION_LAST_SECONDS;
+    // With or without a mission, so that it says exactly when a ball is locked or two are in play.
+    const frozen = playing && (this.multiball?.getPhase() ?? "none") !== "none";
+    const low = mission !== NO_MISSION && seconds <= MISSION_LAST_SECONDS && !frozen;
     if (first || low !== this.lastLow) {
       if (low) lines.timeAttr.setAttribute(LOW_TIME_ATTR, "true");
       else lines.timeAttr.removeAttribute(LOW_TIME_ATTR);
+    }
+    if (first || frozen !== this.lastFrozen) {
+      if (frozen) lines.timeAttr.setAttribute(FROZEN_TIME_ATTR, "true");
+      else lines.timeAttr.removeAttribute(FROZEN_TIME_ATTR);
     }
 
     this.lastRank = rank;
@@ -791,6 +806,7 @@ export class HudView {
     this.lastProgress = progress;
     this.lastSeconds = seconds;
     this.lastLow = low;
+    this.lastFrozen = frozen;
   }
 }
 
