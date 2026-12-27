@@ -1,7 +1,9 @@
 /**
  * One ball played headless at the configured radius (plan 07-08): it is served
  * and rests on the plunger, a full plunge takes it out of the chute, and it
- * drains. A ball that falls back into the chute is launched again, as a player would.
+ * drains. A ball that falls back into the chute is launched again, as a player would. So is the
+ * second ball that waits when this one was locked in the saucer (11 D-08): without it the first
+ * one would lie there for good.
  * `npm run check -- --sizes` runs this file once per candidate size with
  * `VITE_BALL_RADIUS_M` set; the ordinary suite runs it at the default size.
  *
@@ -157,7 +159,7 @@ it(`serves, launches and drains a ${BALL_RADIUS_M} m ball`, () => {
     if (exitStep === 0 && step >= EXIT_CAP_STEPS) break;
     if (holdLeft > 0) {
       if (--holdLeft === 0) g.plungerInput.handleKeyUp(key("Space"));
-    } else if (exitStep > 0 && isRestingInZone(b, PLUNGER_ZONE)) {
+    } else if (exitStep > 0 && (isRestingInZone(b, PLUNGER_ZONE) || g.session.isBallOnPlunger())) {
       g.plungerInput.handleKeyDown(key("Space"));
       holdLeft = HOLD_STEPS;
       relaunches++;
