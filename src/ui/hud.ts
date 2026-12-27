@@ -34,7 +34,8 @@
  *   second sink, a visually hidden live region) is the page's other one.
  * - hint (optional, 06.4.1.1 D-01, D-03): no text; an `AttrSink` on the bar
  *   hint that gets `data-ready="true"` (`HINT_READY_ATTR`) only while playing
- *   with no status and the ball in play resting on the plunger.
+ *   with no status and the ball in play resting on the plunger, and
+ *   never while a multiball is on.
  *
  * Write-on-change, per line: `HudView.update()` runs every render frame but
  * caches the inputs of each line and rebuilds and writes a line only when its
@@ -717,11 +718,17 @@ export class HudView {
     }
 
     // Bar hint (06.4.1.1 D-01, D-03): ready only while the ball in play rests
-    // on the plunger and no status shows, so the status always wins. Read only
-    // when a hint sink is wired (main.ts and the presented replay pass
-    // #hud-hint), with no layout read and no allocation; written only on change.
+    // on the plunger and no status shows, so the status always wins, and never from a lock to
+    // the end of the multiball: there every ball but the second one starts by itself, and that
+    // one has a message (11 D-15, D-43). Read only when a hint sink is wired (main.ts and the
+    // presented replay pass #hud-hint), with no layout read and no allocation; written only on
+    // change.
     const ready =
-      this.hint !== null && state === "playing" && code === "none" && src.isBallOnPlunger();
+      this.hint !== null &&
+      state === "playing" &&
+      code === "none" &&
+      (this.multiball?.getPhase() ?? "none") === "none" &&
+      src.isBallOnPlunger();
     if (this.hint !== null && (first || ready !== this.lastReady)) {
       if (ready) this.hint.setAttribute(HINT_READY_ATTR, "true");
       else this.hint.removeAttribute(HINT_READY_ATTR);

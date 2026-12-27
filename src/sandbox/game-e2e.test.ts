@@ -21,6 +21,7 @@ import {
   NUDGE_COOLDOWN_STEPS,
   NUDGE_SPEED,
   SAUCER_POINTS,
+  WARNING_FLASH_STEPS,
 } from "../game/tuning";
 import {
   BALL_LINEAR_DAMPING,
@@ -946,8 +947,11 @@ function walk(options: GameSessionOptions, compose: ComposeOptions = {}) {
   const lines = { missions: g.missions, rank, bestRank, mission, count, time, timeAttr };
   const hint = sinkOf(hintAttrs);
   const hud = new HudView(other, ball, status, best, null, hint, g.targets, lines, g.multiball);
+  /** Every step on which the hint to launch showed. */
+  const hinted: number[] = [];
   g.onFrame = () => {
     hud.update(g.session);
+    if (hintAttrs.get("data-ready") === "true") hinted.push(g.session.getStep());
     const text = status.textContent ?? "";
     if (text !== said.at(-1)?.[0]) said.push([text, g.session.getStep()]);
   };
@@ -990,7 +994,7 @@ function walk(options: GameSessionOptions, compose: ComposeOptions = {}) {
     mission,
     time,
     isLow: () => timeAttrs.get("data-low") === "true",
-    isHintReady: () => hintAttrs.get("data-ready") === "true",
+    hinted,
     step,
     until,
     shown,
@@ -1359,7 +1363,45 @@ describe("two balls on the HUD (LOCK-01, MBALL-01, MBALL-02, JACK-01, 11 D-38, D
       until(() => g.targets.getOrbitCount() > paid, 5, "orbit");
       park(first, OVER_CUP);
     };
-    return { ...w, first, hitTarget, lock, plunge, launch, takeOut, shootOrbit };
+    /** Nudge `n` times, each time as soon as it counts. The third warns, the fourth tilts. */
+    const nudge = (n: number): void => {
+      for (let i = 0; i < n; i++) {
+        if (i > 0) step(NUDGE_SPACING_STEPS);
+        g.gameInput.handleKeyDown(KEY_X);
+        g.gameInput.handleKeyUp(KEY_X);
+        step();
+      }
+    };
+    /** Lock `first`, launch the second ball and hold both still. Returns the second one. */
+    const dawn = (): BallId => {
+      const second = lock();
+      launch(second);
+      takeOut();
+      return second;
+    };
+    /** Until Double Dawn is `age` steps old. */
+    const untilAge = (age: number): void =>
+      until(() => g.multiball.getStartAge() === age, age, `step ${age} of Double Dawn`);
+    /** Step until the next ball of the game waits on the plunger, and some more. */
+    const nextBall = (): void => {
+      const ball = g.session.getBall();
+      until(() => g.session.getBall() === ball + 1, 2000, "next ball");
+      step(500);
+    };
+    return {
+      ...w,
+      first,
+      hitTarget,
+      lock,
+      plunge,
+      launch,
+      takeOut,
+      shootOrbit,
+      nudge,
+      dawn,
+      untilAge,
+      nextBall,
+    };
   }
 
   it("tracer: from the first target to one ball, both lines say what to do", () => {
@@ -1415,6 +1457,279 @@ describe("two balls on the HUD (LOCK-01, MBALL-01, MBALL-02, JACK-01, 11 D-38, D
       ["JACKPOT LIT 60,000", 180],
       ["JACKPOT · LAST CHANCE", 360],
     ]);
+  });
+
+  it("UI acceptance 16: BALL LOCKED · LAUNCH stands for the minute that a ball waits, but for a warning", () => {
+    const w = start();
+    const { g, said, mission, step } = w;
+    const second = w.lock();
+    const locked = said.length - 1;
+    const from = g.session.getStep();
+    /** Every step of the wait, each with what the rules say about a warning. */
+    let warned = 0;
+    const wait = (steps: number): void => {
+      for (let i = 0; i < steps; i++) {
+        step();
+        const text = g.session.isWarning() ? "WARNING" : "BALL LOCKED · LAUNCH";
+        expect(said.at(-1)?.[0], `${g.session.getStep() - from} steps after the lock`).toBe(text);
+        expect(mission.textContent).toBe("LAUNCH THE BALL");
+        if (text === "WARNING") warned++;
+      }
+    };
+    wait(3000);
+    // A weak plunge: the ball goes up in the chute and falls back.
+    g.plungerInput.handleKeyDown(SPACE);
+    wait(40);
+    g.plungerInput.handleKeyUp(SPACE);
+    const rest = ballById(g, second).y;
+    let highest = rest;
+    for (let i = 0; i < 600; i++) {
+      wait(1);
+      highest = Math.min(highest, ballById(g, second).y);
+    }
+    expect(highest).toBeLessThan(rest - 0.5);
+    expect(ballById(g, second).y).toBeCloseTo(rest, 2);
+    expect(g.multiball.getPhase()).toBe("locked");
+    // Three nudges warn, and the fourth one never comes.
+    w.nudge(3);
+    expect(said.at(-1)?.[0]).toBe("WARNING");
+    warned++;
+    wait(7200 - (g.session.getStep() - from));
+    // The step of the nudge is the first of the 120, and the rules count it before it ends.
+    expect(warned).toBe(WARNING_FLASH_STEPS - 1);
+
+    w.launch(second);
+    const texts = lengths(said.slice(locked), g.session.getStep());
+    expect(texts.map(([text]) => text)).toEqual([
+      "BALL LOCKED · LAUNCH",
+      "WARNING",
+      "BALL LOCKED · LAUNCH",
+      "DOUBLE DAWN MULTIBALL",
+    ]);
+    expect(texts[1]?.[1]).toBe(warned);
+    expect(said.at(-1)?.[1]).toBeGreaterThan(from + 7200);
+  });
+
+  it("UI acceptance 19: after a tilt with a locked ball TILT, then TILT · NO BONUS, and nothing else", () => {
+    const w = start();
+    const { g, said, mission, step, until } = w;
+    w.lock();
+    step(30);
+    w.nudge(4);
+    expect(g.session.getState()).toBe("tilted");
+    const tilt = said.length - 1;
+    until(
+      () => {
+        if (g.session.getState() !== "tilted") return true;
+        expect([said.at(-1)?.[0], mission.textContent]).toEqual(["TILT", ""]);
+        expect(g.session.getBallCount()).toBeGreaterThan(0);
+        return false;
+      },
+      1200,
+      "both balls gone",
+    );
+    expect([g.session.getState(), said.at(-1)?.[0]]).toEqual(["bonus", "TILT · NO BONUS"]);
+    w.nextBall();
+    expect(said.slice(tilt).map(([text]) => text)).toEqual(["TILT", "TILT · NO BONUS", ""]);
+    expect(mission.textContent).toBe("SHOOT THE SAUCER");
+  });
+
+  it("the hint to launch comes for each ball of the game, and for no ball in between (UI acceptance 18)", () => {
+    const w = start();
+    const { g, world, hinted, said, first, step, until, park } = w;
+    expect(hinted.length).toBeGreaterThan(0); // ball 1
+    hinted.length = 0;
+    /** Until a ball lies on the plunger. Returns it. */
+    const atRest = (): BallId => {
+      const role = (): string | null => g.session.getBallRole(g.session.activeBallId);
+      const lies = (): boolean => role() === "plunger" && inZone(g.ball()) && g.ball().vy === 0;
+      until(lies, 300, "a ball on the plunger");
+      return g.session.activeBallId;
+    };
+    /** Until it has started by itself. Then it is held still in play. */
+    const ownStart = (id: BallId): void => {
+      const starts = g.plunger.getSelfLaunchCount();
+      until(() => g.plunger.getSelfLaunchCount() > starts, 60, "its own start");
+      until(() => g.session.getBallRole(id) === "inPlay", 120, "out of the chute");
+      park(id, ASIDE);
+    };
+
+    // The second ball waits for the player, but it has a message.
+    let second = w.lock();
+    step(300);
+    expect(g.session.isBallOnPlunger()).toBe(true);
+    w.launch(second);
+    w.takeOut();
+    // A saved ball.
+    w.untilAge(400);
+    w.drain(second);
+    expect(g.session.getSaveCount()).toBe(1);
+    second = atRest();
+    ownStart(second);
+    // One that falls back into the chute, with no message to cover the hint.
+    w.untilAge(1000);
+    world.holdBall(second, PLUNGER_REST.x, PLUNGER_REST.y);
+    world.releaseBall(second, 0, 0);
+    expect(atRest()).toBe(second);
+    expect(said.at(-1)?.[0]).toBe("");
+    ownStart(second);
+    // Saved on the last step of the grace. Multiball is over while that ball waits.
+    w.untilAge(1438);
+    w.drain(second);
+    expect(g.session.getSaveCount()).toBe(2);
+    w.drain(first);
+    expect([g.multiball.getEndCount(), g.multiball.getPhase()]).toEqual([1, "none"]);
+    second = atRest();
+    expect(g.session.isBallOnPlunger()).toBe(false);
+    ownStart(second);
+    step(600);
+    expect(said.at(-1)?.[0]).toBe("");
+    expect(hinted).toEqual([]);
+
+    // Ball 2 waits for the player again.
+    w.drain(second);
+    w.nextBall();
+    expect(g.session.isBallOnPlunger()).toBe(true);
+    expect(hinted.at(-1)).toBe(g.session.getStep());
+  });
+
+  /** What brings each text up that ends with the turn. `true`: the turn can end by a drain. */
+  const MOMENTS: readonly [string, boolean, (w: ReturnType<typeof start>) => void][] = [
+    ["LOCK: 1 MORE TARGET", true, (w) => w.hitTarget(720)],
+    [
+      "LOCK LIT AT THE SAUCER",
+      true,
+      (w) => {
+        w.hitTarget(720);
+        w.hitTarget(721);
+      },
+    ],
+    ["BALL LOCKED · LAUNCH", false, (w) => w.lock()],
+    ["DOUBLE DAWN MULTIBALL", false, (w) => w.dawn()],
+    [
+      "JACKPOT LIT 60,000",
+      true,
+      (w) => {
+        w.dawn();
+        w.catchBall(w.first);
+        w.takeOut();
+        w.untilAge(SAVED);
+        w.shootOrbit();
+      },
+    ],
+    [
+      "JACKPOT · LAST CHANCE",
+      true,
+      (w) => {
+        const second = w.dawn();
+        w.untilAge(SAVED);
+        w.drain(second);
+      },
+    ],
+    [
+      "BACK TO ONE BALL",
+      true,
+      (w) => {
+        const second = w.dawn();
+        w.catchBall(w.first);
+        w.takeOut();
+        w.untilAge(SAVED);
+        w.drain(second);
+      },
+    ],
+  ];
+
+  it.each(MOMENTS)("%s ends with the turn and at a tilt", (text, byDrain, bring) => {
+    for (const end of byDrain ? ["drain", "tilt"] : ["tilt"]) {
+      const w = start();
+      const { g, world, said } = w;
+      bring(w);
+      expect(said.at(-1)?.[0]).toBe(text);
+      if (end === "tilt") {
+        w.nudge(4);
+        expect(g.session.getState()).toBe("tilted");
+      }
+      // The balls that the test holds still are lost now, and one in the cup or the chute goes
+      // its own way.
+      for (const { id } of world.getBalls()) {
+        if (g.session.getBallRole(id) !== "inPlay") continue;
+        world.hits.push(madeUpHit("drain", 600, undefined, id));
+      }
+      const from = said.length - (end === "tilt" ? 1 : 0);
+      w.step();
+      if (end === "drain") expect(g.session.getState()).toBe("bonus");
+      w.nextBall();
+      const after = said.slice(from).map(([t]) => t);
+      if (end === "tilt") expect(after).toEqual(["TILT", "TILT · NO BONUS", ""]);
+      else expect(after).toEqual([expect.stringMatching(/^BONUS /), ""]);
+    }
+  });
+
+  it("the texts of the lock stand for 360 steps, and a later lock asks for a bank", () => {
+    const w = start();
+    const { g, said, step, first, hitTarget } = w;
+    const texts = (from: number) => lengths(said.slice(from), g.session.getStep());
+    let from = said.length;
+    hitTarget(720);
+    step(500);
+    hitTarget(721);
+    step(500);
+    expect(texts(from)).toEqual([
+      ["LOCK: 1 MORE TARGET", 360],
+      ["", 141],
+      ["LOCK LIT AT THE SAUCER", 360],
+      ["", 140],
+    ]);
+
+    // Use it, and play Double Dawn to its end with the jackpot collected.
+    w.catchBall(first);
+    const second = g.session.activeBallId;
+    w.launch(second);
+    w.takeOut();
+    w.catchBall(first);
+    w.takeOut();
+    w.untilAge(SAVED);
+    w.drain(second);
+    expect(said.at(-1)?.[0]).toBe("BACK TO ONE BALL");
+    step(500);
+    expect([g.multiball.isFirstLock(), g.multiball.getLockProgress()]).toEqual([false, 0]);
+
+    // A bank has no text of its own when it counts for the lock.
+    from = said.length;
+    hitTarget(722); // the last one of the bank whose other two lit the first lock
+    expect(g.targets.getClearCount()).toBe(1);
+    step(400);
+    for (const id of [720, 721, 722] as const) hitTarget(id);
+    expect([g.targets.getClearCount(), g.multiball.isLockLit()]).toEqual([2, true]);
+    step(359);
+    expect(said.at(-1)?.[0]).toBe("LOCK LIT AT THE SAUCER");
+    step(100);
+    const shownTexts = texts(from).filter(([text]) => text !== "");
+    expect(shownTexts).toEqual([
+      ["LOCK NEEDS 1 MORE BANK", 360],
+      ["LOCK LIT AT THE SAUCER", 360],
+    ]);
+  });
+
+  it("a jackpot of the last chance and its RANK UP go on over the tally and the next ball", () => {
+    const w = start();
+    const { g, said, first } = w;
+    const second = w.dawn();
+    w.untilAge(SAVED);
+    w.drain(second);
+    w.catchBall(first);
+    const from = said.length - 1;
+    expect(said[from]?.[0]).toBe("JACKPOT 40,000");
+    w.takeOut();
+    w.drain(first);
+    expect([g.session.getState(), said.at(-1)?.[0]]).toEqual(["bonus", "JACKPOT 40,000"]);
+    w.nextBall();
+    const texts = lengths(said.slice(from), g.session.getStep());
+    expect(texts.slice(0, 2)).toEqual([
+      ["JACKPOT 40,000", 180],
+      [`RANK UP ${RANK_NAMES[1]}`, 180],
+    ]);
+    expect(texts.at(-1)?.[0]).toBe("");
   });
 
   it("with the switch off the same shots read as in Phase 10", () => {

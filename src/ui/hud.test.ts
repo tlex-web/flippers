@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { BONUS_MAX_ROWS, bonusDurationSteps, BonusCounters, BonusTally } from "../game/bonus";
 import type { GameState } from "../game/game-session";
 import { MISSIONS, NO_MISSION } from "../game/missions";
+import type { MultiballPhase } from "../game/multiball";
 import { MAX_RANK } from "../game/ranks";
 import {
   BANK_CLEAR_POINTS,
@@ -26,6 +27,7 @@ import {
   formatScore,
   HINT_READY_ATTR,
   HudView,
+  LOCK_STATUS_STEPS,
   MISSION_NAMES,
   missionCountText,
   missionText,
@@ -42,6 +44,7 @@ import {
   type BonusSource,
   type DiagData,
   type HudMissions,
+  type HudMultiball,
   type HudSource,
   type HudTargets,
   type TextSink,
@@ -199,6 +202,62 @@ class FakeMissions implements HudMissions {
     return this.award;
   }
   wasPromoted(): boolean {
+    return this.promoted;
+  }
+}
+
+/** A settable lock and multiball: nothing lit, locked or running. */
+class FakeMultiball implements HudMultiball {
+  phase: MultiballPhase = "none";
+  lockLit = false;
+  firstLock = true;
+  lockAge = -1;
+  startAge = -1;
+  endAge = -1;
+  lastChance = false;
+  jackpotLit = false;
+  jackpotValue = 40_000;
+  relitAge = -1;
+  lastJackpot = 0;
+  jackpotAge = -1;
+  promoted = false;
+  getPhase(): MultiballPhase {
+    return this.phase;
+  }
+  isLockLit(): boolean {
+    return this.lockLit;
+  }
+  isFirstLock(): boolean {
+    return this.firstLock;
+  }
+  getLockAge(): number {
+    return this.lockAge;
+  }
+  getStartAge(): number {
+    return this.startAge;
+  }
+  getEndAge(): number {
+    return this.endAge;
+  }
+  isLastChance(): boolean {
+    return this.lastChance;
+  }
+  isJackpotLit(): boolean {
+    return this.jackpotLit;
+  }
+  getJackpotValue(): number {
+    return this.jackpotValue;
+  }
+  getRelitAge(): number {
+    return this.relitAge;
+  }
+  getLastJackpot(): number {
+    return this.lastJackpot;
+  }
+  getJackpotAge(): number {
+    return this.jackpotAge;
+  }
+  didJackpotPromote(): boolean {
     return this.promoted;
   }
 }
@@ -1510,12 +1569,13 @@ describe("HudView ORBIT row (09-10, D-24, 09-UI-SPEC status line rank 8)", () =>
   });
 });
 
-describe("HudView status line, highest first (09-15, 10-05, 09 D-24, 10 D-18, D-22, 10-UI-SPEC)", () => {
+describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D-39, 11-UI-SPEC)", () => {
   /** What a frame reads, set by one message or by several on top of each other. */
   interface Moment {
     readonly src: FakeSource;
     readonly targets: FakeTargets;
     readonly missions: FakeMissions;
+    readonly multiball: FakeMultiball;
   }
 
   /** The missions with a sink for all of their cells, which are tested elsewhere. */
@@ -1536,133 +1596,482 @@ describe("HudView status line, highest first (09-15, 10-05, 09 D-24, 10 D-18, D-
   function moment(): Moment {
     const src = new FakeSource();
     Object.assign(src, { state: "playing", ball: 1, played: true, step: 5000 });
-    return { src, targets: new FakeTargets(), missions: new FakeMissions() };
+    return {
+      src,
+      targets: new FakeTargets(),
+      missions: new FakeMissions(),
+      multiball: new FakeMultiball(),
+    };
+  }
+
+  /** A view that stays, and what its status line reads after each update. */
+  function watch({ src, targets, missions, multiball }: Moment) {
+    const status = new CountingSink();
+    const sink = new CountingSink();
+    const lines = linesOf(missions);
+    const view = new HudView(sink, sink, status, null, null, null, targets, lines, multiball);
+    const read = (): string | null => {
+      view.update(src);
+      return status.textContent;
+    };
+    return { read, status };
   }
 
   /** The status line of a new view at that moment. */
-  function shown({ src, targets, missions }: Moment): string | null {
-    const status = new CountingSink();
-    const sink = new CountingSink();
-    new HudView(sink, sink, status, null, null, null, targets, linesOf(missions)).update(src);
-    return status.textContent;
+  const shown = (m: Moment): string | null => watch(m).read();
+
+  /** One message: its rank in the contract, and what the rules say when it is `age` steps old. */
+  interface Message {
+    readonly rank: number;
+    readonly text: string;
+    /** Its length in steps, or 0 for one that no clock ends. */
+    readonly lasts: number;
+    /** Set what brings it up. An age below 0: it has not come yet. */
+    readonly put: (m: Moment, age: number) => void;
   }
 
+  const playing = (m: Moment): void => void (m.src.state = "playing");
+  /** In play or in the tally, whichever it is. */
+  const notOver = (m: Moment): void => {
+    if (m.src.state === "game-over") m.src.state = "playing";
+  };
+
   /**
-   * Every message of the status line, highest first (10-UI-SPEC, "Status line, highest
-   * first"), and what brings it up. BALL SAVED and SKILL SHOT share a rank: the newer one.
-   * MISSION DONE and RANK UP are two ages of one completion, and stand in play and in a tally.
+   * Every message of the status line, highest first (11-UI-SPEC, "Status line, highest first").
+   * Two in one rank stand in the order in which they win. BALL SAVED and SKILL SHOT share a rank:
+   * the newer one. MISSION DONE and RANK UP are two ages of one completion here; a jackpot that
+   * promotes has a test of its own.
    */
-  const RANKS: readonly (readonly [string, (m: Moment) => void])[] = [
-    ["TILT", ({ src }) => (src.state = "tilted")],
-    ["TILT · NO BONUS", ({ src }) => Object.assign(src, { state: "bonus", bonusForfeit: true })],
-    [
-      "NEW HIGH SCORE",
-      ({ src }) =>
-        Object.assign(src, { state: "game-over", best: 9, newBest: true, gameOverStep: 4990 }),
-    ],
-    ["WARNING", ({ src }) => (src.warning = true)],
-    [
-      "DROP 2 TARGETS",
-      ({ src, missions }) => {
-        src.state = "playing";
-        Object.assign(missions, { mission: 2, startAge: 179, seconds: 40 });
-      },
-    ],
-    [
-      "MISSION DONE 125,000",
-      ({ src, missions }) => {
-        if (src.state === "game-over") src.state = "playing";
-        Object.assign(missions, { completionAge: 179, award: 125_000, promoted: true, rank: 5 });
-      },
-    ],
-    [
-      "RANK UP DAWNWARDEN",
-      ({ src, missions }) => {
-        if (src.state === "game-over") src.state = "playing";
-        Object.assign(missions, { completionAge: 180, award: 125_000, promoted: true, rank: 5 });
-      },
-    ],
-    ["BONUS 8,000", ({ src }) => Object.assign(src, { state: "bonus", bonusTotal: 8000 })],
-    [
-      "BALL SAVED",
-      ({ src }) => Object.assign(src, { state: "playing", saveCount: 1, saveStep: 4990 }),
-    ],
-    [
-      "SKILL SHOT 10,000",
-      ({ src }) =>
+  const MESSAGES: readonly Message[] = [
+    { rank: 1, text: "TILT", lasts: 0, put: ({ src }) => void (src.state = "tilted") },
+    {
+      rank: 1,
+      text: "TILT · NO BONUS",
+      lasts: 0,
+      put: ({ src }) => Object.assign(src, { state: "bonus", bonusForfeit: true }),
+    },
+    {
+      rank: 2,
+      text: "NEW HIGH SCORE",
+      lasts: 360,
+      put: ({ src }, age) =>
         Object.assign(src, {
-          state: "playing",
-          skillCount: 1,
-          skillStep: 4980,
-          skillValue: 10_000,
+          state: "game-over",
+          best: 9,
+          newBest: true,
+          gameOverStep: src.step - age,
         }),
-    ],
-    [
-      "TIME UP",
-      ({ src, missions }) => {
-        src.state = "playing";
-        missions.timeOutAge = 0;
+    },
+    {
+      rank: 3,
+      text: "WARNING",
+      lasts: 120,
+      put: (m, age) => {
+        notOver(m);
+        m.src.warning = age >= 0 && age < WARNING_FLASH_STEPS;
       },
-    ],
-    [
-      "BANK CLEARED 12,000",
-      ({ src, targets }) => {
-        src.state = "playing";
-        targets.clearAge = 170;
+    },
+    {
+      rank: 4,
+      text: "BALL LOCKED · LAUNCH",
+      lasts: 0,
+      put: (m) => {
+        playing(m);
+        m.multiball.phase = "locked";
       },
-    ],
-    [
-      "SWEEP 5,000",
-      ({ src, targets }) => {
-        src.state = "playing";
-        Object.assign(targets, { sweepAge: 100, sweepValue: SWEEP_TWO_POINTS });
+    },
+    {
+      rank: 5,
+      text: "DROP 2 TARGETS",
+      lasts: 180,
+      put: (m, age) => {
+        playing(m);
+        Object.assign(m.missions, { mission: 2, startAge: age, seconds: 40 });
       },
-    ],
-    [
-      "ORBIT 5,000",
-      ({ src, targets }) => {
-        src.state = "playing";
-        targets.orbitAge = 0;
+    },
+    {
+      rank: 6,
+      text: "JACKPOT · LAST CHANCE",
+      lasts: 0,
+      put: (m) => {
+        playing(m);
+        Object.assign(m.multiball, { lastChance: true, jackpotLit: true });
       },
-    ],
-    ["GAME OVER · PRESS ENTER", ({ src }) => (src.state = "game-over")],
+    },
+    {
+      rank: 7,
+      text: "JACKPOT 1,000,000",
+      lasts: 180,
+      put: (m, age) => {
+        notOver(m);
+        Object.assign(m.multiball, { jackpotAge: age, lastJackpot: 1_000_000 });
+      },
+    },
+    {
+      rank: 8,
+      text: "DOUBLE DAWN MULTIBALL",
+      lasts: 180,
+      put: (m, age) => {
+        playing(m);
+        m.multiball.startAge = age;
+      },
+    },
+    {
+      rank: 9,
+      text: "MISSION DONE 125,000",
+      lasts: 180,
+      put: (m, age) => {
+        notOver(m);
+        Object.assign(m.missions, { completionAge: age, award: 125_000, promoted: false });
+      },
+    },
+    {
+      rank: 10,
+      text: "RANK UP DAWNWARDEN",
+      lasts: 180,
+      put: (m, age) => {
+        notOver(m);
+        const completionAge = age < 0 ? -1 : age + 180;
+        Object.assign(m.missions, { completionAge, award: 125_000, promoted: true, rank: 5 });
+      },
+    },
+    {
+      rank: 11,
+      text: "BONUS 8,000",
+      lasts: 0,
+      put: ({ src }) => Object.assign(src, { state: "bonus", bonusTotal: 8000 }),
+    },
+    {
+      rank: 12,
+      text: "BALL SAVED",
+      lasts: 180,
+      put: (m, age) => {
+        playing(m);
+        Object.assign(m.src, { saveCount: 1, saveStep: age < 0 ? -1 : m.src.step - age });
+      },
+    },
+    {
+      rank: 12,
+      text: "SKILL SHOT 10,000",
+      lasts: 180,
+      put: (m, age) => {
+        playing(m);
+        const skillStep = age < 0 ? -1 : m.src.step - age;
+        Object.assign(m.src, { skillCount: 1, skillStep, skillValue: 10_000 });
+      },
+    },
+    {
+      rank: 13,
+      text: "JACKPOT LIT 1,000,000",
+      lasts: 180,
+      put: (m, age) => {
+        playing(m);
+        Object.assign(m.multiball, { jackpotLit: true, relitAge: age, jackpotValue: 1_000_000 });
+      },
+    },
+    ...[
+      { text: "LOCK LIT AT THE SAUCER", is: { lockLit: true, firstLock: true } },
+      { text: "LOCK: 1 MORE TARGET", is: { lockLit: false, firstLock: true } },
+      { text: "LOCK NEEDS 1 MORE BANK", is: { lockLit: false, firstLock: false } },
+    ].map(({ text, is }) => ({
+      rank: 14,
+      text,
+      lasts: 360,
+      put: (m: Moment, age: number): void => {
+        playing(m);
+        Object.assign(m.multiball, { lockAge: age, ...is });
+      },
+    })),
+    {
+      rank: 15,
+      text: "TIME UP",
+      lasts: 180,
+      put: (m, age) => {
+        playing(m);
+        m.missions.timeOutAge = age;
+      },
+    },
+    {
+      rank: 16,
+      text: "BANK CLEARED 12,000",
+      lasts: 180,
+      put: (m, age) => {
+        playing(m);
+        m.targets.clearAge = age;
+      },
+    },
+    {
+      rank: 16,
+      text: "SWEEP 5,000",
+      lasts: 180,
+      put: (m, age) => {
+        playing(m);
+        Object.assign(m.targets, { sweepAge: age, sweepValue: SWEEP_TWO_POINTS });
+      },
+    },
+    {
+      rank: 16,
+      text: "ORBIT 5,000",
+      lasts: 180,
+      put: (m, age) => {
+        playing(m);
+        m.targets.orbitAge = age;
+      },
+    },
+    {
+      rank: 17,
+      text: "BACK TO ONE BALL",
+      lasts: 180,
+      put: (m, age) => {
+        playing(m);
+        m.multiball.endAge = age;
+      },
+    },
+    {
+      rank: 18,
+      text: "GAME OVER · PRESS ENTER",
+      lasts: 0,
+      put: ({ src }) => Object.assign(src, { state: "game-over", played: true }),
+    },
+    {
+      rank: 18,
+      text: "PRESS ENTER TO START",
+      lasts: 0,
+      put: ({ src }) => Object.assign(src, { state: "game-over", played: false }),
+    },
+    { rank: 19, text: "", lasts: 0, put: playing },
   ];
 
-  it("reads BANK CLEARED 12,000 and SWEEP 5,000, 19 and 11 characters", () => {
-    expect(statusText("bankCleared", BANK_CLEAR_POINTS)).toBe("BANK CLEARED 12,000");
+  /** Every message with every one below it. */
+  const PAIRS = MESSAGES.flatMap((upper, i) =>
+    MESSAGES.slice(i + 1).map((lower) => [upper, lower]),
+  );
+
+  it("has the 19 ranks of the contract, and no text is longer than 23 characters (11 D-39)", () => {
+    expect([...new Set(MESSAGES.map(({ rank }) => rank))]).toEqual(
+      Array.from({ length: 19 }, (_, i) => i + 1),
+    );
+    for (const { text } of MESSAGES) expect(text.length, text).toBeLessThanOrEqual(23);
     expect(statusText("bankCleared", BANK_CLEAR_POINTS)).toHaveLength(19);
-    expect(statusText("sweep", SWEEP_TWO_POINTS)).toBe("SWEEP 5,000");
     expect(statusText("sweep", SWEEP_TWO_POINTS)).toHaveLength(11);
-    for (const [text] of RANKS) expect(text.length, text).toBeLessThanOrEqual(23);
   });
 
-  it("each message shows alone, letter for letter", () => {
-    for (const [text, set] of RANKS) {
-      const m = moment();
-      set(m);
-      expect(shown(m)).toBe(text);
-    }
+  it("each message shows alone, letter for letter, from its first step to its last", () => {
     expect(shown(moment())).toBe("");
+    for (const { text, lasts, put } of MESSAGES) {
+      const m = moment();
+      const { read } = watch(m);
+      for (let age = 0; age < Math.max(lasts, 1); age++) {
+        put(m, age);
+        expect(read(), `${text}, age ${age}`).toBe(text);
+      }
+      if (lasts === 0) continue;
+      put(m, lasts);
+      expect(read(), `${text}, age ${lasts}`).not.toBe(text);
+    }
+    expect([STATUS_TRANSIENT_STEPS, LOCK_STATUS_STEPS]).toEqual([180, 360]);
   });
 
-  it("UI acceptance 9: of every two messages the higher one shows, whichever is newer", () => {
-    let pairs = 0;
-    for (const [i, [text, set]] of RANKS.entries()) {
-      for (const [lower, setLower] of RANKS.slice(i + 1)) {
+  it("UI acceptance 14: of every two messages the higher one shows, whichever is newer", () => {
+    expect(PAIRS).toHaveLength(325);
+    for (const [upper, lower] of PAIRS) {
+      if (!upper || !lower) continue;
+      const last = ({ lasts }: Message): number => Math.max(lasts - 1, 0);
+      const ages = [[0, last(lower)]];
+      // Of BALL SAVED and SKILL SHOT the newer one is the higher one.
+      if (upper.rank !== 12 || lower.rank !== 12) ages.push([last(upper), 0]);
+      for (const [age = 0, below = 0] of ages) {
         const m = moment();
-        setLower(m);
-        set(m);
-        expect(shown(m), `${text} over ${lower}`).toBe(text);
-        pairs++;
+        lower.put(m, below);
+        upper.put(m, age);
+        expect(shown(m), `${upper.text} at ${age} over ${lower.text} at ${below}`).toBe(upper.text);
       }
     }
-    expect(pairs).toBe(105);
     // And with all of them set at once, from the lowest to the highest.
     const m = moment();
-    for (const [text, set] of [...RANKS].reverse()) {
-      set(m);
+    for (const [i, { text, put }] of [...MESSAGES.entries()].reverse()) {
+      put(m, i); // the lower, the older, for BALL SAVED and SKILL SHOT
       expect(shown(m), `${text} over all below`).toBe(text);
     }
+  });
+
+  it("UI acceptance 15: the lower one of two comes back for the rest of its time, and for no more", () => {
+    const REST = 60;
+    let pairs = 0;
+    for (const [upper, lower] of PAIRS) {
+      // Only what a clock ends in play. The tally is one of the states tested below.
+      if (!upper?.lasts || !lower?.lasts || upper.rank === 2) continue;
+      // One completion, one clock of the lock, and the newer one of two.
+      if (upper.rank === 9 && lower.rank === 10) continue;
+      if (upper.rank === lower.rank && upper.rank !== 16) continue;
+      // The start of Double Dawn brings JACKPOT LIT up by itself: a test of its own.
+      if (upper.rank === 8 && lower.rank === 13) continue;
+      const m = moment();
+      const { read } = watch(m);
+      const texts: Record<string, number> = {};
+      for (let t = 0; t < upper.lasts + 2 * REST; t++) {
+        lower.put(m, Math.max(t - upper.lasts + lower.lasts - REST, -1));
+        upper.put(m, t);
+        const text = read() ?? "";
+        const right = t < upper.lasts ? upper.text : t < upper.lasts + REST ? lower.text : "";
+        expect(text, `${upper.text} over ${lower.text}, step ${t}`).toBe(right);
+        texts[text] = (texts[text] ?? 0) + 1;
+      }
+      expect(texts).toEqual({ [upper.text]: upper.lasts, [lower.text]: REST, "": REST });
+      pairs++;
+    }
+    expect(pairs).toBe(130);
+  });
+
+  it("a warning covers what no clock ends for its 120 steps only (UI acceptance 15, 16)", () => {
+    for (const { rank, text, lasts, put } of MESSAGES) {
+      if (lasts > 0 || (rank !== 4 && rank !== 6)) continue;
+      const m = moment();
+      const { read, status } = watch(m);
+      put(m, 0);
+      expect(read()).toBe(text);
+      for (let age = 0; age < 400; age++) {
+        m.src.warning = age < WARNING_FLASH_STEPS;
+        expect(read(), `${text}, step ${age}`).toBe(age < 120 ? "WARNING" : text);
+      }
+      expect(status.writes).toBe(3);
+    }
+  });
+
+  it("a tilt, a tally and game over hide every text of the multiball but a paid jackpot", () => {
+    const ends = [4, 6, 8, 13, 14, 17];
+    const hidden = MESSAGES.filter(({ rank }) => ends.includes(rank));
+    expect(hidden).toHaveLength(8);
+    const states = [
+      [{ state: "tilted" }, "TILT"],
+      [{ state: "bonus", bonusForfeit: true }, "TILT · NO BONUS"],
+      [{ state: "bonus", bonusTotal: 8000 }, "BONUS 8,000"],
+      [{ state: "game-over" }, "GAME OVER · PRESS ENTER"],
+    ] as const;
+    for (const [state, text] of states) {
+      for (const { text: over, put } of hidden) {
+        const m = moment();
+        put(m, 0);
+        expect(shown(m)).toBe(over);
+        Object.assign(m.src, state);
+        expect(shown(m), `${over}, then ${text}`).toBe(text);
+      }
+      // The paid jackpot goes on in the tally alone.
+      const m = moment();
+      Object.assign(m.multiball, { jackpotAge: 100, lastJackpot: 60_000 });
+      Object.assign(m.src, state);
+      expect(shown(m)).toBe(text === "BONUS 8,000" ? "JACKPOT 60,000" : text);
+    }
+  });
+
+  it.each([
+    // The later promotion decides. Ages at step 0; what shows, and the steps it stands for.
+    [
+      "the jackpot alone",
+      -1,
+      false,
+      0,
+      true,
+      [
+        ["JACKPOT 40,000", 180],
+        ["RANK UP WICKHAND", 180],
+      ],
+    ],
+    ["a jackpot without a promotion", -1, false, 0, false, [["JACKPOT 40,000", 180]]],
+    [
+      "a mission that promoted 100 steps before a jackpot that did not",
+      100,
+      true,
+      0,
+      false,
+      [
+        ["JACKPOT 40,000", 180],
+        ["RANK UP WICKHAND", 80],
+      ],
+    ],
+    [
+      "a mission that promoted 100 steps before a jackpot that did too",
+      100,
+      true,
+      0,
+      true,
+      [
+        ["JACKPOT 40,000", 180],
+        ["RANK UP WICKHAND", 180],
+      ],
+    ],
+    [
+      "a jackpot that promoted 100 steps before a mission that did too",
+      0,
+      true,
+      100,
+      true,
+      [
+        ["JACKPOT 40,000", 80],
+        ["MISSION DONE 50,000", 100],
+        ["RANK UP WICKHAND", 180],
+      ],
+    ],
+    [
+      "a jackpot that promoted 100 steps before a mission that did not",
+      0,
+      false,
+      100,
+      true,
+      [
+        ["JACKPOT 40,000", 80],
+        ["MISSION DONE 50,000", 100],
+        ["RANK UP WICKHAND", 80],
+      ],
+    ],
+    [
+      "both on one step",
+      0,
+      true,
+      0,
+      true,
+      [
+        ["JACKPOT 40,000", 180],
+        ["RANK UP WICKHAND", 180],
+      ],
+    ],
+  ] as const)(
+    "RANK UP follows whichever promoted last: %s",
+    (_, done, up, paid, jackpotUp, want) => {
+      const m = moment();
+      Object.assign(m.missions, { award: 50_000, promoted: up, rank: 2 });
+      Object.assign(m.multiball, { lastJackpot: 40_000, promoted: jackpotUp });
+      const { read } = watch(m);
+      const texts: [string, number][] = [];
+      for (let t = 0; t < 600; t++) {
+        m.missions.completionAge = done < 0 ? -1 : done + t;
+        m.multiball.jackpotAge = paid + t;
+        const text = read() ?? "";
+        const at = texts.at(-1);
+        if (at?.[0] === text) at[1]++;
+        else texts.push([text, 1]);
+      }
+      expect(texts.pop()?.[0]).toBe("");
+      expect(texts).toEqual(want);
+    },
+  );
+
+  it("JACKPOT LIT follows the start of Double Dawn for 180 steps, but only while it is lit", () => {
+    const m = moment();
+    const { read } = watch(m);
+    for (const lit of [true, false]) {
+      m.multiball.jackpotLit = lit;
+      for (let age = 0; age < 500; age++) {
+        m.multiball.startAge = age;
+        const text = lit && age < 360 ? "JACKPOT LIT 40,000" : "";
+        expect(read(), `age ${age}`).toBe(age < 180 ? "DOUBLE DAWN MULTIBALL" : text);
+      }
+    }
+    // Collected after an orbit: the age of the relight goes on, and nothing is lit.
+    Object.assign(m.multiball, { startAge: 1000, relitAge: 20, jackpotLit: true });
+    expect(read()).toBe("JACKPOT LIT 40,000");
+    m.multiball.jackpotLit = false;
+    expect(read()).toBe("");
   });
 
   it("a warning on the step of a mission start shows for its 120 steps, then the start for its last 60 (11 D-38)", () => {
@@ -1933,6 +2342,25 @@ describe("HudView bar hint ready flag (06.4.1.1 D-01, D-03)", () => {
     expect(hint.attrs.get(HINT_READY_ATTR)).toBe("true");
   });
 
+  it.each([
+    ["none", "true"],
+    ["locked", undefined],
+    ["running", undefined],
+  ] as const)(
+    "in the phase %s of the multiball data-ready is %s (11 D-15, D-43)",
+    (phase, want) => {
+      const hint = new FakeAttrSink();
+      const multiball = new FakeMultiball();
+      const sink = new CountingSink();
+      const view = new HudView(sink, sink, sink, null, null, hint, null, null, multiball);
+      const src = new FakeSource();
+      Object.assign(src, { state: "playing", ball: 1, played: true, onPlunger: true });
+      multiball.phase = phase;
+      view.update(src);
+      expect(hint.attrs.get(HINT_READY_ATTR)).toBe(want);
+    },
+  );
+
   it("write-on-change: unchanged inputs add no hint write (D-03)", () => {
     const { view, hint, src } = hintRig();
     src.onPlunger = true;
@@ -2007,7 +2435,8 @@ describe("rank line and mission line (10 D-17, D-19, MISS-03, MISS-06, RANK-02)"
     const time = new CountingSink();
     const timeAttr = new FakeAttrSink();
     const lines = { missions, rank, bestRank, mission, count, time, timeAttr };
-    const view = new HudView(other, ball, other, best, null, null, null, lines);
+    const multiball = new FakeMultiball();
+    const view = new HudView(other, ball, other, best, null, null, null, lines, multiball);
     const cells = [rank, ball, bestRank, mission, best, count, time];
     /** Ball or best rank, and mission or high score: each two share a cell, and one is empty. */
     const shared = (a: CountingSink, b: CountingSink): string => {
@@ -2027,7 +2456,8 @@ describe("rank line and mission line (10 D-17, D-19, MISS-03, MISS-06, RANK-02)"
     };
     const writes = (): number => cells.reduce((n, c) => n + c.writes, timeAttr.calls);
     const low = (): string | undefined => timeAttr.attrs.get("data-low");
-    return { src, missions, view, shown, writes, low, rank, bestRank, mission, count, time };
+    const cellsOf = { rank, bestRank, mission, count, time };
+    return { src, missions, multiball, view, shown, writes, low, ...cellsOf };
   }
 
   const RUNNING = { mission: 2, progress: 1, seconds: 31 };
@@ -2197,6 +2627,48 @@ describe("rank line and mission line (10 D-17, D-19, MISS-03, MISS-06, RANK-02)"
       expect(missionText("playing", 1, none)).toBe("SHOOT THE SAUCER");
       expect(missionCountText(none, 3)).toBe("");
       expect(missionTimeText(none, 3)).toBe("");
+    }
+  });
+
+  it.each([
+    ["before the lock", "none", false, "SHOOT THE SAUCER"],
+    ["in the last chance", "none", true, "SHOOT THE SAUCER"],
+    ["with a ball locked", "locked", false, "LAUNCH THE BALL"],
+    ["in Double Dawn with the jackpot lit", "running", true, "SHOOT THE SAUCER"],
+    ["in Double Dawn without it", "running", false, "SHOOT AN ORBIT"],
+  ] as const)("UI acceptance 17: %s it reads as in the contract", (_, phase, jackpotLit, text) => {
+    const { src, missions, multiball, shown } = makeLines();
+    Object.assign(src, PLAY);
+    Object.assign(multiball, { phase, jackpotLit });
+    expect(shown().slice(2)).toEqual([text, "", ""]);
+    // A mission that runs keeps its name, count and time, and none of these goes over a tally.
+    Object.assign(missions, RUNNING);
+    expect(shown().slice(2)).toEqual(["CLEAR THE SHUTTERS", "1/2", "31s"]);
+    Object.assign(missions, { mission: NO_MISSION });
+    for (const state of ["tilted", "bonus"] as const) {
+      src.state = state;
+      expect(shown().slice(2)).toEqual(["", "", ""]);
+    }
+  });
+
+  it("writes the call once for each change, and never behind the name of a mission", () => {
+    const { src, missions, multiball, view, mission } = makeLines();
+    Object.assign(src, PLAY);
+    const steps: [Partial<FakeMultiball>, number, number][] = [
+      [{}, NO_MISSION, 1],
+      [{ phase: "locked" }, NO_MISSION, 2],
+      [{ phase: "running", jackpotLit: true }, NO_MISSION, 3],
+      [{ jackpotLit: false }, NO_MISSION, 4],
+      [{}, 0, 5],
+      [{ jackpotLit: true }, 0, 5],
+      [{ phase: "none", jackpotLit: false }, 0, 5],
+      [{}, NO_MISSION, 6],
+    ];
+    for (const [rules, number, writes] of steps) {
+      Object.assign(multiball, rules);
+      missions.mission = number;
+      for (let i = 0; i < 5; i++) view.update(src);
+      expect(mission.writes).toBe(writes);
     }
   });
 
