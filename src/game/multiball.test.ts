@@ -346,7 +346,7 @@ describe("Multiball: the phases, and what the session and the saucer hear of the
   it.each<[string, readonly Event[], object]>([
     ["none", [], { active: false, running: false, saved: false, open: false }],
     ["locked", LOCKED, { active: true, running: false, saved: true, open: true }],
-    ["running", RUNNING, { active: true, running: true, saved: false, open: false }],
+    ["running", RUNNING, { active: true, running: true, saved: true, open: false }],
   ])("%s", (phase, events, expected) => {
     const { multiball, play } = makeRig();
     play(...events);

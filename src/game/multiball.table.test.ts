@@ -23,9 +23,9 @@ afterEach(() => {
 });
 
 /**
- * Lock, second ball and start of Double Dawn in the game of main.ts (`composeGame`) on the
- * shipped table (plan 11-07, LOCK-01, MBALL-01). The rules by themselves are in
- * multiball.test.ts.
+ * Lock, second ball, Double Dawn and its ball save in the game of main.ts (`composeGame`) on the
+ * shipped table (plans 11-07 and 11-09, LOCK-01, MBALL-01, MBALL-03). The rules by themselves
+ * are in multiball.test.ts.
  *
  * Everything reaches the rules as it does in the game: a target, a bat, a rollover and a drain as
  * events on the bus, a catch as a ball that falls into the cup, a launch as key edges. The test
@@ -48,11 +48,19 @@ const ROLLOVER_POINTS = 1000;
 /** Steps from the release of a full plunge until the ball is clear of the chute, with room. */
 const OUT_OF_CHUTE_CAP = 120;
 
+/** Steps of rest after which a ball starts by itself. */
+const REST = 12;
+/** What a full plunge meets before the left bat (plunge-guide.test.ts has it on record). */
+const APPROVED_WAY = "100 160 100 160 300 100 500 120";
+const LEFT_BAT = 0;
+
 const CUP = RESERVED_SPACE.saucer.center;
 /** 1 cm outside the capture radius, right above the cup. */
 const ABOVE: Vec2 = { x: CUP.x, y: CUP.y - SAUCER_RADIUS_M - 0.01 };
 /** On the way there, so that the ball comes from above. */
 const FAR_ABOVE: Vec2 = { x: CUP.x, y: 3.5 };
+/** A place in play far from the cup and from the way of a full plunge. */
+const ASIDE: Vec2 = { x: 2.3, y: 3.2 };
 /** Steps after which a ball sent off is clear of the cup. */
 const CLEAR_OF_CUP = 40;
 
@@ -75,7 +83,7 @@ interface GameOptions {
 function makeGame({ lockRules = true, ballSaveSteps = 0 }: GameOptions = {}) {
   const world = new TableWithHits();
   const game = composeGame(world, { lockRules, session: { ballSaveSteps } });
-  const { session, targets, missions, multiball } = game;
+  const { session, plunger, targets, missions, multiball } = game;
 
   const step = (keys: Keys = {}): void => {
     game.beforeStep(
@@ -151,6 +159,33 @@ function makeGame({ lockRules = true, ballSaveSteps = 0 }: GameOptions = {}) {
     if (!b) throw new Error("no ball on the plunger");
     return b.id;
   };
+  /** One step in which these balls drain, for the rules an event on the bus for each. */
+  const drain = (...ids: BallId[]): void => {
+    for (const id of ids) world.hits.push(madeUpHit("drain", 600, undefined, id));
+    step();
+  };
+  /** The same on the step that is `age` steps after the start of Double Dawn. */
+  const drainAt = (age: number, ...ids: BallId[]): void => {
+    until(() => multiball.getStartAge() === age - 1, age, `step ${age - 1} of Double Dawn`);
+    drain(...ids);
+  };
+  /** Step until a ball starts by itself. Returns the steps it took. */
+  const untilOwnStart = (cap: number): number => {
+    const launches = plunger.getSelfLaunchCount();
+    return until(() => plunger.getSelfLaunchCount() > launches, cap, "start by itself");
+  };
+  /** Follow ball `id` to its first bat: what it met on the way, each run of one element once. */
+  const followToBat = (id: BallId): { way: string; bat: number } => {
+    const met: number[] = [];
+    let bat = -1;
+    game.router.register((e: CollisionEvent) => {
+      if (e.ballId !== id || bat >= 0) return;
+      if (e.elementKind === "flipper") bat = e.elementId;
+      else if (met.at(-1) !== e.elementId) met.push(e.elementId);
+    });
+    until(() => bat >= 0, 600, "first bat");
+    return { way: met.join(" "), bat };
+  };
   /** Whether ball `id` is wholly left of the chute wall. */
   const isClear = (id: BallId): boolean => ball(id).x + ball(id).radius < CHUTE_X;
 
@@ -163,6 +198,7 @@ function makeGame({ lockRules = true, ballSaveSteps = 0 }: GameOptions = {}) {
     world,
     game,
     session,
+    plunger,
     targets,
     missions,
     multiball,
@@ -177,10 +213,28 @@ function makeGame({ lockRules = true, ballSaveSteps = 0 }: GameOptions = {}) {
     plunge,
     lock,
     onPlunger,
+    drain,
+    drainAt,
+    untilOwnStart,
+    followToBat,
     isClear,
   };
 }
 type Game = ReturnType<typeof makeGame>;
+
+/**
+ * Lock ball `g.first` and start Double Dawn. Both balls are in play and still, the first one far
+ * above the cup.
+ */
+function doubleDawn(g: Game = makeGame()) {
+  const second = g.lock(g.first);
+  g.steps(20);
+  g.park(second, ASIDE);
+  g.until(() => g.multiball.isRunning(), 2, "start of Double Dawn");
+  g.until(() => !g.targets.isHolding(), WARNING, "eject");
+  g.park(g.first);
+  return { ...g, second };
+}
 
 /** Ball `id` lies in the cup, but for the rounding of a body that is solid there. */
 function expectInCup(g: Game, id: BallId): void {
@@ -618,5 +672,70 @@ describe("two balls at the cup (MBALL-01)", () => {
     expect(targets.getEjectCount()).toBe(targets.getCatchCount());
     expect(targets.getEjectCount()).toBeGreaterThanOrEqual(2);
     expect(session.getState()).toBe("bonus");
+  });
+});
+
+describe("a ball lost in Double Dawn comes back (MBALL-03, 11 D-12, D-14, D-15)", () => {
+  it("tracer: it is fed, starts by itself, takes the approved way, and comes back again", () => {
+    const g = doubleDawn();
+    const { session, plunger, multiball, first, second } = g;
+    const saves = session.getSaveCount();
+    const releases = plunger.getReleaseCount();
+
+    g.drainAt(300, first);
+    expect([session.getState(), session.getBall()]).toEqual(["playing", 1]);
+    expect(session.getSaveCount() - saves).toBe(1);
+    expect([session.getBallCount(), session.getOwedBalls()]).toEqual([2, 0]);
+    const back = g.onPlunger();
+    expect([first, second]).not.toContain(back);
+    expect(g.untilOwnStart(20)).toBe(REST);
+    expect(g.followToBat(back)).toEqual({ way: APPROVED_WAY, bat: LEFT_BAT });
+    expect(plunger.getReleaseCount(), "no key was let go").toBe(releases);
+
+    g.park(back);
+    g.drainAt(900, back);
+    expect([session.getState(), session.getBall()]).toEqual(["playing", 1]);
+    expect(session.getSaveCount() - saves).toBe(2);
+    expect([session.getBallCount(), session.getOwedBalls()]).toEqual([2, 0]);
+    expect(g.untilOwnStart(20)).toBe(REST);
+    // The time of the save goes on from the one start.
+    expect([multiball.getStartAge(), multiball.getStartCount()]).toEqual([900 + REST, 1]);
+  });
+
+  /** Let ball `id` fall through the gap of the bats, over the center post, up to its drain. */
+  function overThePost(g: Game, id: BallId) {
+    const { world, game, session } = g;
+    const trySave = vi.spyOn(session, "trySave");
+    const met: string[] = [];
+    game.router.register((e: CollisionEvent) => {
+      if (e.ballId === id && (e.elementKind === "post" || e.elementKind === "drain")) {
+        met.push(e.elementKind);
+      }
+    });
+    g.park(id, { x: CUP.x, y: 5.2 });
+    world.releaseBall(id, 0, 3);
+    let up = 0;
+    for (let i = 0; i < 60 && !met.includes("drain"); i++) {
+      g.step();
+      up = Math.min(up, world.getBalls().find((b) => b.id === id)?.vy ?? 0);
+    }
+    return { met, up, asked: trySave.mock.results.map(({ value }) => value as boolean) };
+  }
+
+  it("the center post kicks no ball: one over it drains, and is back in the chute", () => {
+    const g = doubleDawn(makeGame({ ballSaveSteps: 100_000 }));
+    const { session, first } = g;
+    expect(overThePost(g, first)).toEqual({ met: ["post", "drain"], up: 0, asked: [false] });
+    expect([session.getSaveCount(), session.getLastSaveKind()]).toEqual([1, "backstop"]);
+    expect(session.getBallRole(first)).toBeNull();
+    expect(session.getBallRole(g.onPlunger())).toBe("plunger");
+  });
+
+  it("control: without a lock the same ball is kicked up by the post", () => {
+    const g = makeGame({ ballSaveSteps: 100_000 });
+    const { up, asked } = overThePost(g, g.first);
+    expect(asked[0]).toBe(true);
+    expect(up).toBeLessThan(-1);
+    expect(g.session.getLastSaveKind()).toBe("kickback");
   });
 });

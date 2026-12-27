@@ -579,3 +579,16 @@ export const LOCK_FIRST_TARGETS = 2;
 
 /** Cleared banks that light each later lock (11 D-01). */
 export const LOCK_BANKS = 2;
+
+/**
+ * Fixed steps for which balls lost in multiball come back, counted from the step on which the
+ * second ball leaves the chute (1,200 = 10 s at 120 Hz, 11 D-12). The save lamp shows this time,
+ * and it blinks in the last `BALL_SAVE_BLINK_STEPS` of it.
+ */
+export const MULTIBALL_SAVE_STEPS = 1200;
+
+/**
+ * Fixed steps after that in which they still come back, while the lamp is dark (240 = 2 s at
+ * 120 Hz, 11 D-13).
+ */
+export const MULTIBALL_SAVE_GRACE_STEPS = 240;

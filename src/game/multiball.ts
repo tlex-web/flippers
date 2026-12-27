@@ -1,6 +1,6 @@
 /**
- * Multiball: the lock in the saucer, the second ball and Double Dawn (plan 11-07, LOCK-01,
- * MBALL-01).
+ * Multiball: the lock in the saucer, the second ball and Double Dawn with its ball save (plans
+ * 11-07 and 11-09, LOCK-01, MBALL-01, MBALL-03).
  *
  * A pure module like the missions: no world, no wall clock, no random source. `composeGame`
  * attaches it to the session between the table's targets and the missions, and calls `tick()`
@@ -16,6 +16,10 @@
  * - Double Dawn starts on the step on which that ball is clear of the launch chute. From that step
  *   on the cup is no longer to be held open, so it warns and sends the first ball off (11 D-11).
  *   A weak plunge that falls back changes nothing.
+ * - Every ball that drains in the first 10 seconds comes back, and for 2 more that nobody sees
+ *   (11 D-12, D-13). The age of the start is the only clock of that save, so a ball that comes
+ *   back cannot start it afresh. The one-ball save ended with the lock and is not armed again
+ *   before the next ball of the game, so the center post stays down (11 D-14, D-17).
  *
  * What a catch does is decided by `saucerUse()` of the missions alone (11 D-07). Two getters give
  * its answer for two moments: `getSaucerUse()` for a catch that came now, and `getCatchUse()` for
@@ -39,7 +43,12 @@ import type { GameSession, MultiballRules, SessionTargets } from "./game-session
 import { saucerUse, type Missions, type SaucerUse } from "./missions";
 import type { SwitchKind } from "./reactive-elements";
 import type { TableTargets } from "./table-targets";
-import { LOCK_BANKS, LOCK_FIRST_TARGETS } from "./tuning";
+import {
+  LOCK_BANKS,
+  LOCK_FIRST_TARGETS,
+  MULTIBALL_SAVE_GRACE_STEPS,
+  MULTIBALL_SAVE_STEPS,
+} from "./tuning";
 
 /** Where the multiball stands. */
 export type MultiballPhase = "none" | "locked" | "running";
@@ -202,10 +211,12 @@ export class Multiball implements SessionTargets, MultiballRules {
 
   /**
    * For the session: whether a drained ball comes back. While one is locked it does, or the ball
-   * in the cup would wait for a partner that never comes (11 D-08).
+   * in the cup would wait for a partner that never comes (11 D-08). In Double Dawn it does for
+   * the time of the save and its grace, any number of times (11 D-12, D-13).
    */
   isDrainSaved(): boolean {
-    return this.phase === "locked";
+    if (this.phase !== "running") return this.phase === "locked";
+    return this.startAge < MULTIBALL_SAVE_STEPS + MULTIBALL_SAVE_GRACE_STEPS;
   }
 
   onBallsLeft(): void {}
