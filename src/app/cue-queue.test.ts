@@ -205,11 +205,35 @@ describe("the quiet time around a fanfare (10-07, 10 D-22, 10-UI-SPEC acceptance
     expect([0, 1, 2, 3].map((i) => q.at(i)?.kind)).toEqual(["bumper", "bank", "spin", "target"]);
   });
 
-  it("the missions are attached once", () => {
+  it("the missions are attached once, and so is the multiball", () => {
     const { missions } = completed();
     const fb = new CueFeedback(new CueQueue());
     fb.attachMissions(missions);
     expect(() => fb.attachMissions(missions)).toThrow(/already/);
+    fb.attachMultiball({ getJackpotAge: () => -1 });
+    expect(() => fb.attachMultiball({ getJackpotAge: () => -1 })).toThrow(/already/);
+  });
+
+  it("a jackpot has the same quiet time, whatever the missions say (11-15)", () => {
+    const { missions, later } = completed();
+    later(161);
+    for (const [age, rings] of [
+      [-1, false],
+      [0, true],
+      [160, true],
+      [161, false],
+    ] as const) {
+      const jackpot = { getJackpotAge: () => age };
+      expect(fanfareRings(null, jackpot), `age ${age}, no missions`).toBe(rings);
+      expect(fanfareRings(missions, jackpot), `age ${age}, long after a mission`).toBe(rings);
+      const q = new CueQueue();
+      const fb = new CueFeedback(q);
+      fb.attachMultiball(jackpot);
+      fb.onOrbit(740);
+      expect(q.size, `age ${age}`).toBe(rings ? 0 : 1);
+    }
+    // A mission that rings goes on ringing beside a jackpot that does not.
+    expect(fanfareRings(completed().missions, { getJackpotAge: () => 161 })).toBe(true);
   });
 });
 
@@ -340,15 +364,23 @@ describe("CueFeedback (AUD-01/RND-03)", () => {
     expect(TABLE_SPEC.map((el) => el.id)).not.toContain(LIT_SPIN_CUE_ID);
   });
 
-  it("CUE_KINDS holds 33 distinct kinds, those of the missions last, and none is wall or chute (D-03)", () => {
-    expect(CUE_KINDS).toHaveLength(33);
-    expect(new Set(CUE_KINDS).size).toBe(33);
+  it("CUE_KINDS holds 41 distinct kinds, those of the multiball last, and none is wall or chute (D-03)", () => {
+    expect(CUE_KINDS).toHaveLength(41);
+    expect(new Set(CUE_KINDS).size).toBe(41);
     expect(CUE_KINDS.slice(28)).toEqual([
       "missionStart",
       "missionTick",
       "missionDone",
       "rankUp",
       "missionFail",
+      "lockLit",
+      "ballLocked",
+      "doubleDawn",
+      "jackpot",
+      "jackpotUp",
+      "jackpotLit",
+      "multiballEnd",
+      "ballClack",
     ]);
     const kinds: readonly string[] = CUE_KINDS;
     expect(kinds).not.toContain("wall");

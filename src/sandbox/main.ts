@@ -201,9 +201,10 @@ function main(): void {
     feedback: cueFeedback,
     targetFeedback: cueFeedback,
   });
-  // The feedback was built before the game, so it gets the missions here (10-07): no orbit hums
-  // over the fanfare of a completed one.
+  // The feedback was built before the game, so it gets the missions and the multiball here (10-07,
+  // 11-15): no orbit hums over the fanfare of a completed mission or of a jackpot.
   cueFeedback.attachMissions(missions);
+  cueFeedback.attachMultiball(multiball);
   // Walls, the chute and the bats flash on a real hit straight off the bus,
   // silently (D-03): ContactFlash holds only the flash sink, never the cues.
   new ContactFlash(router, flash);

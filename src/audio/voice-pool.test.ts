@@ -264,6 +264,25 @@ describe("VoicePool ranks (phase 9, D-25)", () => {
     expect(low.hs.filter(wasStolen)).toEqual([low.hs[14]]);
   });
 
+  it("a jackpot stays while every other kind starts again and again in a full pool (11 D-37)", () => {
+    for (const kind of ["jackpot", "jackpotUp"] as const) {
+      const pool = new VoicePool();
+      const jackpot = handle(kind, 0, 10);
+      pool.add(jackpot, true);
+      for (let i = 0; i < 400; i++) {
+        const other = CUE_KINDS[i % CUE_KINDS.length] as CueKind;
+        const now = 0.001 * (i + 1);
+        if (other === kind || !admit(pool, other, RECIPES[other].cap, now)) continue;
+        pool.add(handle(other, now, now + 10), true);
+      }
+      expect(pool.activeCount()).toBe(MAX_VOICES);
+      expect([kind, wasStolen(jackpot)]).toEqual([kind, false]);
+      // Only the next one of its own kind ends it.
+      expect(admit(pool, kind, RECIPES[kind].cap, 1)).toBe(true);
+      expect(wasStolen(jackpot)).toBe(true);
+    }
+  });
+
   it("among voices of equal rank and start, the first admitted goes", () => {
     const pool = new VoicePool(3);
     const a = handle("lane", 0.5, 10);

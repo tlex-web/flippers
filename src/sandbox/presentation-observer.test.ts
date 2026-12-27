@@ -213,11 +213,30 @@ class FakeMissions implements ObserverMissions {
   }
 }
 
-/** The settable counter of the jackpots (11-14). */
+/** Settable counters of the lock, Double Dawn and the jackpots (11-14, 11-15). */
 class FakeMultiball implements ObserverMultiball {
   jackpots = 0;
+  jackpotAge = -1;
+  jackpotNumber = 0;
+  promoted = false;
   getJackpotCount(): number {
     return this.jackpots;
+  }
+  getJackpotAge(): number {
+    return this.jackpotAge;
+  }
+  getJackpotNumber(): number {
+    return this.jackpotNumber;
+  }
+  didJackpotPromote(): boolean {
+    return this.promoted;
+  }
+  /** Pay jackpot `number` of the multiball, as the rules do on the step of a catch. */
+  pay(number: number, promoted = false): void {
+    this.jackpots++;
+    this.jackpotNumber = number;
+    this.promoted = promoted;
+    this.jackpotAge = 0;
   }
 }
 
@@ -1283,25 +1302,31 @@ describe("PresentationObserver: the missions (10-07, 10 D-12, D-22, D-23)", () =
     ],
   ];
 
-  it("acceptance 20: the same for the next 160 steps, and each is heard again on step 161", () => {
-    for (const [kind, happen, effects] of HEADLINES) {
-      for (const [age, heard] of [
-        [0, []],
-        [1, []],
-        [160, []],
-        [161, [kind]],
-        [-1, [kind]],
-      ] as const) {
-        const r = rig("playing", 1);
-        r.missions.completionAge = age;
-        happen(r);
-        expect(step(r), `${kind} at age ${age}`).toEqual(heard);
-        expect(r.fx.calls, `${kind} at age ${age}`).toEqual(effects);
-        r.missions.completionAge = 1000;
-        expect(step(r), `${kind} is not made up for later`).toEqual([]);
+  it.each<[string, (r: Rig, age: number) => void]>([
+    ["a completion", (r, age) => void (r.missions.completionAge = age)],
+    ["a jackpot (11-15)", (r, age) => void (r.multiball.jackpotAge = age)],
+  ])(
+    "acceptance 20: the same for the 160 steps after %s, and each is heard again on step 161",
+    (_, setAge) => {
+      for (const [kind, happen, effects] of HEADLINES) {
+        for (const [age, heard] of [
+          [0, []],
+          [1, []],
+          [160, []],
+          [161, [kind]],
+          [-1, [kind]],
+        ] as const) {
+          const r = rig("playing", 1);
+          setAge(r, age);
+          happen(r);
+          expect(step(r), `${kind} at age ${age}`).toEqual(heard);
+          expect(r.fx.calls, `${kind} at age ${age}`).toEqual(effects);
+          setAge(r, 1000);
+          expect(step(r), `${kind} is not made up for later`).toEqual([]);
+        }
       }
-    }
-  });
+    },
+  );
 
   it("acceptance 20: what happens to the ball or the game is heard over a fanfare, highScore above all", () => {
     const cases: readonly (readonly [readonly CueKind[], (r: Rig) => void])[] = [
@@ -1474,6 +1499,61 @@ describe("PresentationObserver: a paid jackpot (11-14, JACK-01, 11-UI-SPEC, Payo
     expect(r.fx.calls).toEqual(["catch", "jackpot", "jackpot"]);
     // No part of the table flashes.
     expect(r.flash.records).toEqual([]);
+  });
+
+  it("is one fanfare on its own step, after the sound of its catch, higher with each one of a multiball", () => {
+    const r = rig("playing", 1);
+    for (const [number, promoted, kind, strength] of [
+      [1, true, "jackpotUp", 0],
+      [2, false, "jackpot", 0.2],
+      [3, false, "jackpot", 0.4],
+      [6, false, "jackpot", 1],
+      [7, false, "jackpot", 1],
+      // The next multiball starts low again.
+      [1, false, "jackpot", 0],
+    ] as const) {
+      r.targets.catches++;
+      r.multiball.pay(number, promoted);
+      expect(step(r), `number ${number}`).toEqual(["saucerCatch", kind]);
+      expect(r.cues.at(1)).toEqual({ kind, elementId: -1, strength });
+      expect(step(r), "a step later").toEqual([]);
+    }
+  });
+
+  it("beside the completion of a mission both are heard, and the rank only once", () => {
+    for (const [mission, jackpot, kinds] of [
+      [true, true, ["missionDone", "jackpotUp"]],
+      [false, true, ["missionDone", "jackpotUp"]],
+      [true, false, ["rankUp", "jackpot"]],
+      [false, false, ["missionDone", "jackpot"]],
+    ] as const) {
+      const r = rig("playing", 1);
+      Object.assign(r.missions, { completions: 1, promoted: mission, completionAge: 0 });
+      r.multiball.pay(1, jackpot);
+      expect(step(r), `mission ${mission}, jackpot ${jackpot}`).toEqual(kinds);
+    }
+    // A promotion by an earlier jackpot takes nothing from a mission.
+    const r = rig("playing", 1);
+    r.multiball.pay(1, true);
+    step(r);
+    r.multiball.jackpotAge = 1;
+    Object.assign(r.missions, { completions: 1, promoted: true, completionAge: 0 });
+    expect(step(r)).toEqual(["rankUp"]);
+  });
+
+  it("an orbit paid earlier on its step has no hum, and one of the step before keeps it", () => {
+    for (const [orbitAge, left] of [
+      [0, ["jackpot"]],
+      [1, ["orbit", "jackpot"]],
+    ] as const) {
+      const r = rig("playing", 1);
+      r.cues.push("orbit", 741, 1);
+      r.targets.orbitAge = orbitAge;
+      r.multiball.pay(2);
+      r.observer.observe();
+      const kinds = Array.from({ length: r.cues.size }, (_, i) => r.cues.at(i)?.kind);
+      expect(kinds, `orbit age ${orbitAge}`).toEqual(left);
+    }
   });
 
   it("construction snapshots the count, and without the multiball or the effects nothing is called", () => {

@@ -175,6 +175,31 @@ const FAIL_NOTE_ENV: EnvelopeSpec = { attack: 0.005, hold: 0.04, decay: 0.14 };
 /** Its second note: it ends 0.46 s after the cue. */
 const FAIL_END_ENV: EnvelopeSpec = { attack: 0.005, hold: 0.06, decay: 0.24 };
 
+/** A short note of a jackpot (phase 11): 0.13 s, quicker than those of a mission. */
+const JACKPOT_NOTE_ENV: EnvelopeSpec = { attack: 0.004, hold: 0.04, decay: 0.09 };
+/** The last note of a jackpot: it rings until 1.09 s after the cue. */
+const JACKPOT_RING_ENV: EnvelopeSpec = { attack: 0.004, hold: 0.25, decay: 0.6 };
+/** The low note under it. */
+const JACKPOT_LOW_ENV: EnvelopeSpec = { attack: 0.004, hold: 0.2, decay: 0.5 };
+/** The bell over it. */
+const JACKPOT_BELL_ENV: EnvelopeSpec = { attack: 0.002, hold: 0, decay: 0.7 };
+/** The fourth note of a jackpot that promotes: longer than the three before it. */
+const JACKPOT_STEP_ENV: EnvelopeSpec = { attack: 0.004, hold: 0.12, decay: 0.14 };
+/** The fifth, which rings until 1.33 s after the cue. */
+const JACKPOT_UP_RING_ENV: EnvelopeSpec = { attack: 0.004, hold: 0.3, decay: 0.55 };
+/** The first sun of Double Dawn: 0.95 s, with a slow start. */
+const DAWN_FIRST_ENV: EnvelopeSpec = { attack: 0.2, hold: 0.25, decay: 0.5 };
+/** The second sun: 1.3 s, so that both are over after 1.7 s. */
+const DAWN_SECOND_ENV: EnvelopeSpec = { attack: 0.2, hold: 0.45, decay: 0.65 };
+
+/** One wave of a swell of Double Dawn: a sawtooth that wakes up behind its low-pass. */
+function dawnWave(freq: number, offset: number, envelope: EnvelopeSpec, gainDb: number): LayerSpec {
+  return {
+    ...note("sawtooth", freq, offset, envelope, gainDb),
+    filter: { type: "lowpass", f0: 300, f1: 2400, q: 0.8 },
+  };
+}
+
 /**
  * A sawtooth note through a fixed lowpass: the brass of the fanfares. The defaults are the
  * envelope and the level of the high score's notes, which the user has approved.
@@ -995,5 +1020,172 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     cap: 1,
     priority: "middle",
     levelFromStrength: false,
+  },
+
+  /**
+   * The lock lights (phase 11, LOCK-01): the four notes of a cleared bank, whose place it takes,
+   * and two soft sines that stay open, 294 and 587 Hz. The saucer waits.
+   */
+  lockLit: {
+    peak: 0.5,
+    layers: [
+      bankNote(440, 0, BANK_NOTE_ENV),
+      bankNote(587, 1, BANK_NOTE_ENV),
+      bankNote(784, 2, BANK_NOTE_ENV),
+      bankNote(1175, 3, BANK_RING_ENV),
+      note("sine", 294, 0.3, { attack: 0.12, hold: 0.25, decay: 0.4 }, -7),
+      note("sine", 587, 0.5, { attack: 0.12, hold: 0.15, decay: 0.4 }, -9),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "high",
+    levelFromStrength: false,
+  },
+
+  /**
+   * A catch locks its ball (phase 11, D-08): two triangle notes that settle, 294 then 220 Hz,
+   * over a soft 110 Hz. It sounds with the clonk of the catch, so the first note waits 0.08 s.
+   */
+  ballLocked: {
+    peak: 0.28,
+    layers: [
+      note("sine", 110, 0, { attack: 0.02, hold: 0.35, decay: 0.4 }, -8),
+      note("triangle", 294, 0.08, { attack: 0.004, hold: 0.04, decay: 0.12 }),
+      note("triangle", 220, 0.22, { attack: 0.004, hold: 0.12, decay: 0.4 }),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  },
+
+  /**
+   * Double Dawn begins (phase 11, D-11): two suns rise, and nothing alarms. Two swells of
+   * sawtooths whose low-pass opens from 300 to 2400 Hz, 196 and 294 Hz, then from 0.4 s on 294,
+   * 392 and 587 Hz, when the second sun of the lamps comes up.
+   */
+  doubleDawn: {
+    peak: 0.5,
+    layers: [
+      dawnWave(196, 0, DAWN_FIRST_ENV, -8),
+      dawnWave(294, 0, DAWN_FIRST_ENV, -10),
+      dawnWave(294, 0.4, DAWN_SECOND_ENV, -8),
+      dawnWave(392, 0.4, DAWN_SECOND_ENV, -8),
+      dawnWave(587, 0.4, DAWN_SECOND_ENV, -10),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "high",
+    levelFromStrength: false,
+  },
+
+  /**
+   * A jackpot (phase 11, D-18): the brass of the fanfares, quick, 523, 659 and 784 Hz, then
+   * 1047 Hz ringing over 523 Hz with a bell above. The strength says which jackpot of its
+   * multiball it is: each one is a semitone higher, up to five, and none is louder.
+   */
+  jackpot: {
+    peak: 0.6,
+    layers: [
+      brassNote(523, 0, JACKPOT_NOTE_ENV),
+      brassNote(659, 0.08, JACKPOT_NOTE_ENV),
+      brassNote(784, 0.16, JACKPOT_NOTE_ENV),
+      brassNote(1047, 0.24, JACKPOT_RING_ENV, -3),
+      brassNote(523, 0.24, JACKPOT_LOW_ENV, -10),
+      note("sine", 2093, 0.24, JACKPOT_BELL_ENV, -10),
+    ],
+    maxSemitones: 5,
+    jitterCents: 0,
+    cap: 1,
+    priority: "high",
+    levelFromStrength: false,
+  },
+
+  /**
+   * The jackpot that promotes, the first one of a game (phase 11, D-21): the same four notes as a
+   * run up to 1319 Hz, which rings over 659 Hz. As with a mission, a promotion is the same payoff
+   * that goes one step further.
+   */
+  jackpotUp: {
+    peak: 0.48,
+    layers: [
+      brassNote(523, 0, JACKPOT_NOTE_ENV),
+      brassNote(659, 0.08, JACKPOT_NOTE_ENV),
+      brassNote(784, 0.16, JACKPOT_NOTE_ENV),
+      brassNote(1047, 0.24, JACKPOT_STEP_ENV),
+      brassNote(1319, 0.48, JACKPOT_UP_RING_ENV, -3),
+      brassNote(659, 0.48, JACKPOT_LOW_ENV, -9),
+      note("sine", 2637, 0.48, JACKPOT_BELL_ENV, -12),
+    ],
+    maxSemitones: 5,
+    jitterCents: 0,
+    cap: 1,
+    priority: "high",
+    levelFromStrength: false,
+  },
+
+  /**
+   * An orbit lights the jackpot again (phase 11, D-18): two triangle notes a fifth apart, 784 and
+   * 1175 Hz, over a soft 392 Hz. It takes the place of the orbit's hum.
+   */
+  jackpotLit: {
+    peak: 0.34,
+    layers: [
+      note("sine", 392, 0, { attack: 0.02, hold: 0.15, decay: 0.3 }, -10),
+      note("triangle", 784, 0, { attack: 0.004, hold: 0.03, decay: 0.12 }),
+      note("triangle", 1175, 0.1, { attack: 0.004, hold: 0.06, decay: 0.34 }),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  },
+
+  /**
+   * One of two balls is lost (phase 11, D-22): two soft sines that sink, 392 then 294 Hz. It
+   * costs nothing, so it has neither the growl nor the thud of the drain.
+   */
+  multiballEnd: {
+    peak: 0.3,
+    layers: [
+      note("sine", 392, 0, { attack: 0.02, hold: 0.08, decay: 0.25 }),
+      note("sine", 294, 0.2, { attack: 0.02, hold: 0.12, decay: 0.4 }),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "middle",
+    levelFromStrength: false,
+  },
+
+  /**
+   * Two balls hit each other (phase 11, D-30): steel on steel, a dry click of 31 ms, a sine from
+   * 2100 to 1700 Hz with a shorter one at 3400 Hz. Harder hits are louder, and each one is a
+   * little different.
+   */
+  ballClack: {
+    peak: 0.35,
+    layers: [
+      {
+        source: "osc",
+        wave: "sine",
+        f0: 2100,
+        f1: 1700,
+        sweep: 0.03,
+        gainDb: 0,
+        offset: 0,
+        envelope: { attack: 0.001, hold: 0, decay: 0.03 },
+      },
+      note("sine", 3400, 0, { attack: 0.001, hold: 0, decay: 0.015 }, -8),
+    ],
+    maxSemitones: 0,
+    jitterCents: 20,
+    cap: 2,
+    priority: "low",
+    levelFromStrength: true,
   },
 });

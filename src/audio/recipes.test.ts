@@ -17,6 +17,7 @@ import { RECIPES, type LayerSpec } from "./recipes";
 import {
   FakeAudioContext,
   FakeBiquad,
+  FakeGain,
   FakeOscillator,
   reaches,
   type FakeNode,
@@ -58,6 +59,14 @@ const ELEMENT_ID: Readonly<Record<CueKind, number>> = {
   missionDone: -1,
   rankUp: -1,
   missionFail: -1,
+  lockLit: -1,
+  ballLocked: -1,
+  doubleDawn: -1,
+  jackpot: -1,
+  jackpotUp: -1,
+  jackpotLit: -1,
+  multiballEnd: -1,
+  ballClack: -1,
 };
 
 interface Voiced {
@@ -181,7 +190,7 @@ describe("recipes are distinct data over exactly the cue kinds (AUD-01, D-03)", 
   });
 });
 
-describe("every cue kind has a rank for a full voice pool (phase 9, D-25; 10 D-22)", () => {
+describe("every cue kind has a rank for a full voice pool (phase 9, D-25; 10 D-22; 11 D-37)", () => {
   /** The two lists by name, so a changed rank is a visible change. */
   const HIGH: readonly CueKind[] = [
     "tilt",
@@ -192,8 +201,12 @@ describe("every cue kind has a rank for a full voice pool (phase 9, D-25; 10 D-2
     "bankClear",
     "missionDone",
     "rankUp",
+    "lockLit",
+    "doubleDawn",
+    "jackpot",
+    "jackpotUp",
   ];
-  const LOW: readonly CueKind[] = ["bumper", "slingshot", "spin"];
+  const LOW: readonly CueKind[] = ["bumper", "slingshot", "spin", "ballClack"];
 
   it("the high and low ranks are exactly the lists above, and everything else is middle", () => {
     const ranks = Object.fromEntries(CUE_KINDS.map((k) => [k, RECIPES[k].priority]));
@@ -208,16 +221,26 @@ describe("every cue kind has a rank for a full voice pool (phase 9, D-25; 10 D-2
     expect(caps.reduce((sum, cap) => sum + cap, 0)).toBeLessThan(MAX_VOICES);
   });
 
-  it("10-UI-SPEC acceptance 19: 33 kinds and 33 recipes, no two alike, and the high ones take 8 of 16 voices", () => {
-    expect(CUE_KINDS).toHaveLength(33);
+  it("11-UI-SPEC acceptance 20: 41 kinds and 41 recipes, no two alike, and the high ones take 12 of 16 voices", () => {
+    expect(CUE_KINDS).toHaveLength(41);
     expect(Object.keys(RECIPES).sort()).toEqual([...CUE_KINDS].sort());
     const voices = CUE_KINDS.map((k) =>
       JSON.stringify(RECIPES[k].layers.map((l) => [l.source, l.wave, l.f0, l.f1, l.filter])),
     );
-    expect(new Set(voices).size).toBe(33);
+    expect(new Set(voices).size).toBe(41);
     const caps = HIGH.map((k) => RECIPES[k].cap);
-    expect(caps.reduce((sum, cap) => sum + cap, 0)).toBe(8);
+    expect(caps.reduce((sum, cap) => sum + cap, 0)).toBe(12);
     expect(MAX_VOICES).toBe(16);
+  });
+
+  it("the 33 recipes of before Phase 11 have not changed by a number", () => {
+    const old = JSON.stringify(CUE_KINDS.slice(0, 33).map((k) => [k, RECIPES[k]]));
+    // Length and FNV-1a hash of this text, taken on 679a45f.
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < old.length; i++) {
+      hash = Math.imul(hash ^ old.charCodeAt(i), 0x01000193) >>> 0;
+    }
+    expect([old.length, hash.toString(16)]).toEqual([16815, "920a0594"]);
   });
 });
 
@@ -661,6 +684,81 @@ describe('the sounds of the missions (10-07, 10 D-12, D-22, D-23, 10-UI-SPEC "So
       cap: 1,
       priority: "high",
       levelFromStrength: false,
+    });
+  });
+});
+
+describe('the sounds of lock, Double Dawn and jackpot (11-15, 11-UI-SPEC "Sound Contract")', () => {
+  /** A tone as the contract writes it: Hz, start, level in dB, attack, hold, decay. */
+  const tone = ({ f0, offset, gainDb, envelope: e }: LayerSpec): number[] => [
+    f0,
+    offset,
+    gainDb,
+    e.attack,
+    e.hold,
+    e.decay,
+  ];
+  const lengthOf = (kind: CueKind): number =>
+    Math.max(
+      ...RECIPES[kind].layers.map(
+        ({ offset, envelope: e }) => offset + e.attack + e.hold + e.decay,
+      ),
+    );
+  /** Everything of a recipe but its layers. */
+  const rest = (kind: CueKind) => ({ ...RECIPES[kind], layers: undefined });
+  const fixed = {
+    layers: undefined,
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    levelFromStrength: false,
+  };
+
+  it("a jackpot is three quick notes of brass and a fourth that rings over a low one, with a bell, 1.09 s", () => {
+    expect(RECIPES.jackpot.layers.map(tone)).toEqual([
+      [523, 0, -2, 0.004, 0.04, 0.09],
+      [659, 0.08, -2, 0.004, 0.04, 0.09],
+      [784, 0.16, -2, 0.004, 0.04, 0.09],
+      [1047, 0.24, -3, 0.004, 0.25, 0.6],
+      [523, 0.24, -10, 0.004, 0.2, 0.5],
+      [2093, 0.24, -10, 0.002, 0, 0.7],
+    ]);
+    expect(lengthOf("jackpot")).toBeCloseTo(1.09, 2);
+  });
+
+  it("the one with the promotion goes on to 1319 Hz and rings up to 1.33 s", () => {
+    expect(RECIPES.jackpotUp.layers.slice(0, 3)).toEqual(RECIPES.jackpot.layers.slice(0, 3));
+    expect(RECIPES.jackpotUp.layers.slice(3).map(tone)).toEqual([
+      [1047, 0.24, -2, 0.004, 0.12, 0.14],
+      [1319, 0.48, -3, 0.004, 0.3, 0.55],
+      [659, 0.48, -9, 0.004, 0.2, 0.5],
+      [2637, 0.48, -12, 0.002, 0, 0.7],
+    ]);
+    expect(lengthOf("jackpotUp")).toBeCloseTo(1.33, 2);
+    // So the quiet time of the fanfares covers it as well.
+    expect(lengthOf("jackpotUp")).toBeLessThan(FANFARE_QUIET_STEPS * FIXED_DT + 0.01);
+  });
+
+  it("both are the brass of the high score but for the bell, which is a sine", () => {
+    const { filter } = RECIPES.highScore.layers[0] ?? {};
+    for (const kind of ["jackpot", "jackpotUp"] as const) {
+      const brass = RECIPES[kind].layers.slice(0, -1);
+      for (const l of brass)
+        expect([l.wave, l.f1, l.sweep, l.filter]).toEqual(["sawtooth", l.f0, 0, filter]);
+      expect(RECIPES[kind].layers.at(-1)).toMatchObject({ source: "osc", wave: "sine", sweep: 0 });
+    }
+  });
+
+  it("each rises by a semitone per fifth of strength, up to five, at the same level", () => {
+    expect(rest("jackpot")).toEqual({ ...fixed, peak: 0.6, maxSemitones: 5, priority: "high" });
+    expect(rest("jackpotUp")).toEqual({ ...fixed, peak: 0.48, maxSemitones: 5, priority: "high" });
+    const [low, ...higher] = [0, 0.2, 0.4, 0.6, 0.8, 1].map((s) => voice("jackpot", s, -1));
+    const base = firstFreq(oscillators(low as Voiced)[0]);
+    const levels = (v: Voiced) =>
+      v.voice.flatMap((n) => (n instanceof FakeGain ? [n.gain.events] : []));
+    higher.forEach((v, i) => {
+      expect(firstFreq(oscillators(v)[0]) / base).toBeCloseTo(semitoneRatio(i + 1), 9);
+      expect(levels(v)).toEqual(levels(low as Voiced));
     });
   });
 });

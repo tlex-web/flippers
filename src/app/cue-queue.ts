@@ -17,9 +17,9 @@
  * There is no wall or chute cue kind: walls flash but stay silent by
  * construction (D-03).
  *
- * One headline sound at a time (10 D-22): while the fanfare of a completed mission rings
- * (`fanfareRings`), `orbit` is left out here and `bankClear`, `sweep` and `skillShot` in the
- * presentation observer. Only the sound is: points, lamps, glints and texts stay.
+ * One headline sound at a time (10 D-22): while the fanfare of a completed mission or of a jackpot
+ * rings (`fanfareRings`), `orbit` is left out here and `bankClear`, `sweep` and `skillShot` in
+ * the presentation observer. Only the sound is: points, lamps, glints and texts stay.
  *
  * Engine-agnostic and DOM-free: the only imports from the rules are types and two
  * tuning values.
@@ -27,6 +27,7 @@
 
 import type { SaveKind } from "../game/game-session";
 import type { Missions } from "../game/missions";
+import type { Multiball } from "../game/multiball";
 import type { ReactiveFeedback } from "../game/reactive-elements";
 import type { TargetFeedback } from "../game/table-targets";
 import { SPINNER_MAX_SPEED, SPINNER_RATE_PER_SPEED, type NudgeDir } from "../game/tuning";
@@ -66,9 +67,17 @@ export type CueKind =
   | "missionTick"
   | "missionDone"
   | "rankUp"
-  | "missionFail";
+  | "missionFail"
+  | "lockLit"
+  | "ballLocked"
+  | "doubleDawn"
+  | "jackpot"
+  | "jackpotUp"
+  | "jackpotLit"
+  | "multiballEnd"
+  | "ballClack";
 
-/** All 33 cue kinds, for exhaustive tests. */
+/** All 41 cue kinds, for exhaustive tests. */
 export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "bumper",
   "slingshot",
@@ -103,6 +112,14 @@ export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "missionDone",
   "rankUp",
   "missionFail",
+  "lockLit",
+  "ballLocked",
+  "doubleDawn",
+  "jackpot",
+  "jackpotUp",
+  "jackpotLit",
+  "multiballEnd",
+  "ballClack",
 ]);
 
 /** One recorded cue, as the render frame reads it. */
@@ -132,24 +149,36 @@ export const LIT_SPIN_CUE_ID = 731;
 export const KICK_FLASH_FLOOR = 0.5;
 
 /**
- * How long after a completed mission no other headline sound starts: the length of the longer
- * fanfare, `rankUp`, which is over after 1.33 s. It is a matter of presentation, so it stands
- * here and not in `tuning.ts`.
+ * How long after a completed mission or a jackpot no other headline sound starts: the length of
+ * the longest fanfares, `rankUp` and `jackpotUp`, which are over after 1.33 s. It is a matter of
+ * presentation, so it stands here and not in `tuning.ts`.
  */
 export const FANFARE_QUIET_STEPS = 160;
 
-/** What tells whether a fanfare rings: the age of the last completion. */
+/** What tells whether the fanfare of a mission rings: the age of the last completion. */
 export type FanfareClock = Pick<Missions, "getCompletionAge">;
 
+/** What tells whether the fanfare of a jackpot rings: its age. */
+export type JackpotClock = Pick<Multiball, "getJackpotAge">;
+
+/** Whether something of this age (steps, -1 for never) still has its fanfare. */
+function ringsAt(age: number): boolean {
+  return age >= 0 && age <= FANFARE_QUIET_STEPS;
+}
+
 /**
- * Whether the fanfare of a completed mission rings, from the step of the completion to
- * `FANFARE_QUIET_STEPS` steps after it. False without missions. A tilt and game over end the age
+ * Whether the fanfare of a completed mission or of a jackpot rings, from the step of the event to
+ * `FANFARE_QUIET_STEPS` steps after it. False without both. A tilt and game over end the ages
  * and so the quiet time, but nothing that would sound is paid before the next ball is launched.
  */
-export function fanfareRings(missions: FanfareClock | null): boolean {
-  if (missions === null) return false;
-  const age = missions.getCompletionAge();
-  return age >= 0 && age <= FANFARE_QUIET_STEPS;
+export function fanfareRings(
+  missions: FanfareClock | null,
+  multiball: JackpotClock | null = null,
+): boolean {
+  return (
+    (missions !== null && ringsAt(missions.getCompletionAge())) ||
+    (multiball !== null && ringsAt(multiball.getJackpotAge()))
+  );
 }
 
 /** Clamp to [0, 1]; NaN and anything <= 0 become 0. */
@@ -317,6 +346,8 @@ export class CueFeedback implements ReactiveFeedback, TargetFeedback {
   private readonly fx: FxSink | null;
   /** The missions, once they are attached. Until then nothing is left out. */
   private missions: FanfareClock | null = null;
+  /** The multiball, once it is attached. Its jackpots have the same quiet time. */
+  private multiball: JackpotClock | null = null;
 
   constructor(cues: CueQueue, flash: FlashSink | null = null, fx: FxSink | null = null) {
     this.cues = cues;
@@ -331,6 +362,12 @@ export class CueFeedback implements ReactiveFeedback, TargetFeedback {
   attachMissions(missions: FanfareClock): void {
     if (this.missions !== null) throw new Error("the missions are already attached");
     this.missions = missions;
+  }
+
+  /** Link the multiball at the same moment. Once only. */
+  attachMultiball(multiball: JackpotClock): void {
+    if (this.multiball !== null) throw new Error("the multiball is already attached");
+    this.multiball = multiball;
   }
 
   onKick(
@@ -366,7 +403,7 @@ export class CueFeedback implements ReactiveFeedback, TargetFeedback {
    * comes here behind its completion.
    */
   onOrbit(elementId: number): void {
-    if (!fanfareRings(this.missions)) this.cues.push("orbit", elementId, 1);
+    if (!fanfareRings(this.missions, this.multiball)) this.cues.push("orbit", elementId, 1);
     if (this.fx) this.fx.onOrbit(elementId);
   }
 

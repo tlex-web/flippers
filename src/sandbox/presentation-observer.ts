@@ -22,10 +22,12 @@
  * - `"tilt"`: the state became tilted;
  * - `"warning"`: a false -> true edge of `isWarning()`;
  * - `"rankUp"` or `"missionDone"` (10-07, 10 D-22): a mission was completed on this step, with or
- *   without a promotion. Never both. From this step to `FANFARE_QUIET_STEPS` after it no other
+ *   without a promotion. Never both. A jackpot that promotes on this very step tells the rank in
+ *   its own fanfare, so the mission is then `"missionDone"`. From this step, and from that of a
+ *   jackpot, to `FANFARE_QUIET_STEPS` after it no other
  *   headline sound starts: `"skillShot"`, `"bankClear"` and `"sweep"` are left out here, and
  *   `"orbit"` in `CueFeedback`. An orbit that was paid in the same step before the hit that
- *   completes the mission is in the ring already and is taken back. What these events do besides
+ *   completes the mission, or before a jackpot, is in the ring already and is taken back. What these events do besides
  *   their sound stays. `"highScore"` is never left out, because the user has approved it;
  * - `"skillShot"` (on the lane the shot went through): once per skill-shot
  *   count increment, at strength value / `SKILL_SHOT_MAX_POINTS` (06-04, D-25;
@@ -38,6 +40,9 @@
  * - the saucer (09-19). `"saucerEject"`, `"saucerCatch"` and `"saucerWarn"`: their counts went
  *   up. The warning is the first of the last 60 steps of a hold. All three are heard tilted
  *   or not, because the ball still moves then (D-19);
+ * - `"jackpotUp"` or `"jackpot"` (11-15, 11 D-21, D-37): a jackpot was paid, with or without a
+ *   promotion. Never both. Its strength is its place in the multiball, (n - 1) / 5, which the
+ *   recipe turns into semitones;
  * - the missions (10-07). `"missionStart"`: a catch started one. `"missionFail"`: the grace of
  *   one ran out. Every other failure is silent: a lost ball has its drain, a tilt its buzzer and
  *   a catch in the grace its new mission (10 D-23). `"missionTick"`: the shown second became 5,
@@ -151,14 +156,20 @@ export type ObserverMissions = Pick<
   | "getSecondsLeft"
 >;
 
-/** The read-only counter of the jackpots (11-14). */
-export type ObserverMultiball = Pick<Multiball, "getJackpotCount">;
+/** The read-only counters of the lock, Double Dawn and the jackpots (11-14, 11-15). */
+export type ObserverMultiball = Pick<
+  Multiball,
+  "getJackpotCount" | "getJackpotAge" | "getJackpotNumber" | "didJackpotPromote"
+>;
 
 /** Where the observer's game events reach the effects (defined in app/cue-queue). */
 export type { ObserverFx };
 
 /** Element id for a cue that belongs to no table element. */
 const NO_ELEMENT = -1;
+
+/** After so many jackpots of one multiball the next ones sound no higher (11-UI-SPEC). */
+const JACKPOT_PITCH_STEPS = 5;
 
 /** The nudge cue's element id: its direction (left 0, right 1, up 2). */
 function nudgeElementId(dir: NudgeDir): number {
@@ -276,7 +287,7 @@ export class PresentationObserver {
     const newBests = this.session.getNewBestCount();
     const revealed = this.revealedRows(state);
     const prev = this.prevState;
-    const fanfare = fanfareRings(this.missions);
+    const fanfare = fanfareRings(this.missions, this.multiball);
 
     if (prev === "game-over" && state === "playing") this.cues.push("start", NO_ELEMENT, 1);
 
@@ -317,8 +328,9 @@ export class PresentationObserver {
     if (warning && !this.prevWarning) this.cues.push("warning", NO_ELEMENT, 1);
 
     if (this.missions && this.missions.getCompletionCount() > this.prevCompletions) {
-      if (this.targets?.getOrbitAge() === 0) this.cues.withdraw("orbit");
-      this.cues.push(this.missions.wasPromoted() ? "rankUp" : "missionDone", NO_ELEMENT, 1);
+      this.withdrawOrbit();
+      const rankUp = this.missions.wasPromoted() && !this.promotesNow();
+      this.cues.push(rankUp ? "rankUp" : "missionDone", NO_ELEMENT, 1);
     }
 
     if (skillShots > this.prevSkillShots) {
@@ -421,11 +433,28 @@ export class PresentationObserver {
     this.prevEjects = targets.getEjectCount();
   }
 
-  /** The light of a paid jackpot, beside the ring of its catch. */
+  /** The fanfare and the light of a paid jackpot, beside the clonk and the ring of its catch. */
   private observeJackpot(multiball: ObserverMultiball): void {
     const jackpots = multiball.getJackpotCount();
-    if (jackpots > this.prevJackpots && this.fx) this.fx.onJackpot();
+    if (jackpots > this.prevJackpots) {
+      this.withdrawOrbit();
+      const place = (multiball.getJackpotNumber() - 1) / JACKPOT_PITCH_STEPS;
+      this.cues.push(multiball.didJackpotPromote() ? "jackpotUp" : "jackpot", NO_ELEMENT, place);
+      if (this.fx) this.fx.onJackpot();
+    }
     this.prevJackpots = jackpots;
+  }
+
+  /** Whether a jackpot of this very step promotes. */
+  private promotesNow(): boolean {
+    const { multiball } = this;
+    if (!multiball || multiball.getJackpotCount() === this.prevJackpots) return false;
+    return multiball.didJackpotPromote();
+  }
+
+  /** Take back the hum of an orbit that was paid on this step, before a more important sound. */
+  private withdrawOrbit(): void {
+    if (this.targets?.getOrbitAge() === 0) this.cues.withdraw("orbit");
   }
 
   /** Start, time-out and tick of a mission. Its fanfare is above, at the skill shot. */

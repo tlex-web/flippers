@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
 import {
@@ -7,19 +7,25 @@ import {
   CueQueue,
   FANFARE_QUIET_STEPS,
   KICK_FLASH_FLOOR,
+  type Cue,
   type CueKind,
   type FlashSink,
   type FxSink,
 } from "../app/cue-queue";
 import { AudioEngine, ENV_FLOOR } from "../audio/audio-engine";
 import { AudioUnlock } from "../audio/audio-unlock";
+import { semitoneRatio } from "../audio/mapping";
+import { RECIPES } from "../audio/recipes";
 import {
   FakeAudioContext,
   FakeGain,
   FakeOscillator,
+  FakeParam,
+  FakeSource,
   reaches,
   type FakeNode,
 } from "../audio/test/fake-audio-context";
+import { MAX_VOICES, VoicePool, type VoiceHandle } from "../audio/voice-pool";
 import { FlipperController } from "../control/flipper-controller";
 import { ReactiveElements, type ReactiveFeedback, type RulesGate } from "../game/reactive-elements";
 import { MISSIONS } from "../game/missions";
@@ -29,17 +35,21 @@ import {
   NO_FLIPPER_EDGES,
   NO_GAME_EDGES,
   NO_PLUNGER_EDGES,
+  type ComposeOptions,
 } from "../harness/compose-game";
 import { mulberry32 } from "../harness/prng";
 import { madeUpHit, TableWithHits } from "../harness/table-with-hits";
+import type { InputEdges } from "../input/flipper-input";
 import type { GameEdges } from "../input/game-input";
+import type { PlungerEdges } from "../input/plunger-input";
 import { FIXED_DT } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { BallId, CollisionEvent } from "../physics/types";
+import type { BallId, CollisionEvent, Vec2 } from "../physics/types";
 import { EffectsTracker } from "../render/effects";
 import { LAMP_SWEEP_ORDER, LampTracker } from "../render/lamps";
 import { SPARK_BUMPER } from "../render/particles";
 import { FixedStepLoop } from "../sim/loop";
+import { RESERVED_SPACE, SAUCER_RADIUS_M } from "../table/spec";
 import mainSrc from "./main.ts?raw";
 import { PresentationObserver } from "./presentation-observer";
 
@@ -527,28 +537,27 @@ const MISSION_CUES: readonly CueKind[] = [
   "missionFail",
 ];
 
+/** The keys of one step. Left out: none is pressed, let go or held. */
+interface StepKeys {
+  readonly flippers?: Partial<InputEdges>;
+  readonly plunger?: Partial<PlungerEdges>;
+  readonly plungerHeld?: boolean;
+  readonly game?: Partial<GameEdges>;
+}
+
 /**
- * The game of main.ts with its cues, effects, observer, lamps and audio. Every ball is served
- * above the cup and falls into it, which starts a mission. `step()` returns the cues of its step.
- * The rules of the lock are off: the targets of Clear the Shutters would light the lock, and the
- * next catch would then keep the ball instead of starting a mission.
- * With `attach: false` the feedback does not know of the missions, which is a control.
+ * The game of main.ts with its cues, effects, observer, lamps and audio, before its first step.
+ * `step()` returns the cues of its step.
+ * With `attach: false` the feedback knows of no missions and no multiball, which is a control.
  */
-function missionGame({ missionRules = true, attach = true } = {}) {
+function presentedGame(options: ComposeOptions = {}, attach = true) {
   const world = new Table();
   const cues = new CueQueue();
   const flash = new SpyFlash();
   const effects = new EffectsTracker(world.getElements());
   const feedback = new CueFeedback(cues, flash, effects);
-  const game = composeGame(world, {
-    session: { ballSaveSteps: 0 },
-    spawn: { x: 1.45, y: 4.3 },
-    feedback,
-    targetFeedback: feedback,
-    missionRules,
-    lockRules: false,
-  });
-  const { session, targets, missions } = game;
+  const game = composeGame(world, { ...options, feedback, targetFeedback: feedback });
+  const { session, targets, missions, multiball } = game;
   const observer = new PresentationObserver(
     cues,
     flash,
@@ -560,20 +569,32 @@ function missionGame({ missionRules = true, attach = true } = {}) {
     effects,
     targets,
     missions,
+    multiball,
   );
-  const lamps = new LampTracker(game.reactive, session, targets, missions);
+  const lamps = new LampTracker(game.reactive, session, targets, missions, multiball);
   const fake = new FakeAudioContext();
   const audio = new AudioEngine(() => fake, mulberry32(0x1007));
   audio.unlock();
 
-  if (attach) feedback.attachMissions(missions);
-  const orbitGlints = vi.spyOn(effects, "onOrbit");
-  const bankGlints = vi.spyOn(effects, "onBankClear");
+  if (attach) {
+    feedback.attachMissions(missions);
+    feedback.attachMultiball(multiball);
+  }
   /** Every cue so far: the step it came on, and its kind. */
   const heard: [number, CueKind][] = [];
+  /** The cues of the latest step in full. */
+  let latest: Cue[] = [];
+  /** Called at the start of each step. */
+  const eachStep: (() => void)[] = [];
   let n = 0;
-  const step = (keys: Partial<GameEdges> = {}): CueKind[] => {
-    game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, { ...NO_GAME_EDGES, ...keys });
+  const step = (keys: StepKeys = {}): CueKind[] => {
+    for (const before of eachStep) before();
+    game.beforeStep(
+      { ...NO_FLIPPER_EDGES, ...keys.flippers },
+      { ...NO_PLUNGER_EDGES, ...keys.plunger },
+      keys.plungerHeld ?? false,
+      { ...NO_GAME_EDGES, ...keys.game },
+    );
     world.step(FIXED_DT);
     game.afterStep();
     observer.observe();
@@ -581,8 +602,9 @@ function missionGame({ missionRules = true, attach = true } = {}) {
     effects.tick();
     n++;
     fake.currentTime = n * FIXED_DT;
-    const kinds: CueKind[] = [];
-    for (let i = 0; i < cues.size; i++) kinds.push(cues.at(i)?.kind ?? "bumper");
+    latest = [];
+    for (let i = 0; i < cues.size; i++) latest.push({ ...(cues.at(i) as Cue) });
+    const kinds = latest.map(({ kind }) => kind);
     for (const kind of kinds) heard.push([n, kind]);
     audio.flush(cues);
     return kinds;
@@ -593,6 +615,43 @@ function missionGame({ missionRules = true, attach = true } = {}) {
       step();
     }
   };
+  return {
+    world,
+    cues,
+    flash,
+    effects,
+    game,
+    session,
+    targets,
+    missions,
+    multiball,
+    lamps,
+    fake,
+    audio,
+    heard,
+    eachStep,
+    step,
+    until,
+    stepCount: () => n,
+    latest: () => latest,
+  };
+}
+
+/**
+ * The same game for the missions. Every ball is served above the cup and falls into it, which
+ * starts a mission.
+ * The rules of the lock are off: the targets of Clear the Shutters would light the lock, and the
+ * next catch would then keep the ball instead of starting a mission.
+ */
+function missionGame({ missionRules = true, attach = true } = {}) {
+  const g = presentedGame(
+    { session: { ballSaveSteps: 0 }, spawn: { x: 1.45, y: 4.3 }, missionRules, lockRules: false },
+    attach,
+  );
+  const { world, session, targets, missions, lamps, fake, heard, until, stepCount } = g;
+  const orbitGlints = vi.spyOn(g.effects, "onOrbit");
+  const bankGlints = vi.spyOn(g.effects, "onBankClear");
+  const step = (game: Partial<GameEdges> = {}): CueKind[] => g.step({ game });
   /** Complete the mission that runs, by the hook of the rules alone, up to its last `left` hits. */
   const almost = (left: number): void => {
     const mission = MISSIONS[missions.getMission()];
@@ -629,7 +688,7 @@ function missionGame({ missionRules = true, attach = true } = {}) {
   /** Wait until the ball is out of the cup, then park it. Returns the step of the eject. */
   const eject = (): number => {
     until(() => !targets.isHolding(), 200, "eject");
-    const at = n;
+    const at = stepCount();
     for (let i = 0; i < 40; i++) step();
     park();
     return at;
@@ -657,7 +716,7 @@ function missionGame({ missionRules = true, attach = true } = {}) {
     orbitGlints,
     bankGlints,
     ofMissions,
-    stepCount: () => n,
+    stepCount,
   };
 }
 
@@ -967,6 +1026,244 @@ describe("one headline sound at a time, on the real table (10-07, 10 D-22, 10-UI
     expect(composed).toBeGreaterThan(0);
     expect(attached).toBeGreaterThan(composed);
     expect(code.split("attachMissions(")).toHaveLength(2);
+    // And before the first frame.
+    expect(attached).toBeLessThan(code.indexOf("new FixedStepLoop("));
+  });
+});
+
+const CUP = RESERVED_SPACE.saucer.center;
+/** Places that no other ball passes: over the cup, and at the right side. */
+const OVER_CUP: Vec2 = { x: CUP.x, y: 3.5 };
+const ASIDE: Vec2 = { x: 2.3, y: 3.2 };
+
+/** The same game with the rules of the lock. Its ball hangs still over the cup, in play. */
+function dawnGame() {
+  const g = presentedGame();
+  const { world, session, targets, multiball, step, until } = g;
+  const steps = (count: number): void => {
+    for (let i = 0; i < count; i++) step();
+  };
+  const park = (id: BallId, at: Vec2): void => world.holdBall(id, at.x, at.y);
+  /** Up to the step before ball `id` falls into the cup. */
+  const aboveCup = (id: BallId): void => {
+    park(id, { x: CUP.x, y: CUP.y - SAUCER_RADIUS_M - 0.01 });
+    step();
+    world.releaseBall(id, 0, 2);
+  };
+  /** Let ball `id` fall into the cup. Returns the cues of the step of the catch. */
+  const catchBall = (id: BallId): CueKind[] => {
+    aboveCup(id);
+    const kinds = step();
+    expect(targets.isHolding()).toBe(true);
+    return kinds;
+  };
+  /** Until the cup has sent ball `id` off. It hangs still over the cup again. */
+  const takeOut = (id: BallId): void => {
+    until(() => !targets.isHolding(), 200, "eject");
+    steps(30);
+    park(id, OVER_CUP);
+    step();
+  };
+  /** The two targets that light the first lock of a game. Returns the cues of both steps. */
+  const lightLock = (): CueKind[][] =>
+    ([720, 721] as const).map((id) => {
+      world.hit("target", id, id === 720 ? 2.28 : 2.51);
+      return step();
+    });
+  /** The second ball leaves the chute and hangs still. Ends with the first step of Double Dawn. */
+  const launch = (): BallId => {
+    until(() => session.isBallOnPlunger(), 60, "second ball");
+    const second = session.activeBallId;
+    park(second, ASIDE);
+    until(() => multiball.isRunning(), 3, "Double Dawn");
+    return second;
+  };
+  /** Shoot ball `id` up the left orbit. Returns the cues of the step on which it is paid. */
+  const orbit = (id: BallId): CueKind[] => {
+    park(id, { x: 0.35, y: 1.81 });
+    step();
+    world.releaseBall(id, 0, -5);
+    world.hit("flipper", g.game.leftFlipperId, 1, id);
+    const paid = targets.getOrbitCount();
+    let kinds = step();
+    for (let i = 0; targets.getOrbitCount() === paid; i++) {
+      if (i > 5) throw new Error("no orbit");
+      kinds = step();
+    }
+    park(id, OVER_CUP);
+    return kinds;
+  };
+  step({ game: { start: true } });
+  const first = session.activeBallId;
+  park(first, OVER_CUP);
+  steps(2);
+  /** Double Dawn runs, the first ball is out of the cup again, and no jackpot is paid yet. */
+  const dawn = (): BallId => {
+    lightLock();
+    catchBall(first);
+    const second = launch();
+    takeOut(first);
+    expect(multiball.isJackpotLit()).toBe(true);
+    return second;
+  };
+  return { ...g, first, steps, park, aboveCup, catchBall, takeOut, lightLock, launch, orbit, dawn };
+}
+
+describe("a jackpot, from the catch to its last sample (11-15, D-37, 11-UI-SPEC acceptance 21 and 22)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * What the rest of the table does while both balls are in the bumpers: a bumper on every step,
+   * and beside it so many sounds of middle rank that they alone would fill the pool.
+   */
+  const NOISE: readonly (readonly [CueKind, number])[] = [
+    ["flipperUp", 0],
+    ["flipperDown", 1],
+    ["rollover", 401],
+    ["lane", 500],
+    ["target", 722],
+    ["nudge", 0],
+  ];
+
+  /** The voices of the kind so far, in the order they began. */
+  const voicesOf = (admitted: { mock: { calls: [VoiceHandle, boolean][] } }, kind: CueKind) =>
+    admitted.mock.calls.flatMap(([voice]) => (voice.kind === kind ? [voice] : []));
+
+  /** How much earlier than its own end each node of a voice stops (s), and whether it was faded. */
+  const cutOf = (voice: VoiceHandle) =>
+    voice.sources.map((source, i) => {
+      const layer = RECIPES[voice.kind].layers[i];
+      const gain = voice.envs[i]?.gain;
+      if (!layer || !(source instanceof FakeSource) || !(gain instanceof FakeParam)) {
+        throw new Error("a voice of another make");
+      }
+      const { attack, hold, decay } = layer.envelope;
+      const end = voice.startedAt + layer.offset + attack + hold + decay;
+      return {
+        early: Math.max(0, end - (source.stopTime ?? -Infinity)) > 1e-9,
+        faded: gain.events.some((e) => e.type === "cancelAndHold"),
+      };
+    });
+
+  /** Two jackpots with an orbit between them, in that noise. Returns the voice of each. */
+  function play() {
+    const g = dawnGame();
+    const admitted = vi.spyOn(VoicePool.prototype, "add");
+    const second = g.dawn();
+    let k = 0;
+    g.eachStep.push(() => {
+      k++;
+      g.world.hit("bumper", 200 + (k % 3));
+      g.cues.push("bumper", 200 + (k % 3), 1);
+      for (const [kind, id] of NOISE) g.cues.push(kind, id, 1);
+    });
+    const out = [];
+    for (const kind of ["jackpotUp", "jackpot"] as const) {
+      g.steps(40);
+      if (kind === "jackpot") g.orbit(second);
+      expect(g.catchBall(g.first)).toContain(kind);
+      expect(g.audio.activeVoices()).toBe(MAX_VOICES);
+      const [voice, ...more] = voicesOf(admitted, kind);
+      if (!voice || more.length > 0) throw new Error(`${kind}: not one voice`);
+      // Past its end, while the cup sends the ball off again.
+      while (g.fake.currentTime < voice.endsAt) g.step();
+      out.push(cutOf(voice));
+      g.takeOut(g.first);
+    }
+    return out;
+  }
+
+  it("tracer: with bumpers on every step and a full pool, every node of both fanfares stops at its own end and none earlier", () => {
+    const whole = { early: false, faded: false };
+    expect(play()).toEqual([
+      RECIPES.jackpotUp.layers.map(() => whole),
+      RECIPES.jackpot.layers.map(() => whole),
+    ]);
+  });
+
+  it("control: with the rank of a middle sound both are cut off", () => {
+    const kinds = ["jackpotUp", "jackpot"] as const;
+    try {
+      for (const kind of kinds) Object.assign(RECIPES[kind], { priority: "middle" });
+      for (const nodes of play()) {
+        expect(nodes.length).toBeGreaterThan(0);
+        for (const node of nodes) expect(node.faded).toBe(true);
+        expect(nodes.some((node) => node.early)).toBe(true);
+      }
+    } finally {
+      for (const kind of kinds) Object.assign(RECIPES[kind], { priority: "high" });
+    }
+  });
+
+  it("acceptance 22: the first one of a game is one jackpotUp, and each one after it a semitone higher", () => {
+    const g = dawnGame();
+    const second = g.dawn();
+    const pitches: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      if (i > 0) g.orbit(second);
+      const rank = g.missions.getRank();
+      expect(g.catchBall(g.first)).toEqual(["saucerCatch", i === 0 ? "jackpotUp" : "jackpot"]);
+      expect(g.missions.getRank() - rank).toBe(i === 0 ? 1 : 0);
+      expect(g.latest()[1]).toMatchObject({ elementId: -1, strength: Math.min(i, 5) / 5 });
+      // The three short notes and the ringing one: the only sawtooths that start on this step.
+      const [note] = g.fake
+        .sources()
+        .filter(
+          (o): o is FakeOscillator =>
+            o instanceof FakeOscillator &&
+            o.type === "sawtooth" &&
+            (o.startTime ?? 0) >= g.fake.currentTime,
+        );
+      pitches.push(note?.frequency.events[0]?.value ?? NaN);
+      g.takeOut(g.first);
+    }
+    pitches.forEach((hz, i) => {
+      expect(hz, `jackpot ${i + 1}`).toBeCloseTo(523 * semitoneRatio(Math.min(i, 5)), 6);
+    });
+  });
+
+  it("a mission that is completed on the same step is heard as well, and the rank only once", () => {
+    const g = dawnGame();
+    // The first catch of the game starts a mission.
+    expect(g.catchBall(g.first)).toEqual(["saucerCatch", "missionStart"]);
+    g.takeOut(g.first);
+    g.dawn();
+    const goal = MISSIONS[g.missions.getMission()]?.goal ?? NaN;
+    for (let i = g.missions.getProgress(); i < goal - 1; i++) g.session.onSwitch("bumper", -1);
+    g.aboveCup(g.first);
+    const before = g.session.getScore();
+    g.world.hit("bumper", 202);
+    expect(g.step()).toEqual(["bumper", "missionDone", "saucerCatch", "jackpotUp"]);
+    expect(g.session.getScore() - before).toBe(BUMPER_POINTS + 50_000 + 2500 + 40_000);
+    expect(g.missions.getRank()).toBe(3);
+  });
+
+  it("in the 160 steps after it an orbit has its points, its glint and no hum, and on step 161 both", () => {
+    for (const age of [160, 161]) {
+      const g = dawnGame();
+      const second = g.dawn();
+      g.catchBall(g.first);
+      // This one lights the jackpot again, so that the next one is an orbit and nothing more.
+      g.orbit(second);
+      // It is paid on the third step from here.
+      while (g.multiball.getJackpotAge() < age - 3) g.step();
+      const glints = vi.spyOn(g.effects, "onOrbit");
+      const before = g.session.getScore();
+      const kinds = g.orbit(second);
+      expect(g.multiball.getJackpotAge()).toBe(age);
+      expect(kinds).toEqual(age > 160 ? ["orbit"] : []);
+      expect(glints).toHaveBeenCalledTimes(1);
+      expect(g.session.getScore() - before).toBe(5000);
+    }
+  });
+
+  it("main.ts attaches the multiball to the feedback, once and after it has composed the game", () => {
+    const code = mainSrc.replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
+    const attached = code.indexOf("cueFeedback.attachMultiball(multiball);");
+    expect(attached).toBeGreaterThan(code.indexOf("composeGame(world"));
+    expect(code.split("attachMultiball(")).toHaveLength(2);
     // And before the first frame.
     expect(attached).toBeLessThan(code.indexOf("new FixedStepLoop("));
   });
