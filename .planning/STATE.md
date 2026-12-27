@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-06-PLAN.md
-last_updated: "2026-12-27T00:22:07.829Z"
+stopped_at: Completed 11-07-PLAN.md
+last_updated: "2026-12-27T00:53:49.020Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: 0c31937cda5dd31afc7df1f390cf0b25f6b3a6fd
+state_head: c3e6c30e2006b34ab1b6c7b87e2ce69103b59f84
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 71
+  completed_plans: 72
   percent: 67
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 7 of 22
+Plan: 8 of 22
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 11 execution started
 
@@ -229,6 +229,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P04 | 41 min | 2 tasks | 9 files |
 | Phase 11 P05 | 27 min | 3 tasks | 11 files |
 | Phase 11 P06 | 77 min | 2 tasks | 6 files |
+| Phase 11 P07 | 23 min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -414,6 +415,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: After a tilt with two balls, on the table or owed, one at rest on the plunger is given up on that step, also with the ball search off
 - [Phase 11]: 11-06: the soak with two balls also fails when a ball changes sides of a bat over several steps, or passes through the held ball
 - [Phase 11]: 11-06: ballHits and heldHits are counted apart, and balls that stay in touch count as one hit
+- [Phase 11]: Multiball is one pure module between targets and missions with the phases none, locked and running; the saucer asks it on every step whether its hold stays open, so no hold can be left without an end (11-07)
+- [Phase 11]: saucerUse() alone decides about a catch: getSaucerUse() answers for the next one on every step, getCatchUse() for the one of this step (11-07)
+- [Phase 11]: Double Dawn starts only when a ball is in play and one is held, both as the session sees them after its tick() (11-07)
 
 ### Pending Todos
 
@@ -467,8 +471,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T00:22:03.209Z
-Stopped at: Completed 11-06-PLAN.md
+Last session: 2026-12-27T00:53:44.722Z
+Stopped at: Completed 11-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
