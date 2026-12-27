@@ -7,7 +7,10 @@
  * once per fixed step.
  *
  * - The first lock of a game is lit by `LOCK_FIRST_TARGETS` fallen targets, counted over all of
- *   its balls (11 D-01, D-02). Nothing else lights it.
+ *   its balls (11 D-01, D-02), and each later one by `LOCK_BANKS` cleared banks. Nothing else
+ *   lights it.
+ * - What falls while the lock is lit, a ball is locked or Double Dawn runs counts for no lock,
+ *   also not later (11 D-03, D-04).
  * - A catch with a lit lock keeps the ball in the cup, with no time limit, and the session owes
  *   the player a second one to launch (`GameSession.lockBall()`, 11 D-08).
  * - Double Dawn starts on the step on which that ball is clear of the launch chute. From that step
@@ -35,7 +38,8 @@
 import type { GameSession, MultiballRules, SessionTargets } from "./game-session";
 import { saucerUse, type Missions, type SaucerUse } from "./missions";
 import type { SwitchKind } from "./reactive-elements";
-import { LOCK_FIRST_TARGETS } from "./tuning";
+import type { TableTargets } from "./table-targets";
+import { LOCK_BANKS, LOCK_FIRST_TARGETS } from "./tuning";
 
 /** Where the multiball stands. */
 export type MultiballPhase = "none" | "locked" | "running";
@@ -45,6 +49,7 @@ export type MultiballTable = Pick<GameSession, "award" | "lockBall">;
 
 export class Multiball implements SessionTargets, MultiballRules {
   private readonly table: MultiballTable;
+  private readonly bank: Pick<TableTargets, "getClearCount">;
   private readonly missions: Pick<Missions, "isReady">;
 
   /** Lives for a turn, but not past a tilt. */
@@ -53,6 +58,11 @@ export class Multiball implements SessionTargets, MultiballRules {
   private catchUse: SaucerUse = "plain";
   /** Lives for a turn, but not past a tilt: step ends since the start of Double Dawn, or -1. */
   private startAge = -1;
+  /**
+   * Lives for a turn, but not past a tilt or the use of the lock: step ends since the latest target
+   * or bank that counted, or -1.
+   */
+  private lockAge = -1;
 
   /** Lives for a game: whether the next catch locks its ball. */
   private lockLit = false;
@@ -61,14 +71,27 @@ export class Multiball implements SessionTargets, MultiballRules {
   /** Lives for a game: whether no ball of it was locked yet. */
   private firstLock = true;
 
+  /**
+   * Lives as long as the page: how many clears of the bank these rules have heard of. Every fallen
+   * target brings it up to date, whether or not it counts. Otherwise a bank that counted for
+   * nothing would be counted by the next target.
+   */
+  private clearsSeen: number;
+
   /** Live as long as the page. */
   private lockLits = 0;
   private locks = 0;
   private starts = 0;
 
-  constructor(table: MultiballTable, missions: Pick<Missions, "isReady">) {
+  constructor(
+    table: MultiballTable,
+    bank: Pick<TableTargets, "getClearCount">,
+    missions: Pick<Missions, "isReady">,
+  ) {
     this.table = table;
+    this.bank = bank;
     this.missions = missions;
+    this.clearsSeen = bank.getClearCount();
   }
 
   /**
@@ -78,6 +101,7 @@ export class Multiball implements SessionTargets, MultiballRules {
   tick(ballInPlay: boolean, ballHeld: boolean): void {
     this.catchUse = "plain";
     if (this.startAge >= 0) this.startAge++;
+    if (this.lockAge >= 0) this.lockAge++;
     // With the first ball in the cup, one in play is the second one.
     if (this.phase === "locked" && ballHeld && ballInPlay) this.start();
   }
@@ -119,10 +143,19 @@ export class Multiball implements SessionTargets, MultiballRules {
     return 1;
   }
 
+  /**
+   * A target has fallen. The bank counts its clear before anybody hears of the target, so the last
+   * target of a bank is known by the count.
+   */
   private countTarget(): void {
-    if (this.isActive() || this.lockLit || !this.firstLock) return;
+    const clears = this.bank.getClearCount();
+    const cleared = clears !== this.clearsSeen;
+    this.clearsSeen = clears;
+    if (this.isActive() || this.lockLit) return;
+    if (!this.firstLock && !cleared) return;
+    this.lockAge = 0;
     this.progress++;
-    if (this.progress < LOCK_FIRST_TARGETS) return;
+    if (this.progress < (this.firstLock ? LOCK_FIRST_TARGETS : LOCK_BANKS)) return;
     this.progress = 0;
     this.lockLit = true;
     this.lockLits++;
@@ -135,6 +168,7 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.phase = "locked";
     this.lockLit = false;
     this.firstLock = false;
+    this.lockAge = -1;
     this.locks++;
     this.table.lockBall();
   }
@@ -149,6 +183,7 @@ export class Multiball implements SessionTargets, MultiballRules {
   private endTurn(): void {
     this.phase = "none";
     this.startAge = -1;
+    this.lockAge = -1;
   }
 
   getPhase(): MultiballPhase {
@@ -211,6 +246,14 @@ export class Multiball implements SessionTargets, MultiballRules {
   /** Whether the lock ahead, lit or not, is the first one of the game. */
   isFirstLock(): boolean {
     return this.firstLock;
+  }
+
+  /**
+   * Step ends since the latest target or bank that counted for the lock: 0 at the end of its own
+   * step, -1 before any, after the lock was used, and after the turn, a tilt or the game.
+   */
+  getLockAge(): number {
+    return this.lockAge;
   }
 
   /** Times the lock was lit since construction. */

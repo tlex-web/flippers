@@ -322,7 +322,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       isHoldOpen: () => multiball.isHoldOpen(),
     },
   );
-  const multiball: Multiball = new Multiball(session, missions);
+  const multiball: Multiball = new Multiball(session, targets, missions);
   // The missions hear of a switch behind the targets, and between the two the multiball, which
   // decides whether a catch is theirs.
   if (targetRules) {
