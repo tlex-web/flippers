@@ -6,9 +6,18 @@ depth: deep
 diff_base: 2b13376
 reviewed_commit: abcd523
 groups_done: rules, harness
-files_reviewed: 68
+files_reviewed: 99
 files_reviewed_list:
+  - index.html
   - scripts/check.mjs
+  - src/app/ball-clack.test.ts
+  - src/app/ball-clack.ts
+  - src/app/cue-queue.test.ts
+  - src/app/cue-queue.ts
+  - src/audio/audio-engine.test.ts
+  - src/audio/recipes.test.ts
+  - src/audio/recipes.ts
+  - src/audio/voice-pool.test.ts
   - src/control/plunger-controller.test.ts
   - src/control/plunger-controller.ts
   - src/game/ball-ledger.test.ts
@@ -75,7 +84,29 @@ files_reviewed_list:
   - src/physics/hold-release.test.ts
   - src/physics/planck-world.ts
   - src/physics/types.ts
+  - src/render/effects.ts
+  - src/render/interpolate.test.ts
+  - src/render/interpolate.ts
+  - src/render/lamps.ts
+  - src/render/moving-parts.test.ts
+  - src/render/moving-parts.ts
+  - src/render/palette.test.ts
+  - src/render/palette.ts
+  - src/render/particles.test.ts
+  - src/render/particles.ts
+  - src/render/plunger-motion.test.ts
+  - src/render/plunger-motion.ts
+  - src/render/save-post.test.ts
+  - src/render/static-layer.test.ts
+  - src/render/table-renderer.ts
+  - src/sandbox/ball-size.test.ts
+  - src/sandbox/main-boot.test.ts
+  - src/sandbox/main.ts
+  - src/sandbox/presentation-observer.ts
+  - src/sandbox/skill-shot-e2e.test.ts
   - src/table/spec.ts
+  - src/ui/hud-layout.test.ts
+  - src/ui/hud.ts
 findings:
   critical: 0
   warning: 0
