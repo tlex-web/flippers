@@ -230,8 +230,9 @@ function main(): void {
   // session's skill-shot getters once per fixed step and fades each lamp level
   // on the step clock; the renderer reads only those levels. The targets light the
   // spinner's bolt (09-08), the orbit arrows (09-10) and the saucer's ring (09-19), the missions
-  // the diamond at what to shoot (10-06). Built once.
-  const lamps = new LampTracker(reactive, session, targets, missions);
+  // the diamond at what to shoot (10-06), and the multiball the suns of the lock and the rays of
+  // the jackpot (11-14). Built once.
+  const lamps = new LampTracker(reactive, session, targets, missions, multiball);
   // What the moving parts of the new targets need between the rules' steps (09 D-22).
   const movingParts = new MovingParts(targets, world.getElements());
 

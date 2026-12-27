@@ -3,7 +3,8 @@ import { describe, it, expect, vi } from "vitest";
 import { NO_BALL } from "../game/ball-ledger";
 import type { SaveLampPhase } from "../game/ball-save";
 import type { GameState, SaveKind } from "../game/game-session";
-import { MISSIONS, NO_MISSION } from "../game/missions";
+import { MISSIONS, NO_MISSION, saucerUse, type SaucerUse } from "../game/missions";
+import type { MultiballPhase } from "../game/multiball";
 import type { SkillPhase } from "../game/skill-shot";
 import { TableTargets } from "../game/table-targets";
 import {
@@ -22,7 +23,7 @@ import {
 import { mulberry32 } from "../harness/prng";
 import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import type { BallState, CollisionEvent } from "../physics/types";
+import type { BallId, BallState, CollisionEvent, Vec2 } from "../physics/types";
 import { pathMidpoint, resolve } from "../table/resolve";
 import {
   PLUNGER_ZONE,
@@ -76,6 +77,7 @@ import {
   SKILL_LAMPS,
   type LampLights,
   type LampMissions,
+  type LampMultiball,
   type LampRules,
   type LampTargets,
 } from "./lamps";
@@ -220,6 +222,35 @@ class FakeMissions implements LampMissions {
     this.mission = NO_MISSION;
     this.last = mission;
     this.completions++;
+  }
+}
+
+/** Mutable fake rules of the lock and of Double Dawn. What a catch does is decided by the real rule. */
+class FakeMultiball implements LampMultiball {
+  phase: MultiballPhase = "none";
+  lockLit = false;
+  progress = 0;
+  jackpotLit = false;
+  missionReady = true;
+  jackpotAge = -1;
+  saveLamp: SaveLampPhase = "off";
+  getPhase(): MultiballPhase {
+    return this.phase;
+  }
+  isActive(): boolean {
+    return this.phase !== "none";
+  }
+  getSaucerUse(): SaucerUse {
+    return saucerUse(this.lockLit, this.jackpotLit, this.isActive(), this.missionReady);
+  }
+  getLockProgress(): number {
+    return this.progress;
+  }
+  getJackpotAge(): number {
+    return this.jackpotAge;
+  }
+  getSaveLampPhase(): SaveLampPhase {
+    return this.saveLamp;
   }
 }
 
@@ -1707,11 +1738,20 @@ describe("no lamp comes on more than twice a second in a blink or in the chase (
  * A whole game with its lamps. `step` is one fixed step in the order of main.ts. The contracts of
  * Phases 6 to 10 are about one ball: its orbit arrows, and a saucer that starts missions. So the
  * rules of the lock are off, or two fallen targets would light the lock and a catch keep the ball.
+ * With `lockRules: true` the lamps read them too.
  */
 function makeGame(options: ComposeOptions = {}) {
   const world = new PlanckWorld();
   const game = composeGame(world, { lockRules: false, ...options });
-  const lamps = new LampTracker(game.reactive, game.session, game.targets, game.missions);
+  const lamps = new LampTracker(
+    game.reactive,
+    game.session,
+    game.targets,
+    game.missions,
+    game.lockRules ? game.multiball : null,
+  );
+  /** Called at the end of every step, whoever plays it. */
+  const onStep: (() => void)[] = [];
   /** The player's setting, which may change at any time. */
   const motion = { reduced: false };
   const step = (
@@ -1727,6 +1767,7 @@ function makeGame(options: ComposeOptions = {}) {
     world.step(FIXED_DT);
     game.afterStep();
     lamps.update(motion.reduced);
+    for (const look of onStep) look();
   };
   const steps = (n: number): void => {
     for (let i = 0; i < n; i++) step();
@@ -1770,6 +1811,7 @@ function makeGame(options: ComposeOptions = {}) {
     session: game.session,
     lamps,
     motion,
+    onStep,
     step,
     steps,
     until,
@@ -2460,13 +2502,15 @@ function makeMissionGame(options: ComposeOptions = {}, start = true) {
   const { world, session, lamps } = g;
   const { missions, targets } = g.game;
   const CUP = RESERVED_SPACE.saucer.center;
-  /** One step in which the world reports `events` alone, each made by a ball of its own. */
-  const stepWith = (...events: Pick<CollisionEvent, "elementKind" | "elementId">[]): void => {
+  /** One step in which the world reports `events` alone, each made by a ball of its own or `ballId`. */
+  const stepWith = (
+    ...events: (Pick<CollisionEvent, "elementKind" | "elementId"> & { ballId?: BallId })[]
+  ): void => {
     vi.spyOn(world, "drainEvents").mockReturnValueOnce(
       events.map((e) => ({
-        ...e,
         type: e.elementKind === "flipper" ? "ball-flipper" : "ball-wall",
         ballId: e.elementKind === "drain" ? session.activeBallId : 999,
+        ...e,
         point: { x: 0.07, y: 2.51 },
         center: { x: 0.07 + BALL_RADIUS_M, y: 2.51 },
         normalImpulse: 5 * ballMass(BALL_RADIUS_M),
@@ -3216,5 +3260,547 @@ describe("the same with reduced motion: no lap, the goals of the finished missio
     }
     expect(t).toBeGreaterThan(145);
     g.beginsNow(SAUCER);
+  });
+});
+
+/** What a lamp aims for on step `n` of a game, or null where nothing is said about it. */
+type Aim = ((n: number) => number) | null;
+
+const LIT: Aim = () => 1;
+const DARK: Aim = () => 0;
+const HELD: Aim = () => 0.3;
+/** On for 30 steps and off for 30, from step `first` on. */
+const blinkFrom =
+  (first: number) =>
+  (n: number): number =>
+    (n - first) % 60 < 30 ? 1 : 0;
+/** On before step `end`, dark from there on. */
+const until =
+  (end: number) =>
+  (n: number): number =>
+    n < end ? 1 : 0;
+
+/** The lamps that the rules of the lock speak of (11-UI-SPEC, "What shows at the saucer"). */
+const WATCHED = {
+  cup: LAMP_SAUCER,
+  diamond: LAMP_GOAL_SAUCER,
+  left: LAMP_LOCK_LEFT,
+  right: LAMP_LOCK_RIGHT,
+  rays: LAMP_JACKPOT,
+  arrow740: LAMP_ORBIT_740,
+  arrow741: LAMP_ORBIT_741,
+  save: LAMP_SAVE,
+  bumpers: LAMP_GOAL_BUMPERS,
+} as const;
+type Watched = keyof typeof WATCHED;
+type Row = Readonly<Record<Watched, Aim>>;
+const ALL_DARK: Row = {
+  cup: DARK,
+  diamond: DARK,
+  left: DARK,
+  right: DARK,
+  rays: DARK,
+  arrow740: DARK,
+  arrow741: DARK,
+  save: DARK,
+  bumpers: DARK,
+};
+const NOT_WATCHED: Partial<Row> = { cup: null, arrow740: null, arrow741: null, save: null };
+
+/** One step of the fade of a lamp from `level` toward `aim`. */
+function faded(level: number, aim: number): number {
+  return aim > level ? Math.min(aim, level + 1 / 4) : Math.max(aim, level - 1 / 15);
+}
+
+/**
+ * A real game with the rules of the lock, and the row of the contract's table that holds. The test
+ * says what each lamp aims for, and every step of the game compares all of them with it.
+ */
+function makeLockGame(options: ComposeOptions = {}) {
+  const g = makeMissionGame({ lockRules: true, ...options }, false);
+  const { world, session, targets, lamps, stepWith } = g;
+  const { multiball } = g.game;
+  const CUP = RESERVED_SPACE.saucer.center;
+  /** Places that no other ball passes: over the cup, and at the right side. */
+  const OVER_CUP: Vec2 = { x: CUP.x, y: 3.5 };
+  const ASIDE: Vec2 = { x: 2.3, y: 3.2 };
+
+  let n = 0;
+  let row = ALL_DARK;
+  let next: { when: () => boolean; row: (n: number) => Partial<Row> } | null = null;
+  const names = Object.keys(WATCHED) as Watched[];
+  const now = names.map((name) => lamps.level(WATCHED[name], 1));
+  let cupLeft = 0;
+  const wrong: string[] = [];
+  g.onStep.push(() => {
+    n++;
+    if (next?.when()) {
+      row = { ...row, ...next.row(n) };
+      next = null;
+    }
+    const left = targets.getHoldLeft();
+    names.forEach((name, i) => {
+      const is = lamps.level(WATCHED[name], 1);
+      const aim = row[name];
+      let want = aim ? faded(now[i] ?? 0, aim(n)) : is;
+      // The warning before an eject is no fade: it sets the level of the ring (09 D-16).
+      if (aim && name === "cup" && left > 0 && left <= 60) want = 1 - (0.7 * left) / 60;
+      if (aim && name === "cup" && left === 0 && cupLeft === 1) want = 1;
+      if (Math.abs(is - want) > 2e-5 && wrong.length < 20) {
+        wrong.push(`${name}, step ${n}: ${is.toFixed(3)}, not ${want.toFixed(3)}`);
+      }
+      now[i] = want;
+    });
+    cupLeft = left;
+  });
+  /** From the next step on these lamps aim for something else. */
+  const from = (change: Partial<Row>): void => {
+    row = { ...row, ...change };
+  };
+  /** The same from the step on at whose end `when` is true for the first time. */
+  const fromWhen = (when: () => boolean, change: (n: number) => Partial<Row>): void => {
+    if (next) throw new Error("the last change never came");
+    next = { when, row: change };
+  };
+  const checked = (): void => {
+    expect(next, "a change that never came").toBeNull();
+    expect(wrong).toEqual([]);
+  };
+  const park = (id: BallId, at: Vec2): void => world.holdBall(id, at.x, at.y);
+  const hitTarget = (elementId: number): void => stepWith({ elementKind: "target", elementId });
+  const hitBumper = (): void => stepWith({ elementKind: "bumper", elementId: 200 });
+  const drainBall = (ballId: BallId): void =>
+    stepWith({ elementKind: "drain", elementId: 600, ballId });
+  /** To the step before `id` falls into the cup. */
+  const aboveCup = (id: BallId): void => {
+    park(id, { x: CUP.x, y: CUP.y - SAUCER_RADIUS_M - 0.01 });
+    g.step();
+    world.releaseBall(id, 0, 2);
+  };
+  /** Until the cup has sent `id` off. It hangs still over the cup again. */
+  const takeOut = (id: BallId): void => {
+    g.until(() => !targets.isHolding());
+    g.steps(30);
+    park(id, OVER_CUP);
+    g.step();
+  };
+  /** The second ball leaves the chute and hangs still: the first step of Double Dawn. */
+  const launch = (): BallId => {
+    g.until(() => session.isBallOnPlunger());
+    const second = session.activeBallId;
+    park(second, ASIDE);
+    g.until(() => multiball.isRunning());
+    return second;
+  };
+  /** Shoot `id` up the left orbit. Ends with the step on which it is paid. */
+  const shootOrbit = (id: BallId): void => {
+    park(id, { x: 0.35, y: 1.81 });
+    g.step();
+    world.releaseBall(id, 0, -5);
+    const paid = targets.getOrbitCount();
+    stepWith({ elementKind: "flipper", elementId: g.game.leftFlipperId, ballId: id });
+    for (let i = 0; targets.getOrbitCount() === paid; i++) {
+      if (i > 5) throw new Error("no orbit");
+      g.step();
+    }
+    park(id, OVER_CUP);
+  };
+  const untilAge = (age: number): void => {
+    while (multiball.getStartAge() < age) g.step();
+    expect(multiball.getStartAge()).toBe(age);
+  };
+  /** The first step of the game. Its ball hangs still over the cup from then on. */
+  const begin = (): BallId => {
+    from({ cup: LIT, diamond: blinkFrom(n + 1) });
+    g.step({ start: true });
+    const first = session.activeBallId;
+    park(first, OVER_CUP);
+    g.steps(2);
+    return first;
+  };
+  return {
+    ...g,
+    multiball,
+    count: () => n,
+    from,
+    fromWhen,
+    checked,
+    park,
+    hitTarget,
+    hitBumper,
+    drainBall,
+    aboveCup,
+    takeOut,
+    launch,
+    shootOrbit,
+    untilAge,
+    begin,
+  };
+}
+
+/** The save ring in Double Dawn, which began on step `start` (11 D-12, D-13). */
+const dawnSave =
+  (start: number) =>
+  (n: number): number => {
+    const age = n - start;
+    if (age <= 959) return 1;
+    return age <= 1199 ? blinkFrom(960)(age) : 0;
+  };
+
+describe("the lamps of lock, jackpot and last chance in a real game (11-14, 11-UI-SPEC, What shows at the saucer)", () => {
+  it("tracer: from the first target to the end of the last chance every lamp is that of the row that holds", () => {
+    const g = makeLockGame();
+    const first = g.begin();
+    g.steps(47);
+
+    // One of two done: a sun and a shadow. The diamond blinks on as it did.
+    g.from({ left: LIT, right: () => 0.25 });
+    g.hitTarget(720);
+    g.steps(100);
+    // Lock lit: both suns blink, and nothing else invites to the saucer.
+    g.from({ left: blinkFrom(g.count() + 1), right: blinkFrom(g.count() + 1), diamond: DARK });
+    g.hitTarget(721);
+    g.steps(150);
+    // Locked: steady suns, and the violet ring of the save to come.
+    g.aboveCup(first);
+    g.from({ left: LIT, right: LIT, cup: HELD, save: LIT });
+    g.step();
+    expect(g.multiball.getPhase()).toBe("locked");
+    g.steps(300);
+    // Double Dawn: the rays are steady from its first step on.
+    let start = NaN;
+    g.fromWhen(
+      () => g.multiball.isRunning(),
+      (n) => {
+        start = n;
+        return {
+          left: null,
+          right: null,
+          arrow740: null,
+          arrow741: null,
+          rays: LIT,
+          save: dawnSave(n),
+        };
+      },
+    );
+    const second = g.launch();
+    g.from({ cup: LIT });
+    g.takeOut(first);
+    g.untilAge(200);
+    g.from({ left: DARK, right: DARK, arrow740: DARK, arrow741: DARK });
+    g.steps(50);
+    // A jackpot: its rays stay for 60 steps, and both arrows blink from its step on.
+    g.aboveCup(first);
+    const paid = g.count() + 1;
+    g.from({ rays: until(paid + 60), arrow740: blinkFrom(paid), arrow741: blinkFrom(paid) });
+    g.from({ cup: (n) => (g.targets.isHolding() ? 0.3 : n > 0 ? 1 : 0) });
+    g.step();
+    expect(g.multiball.getJackpotCount()).toBe(1);
+    g.takeOut(first);
+    g.steps(170);
+    // An orbit lights it again. The lane that paid keeps its arrow for 60 steps.
+    g.fromWhen(
+      () => g.multiball.getRelitCount() === 1,
+      (n) => ({ rays: LIT, arrow740: until(n + 60), arrow741: DARK }),
+    );
+    g.shootOrbit(first);
+    g.untilAge(1439);
+    g.steps(5);
+    // The last chance: 360 steps of blinking rays, then the diamond of the next mission.
+    const end = g.count() + 1;
+    const blink = blinkFrom(end);
+    g.from({ rays: (n) => (n < end + 360 ? blink(n) : 0) });
+    g.from({ diamond: (n) => (n < end + 360 ? 0 : blinkFrom(end + 360)(n)) });
+    g.drainBall(second);
+    expect(g.multiball.isLastChance()).toBe(true);
+    g.steps(359);
+    expect(g.multiball.isLastChance()).toBe(true);
+    g.steps(150);
+    expect([g.multiball.isLastChance(), end - start]).toEqual([false, 1445]);
+    g.checked();
+  });
+
+  it("a last chance goes on blinking while the ball is held, and its jackpot keeps the diamond back until the rays have faded", () => {
+    const g = makeLockGame();
+    const first = g.begin();
+    g.from({ left: null, right: null, arrow740: null, arrow741: null, diamond: null, cup: null });
+    g.hitTarget(720);
+    g.hitTarget(721);
+    g.aboveCup(first);
+    g.from({ save: LIT, diamond: DARK });
+    g.step();
+    g.fromWhen(
+      () => g.multiball.isRunning(),
+      (n) => ({ rays: LIT, save: dawnSave(n) }),
+    );
+    const second = g.launch();
+    g.takeOut(first);
+    g.untilAge(1500);
+    // Collected and lit again by the other ball, while the first one lies in the cup.
+    g.aboveCup(first);
+    g.from({ rays: until(g.count() + 61) });
+    g.step();
+    g.steps(20);
+    g.fromWhen(
+      () => g.multiball.getRelitCount() === 1,
+      () => ({ rays: LIT }),
+    );
+    g.shootOrbit(second);
+    // It drains within the 60 steps of that jackpot: the rays blink from there, through the hold.
+    g.steps(10);
+    g.from({ rays: blinkFrom(g.count() + 1) });
+    g.drainBall(second);
+    expect([g.multiball.getLastChanceLeft(), g.targets.isHolding()]).toEqual([360, true]);
+    g.steps(60);
+    expect([g.multiball.getLastChanceLeft(), g.targets.isHolding()]).toEqual([360, true]);
+    g.takeOut(first);
+    expect(g.multiball.getLastChanceLeft()).toBeGreaterThan(300);
+    // The last one is paid: 60 steps, 15 of fading, and only then the next mission.
+    g.aboveCup(first);
+    const paid = g.count() + 1;
+    g.from({
+      rays: until(paid + 60),
+      diamond: (n) => (n < paid + 75 ? 0 : blinkFrom(paid + 75)(n)),
+    });
+    g.step();
+    expect([g.multiball.getJackpotCount(), g.multiball.isLastChance()]).toEqual([2, false]);
+    g.steps(300);
+    g.checked();
+  });
+
+  it("the save ring is steady to step 959 of Double Dawn, blinks from 960 to 1,199 and is dark from 1,200 on, and a drain at 1,439 is still saved", () => {
+    const g = makeLockGame();
+    const first = g.begin();
+    g.hitTarget(720);
+    g.hitTarget(721);
+    g.aboveCup(first);
+    g.step();
+    const second = g.launch();
+    g.takeOut(first);
+    /** Level at the end of each step of Double Dawn. */
+    const levels: number[] = [];
+    g.onStep.push(() => {
+      levels[g.multiball.getStartAge()] = g.lamps.level(LAMP_SAVE, 1);
+    });
+    g.untilAge(1438);
+    expect(levels.slice(100, 960).every((level) => level === 1)).toBe(true);
+    for (let age = 960; age <= 1199; age++) {
+      const at = (age - 960) % 60;
+      const want = at < 30 ? (age < 990 ? 1 : (at + 1) / 4) : 1 - (at - 29) / 15;
+      expect(levels[age], `step ${age}`).toBeCloseTo(Math.min(1, Math.max(0, want)), 5);
+    }
+    // The last blink ended with its dark half, so nothing is left to fade.
+    expect(levels.slice(1200).every((level) => level === 0)).toBe(true);
+    g.drainBall(second);
+    expect([g.multiball.getStartAge(), g.session.getSaveCount()]).toEqual([1439, 1]);
+    expect(g.multiball.isRunning()).toBe(true);
+    // A tilt puts it out.
+    g.tilt();
+    g.steps(15);
+    expect(g.lamps.level(LAMP_SAVE, 1)).toBe(0);
+  });
+
+  it("with a mission running the arrows of an unlit jackpot keep step with its goal, also when it is done meanwhile", () => {
+    const g = makeLockGame();
+    g.motion.reduced = true; // no lap, which has turns for both arrows
+    const first = g.begin();
+    g.from({ left: null, right: null, arrow740: null, arrow741: null, cup: null, save: null });
+    g.aboveCup(first);
+    const mission = g.count() + 1;
+    g.from({ bumpers: blinkFrom(mission), diamond: DARK });
+    g.step();
+    expect(g.missions.getMission()).toBe(0);
+    g.takeOut(first);
+    g.hitTarget(720);
+    g.hitTarget(721);
+    g.aboveCup(first);
+    g.step();
+    expect(g.multiball.getPhase()).toBe("locked");
+    g.fromWhen(
+      () => g.multiball.isRunning(),
+      () => ({ rays: LIT }),
+    );
+    g.launch();
+    g.takeOut(first);
+    g.untilAge(200);
+    g.from({ arrow740: DARK, arrow741: DARK, left: DARK, right: DARK });
+    g.steps(20);
+    // Caught in a dark half of the mission's blink: no lit half begins with the catch.
+    while ((g.count() + 2 - mission) % 60 !== 40) g.step();
+    g.aboveCup(first);
+    expect((g.count() + 1 - mission) % 60).toBe(40);
+    const blink = blinkFrom(mission);
+    g.from({ rays: until(g.count() + 61), arrow740: blink, arrow741: blink });
+    g.step();
+    expect(g.multiball.getJackpotCount()).toBe(1);
+    g.steps(200);
+    for (let hit = 1; hit < 10; hit++) g.hitBumper();
+    // Done: its goal is steady for the reduced lap, and the arrows keep their pace.
+    const done = g.count() + 1;
+    g.from({ bumpers: until(done + 120) });
+    g.hitBumper();
+    expect(g.missions.getCompletionCount()).toBe(1);
+    g.steps(300);
+    g.checked();
+  });
+
+  it("with a lit lock a tilt makes the suns steady on its step, the tally keeps them, and the next ball starts their blink", () => {
+    const g = makeLockGame();
+    g.begin();
+    const state = () => g.session.getState();
+    g.from({ left: LIT, right: () => 0.25 });
+    g.hitTarget(720);
+    g.from({ left: blinkFrom(g.count() + 1), right: blinkFrom(g.count() + 1), diamond: DARK });
+    g.hitTarget(721);
+    g.steps(40);
+    g.fromWhen(
+      () => state() === "tilted",
+      () => ({ left: LIT, right: LIT, cup: DARK }),
+    );
+    g.tilt();
+    g.steps(200);
+    const serve = (): void => {
+      g.fromWhen(
+        () => state() === "playing",
+        (n) => ({ left: blinkFrom(n), right: blinkFrom(n), cup: LIT }),
+      );
+      g.drain();
+      expect(state()).toBe("bonus");
+      g.until(() => state() === "playing");
+      g.steps(200);
+    };
+    serve();
+    // The same without a tilt.
+    g.from({ left: LIT, right: LIT, cup: DARK });
+    serve();
+    // The last ball: steady through its tally, dark from the step of game over on.
+    g.from({ left: LIT, right: LIT, cup: DARK });
+    g.fromWhen(
+      () => state() === "game-over",
+      () => ({ ...NOT_WATCHED, left: DARK, right: DARK }),
+    );
+    g.drain();
+    g.until(() => state() === "game-over");
+    expect(g.multiball.getSaucerUse()).toBe("lock"); // the rules keep it until the next game
+    g.steps(400);
+    g.checked();
+    g.step({ start: true });
+    g.steps(100);
+    expect([g.session.getBall(), g.lamps.level(LAMP_LOCK_LEFT, 1)]).toEqual([1, 0]);
+  });
+
+  it("a tilt in Double Dawn puts rays, arrows and suns out, within the 60 steps after a jackpot too", () => {
+    const g = makeLockGame();
+    const first = g.begin();
+    g.from({ left: null, right: null, diamond: null, cup: null, save: null });
+    g.hitTarget(720);
+    g.hitTarget(721);
+    g.aboveCup(first);
+    g.step();
+    g.fromWhen(
+      () => g.multiball.isRunning(),
+      () => ({ rays: LIT, arrow740: null, arrow741: null }),
+    );
+    g.launch();
+    g.takeOut(first);
+    g.untilAge(300);
+    // Two nudges short of the tilt, and then the jackpot.
+    for (let i = 0; i < 2; i++) {
+      g.step({ nudgeLeft: true });
+      g.steps(NUDGE_COOLDOWN_STEPS - 1);
+    }
+    g.aboveCup(first);
+    const paid = g.count() + 1;
+    g.from({ arrow740: blinkFrom(paid), arrow741: blinkFrom(paid) });
+    g.step();
+    g.fromWhen(
+      () => g.session.getState() === "tilted",
+      () => ({
+        rays: DARK,
+        arrow740: DARK,
+        arrow741: DARK,
+        left: DARK,
+        right: DARK,
+        diamond: DARK,
+      }),
+    );
+    g.tilt();
+    g.steps(100);
+    g.checked();
+  });
+
+  it("with the rules of the lock off every lamp is on every step the one it is without them", () => {
+    const g = makeMissionGame({ lockRules: false }, false);
+    const { reactive, session, targets, missions, multiball } = g.game;
+    const read = new LampTracker(reactive, session, targets, missions, multiball);
+    const wrong: string[] = [];
+    let [n, most] = [0, 0];
+    g.onStep.push(() => {
+      read.update(g.motion.reduced);
+      n++;
+      for (let lamp = 0; lamp < LAMP_COUNT; lamp++) {
+        const [is, was] = [read.level(lamp, 1), g.lamps.level(lamp, 1)];
+        most = Math.max(most, was);
+        if (is !== was && wrong.length < 20) wrong.push(`lamp ${lamp}, step ${n}: ${is}, ${was}`);
+      }
+    });
+    g.step({ start: true });
+    for (let ball = 1; ball <= 3; ball++) {
+      g.park();
+      for (const elementId of [720, 721, 722]) {
+        g.stepWith({ elementKind: "target", elementId });
+        g.steps(70);
+      }
+      g.catchBall();
+      g.steps(100);
+      g.sendOff();
+      g.touchBat();
+      g.steps(100);
+      if (ball === 1) {
+        g.almostFinish();
+        g.stepWith({ elementKind: "bumper", elementId: 200 });
+        expect(missions.getCompletionCount()).toBe(1);
+        g.steps(200);
+        g.catchBall();
+        g.sendOff();
+      }
+      if (ball === 2) g.tilt();
+      g.drain();
+      g.until(() => session.getState() === "playing" || session.getState() === "game-over");
+      g.steps(200);
+    }
+    expect([session.getState(), multiball.isActive(), multiball.isLockLit()]).toEqual([
+      "game-over",
+      false,
+      false,
+    ]);
+    expect(wrong).toEqual([]);
+    expect(most).toBe(1);
+    expect(n).toBeGreaterThan(2000);
+  });
+
+  it("with two balls the arrow of the lane that paid stays on for its 60 steps, whatever the other ball does", () => {
+    const { rules, lights, targets, missions } = goalRig();
+    const multiball = new FakeMultiball();
+    multiball.phase = "running";
+    multiball.jackpotLit = true;
+    const lamps = new LampTracker(lights, rules, targets, missions, multiball);
+    run(lamps, 20);
+    targets.pay(741);
+    const seen: number[][] = [];
+    for (let n = 0; n < 110; n++) {
+      // The other ball collects the jackpot 10 steps later, and lies in the cup from then on.
+      if (n === 10) [targets.holdLeft, multiball.jackpotLit] = [120, false];
+      if (n === 30) rules.onPlunger = true;
+      lamps.update();
+      seen.push([LAMP_ORBIT_740, LAMP_ORBIT_741].map((lamp) => lamps.level(lamp, 1)));
+    }
+    // 741: 60 steps of its own, then the dark rest of the blink that began on step 10.
+    expect(seen.slice(3, 60).every(([, level]) => level === 1)).toBe(true);
+    expect(seen[59]?.[1]).toBe(1);
+    expect(seen[60]?.[1]).toBeLessThan(1);
+    // 740 blinks alone: on from step 10 to 39, dark to 69, and on again.
+    expect([9, 13, 39, 54, 69, 73].map((n) => seen[n]?.[0])).toEqual([0, 1, 1, 0, 0, 1]);
+    expect(seen[73]?.[1]).toBe(1);
   });
 });

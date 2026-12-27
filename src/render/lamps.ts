@@ -39,7 +39,8 @@
  * - Orbit arrows 740/741 (09-10, ORB-01): both steady while `isOrbitLit()`, the test the
  *   rule itself makes. After a `getOrbitCount()` increment the `getLastOrbitId()` arrow
  *   stays on for LAMP_AWARD_HOLD_STEPS, then follows the rule again. A lost ball, a tilt or
- *   a ball back on the plunger or in the saucer ends that hold at once.
+ *   a ball back on the plunger or in the saucer ends that hold at once. In Double Dawn only a
+ *   tilt and the end of the turn do, because the ball there may be the other one.
  * - Saucer ring 750 (09-19, SCOOP-01, D-23): steady while playing, because a catch always pays
  *   then. While a ball lies in the cup, tilted or not (D-19), it goes to LAMP_HELD_LEVEL at the
  *   normal fade speed. Over the last SAUCER_WARN_STEPS it climbs in one straight line to 1 on
@@ -59,8 +60,17 @@
  *   blinks as soon as the state is playing.
  *   With reduced motion, `update(true)`, there is no lap: the goals of the finished mission are
  *   steady for the same LAMP_SWEEP_STEPS, and the saucer's goal waits until they are over.
- * - Suns of the lock and rays of the jackpot (11-08, 11-UI-SPEC "Lamp Contract"): shapes only so
- *   far. No rule lights them, neither lap has them, and dark they cannot be seen, like a goal.
+ * - Lock, jackpot and last chance (11-14, 11-UI-SPEC "What shows at the saucer"). What a catch
+ *   would do now is asked of `getSaucerUse()`, so the saucer invites to one thing at a time: the
+ *   goal lamp blinks only when it says "mission", and after a jackpot not before the rays are out.
+ *   Suns: both blink with a lit lock and are steady while a ball is locked. With one of the two
+ *   things done that light the lock, the left one is on and the right one a shadow of it. In a
+ *   tilt and in the tally none blinks: a lit lock shows two steady suns there.
+ *   Rays: steady in Double Dawn with a lit jackpot and for LAMP_AWARD_HOLD_STEPS after a paid
+ *   one, blinking in the last chance. With an unlit jackpot both orbit arrows blink instead, in
+ *   step with the goal of a running mission. The save ring follows the save of the multiball
+ *   while one is on.
+ *   Neither lap has suns or rays, and dark they cannot be seen, like a goal.
  *
  * Post flourish (06-10, D-07): a `getSaveCount()` increment whose
  * `getLastSaveKind()` is "kickback" starts the flourish clock on the update
@@ -79,7 +89,14 @@
 
 import type { SaveLampPhase } from "../game/ball-save";
 import type { GameSession, GameState } from "../game/game-session";
-import { MISSIONS, NO_MISSION, type MissionKind, type Missions } from "../game/missions";
+import {
+  MISSIONS,
+  NO_MISSION,
+  type MissionKind,
+  type Missions,
+  type SaucerUse,
+} from "../game/missions";
+import type { Multiball } from "../game/multiball";
 import type { TableTargets } from "../game/table-targets";
 import { SAUCER_WARN_STEPS, SKILL_SHOT_LANES } from "../game/tuning";
 import { BALL_RADIUS_M } from "../physics/constants";
@@ -143,6 +160,17 @@ export type LampMissions = Pick<
   "getRank" | "getMission" | "getStartCount" | "getCompletionCount" | "getLastCompleted"
 >;
 
+/** What the lamps read from the lock and Double Dawn (11-14). */
+export type LampMultiball = Pick<
+  Multiball,
+  | "getPhase"
+  | "isActive"
+  | "getSaucerUse"
+  | "getLockProgress"
+  | "getJackpotAge"
+  | "getSaveLampPhase"
+>;
+
 /** Lamp indices into the level arrays. */
 export const LAMP_ROLLOVER_400 = 0;
 export const LAMP_ROLLOVER_401 = 1;
@@ -177,7 +205,7 @@ export const LAMP_FADE_IN_STEPS = 4;
 export const LAMP_FADE_OUT_STEPS = 15;
 /** One blink cycle: on for the first half, off for the second (2 Hz at 120 Hz). */
 export const LAMP_BLINK_PERIOD_STEPS = 60;
-/** Steps an award holds its lamp steady: a skill shot its chevron, an orbit its arrow. */
+/** Steps an award holds its lamp steady: a skill shot its chevron, an orbit its arrow, a jackpot its rays. */
 export const LAMP_AWARD_HOLD_STEPS = 60;
 /** Steps each attract-chase lamp stays the lit one (0.15 s at 120 Hz). */
 export const LAMP_CHASE_DWELL_STEPS = 18;
@@ -189,6 +217,8 @@ export const LAMP_SWEEP_ON_STEPS = 12;
 export const LAMP_SWEEP_STEPS = 120;
 /** Level of the saucer's ring while a ball lies in the cup, before the warning. */
 export const LAMP_HELD_LEVEL = 0.3;
+/** Level of the right sun while one of two is done for the lock: a shadow of the one that is up. */
+export const LAMP_LOCK_SHADOW_LEVEL = 0.25;
 
 /** Skill chevron: an upward chevron this wide and tall, with this arm thickness (m). */
 const CHEVRON_W_M = 0.2;
@@ -499,7 +529,8 @@ function missionGoal(mission: number): readonly number[] {
 
 /**
  * The one goal whose lamps blink (10-UI-SPEC, "When they blink"). Rank 0 is no mission rules.
- * `saucerWaits` holds the saucer's goal back after a completion.
+ * `saucerWaits` holds the saucer's goal back: after a completion, and while a catch would start
+ * no mission.
  */
 function goalOf(
   state: GameState,
@@ -1039,6 +1070,7 @@ export class LampTracker {
   private readonly rules: LampRules;
   private readonly targets: LampTargets | null;
   private readonly missions: LampMissions | null;
+  private readonly multiball: LampMultiball | null;
   private readonly prev = new Float32Array(LAMP_COUNT);
   private readonly cur = new Float32Array(LAMP_COUNT);
   private readonly target = new Float32Array(LAMP_COUNT);
@@ -1069,9 +1101,10 @@ export class LampTracker {
   private wasSpinnerBlink = false;
   /** `getOrbitCount()` as last seen (snapshot at construction). */
   private orbits: number;
-  /** Arrow held lit by an orbit's award, and the updates left on that hold. */
+  /** Arrow held lit by an orbit's award, the updates left on that hold, and whether this one had it. */
   private orbitHoldLamp = -1;
   private orbitHoldLeft = 0;
+  private orbitHeld = false;
   /** `getHoldLeft()` as last seen: steps until the saucer sends its ball off, 0 when empty. */
   private cupLeft = 0;
   /** How far the warning before an eject has come, in [0, 1], and the same a step ago. */
@@ -1087,21 +1120,32 @@ export class LampTracker {
   /** `getCompletionCount()` as last seen, and `lampStep` when the sweep began, or -1. */
   private completions: number;
   private sweepStart = -1;
+  /** `lampStep` when the suns, the rays and the arrows last began to blink for the lock's rules. */
+  private sunBlinkStart = 0;
+  private rayBlinkStart = 0;
+  private arrowBlinkStart = 0;
+  /** Whether the previous update saw them blinking. */
+  private wasSunBlink = false;
+  private wasRayBlink = false;
+  private wasArrowBlink = false;
 
   /**
    * Without `targets` the lamps of the new targets stay unlit, and without `missions` those of
-   * the goals are never seen.
+   * the goals are never seen. Without `multiball`, or with one whose rules are off, no lamp shows
+   * anything of the lock.
    */
   constructor(
     lights: LampLights,
     rules: LampRules,
     targets: LampTargets | null = null,
     missions: LampMissions | null = null,
+    multiball: LampMultiball | null = null,
   ) {
     this.lights = lights;
     this.rules = rules;
     this.targets = targets;
     this.missions = missions;
+    this.multiball = multiball;
     this.shots = rules.getSkillShotCount();
     this.saves = rules.getSaveCount();
     this.orbits = targets?.getOrbitCount() ?? 0;
@@ -1149,15 +1193,16 @@ export class LampTracker {
       else if (this.rules.getState() === "playing") target[LAMP_SAUCER] = 1;
     }
 
+    const sweep = this.missions ? this.sweepAge(this.missions) : Infinity;
     if (this.missions) {
-      const sweep = this.sweepAge(this.missions);
-      this.updateGoals(
-        target,
-        this.missions,
-        sweep < (reducedMotion ? LAMP_SWEEP_STEPS : SWEEP_LAST_TURN),
-      );
-      // Behind every other target, because it only adds light.
-      if (sweep < LAMP_SWEEP_STEPS) this.addSweep(target, this.missions, sweep, reducedMotion);
+      const waits = sweep < (reducedMotion ? LAMP_SWEEP_STEPS : SWEEP_LAST_TURN);
+      this.updateGoals(target, this.missions, waits || !this.invitesToMission());
+    }
+    // Behind the lamps it takes light from.
+    if (this.multiball) this.updateMultiball(target, this.multiball);
+    // Behind every other target, because it only adds light.
+    if (this.missions && sweep < LAMP_SWEEP_STEPS) {
+      this.addSweep(target, this.missions, sweep, reducedMotion);
     }
 
     for (let i = 0; i < LAMP_COUNT; i++) {
@@ -1234,16 +1279,13 @@ export class LampTracker {
     const lamp = skillLampOf(rules.getSkillLitLane());
     if (lamp < 0) return;
     if (phase === "rotating") target[lamp] = 1;
-    else if (frozen) {
-      const t = (this.lampStep - this.blinkStart) % LAMP_BLINK_PERIOD_STEPS;
-      if (t < LAMP_BLINK_PERIOD_STEPS / 2) target[lamp] = 1;
-    }
+    else if (frozen && this.isBlinkOn(this.blinkStart)) target[lamp] = 1;
   }
 
   /**
    * The save ring target and the post flourish clock: a kickback save-count
    * increment starts the flourish on this update; the ring follows the save
-   * lamp phase (never in attract).
+   * lamp phase (never in attract), from a lock to the end of multiball the one of its save.
    */
   private updateSave(target: Float32Array, attract: boolean): void {
     const rules = this.rules;
@@ -1255,17 +1297,15 @@ export class LampTracker {
       this.saves = saves;
     }
 
-    const phase = rules.getSaveLampPhase();
+    const multiball = this.multiball;
+    const phase = multiball?.isActive() ? multiball.getSaveLampPhase() : rules.getSaveLampPhase();
     const blink = phase === "blink";
     if (blink && !this.wasSaveBlink) this.saveBlinkStart = this.lampStep;
     this.wasSaveBlink = blink;
 
     if (attract) return;
     if (phase === "steady") target[LAMP_SAVE] = 1;
-    else if (blink) {
-      const t = (this.lampStep - this.saveBlinkStart) % LAMP_BLINK_PERIOD_STEPS;
-      if (t < LAMP_BLINK_PERIOD_STEPS / 2) target[LAMP_SAVE] = 1;
-    }
+    else if (blink && this.isBlinkOn(this.saveBlinkStart)) target[LAMP_SAVE] = 1;
   }
 
   /** The bolt target from the spinner's lamp phase (never in attract). */
@@ -1276,10 +1316,7 @@ export class LampTracker {
 
     if (attract) return;
     if (phase === "steady") target[LAMP_SPINNER] = 1;
-    else if (blink) {
-      const t = (this.lampStep - this.spinnerBlinkStart) % LAMP_BLINK_PERIOD_STEPS;
-      if (t < LAMP_BLINK_PERIOD_STEPS / 2) target[LAMP_SPINNER] = 1;
-    }
+    else if (blink && this.isBlinkOn(this.spinnerBlinkStart)) target[LAMP_SPINNER] = 1;
   }
 
   /**
@@ -1328,15 +1365,15 @@ export class LampTracker {
     this.goal = goal;
     this.starts = starts;
 
-    const t = (this.lampStep - this.goalBlinkStart) % LAMP_BLINK_PERIOD_STEPS;
-    if (t >= LAMP_BLINK_PERIOD_STEPS / 2) return;
+    if (!this.isBlinkOn(this.goalBlinkStart)) return;
     for (let i = 0; i < goal.length; i++) target[goal[i] ?? 0] = 1;
   }
 
   /**
    * The arrow targets (09-UI-SPEC, "Lamp Contract"): both follow the rule, which says no
    * outside live play. The lane that just paid keeps its arrow for the award hold, which
-   * only a ball in play has: a lost ball, a tilt, the plunger or the saucer ends it.
+   * only a ball in play has: a lost ball, a tilt, the plunger or the saucer ends it. With two
+   * balls the one on the plunger or in the saucer may be the other one, so there it goes on.
    */
   private updateOrbits(target: Float32Array, targets: LampTargets): void {
     const count = targets.getOrbitCount();
@@ -1345,6 +1382,7 @@ export class LampTracker {
       this.orbitHoldLeft = this.orbitHoldLamp >= 0 ? LAMP_AWARD_HOLD_STEPS : 0;
     }
     this.orbits = count;
+    this.orbitHeld = false;
 
     const rules = this.rules;
     if (rules.getState() !== "playing") {
@@ -1356,12 +1394,104 @@ export class LampTracker {
       target[LAMP_ORBIT_741] = 1;
     }
     if (this.orbitHoldLeft === 0) return;
-    if (rules.isBallOnPlunger() || targets.isHolding()) {
+    const twoBalls = this.multiball?.getPhase() === "running";
+    if (!twoBalls && (rules.isBallOnPlunger() || targets.isHolding())) {
       this.orbitHoldLeft = 0;
       return;
     }
     this.orbitHoldLeft--;
+    this.orbitHeld = true;
     target[this.orbitHoldLamp] = 1;
+  }
+
+  /** Whether a blink that began on update `start` is in its lit half. */
+  private isBlinkOn(start: number): boolean {
+    return (this.lampStep - start) % LAMP_BLINK_PERIOD_STEPS < LAMP_BLINK_PERIOD_STEPS / 2;
+  }
+
+  /**
+   * Whether the saucer may invite to a mission: a catch would start one, and the rays of a paid
+   * jackpot are out.
+   */
+  private invitesToMission(): boolean {
+    const multiball = this.multiball;
+    if (!multiball) return true;
+    const age = multiball.getJackpotAge();
+    if (age >= 0 && age < LAMP_AWARD_HOLD_STEPS + LAMP_FADE_OUT_STEPS) return false;
+    return multiball.getSaucerUse() === "mission";
+  }
+
+  /**
+   * The lamps of lock, jackpot and last chance (11-UI-SPEC, "What shows at the saucer"). The state
+   * of the game comes first, because `getSaucerUse()` does not look at it. At game over the rules
+   * keep lock and progress until the next game, but nothing shows them.
+   */
+  private updateMultiball(target: Float32Array, multiball: LampMultiball): void {
+    const state = this.rules.getState();
+    const playing = state === "playing";
+    const use = multiball.getSaucerUse();
+    const running = multiball.getPhase() === "running";
+    if (state !== "game-over") this.updateSuns(target, multiball, use, playing);
+    else this.wasSunBlink = false;
+    this.updateRays(target, multiball, use, playing, running);
+    this.updateRelight(target, playing && running && use !== "jackpot");
+  }
+
+  /** The suns: what is done for the lock, a lit lock, or a locked ball. */
+  private updateSuns(
+    target: Float32Array,
+    multiball: LampMultiball,
+    use: SaucerUse,
+    playing: boolean,
+  ): void {
+    const lit = use === "lock";
+    const blink = lit && playing;
+    if (blink && !this.wasSunBlink) this.sunBlinkStart = this.lampStep;
+    this.wasSunBlink = blink;
+
+    if (multiball.getPhase() === "locked" || (blink ? this.isBlinkOn(this.sunBlinkStart) : lit)) {
+      target[LAMP_LOCK_LEFT] = 1;
+      target[LAMP_LOCK_RIGHT] = 1;
+    } else if (!lit && multiball.getLockProgress() > 0) {
+      target[LAMP_LOCK_LEFT] = 1;
+      target[LAMP_LOCK_RIGHT] = LAMP_LOCK_SHADOW_LEVEL;
+    }
+  }
+
+  /** The rays: a lit jackpot, the last chance for it, or the award of one that was paid. */
+  private updateRays(
+    target: Float32Array,
+    multiball: LampMultiball,
+    use: SaucerUse,
+    playing: boolean,
+    running: boolean,
+  ): void {
+    const lit = playing && use === "jackpot";
+    const blink = lit && !running;
+    if (blink && !this.wasRayBlink) this.rayBlinkStart = this.lampStep;
+    this.wasRayBlink = blink;
+
+    if (!playing) return;
+    const age = multiball.getJackpotAge();
+    const paid = age >= 0 && age < LAMP_AWARD_HOLD_STEPS;
+    if (blink ? this.isBlinkOn(this.rayBlinkStart) : lit || paid) target[LAMP_JACKPOT] = 1;
+  }
+
+  /**
+   * The orbit arrows while an orbit would light the jackpot again: both blink, whether or not a bat
+   * touched a ball, and only the one of the lane that just paid stays on. While the goal of a
+   * mission blinks they keep step with it, and with its pace when it is done.
+   */
+  private updateRelight(target: Float32Array, unlit: boolean): void {
+    if (unlit && this.goal.length > 0) this.arrowBlinkStart = this.goalBlinkStart;
+    else if (unlit && !this.wasArrowBlink) this.arrowBlinkStart = this.lampStep;
+    this.wasArrowBlink = unlit;
+
+    if (!unlit) return;
+    const level = this.isBlinkOn(this.arrowBlinkStart) ? 1 : 0;
+    target[LAMP_ORBIT_740] = level;
+    target[LAMP_ORBIT_741] = level;
+    if (this.orbitHeld) target[this.orbitHoldLamp] = 1;
   }
 
   /**
