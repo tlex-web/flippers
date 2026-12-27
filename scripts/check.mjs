@@ -196,6 +196,7 @@ const CHECKS = {
       "root-shot-v1",
       "sling-pinch",
       "ball-search",
+      "ball-search/tilt-with-two",
       "ball-size",
       "table-gaps",
       "trap-sweep",
