@@ -22,6 +22,7 @@
 // ratio gives the median and the 99th percentile in ms. With --pairs it compares two scenes in
 // one browser: ten pairs of runs of 160 frames each, the two runs of a pair in turns. It gives
 // the median of each run, the ten differences (second scene less first) and their median.
+// Both say the load of the computer before, during and after, and the version of Chrome.
 // `together+4+5` is `together` with the lamps 4 and 5 lit besides. Other programs that use the
 // graphics card, another browser above all, can double the times: run it alone.
 //
@@ -43,7 +44,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
-import { tmpdir } from "node:os";
+import { cpus, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -135,6 +136,28 @@ async function startCollector() {
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   return { server, pictures, report, url: `http://127.0.0.1:${server.address().port}/` };
+}
+
+/** Busy and whole time of all processors together since the computer started (ms). */
+function processorTime() {
+  let busy = 0;
+  let whole = 0;
+  for (const { times } of cpus()) {
+    const sum = Object.values(times).reduce((a, b) => a + b, 0);
+    whole += sum;
+    busy += sum - times.idle;
+  }
+  return { busy, whole };
+}
+
+/** Load of the computer (%) from one `processorTime()` to another. */
+const loadBetween = (a, b) => (100 * (b.busy - a.busy)) / (b.whole - a.whole);
+
+/** Load of the computer over `ms` from now (%). */
+async function loadOver(ms) {
+  const start = processorTime();
+  await sleep(ms);
+  return loadBetween(start, processorTime());
 }
 
 /** Stop Chrome and its helpers by the id of the process this tool started. */
@@ -245,6 +268,17 @@ try {
   page.searchParams.set("bench", args.bench);
   page.searchParams.set("pairs", args.pairs);
 
+  // The measurement itself is part of the load during it.
+  const seconds = [];
+  const before = timing ? await loadOver(5000) : 0;
+  const start = processorTime();
+  let last = start;
+  const watch = setInterval(() => {
+    const now = processorTime();
+    seconds.push(loadBetween(last, now));
+    last = now;
+  }, 1000);
+
   const profile = join(dir, "chrome");
   chrome = spawn(
     CHROME,
@@ -265,9 +299,11 @@ try {
   const late = new Promise((_, fail) => {
     timer = setTimeout(() => fail(new Error(`no answer in ${LIMIT_MS / 1000} s`)), LIMIT_MS);
   });
-  const report = await Promise.race([collector.report, failed, late]).finally(() =>
-    clearTimeout(timer),
-  );
+  const report = await Promise.race([collector.report, failed, late]).finally(() => {
+    clearTimeout(timer);
+    clearInterval(watch);
+  });
+  const during = loadBetween(start, processorTime());
 
   problems.push(...report.problems);
   if (report.names.length === 0) problems.push("no scene was drawn");
@@ -291,6 +327,15 @@ try {
         console.log(`${file}  ${seen.length} bytes`);
       }
     }
+  }
+  if (timing) {
+    await stopChrome(chrome);
+    const after = await loadOver(5000);
+    const range = `${Math.min(...seconds).toFixed(0)} to ${Math.max(...seconds).toFixed(0)}`;
+    console.log(
+      `load before ${before.toFixed(1)} %, during ${during.toFixed(1)} % (${range}), after ${after.toFixed(1)} %`,
+    );
+    console.log(`Chrome ${readFileSync(join(profile, "Last Version"), "utf8").trim()}`);
   }
   console.log(`drawn from ${source}`);
 } catch (error) {

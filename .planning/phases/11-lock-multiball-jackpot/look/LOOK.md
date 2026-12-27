@@ -134,3 +134,60 @@ What the executor of 11-08 saw, in the whole pictures and in cut-outs enlarged 3
 - **Dark, they are not there:** with no lamp lit the picture is byte for byte the one of `32c5fd7`, at 1440x900, 812x375 and 345x700.
 - **Baked rings with all 22 lamps lit:** `lamps-all` and `lamps-all-rings-stroked` are equal byte for byte at the three sizes (UI acceptance 27).
 - **Distances computed by `save-post.test.ts`** agree with the contract. The glow of a sun ends 0.063 m before a ray and 0.059 m before the flash of the lower bumper. The glow of the rays ends 0.041 m before the diamond and 0.12 m before a bat in any pose. The largest glow of the cup's ring ends 0.005 m before the rays, which is less than one pixel.
+
+## The looks of multiball in a real game (11-19)
+
+```
+node .planning/phases/11-lock-multiball-jackpot/look/shots.mjs --ref WORK --tag after --scenes lock-one-of-two,lock-lit,ball-locked,sunrise-40,sunrise-88,jackpot-lit,jackpot-paid-2,jackpot-paid-8,jackpot-paid-16,jackpot-unlit,last-chance --out <folder>
+node .planning/phases/11-lock-multiball-jackpot/look/shots.mjs --ref WORK --tag after --scenes lock-one-of-two,lock-lit,jackpot-lit --vision protanopia,deuteranopia,tritanopia --out <folder>
+node .planning/phases/11-lock-multiball-jackpot/look/shots.mjs --ref fbcd1d5 --tag before --scenes lock-lit,jackpot-paid-8 --out <folder>
+```
+
+Each scene plays a game with the real rules, lamps and effects up to the named moment, and stops there. The balls are hung in their places by the scene. In some scenes one or two more balls are drawn beside a sun or a ray for comparison, which the rules do not know of, so such a picture can show more than two balls.
+
+All 60 pictures were opened by the executor of 11-19: 11 moments at 1440x900, 812x375 and 345x700, three of them with three kinds of color blindness, and the area around the cup enlarged 3 to 9 times. The closest pair was enlarged 24 times. Of the "before" pictures the two at 1440x900 were opened. The user judges the look at session 2.
+
+### Questions of the UI contract
+
+| No. | Pictures | Question | Answer | What is seen |
+|---|---|---|---|---|
+| 9 | `after-lock-lit` and `after-lock-one-of-two` at 1440x900, 812x375 and 345x700 | Can a sun not be mistaken for the ball beside it? | yes | A pink half disc over two bars with a soft glow, beside a smooth white disc with a dark edge. At 812x375 both are about 10 px, and the sun is as pink as at the large sizes |
+| 9 | `after-jackpot-lit` and `after-last-chance` at the three sizes | Can a ray not be mistaken for the ball beside it? | yes | Six short pink lines with a white core. None of them is round, and the ball covers the tip of the one it touches |
+| 9 | `after-lock-one-of-two` beside `after-lock-lit` at the three sizes | Can one of two be told from lit? | yes | One bright sun and a dim purple shadow of it, against two bright suns. With one of two the white diamond of a mission still blinks between them |
+| 10 | `after-lock-lit` with `-protanopia`, `-deuteranopia` and `-tritanopia` at the three sizes | The same for a sun beside a ball, by shape? | yes, just at 812x375 | With tritanopia the sun is coral red. With protanopia it turns blue-gray, with deuteranopia light gray, and at 812x375 its outline is then nearly round. Two dark lines cross it and its lower end is square and narrower, while the ball is unbroken, has a white rim and a dark edge, and is about twice as bright |
+| 10 | `after-jackpot-lit` with the three kinds at the three sizes | The same for a ray beside a ball? | yes | The rays are light gray, light beige or coral red, and always lines |
+| 10 | `after-lock-one-of-two` beside `after-lock-lit` with the three kinds at the three sizes | The same for one of two? | yes | The shadow is about as dark as the table around it, the sun is not. This differs in brightness, so no color is needed |
+| 11 | `after-jackpot-paid-2`, `-8` and `-16` at the three sizes | Does a paid jackpot not cover the ball in the cup? | yes | The ball lies in the dark hole with its rim, glint and dark gap. Both rings are outside the hole, and all sparks start at the outer end of a ray and fly away from it |
+
+**The closest pair in numbers,** `after-lock-lit-812x375` and its three simulations, mean relative luminance over a disc of 9 px, 0 to 1:
+
+| | Ball | Sun | Ball against sun | Darkest pixel in the ball | In the sun |
+|---|---|---|---|---|---|
+| Normal vision | 0.74 | 0.37 | 1.9 to 1 | 0.49 | 0.11 |
+| Protanopia | 0.74 | 0.32 | 2.2 to 1 | 0.50 | 0.10 |
+| Deuteranopia | 0.73 | 0.40 | 1.7 to 1 | 0.49 | 0.12 |
+| Tritanopia | 0.74 | 0.35 | 1.9 to 1 | 0.50 | 0.11 |
+
+So deuteranopia is the closest case, as 11-08 saw. A still picture does not show that the suns stand still, come as a pair and blink. All three help.
+
+Also seen:
+
+- In `after-jackpot-paid-8` and `-16` two sparks cross the other ball, which lies right at the end of a ray there. Particles are drawn over the balls, as always. It stays clearly a ball.
+- The glow of the rays has two visible steps at 1440x900 and 345x700 when enlarged, as 11-08 noted. At 812x375 they run into each other.
+- `after-sunrise-40` has light on the left side only and `after-sunrise-88` on the right side only. The sun of each side is already fading then.
+
+### Pictures for session 2
+
+They are in this folder. The other ones can be drawn with the commands above.
+
+| Moment | Before | After |
+|---|---|---|
+| Two targets are down | `before-lock-lit-1440x900.png` | `after-lock-lit-1440x900.png` |
+| Only one is down | | `after-lock-one-of-two-1440x900.png` |
+| Double Dawn, 0.33 s and 0.73 s after its start | | `after-sunrise-40-1440x900.png`, `after-sunrise-88-1440x900.png` |
+| A catch 8 steps ago, now with a jackpot | `before-jackpot-paid-8-1440x900.png` | `after-jackpot-paid-8-1440x900.png` |
+| Two balls on each other in the chute, 60 frames per second | `before-plunger-two-812x375.png` | `after-plunger-two-812x375.png` |
+| The closest pair, small window, normal and with deuteranopia | | `after-lock-lit-812x375.png`, `after-lock-lit-deuteranopia-812x375.png` |
+
+- "Before" is `fbcd1d5`, the last code before Phase 11. The same two hits light no lock there, and the catch starts a mission.
+- The two film strips are from 11-17, "before" is `21b12f3`, the code of session 1. The yellow +0 marks the frame in which the ball leaves. In the upper row the upper ball starts, in the lower row the one below it. The part of the table is enlarged four times.

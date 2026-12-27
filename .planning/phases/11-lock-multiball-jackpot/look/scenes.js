@@ -53,6 +53,10 @@ const PLACES = {
   /** Beside a sun and beside a ray, as close as a ball can look (11-08). */
   sun: { x: 0.94, y: 3.98 },
   ray: { x: 2.03, y: 4.6 },
+  /** Beside the right sun, on its other side (11-19). */
+  "sun-right": { x: 1.96, y: 3.98 },
+  /** At the right side, where a ball counts as out of the chute. */
+  aside: { x: 2.3, y: 3.2 },
 };
 
 /**
@@ -206,30 +210,34 @@ const TOGETHER = {
   sizes: [WIDE],
   balls: ["plunger", "field"],
   lit: [],
-  async frame(world) {
-    const effects = new EffectsTracker(world.getElements());
-    effects.onKick("bumper", 202, 1, 1.5, 3.5);
-    effects.onTarget(722, 1, 0.07, 2.74);
-    effects.onBankClear();
-    effects.onSaucerCatch();
-    effects.shake.kick("left");
-    for (let i = 0; i < 3; i++) effects.tick();
-    const flashing = [0, 1, 100, 202];
-    const lit = [LAMP_SAVE, 9, 10, 11, 12];
-    return {
-      effects,
-      flash: { level: (id) => (flashing.includes(id) ? 1 : 0) },
-      lamps: {
-        level: (lamp) => (lit.includes(lamp) ? 1 : 0),
-        postAge: () => -1,
-        saucerSwell: () => 0.8,
-      },
-      targets: { ...resting(0.55), isHolding: () => true, getHeldBallId: () => 1 },
-      movingParts: { spinnerOutline: () => 0, targetOut: () => 0.5, ballScale: () => 0.94 },
-      alpha: 0.5,
-    };
-  },
+  frame: (world) => busy(world),
 };
+
+/** The frame of `together`, with the lamps `more` lit besides and with `last` one more effect. */
+async function busy(world, { more = [], last } = {}) {
+  const effects = new EffectsTracker(world.getElements());
+  effects.onKick("bumper", 202, 1, 1.5, 3.5);
+  effects.onTarget(722, 1, 0.07, 2.74);
+  effects.onBankClear();
+  effects.onSaucerCatch();
+  effects.shake.kick("left");
+  last?.(effects);
+  for (let i = 0; i < 3; i++) effects.tick();
+  const flashing = [0, 1, 100, 202];
+  const lit = [LAMP_SAVE, 9, 10, 11, 12, ...more];
+  return {
+    effects,
+    flash: { level: (id) => (flashing.includes(id) ? 1 : 0) },
+    lamps: {
+      level: (lamp) => (lit.includes(lamp) ? 1 : 0),
+      postAge: () => -1,
+      saucerSwell: () => 0.8,
+    },
+    targets: { ...resting(0.55), isHolding: () => true, getHeldBallId: () => 1 },
+    movingParts: { spinnerOutline: () => 0, targetOut: () => 0.5, ballScale: () => 0.94 },
+    alpha: 0.5,
+  };
+}
 
 /**
  * `together` with the lamps `more` lit besides (10 D-38), for `--pairs`. It lights the save ring,
@@ -239,14 +247,7 @@ function togetherWith(more) {
   return {
     ...TOGETHER,
     later: true,
-    async frame(world) {
-      const frame = await TOGETHER.frame(world);
-      const { level } = frame.lamps;
-      return {
-        ...frame,
-        lamps: { ...frame.lamps, level: (lamp) => (more.includes(lamp) ? 1 : level(lamp)) },
-      };
-    },
+    frame: (world) => busy(world, { more }),
   };
 }
 
@@ -284,6 +285,334 @@ const RINGS_DIM = {
 };
 
 /**
+ * A real game, step by step as main.ts plays it: the rules, and everything that a frame reads of
+ * them (11-19). `fbcd1d5`, the last code before Phase 11, can play it too, but without a lock.
+ * The modules are loaded here and not at the top, because 823fa0b does not have all of them.
+ */
+async function realGame(world) {
+  const [compose, cueQueue, observers, flashes, plungers, spec, physics] = await Promise.all([
+    import("/src/harness/compose-game.ts"),
+    import("/src/app/cue-queue.ts"),
+    import("/src/sandbox/presentation-observer.ts"),
+    import("/src/render/flash.ts"),
+    // Since 11-17. Written so that Vite does not look for it in an older commit.
+    import(/* @vite-ignore */ new URL("/src/render/plunger-motion.ts", location.href).href).catch(
+      () => null,
+    ),
+    import("/src/table/spec.ts"),
+    import("/src/physics/constants.ts"),
+  ]);
+  const elements = world.getElements();
+  const cues = new cueQueue.CueQueue();
+  const flash = new flashes.FlashTracker(flashes.maxElementId(elements));
+  const effects = new EffectsTracker(elements);
+  const feedback = new cueQueue.CueFeedback(cues, flash, effects);
+  // No ball save: a ball that a scene puts somewhere is never sent back.
+  const game = compose.composeGame(world, {
+    session: { ballSaveSteps: 0 },
+    feedback,
+    targetFeedback: feedback,
+  });
+  const { session, targets, missions, multiball, plunger } = game;
+  feedback.attachMissions(missions);
+  feedback.attachMultiball?.(multiball);
+  const observer = new observers.PresentationObserver(
+    cues,
+    flash,
+    session,
+    plunger,
+    elements.find((e) => e.kind === "drain").id,
+    game.controller,
+    [game.leftFlipperId, game.rightFlipperId],
+    effects,
+    targets,
+    missions,
+    multiball,
+  );
+  const lamps = new LampTracker(game.reactive, session, targets, missions, multiball);
+  const parts = new MovingParts(targets, elements);
+  const motion = plungers && new plungers.PlungerMotion(session, plunger);
+
+  const step = ({ start = false, bats = {} } = {}) => {
+    game.beforeStep({ ...compose.NO_FLIPPER_EDGES, ...bats }, compose.NO_PLUNGER_EDGES, false, {
+      ...compose.NO_GAME_EDGES,
+      start,
+    });
+    world.step(physics.FIXED_DT);
+    game.afterStep();
+    observer.observe();
+    lamps.update();
+    parts.update();
+    motion?.update();
+    effects.tick();
+    flash.tick();
+    cues.clear();
+  };
+  const steps = (n) => {
+    for (let i = 0; i < n; i++) step();
+  };
+  const until = (done, what) => {
+    for (let i = 0; !done(); i++) {
+      if (i > 2400) throw new Error(`never came: ${what}`);
+      step();
+    }
+  };
+  const place = (id, { x, y }) => world.holdBall(id, x, y);
+  /** Hang ball `id` there, by way of the right side: the straight way can cross the cup. */
+  const park = (id, at) => {
+    place(id, PLACES.aside);
+    step();
+    place(id, at);
+  };
+  /** One step in which the world reports a hard hit on element `elementId` and nothing else. */
+  const hit = (elementKind, elementId, ballId = 999) => {
+    world.drainEvents = () => {
+      delete world.drainEvents;
+      return [
+        {
+          type: elementKind === "flipper" ? "ball-flipper" : "ball-wall",
+          ballId,
+          elementKind,
+          elementId,
+          point: { x: 0.07, y: 2.51 },
+          center: { x: 0.07 + BALL_RADIUS_M, y: 2.51 },
+          normalImpulse: 5 * physics.ballMass(BALL_RADIUS_M),
+        },
+      ];
+    };
+    step();
+  };
+  const cup = spec.RESERVED_SPACE.saucer.center;
+  /** Ball `id` falls into the cup. Ends with the step of the catch. */
+  const drop = (id) => {
+    place(id, { x: cup.x, y: 3.5 });
+    step();
+    place(id, { x: cup.x, y: cup.y - spec.SAUCER_RADIUS_M - 0.01 });
+    step();
+    world.releaseBall(id, 0, 2);
+    until(() => targets.isHolding(), "a catch");
+  };
+
+  step({ start: true });
+  const first = session.activeBallId;
+  park(first, PLACES.sun);
+  steps(60);
+  const play = { world, game, first, step, steps, until, park, hit, drop };
+  /** Lock the first ball and launch the second one, which then hangs beside a ray. */
+  play.startDawn = () => {
+    hit("target", 720);
+    hit("target", 721);
+    steps(20);
+    drop(first);
+    until(() => session.isBallOnPlunger(), "the second ball");
+    steps(40);
+    play.second = session.activeBallId;
+    place(play.second, PLACES.aside);
+    until(() => multiball.isRunning(), "Double Dawn");
+    park(play.second, PLACES.ray);
+  };
+  play.untilAge = (age) =>
+    until(() => multiball.getStartAge() >= age, `step ${age} of Double Dawn`);
+  /** Both balls in play, the first one beside a sun, long after the sunrise. */
+  play.inDawn = () => {
+    play.startDawn();
+    until(() => !targets.isHolding(), "the eject");
+    park(first, PLACES.sun);
+    play.untilAge(200);
+  };
+  play.frame = () => {
+    const charge = plunger.getCharge();
+    return {
+      balls: world.getBalls().map((ball) => ({ ...ball })),
+      flipperAngles: world.getFlippers().map((f) => f.angle),
+      plungerCharge: charge,
+      plungerPull: motion?.pullAt(charge, 1) ?? charge,
+      lamps,
+      flash,
+      effects,
+      targets,
+      movingParts: parts,
+      alpha: 1,
+    };
+  };
+  return play;
+}
+
+/**
+ * The end of `plot`, a piece of a real game (11-19). `beside` names places where one more ball is
+ * drawn for comparison. The rules do not know of it.
+ */
+function played(plot, { beside = [], sizes = [WIDE, NARROW, LOW] } = {}) {
+  return {
+    later: true,
+    sizes,
+    balls: [],
+    lit: [],
+    async frame(world) {
+      const play = await realGame(world);
+      plot(play);
+      const frame = play.frame();
+      const ball = { vx: 0, vy: 0, radius: BALL_RADIUS_M, angle: 0 };
+      const more = beside.map((name, i) => ({ id: 1000 + i, ...PLACES[name], ...ball }));
+      return { ...frame, balls: [...frame.balls, ...more] };
+    },
+  };
+}
+
+/** Both targets that light the first lock are down, and the blink is in its lit half. */
+function twoTargets(play) {
+  play.hit("target", 720);
+  play.hit("target", 721);
+  play.steps(15);
+}
+
+/**
+ * A ball in the cup `steps` steps after the catch that pays the jackpot, the other one beside a
+ * ray. Before Phase 11 the same catch pays no jackpot.
+ */
+const paid = (steps) => (play) => {
+  if (play.game.multiball) play.inDawn();
+  play.drop(play.first);
+  play.steps(steps);
+};
+
+/** The frames of Phase 11, each with a ball beside the suns and the rays (11-19). */
+const MOMENTS = {
+  "lock-one-of-two": played(
+    (play) => {
+      play.hit("target", 720);
+      play.steps(60);
+    },
+    { beside: ["sun-right"] },
+  ),
+  "lock-lit": played(twoTargets, { beside: ["sun-right"] }),
+  "ball-locked": played(
+    (play) => {
+      twoTargets(play);
+      play.drop(play.first);
+      play.until(() => play.game.session.isBallOnPlunger(), "the second ball");
+      play.steps(60);
+    },
+    { beside: ["sun"] },
+  ),
+  "sunrise-40": played(
+    (play) => {
+      play.startDawn();
+      play.untilAge(40);
+    },
+    { beside: ["sun", "sun-right"] },
+  ),
+  "sunrise-88": played(
+    (play) => {
+      play.startDawn();
+      play.until(() => !play.game.targets.isHolding(), "the eject");
+      play.park(play.first, PLACES.sun);
+      play.untilAge(88);
+    },
+    { beside: ["sun-right"] },
+  ),
+  "jackpot-lit": played((play) => play.inDawn()),
+  "jackpot-paid-2": played(paid(2)),
+  "jackpot-paid-8": played(paid(8)),
+  "jackpot-paid-16": played(paid(16)),
+  "jackpot-unlit": played((play) => {
+    paid(0)(play);
+    play.until(() => !play.game.targets.isHolding(), "the eject");
+    play.park(play.first, PLACES.sun);
+    // The rays are gone, and the arrows are in the lit half of their blink.
+    while (play.game.multiball.getJackpotAge() < 190) play.step();
+  }),
+  "last-chance": played(
+    (play) => {
+      play.inDawn();
+      play.untilAge(1445);
+      play.hit("drain", 600, play.second);
+      play.steps(15);
+    },
+    { beside: ["ray"] },
+  ),
+};
+
+/** `together` with a jackpot paid at the same moment: the rays, one ring and 12 sparks (11 D-36). */
+const TOGETHER_JACKPOT = {
+  ...TOGETHER,
+  later: true,
+  frame: (world) => busy(world, { more: [RAYS], last: (effects) => effects.onJackpot() }),
+};
+
+/**
+ * `together` with the sunrise at its fullest: the lamps of a real game 101 steps after the start of
+ * Double Dawn, when three of its lamps are at full light, a fourth one fades and the rays are lit.
+ */
+const TOGETHER_SUNRISE = {
+  ...TOGETHER,
+  later: true,
+  async frame(world) {
+    const play = await realGame(new PlanckWorld());
+    play.startDawn();
+    play.untilAge(101);
+    const { lamps } = play.frame();
+    const dawn = EVERY_LAMP.map((lamp) => lamps.level(lamp, 1));
+    const frame = await busy(world);
+    const { level } = frame.lamps;
+    return {
+      ...frame,
+      lamps: { ...frame.lamps, level: (lamp) => Math.max(level(lamp), dawn[lamp]) },
+    };
+  },
+};
+
+/**
+ * The busiest moment of a multiball (11 D-36): both balls in the bumpers with fresh hits, a jackpot
+ * just paid, every lamp at full light, both bats up and 160 live particles, which is a full pool.
+ * No game holds all of that at once: a jackpot needs a ball in the cup, and suns and rays are never
+ * lit together. So it is an upper bound.
+ */
+const BUSIEST = {
+  later: true,
+  sizes: [WIDE],
+  balls: [],
+  lit: [],
+  async frame(world) {
+    const frame = await busy(world);
+    const play = await realGame(new PlanckWorld());
+    play.step({ bats: { leftPress: true, rightPress: true } });
+    play.steps(30);
+    const { flipperAngles } = play.frame();
+    const bumpers = world.getElements().filter((e) => e.kind === "bumper");
+    // The balls lie at two of the bumpers, up and to the left of the one and right of the other.
+    const at = ({ circle: { center, radius } }, turn) => ({
+      x: center.x + (radius + BALL_RADIUS_M) * Math.cos(turn),
+      y: center.y + (radius + BALL_RADIUS_M) * Math.sin(turn),
+    });
+    const places = [at(bumpers[0], -2.2), at(bumpers[2], 0.3)];
+    const effects = new EffectsTracker(world.getElements());
+    for (let i = 0; i < 9; i++) {
+      const { x, y } = places[i % 2];
+      effects.onKick("bumper", bumpers[i % 3].id, 1, x, y);
+      for (let n = 0; n < 2; n++) effects.tick();
+    }
+    effects.onSaucerCatch();
+    effects.onJackpot();
+    for (let i = 0; i < 3; i++) effects.tick();
+    const alive = effects.particles.aliveCount();
+    if (alive !== effects.particles.capacity) throw new Error(`only ${alive} live particles`);
+    const flashing = [0, 1, 100, ...bumpers.map(({ id }) => id)];
+    return {
+      ...frame,
+      balls: places.map((place, id) => {
+        return { id, ...place, vx: 0, vy: 0, radius: BALL_RADIUS_M, angle: 0 };
+      }),
+      flipperAngles,
+      effects,
+      flash: { level: (id) => (flashing.includes(id) ? 1 : 0) },
+      lamps: { ...frame.lamps, level: () => 1 },
+      targets: resting(0.55),
+    };
+  },
+};
+
+/**
  * One scene: the windows it is drawn for (CSS px), where the balls lie, which lamps are
  * lit, with `frame` what else the frame holds, and with `prepare` what is done to the renderer.
  */
@@ -307,6 +636,8 @@ const SCENES = {
     balls: ["plunger", "sun", "ray"],
   }),
   "dawn-dark": lamps([]),
+  // The same lamps in a real game (11-19).
+  ...MOMENTS,
   "rings-dim": RINGS_DIM,
   "rings-dim-stroked": ringsStroked(RINGS_DIM),
   ...Object.fromEntries(
@@ -331,6 +662,10 @@ const SCENES = {
   "together-sweep": togetherWith([4, 5, 2, GOAL.spinner]),
   // What the two baked rings save (11 D-36).
   "together-rings-stroked": ringsStroked(TOGETHER),
+  // What a frame of multiball costs (11-19, 11-UI-SPEC acceptance 28).
+  "together-jackpot": TOGETHER_JACKPOT,
+  "together-sunrise": TOGETHER_SUNRISE,
+  "multiball-busiest": BUSIEST,
   // To see that the comparison finds a cost when there is one: all lamps that are dark in it.
   "together-every-lamp": togetherWith(EVERY_LAMP),
 };
