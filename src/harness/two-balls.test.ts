@@ -19,8 +19,9 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
  * The short form of the soak with two balls (11 D-30, D-31, MBALL-05), and the proof that it
  * can fail. The whole soak is in `two-balls-a.gate.test.ts` and `two-balls-b.gate.test.ts`.
  *
- * Controls: without continuous collision the same launches cross walls, bumpers and bats. A
- * wall that is only in the list, and not on the table, is reported for each of the two balls.
+ * Controls: without continuous collision the same launches cross walls, bumpers and bats, and
+ * the two balls each other. A wall that is only in the list, and not on the table, is reported
+ * for each of the two balls.
  */
 
 const FIRST_SEED = 1001;
@@ -34,7 +35,7 @@ describe("two balls on one table (11 D-31)", () => {
     green = play(30, { bullet: true });
   });
 
-  it("neither of them crosses a wall, a bumper, a bat or the held ball", () => {
+  it("neither of them crosses a wall, a bumper, a bat, the held ball or the other one", () => {
     expect(green.flatMap((c) => c.crossings).map(describeCrossing)).toEqual([]);
     reportActivity(
       "two-balls/unit",
@@ -86,6 +87,18 @@ describe("two balls on one table (11 D-31)", () => {
     const [one] = crossings;
     if (!one) throw new Error("no crossing to play again");
     expect(playTwoBallCase(one.seed, { bullet: false }).crossings).toContainEqual(one);
+  });
+
+  it("control: without continuous collision two balls in play go through each other (R1-IN-03)", () => {
+    const crossed = play(60, { bullet: false }).filter((c) =>
+      c.crossings.some((x) => x.through === "other ball"),
+    );
+    // Thrown at each other: the first step already takes one through the other.
+    expect(crossed.length, "cases in which they do").toBeGreaterThanOrEqual(5);
+    for (const { seed, heldSteps, crossings } of crossed) {
+      expect(heldSteps, `held steps of case ${seed}`).toBe(0);
+      expect(crossings.filter((x) => x.through === "other ball")).toHaveLength(1);
+    }
   });
 
   it("the same seed gives the same case, bit for bit, and another one does not", () => {

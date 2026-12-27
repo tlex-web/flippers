@@ -5,6 +5,8 @@
  * bats, so here both are judged on every step, by the checks of `soak.ts`: `sweptEscaped`,
  * `circleSweptEscaped` and `flipperSweptTunnel`. `batSideChanged` is always on as well: a
  * ball that the other one presses into a bat could take several steps to come out behind it.
+ * Two balls in play are judged against each other too: the way of one as the other one sees it
+ * may come no nearer to that one's center than to a bumper's (R1-IN-03).
  * `soak.ts` and its closed recording stay as they are.
  *
  * A case lasts 3 simulated seconds. Its seed decides everything: where the two balls start,
@@ -82,8 +84,8 @@ export interface Crossing {
   /** The step after which it was seen, counted from 1. */
   readonly step: number;
   readonly ball: BallId;
-  /** A wall or a standing target, a bumper, a bat, or the ball in the cup. */
-  readonly through: "wall" | "bumper" | "bat" | "held ball";
+  /** A wall or a standing target, a bumper, a bat, the ball in the cup, or the other one in play. */
+  readonly through: "wall" | "bumper" | "bat" | "held ball" | "other ball";
   /** Where the ball was after that step (m). */
   readonly x: number;
   readonly y: number;
@@ -97,7 +99,7 @@ export interface TwoBallCase {
   readonly judged: number;
   /** Steps in which one of the balls was held. */
   readonly heldSteps: number;
-  /** The first crossing of each ball. */
+  /** The first crossing of each ball, and the first of the two through each other. */
   readonly crossings: readonly Crossing[];
   /** Hits of two balls in play. Balls that stay in touch count once. */
   readonly ballHits: number;
@@ -150,6 +152,8 @@ export function playTwoBallCase(seed: number, options: TwoBallOptions): TwoBallC
   const bumpers: SolidCircle[] = [];
   for (const el of world.getElements()) if (el.circle && !el.sensor) bumpers.push(el.circle);
   const heldDisk: SolidCircle[] = hasHeld ? [{ center: CUP, radius }] : [];
+  /** One of two balls in play, as itself sees it: always at the origin. */
+  const ownDisk: SolidCircle[] = [{ center: { x: 0, y: 0 }, radius }];
   const walls = world.getBoundarySegments();
   const room = radius + START_MARGIN_M;
   // A way of no length that comes too near to something is a place that is too near to it.
@@ -189,6 +193,9 @@ export function playTwoBallCase(seed: number, options: TwoBallOptions): TwoBallC
   let heldSteps = 0;
   let hits = 0;
   let inTouch = false;
+  /** The balls with a crossing of something solid, and whether they went through each other. */
+  const crossed = new Set<BallId>();
+  let passedThrough = false;
 
   for (let step = 1; step <= CASE_STEPS; step++) {
     // A bat turns around at its joint limits, whatever a ball does to it on the way.
@@ -216,6 +223,19 @@ export function playTwoBallCase(seed: number, options: TwoBallOptions): TwoBallC
     if (touching && !inTouch) hits++;
     inTouch = touching;
 
+    // The way of the second ball as the first one sees it. Before the loop, which moves `earlier`.
+    const [one, other] = world.getBalls();
+    const [oneWas, otherWas] = [one && earlier.get(one.id), other && earlier.get(other.id)];
+    if (heldId === null && one && other && oneWas && otherWas && !passedThrough) {
+      const from = { x: otherWas.x - oneWas.x, y: otherWas.y - oneWas.y };
+      const to = { x: other.x - one.x, y: other.y - one.y };
+      if (circleSweptEscaped(from, to, reach, ownDisk)) {
+        passedThrough = true;
+        const { id, x, y } = other;
+        crossings.push({ seed, step, ball: id, through: "other ball", x, y });
+      }
+    }
+
     for (const ball of world.getBalls()) {
       if (ball.id === heldId) continue;
       const was = earlier.get(ball.id);
@@ -236,7 +256,8 @@ export function playTwoBallCase(seed: number, options: TwoBallOptions): TwoBallC
         was.sides[i] = side;
         if (passed) through ??= "bat";
       }
-      if (through !== null && !crossings.some((c) => c.ball === ball.id)) {
+      if (through !== null && !crossed.has(ball.id)) {
+        crossed.add(ball.id);
         crossings.push({ seed, step, ball: ball.id, through, x: ball.x, y: ball.y });
       }
       was.x = ball.x;
@@ -334,7 +355,7 @@ const GATE_SEEDS = { a: 1, b: 1 + GATE_CASES } as const;
 /** Define the one test of a gate file: half of the soak. */
 export function twoBallGate(part: keyof typeof GATE_SEEDS): void {
   describe("soak gate with two balls: half of 10 simulated minutes, kicks live (CCD on)", () => {
-    it(`two-balls/${part}: neither ball crosses a wall, a bumper, a bat or the held ball`, () => {
+    it(`two-balls/${part}: neither ball crosses a wall, a bumper, a bat, the held ball or the other one`, () => {
       const seed = GATE_SEEDS[part];
       const cases = seedsFrom(seed, GATE_CASES).map((s) => playTwoBallCase(s, { bullet: true }));
       const counts = sumTwoBallCases(cases);
