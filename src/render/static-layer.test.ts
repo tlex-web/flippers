@@ -587,7 +587,8 @@ function rimsAfter(rec: Recorder, from: number): DrawCall[] {
 }
 
 const lampShapes = buildLampShapes(elements);
-const fillShapes = lampShapes.filter((s) => s.style === "fill");
+/** The two suns of the lock are fills too, but have no unlit lens (11-08). */
+const fillShapes = lampShapes.filter((s) => s.style === "fill" && s.unlit !== undefined);
 const rolloverShapes = lampShapes.filter((s) => s.style === "stroke" && s.elementDrawn);
 
 describe("bakeStatic unlit lenses (D-21)", () => {
@@ -748,20 +749,20 @@ describe("bakeStatic unlit lenses (D-21)", () => {
     expect(rec.ctx.globalCompositeOperation).toBe("source-over");
   });
 
-  it("leaves no mark of a goal lamp: the layer is the same as without the six (10-09, play session 1)", () => {
-    const goals = lampShapes.filter((s) => s.lit === palette.GOAL_LIT);
-    expect(goals).toHaveLength(6);
+  it("leaves no mark of a goal lamp, a sun or the rays: the layer is the same as without the nine (10-09, play session 1, 11-UI-SPEC acceptance 7)", () => {
+    const unseen = lampShapes.filter((s) => [palette.GOAL_LIT, palette.DAWN_LIT].includes(s.lit));
+    expect(unseen).toHaveLength(9);
     const baked = (shapes: readonly LampShape[]) => {
       const rec = createRecordingContext();
       bakeStatic(rec.ctx, elements, view, shapes);
       return rec.log.slice();
     };
-    const without = baked(lampShapes.filter((s) => !goals.includes(s)));
+    const without = baked(lampShapes.filter((s) => !unseen.includes(s)));
     expect(baked(lampShapes)).toEqual(without);
-    // Control: a dark lens at any one of the six would show.
-    for (const goal of goals) {
-      const dark = lampShapes.map((s) => (s === goal ? { ...s, unlit: "#5c5546" } : s));
-      expect(baked(dark).length, `lamp ${goal.lamp}`).toBeGreaterThan(without.length);
+    // Control: a dark lens at any one of the nine would show.
+    for (const lamp of unseen) {
+      const dark = lampShapes.map((s) => (s === lamp ? { ...s, unlit: "#5c5546" } : s));
+      expect(baked(dark).length, `lamp ${lamp.lamp}`).toBeGreaterThan(without.length);
     }
   });
 

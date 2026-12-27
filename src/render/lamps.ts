@@ -59,6 +59,8 @@
  *   blinks as soon as the state is playing.
  *   With reduced motion, `update(true)`, there is no lap: the goals of the finished mission are
  *   steady for the same LAMP_SWEEP_STEPS, and the saucer's goal waits until they are over.
+ * - Suns of the lock and rays of the jackpot (11-08, 11-UI-SPEC "Lamp Contract"): shapes only so
+ *   far. No rule lights them, neither lap has them, and dark they cannot be seen, like a goal.
  *
  * Post flourish (06-10, D-07): a `getSaveCount()` increment whose
  * `getLastSaveKind()` is "kickback" starts the flourish clock on the update
@@ -85,9 +87,11 @@ import type { Vec2 } from "../physics/types";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import { FLASH_TIMING, flashLevel } from "./flash";
 import {
+  DAWN_LIT,
   GOAL_LIT,
   INLANE_LIT,
   INLANE_UNLIT,
+  LAMP_HOTSPOT,
   ORBIT_LIT,
   ORBIT_UNLIT,
   ROLLOVER_LIT,
@@ -160,8 +164,12 @@ export const LAMP_GOAL_BANK = 15;
 export const LAMP_GOAL_ORBIT_740 = 16;
 export const LAMP_GOAL_ORBIT_741 = 17;
 export const LAMP_GOAL_SAUCER = 18;
+/** The lock's two suns, and the rays of the jackpot (phase 11). */
+export const LAMP_LOCK_LEFT = 19;
+export const LAMP_LOCK_RIGHT = 20;
+export const LAMP_JACKPOT = 21;
 /** Number of lamps. */
-export const LAMP_COUNT = 19;
+export const LAMP_COUNT = 22;
 
 /** Fixed steps from unlit to fully lit. */
 export const LAMP_FADE_IN_STEPS = 4;
@@ -304,6 +312,42 @@ const GOAL_PLACES: readonly (readonly [number, number, number, number])[] = [
 /** The saucer's goal lamp is this far above the middle of the cup (m). */
 const GOAL_SAUCER_RISE_M = 0.45;
 
+/**
+ * Sun of the lock (11-UI-SPEC, "Shapes"): a half disc, flat side down, over two bars, like a sun
+ * over water. Its center is this far beside and above the middle of the cup (m).
+ */
+const SUN_ASIDE_M = 0.285;
+const SUN_RISE_M = 0.62;
+/** The half disc: its radius, how far its flat side lies below the center, and its pieces. */
+const SUN_RADIUS_M = 0.09;
+const SUN_FLAT_DROP_M = 0.004;
+const SUN_ARC_PIECES = 24;
+/** The bars from top to bottom: their widths, their height, and the gap above each. */
+const SUN_BAR_WIDTHS_M: readonly number[] = [0.16, 0.1];
+const SUN_BAR_HEIGHT_M = 0.022;
+const SUN_BAR_GAP_M = 0.02;
+const SUN_HALO_M = 0.15;
+
+/**
+ * Rays of the jackpot (11-UI-SPEC, "Shapes"): lines around the cup, from here to there from its
+ * middle (m), at these angles from straight up (degrees).
+ */
+const RAY_FROM_M = 0.33;
+const RAY_TO_M = 0.45;
+const RAY_WIDTH_M = 0.05;
+const RAY_ANGLES_DEG: readonly number[] = [30, 90, 150, 210, 270, 330];
+/**
+ * What is drawn along each ray. The two wide ones are its glow: a halo large enough for all six
+ * would lie over the ring, the diamond and the hole. Without the white core the rays were as red
+ * as the drain.
+ */
+const RAY_STROKES: readonly LampStroke[] = [
+  { width: 0.15, alpha: 0.14, color: DAWN_LIT },
+  { width: 0.1, alpha: 0.22, color: DAWN_LIT },
+  { width: RAY_WIDTH_M, alpha: 1, color: DAWN_LIT },
+  { width: 0.018, alpha: 0.8, color: LAMP_HOTSPOT },
+];
+
 /** Post flourish (UI-SPEC): rise, hold and sink lengths in fixed steps. */
 export const POST_RISE_STEPS = 3;
 export const POST_HOLD_STEPS = 48;
@@ -319,24 +363,41 @@ const SNAP_EPS = 1e-4;
 const UP = 1 / LAMP_FADE_IN_STEPS;
 const DOWN = 1 / LAMP_FADE_OUT_STEPS;
 
+/** One stroke along the path of a baked lens. */
+export interface LampStroke {
+  /** Width of the line (m). */
+  readonly width: number;
+  readonly alpha: number;
+  readonly color: string;
+}
+
 /** One lamp's lens: geometry, style and colors, built once. */
 export interface LampShape {
   /** Index into the tracker's levels. */
   readonly lamp: number;
-  /** "stroke": an open path stroked at `lineWidth`; "fill": a closed polygon. */
+  /** "stroke": a path stroked at `lineWidth`; "fill": a closed polygon. */
   readonly style: "stroke" | "fill";
   readonly xs: Float64Array;
   readonly ys: Float64Array;
+  /**
+   * Where each piece begins in the points, the first at 0. Without it the lens is one piece. The
+   * static layer does not know of pieces: a lens that has some has no `unlit` color.
+   */
+  readonly pieceStarts?: readonly number[];
   readonly closed: boolean;
   readonly lineWidth: number;
   /** The renderer bakes the lit lens as a picture on resize: a closed stroke costs the most (10-12). */
   readonly baked?: boolean;
+  /** The strokes of a baked lens, the lowest first. Without them: one of `lineWidth` in `lit`. */
+  readonly strokes?: readonly LampStroke[];
+  /** No white hot-spot: on a round shape it looks like the glint of a ball (11-UI-SPEC). */
+  readonly noHotSpot?: boolean;
   /** The element bake already draws this unlit lens (the rollover inserts). */
   readonly elementDrawn: boolean;
   readonly lit: string;
   /** Color of the dark lens in the static layer. Without one a dark lamp is not there. */
   readonly unlit?: string;
-  /** Halo radius (m), centered on (cx, haloCy). */
+  /** Halo radius (m), centered on (cx, haloCy). 0 for a lamp without a halo. */
   readonly haloRadius: number;
   /** Halo radius at the full swell of a warning (m). Only the saucer's ring has one. */
   readonly haloSwellRadius?: number;
@@ -796,6 +857,83 @@ function goalShapes(elements: readonly ResolvedElement[]): LampShape[] {
   return out;
 }
 
+/** A sun of the lock around (cx, cy). Dark, it is not there, like a goal lamp. */
+function sunShape(cx: number, cy: number, lamp: number): LampShape {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const pieceStarts = [0];
+  let y = cy + SUN_FLAT_DROP_M;
+  // Over the top from the left end of the flat side to the right one.
+  for (let i = 0; i <= SUN_ARC_PIECES; i++) {
+    const t = (Math.PI * i) / SUN_ARC_PIECES;
+    xs.push(cx - SUN_RADIUS_M * Math.cos(t));
+    ys.push(y - SUN_RADIUS_M * Math.sin(t));
+  }
+  for (const width of SUN_BAR_WIDTHS_M) {
+    pieceStarts.push(xs.length);
+    const top = y + SUN_BAR_GAP_M;
+    y = top + SUN_BAR_HEIGHT_M;
+    xs.push(cx - width / 2, cx + width / 2, cx + width / 2, cx - width / 2);
+    ys.push(top, top, y, y);
+  }
+  return {
+    lamp,
+    style: "fill",
+    xs: Float64Array.from(xs),
+    ys: Float64Array.from(ys),
+    pieceStarts,
+    closed: true,
+    lineWidth: 0,
+    baked: true,
+    noHotSpot: true,
+    elementDrawn: false,
+    lit: DAWN_LIT,
+    haloRadius: SUN_HALO_M,
+    haloHalfSpan: 0,
+    cx,
+    cy,
+    haloCy: cy,
+    lensRadius: SUN_RADIUS_M,
+    spotCx: cx,
+    spotCy: cy,
+  };
+}
+
+/** The rays of the jackpot around the cup at `at`. Dark, they are not there. */
+function raysShape(at: Vec2): LampShape {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const degrees of RAY_ANGLES_DEG) {
+    const t = (degrees * Math.PI) / 180;
+    for (const r of [RAY_FROM_M, RAY_TO_M]) {
+      xs.push(at.x + r * Math.sin(t));
+      ys.push(at.y - r * Math.cos(t));
+    }
+  }
+  return {
+    lamp: LAMP_JACKPOT,
+    style: "stroke",
+    xs: Float64Array.from(xs),
+    ys: Float64Array.from(ys),
+    pieceStarts: RAY_ANGLES_DEG.map((_, i) => 2 * i),
+    closed: false,
+    lineWidth: RAY_WIDTH_M,
+    baked: true,
+    strokes: RAY_STROKES,
+    noHotSpot: true,
+    elementDrawn: false,
+    lit: DAWN_LIT,
+    haloRadius: 0,
+    haloHalfSpan: 0,
+    cx: at.x,
+    cy: at.y,
+    haloCy: at.y,
+    lensRadius: RAY_TO_M,
+    spotCx: at.x,
+    spotCy: at.y,
+  };
+}
+
 /**
  * The lamp shape table: the three rollover strokes from elements 400-402 (a
  * missing element has no shape), then the three skill chevrons (each
@@ -803,9 +941,9 @@ function goalShapes(elements: readonly ResolvedElement[]): LampShape[] {
  * two inlane arrows (each ARROW_RISE_M above its lane sensor's midpoint), then
  * the ball-save ring around the "post" element (none without one), then the bolt under
  * the "spinner" element, then the hooked arrow under each "orbit" line, then the ring around
- * the "saucer" element, then the diamonds of the goals. Every lens is
- * placed from its resolved element, never a copied coordinate (06-REVIEW WR-03), so a
- * missing element has no lens.
+ * the "saucer" element, then the diamonds of the goals, then the two suns and the rays around
+ * that saucer (none without one). Every lens is placed from its resolved element, never a copied
+ * coordinate (06-REVIEW WR-03), so a missing element has no lens.
  */
 export function buildLampShapes(elements: readonly ResolvedElement[]): readonly LampShape[] {
   const out: LampShape[] = [];
@@ -845,6 +983,12 @@ export function buildLampShapes(elements: readonly ResolvedElement[]): readonly 
   const cup = elements.find((e) => e.kind === "saucer")?.circle;
   if (cup) out.push(saucerShape(cup.center));
   out.push(...goalShapes(elements));
+  if (cup) {
+    const { x, y } = cup.center;
+    out.push(sunShape(x - SUN_ASIDE_M, y - SUN_RISE_M, LAMP_LOCK_LEFT));
+    out.push(sunShape(x + SUN_ASIDE_M, y - SUN_RISE_M, LAMP_LOCK_RIGHT));
+    out.push(raysShape(cup.center));
+  }
   return out;
 }
 

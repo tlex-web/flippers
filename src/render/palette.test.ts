@@ -4,7 +4,7 @@ import * as palette from "./palette";
 import { contrast } from "./test/contrast";
 
 /**
- * The colors Phases 9 and 10 add (09 D-21, 09-UI-SPEC acceptance 7 and 8, 10 D-15): no new
+ * The colors Phases 9 to 11 add (09 D-21, 09-UI-SPEC acceptance 7 and 8, 10 D-15, 11 D-40): no new
  * color has a second meaning, the lit ones can be seen, and red stays with the drain.
  */
 
@@ -27,6 +27,7 @@ const NEW = [
   "SAUCER_HOLE",
   "SAUCER_WAVE",
   "GOAL_LIT",
+  "DAWN_LIT",
 ] as const;
 
 /** What a player has to find at a glance. The lit spinner shares the inlanes' teal on purpose. */
@@ -38,6 +39,7 @@ const LIT = [
   "SAUCER_LIT",
   "SAUCER_WAVE",
   "GOAL_LIT",
+  "DAWN_LIT",
 ] as const;
 
 /** Every source file of the game, without the tests. */
@@ -88,6 +90,17 @@ describe("the colors of the new targets (09 D-21)", () => {
     expect(contrast(palette.GOAL_LIT, LIGHTEST)).toBeCloseTo(14.4, 1);
     // Play session 1: "they crowd the table a bit indeed". A dark goal lamp is not drawn (10-09).
     expect(Object.keys(palette).filter((name) => name.startsWith("GOAL_"))).toEqual(["GOAL_LIT"]);
+  });
+
+  it("11-UI-SPEC acceptance 8: the dawn has a contrast of at least 5, and the lamps alone use it", () => {
+    expect(contrast(palette.DAWN_LIT, LIGHTEST)).toBeCloseTo(5.8, 1);
+    expect(contrast(palette.DAWN_LIT, LIGHTEST)).toBeGreaterThanOrEqual(5);
+    const named = Object.entries(SOURCES)
+      .filter(([, text]) => /\bDAWN_LIT\b/.test(text))
+      .map(([path]) => path);
+    expect(named.sort()).toEqual(["/src/render/lamps.ts", "/src/render/palette.ts"]);
+    // Dark, a sun or a ray is not drawn, so there is no color for it.
+    expect(Object.keys(palette).filter((name) => name.startsWith("DAWN_"))).toEqual(["DAWN_LIT"]);
   });
 
   it("red is imported only where the drain is drawn", () => {

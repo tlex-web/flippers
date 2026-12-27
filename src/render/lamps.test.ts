@@ -54,6 +54,9 @@ import {
   LAMP_GOAL_SPINNER,
   LAMP_INLANE_500,
   LAMP_INLANE_501,
+  LAMP_JACKPOT,
+  LAMP_LOCK_LEFT,
+  LAMP_LOCK_RIGHT,
   LAMP_ORBIT_740,
   LAMP_ORBIT_741,
   LAMP_ROLLOVER_400,
@@ -77,6 +80,7 @@ import {
   type LampTargets,
 } from "./lamps";
 import {
+  DAWN_LIT,
   GOAL_LIT,
   INLANE_LIT,
   INLANE_UNLIT,
@@ -770,9 +774,9 @@ describe("Ball-save ring shape (plan 06-10, D-07, D-10)", () => {
   const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
   const post = elements.find((e) => e.kind === "post");
 
-  it("LAMP_SAVE is lamp 8 of 19", () => {
+  it("LAMP_SAVE is lamp 8 of 22", () => {
     expect(LAMP_SAVE).toBe(8);
-    expect(LAMP_COUNT).toBe(19);
+    expect(LAMP_COUNT).toBe(22);
   });
 
   it("buildLampShapes adds one closed 48-point SAVE_LIT / SAVE_UNLIT stroke around the post's bar: centerline R + 0.02 + 0.035 / 2, width 0.035, halo R + 0.08", () => {
@@ -2253,7 +2257,7 @@ describe("the goal lamps: their lenses (10-06, 10 D-15, 10-UI-SPEC, Goal lamps)"
   it("are lamps 13 to 18 behind the old ones, which keep their numbers", () => {
     expect(GOAL_LAMPS).toEqual([13, 14, 15, 16, 17, 18]);
     const shapes = buildLampShapes(elements);
-    expect(shapes).toHaveLength(19);
+    expect(shapes).toHaveLength(22);
     expect(shapes.map((s) => s.lamp).sort((a, b) => a - b)).toEqual(
       Array.from({ length: LAMP_COUNT }, (_, i) => i),
     );
@@ -2319,6 +2323,122 @@ describe("the goal lamps: their lenses (10-06, 10 D-15, 10-UI-SPEC, Goal lamps)"
     const v11 = new PlanckWorld({ table: V11_TABLE_SPEC }).getElements();
     expect(v11.some((e) => e.kind === "bumper")).toBe(true);
     expect(goalsOf(v11)).toEqual([]);
+  });
+});
+
+describe("the suns of the lock and the rays of the jackpot (11-08, 11-UI-SPEC, Lamp Contract, Shapes)", () => {
+  const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
+  type Elements = typeof elements;
+  const DAWN = [LAMP_LOCK_LEFT, LAMP_LOCK_RIGHT, LAMP_JACKPOT];
+  const dawnOf = (of: Elements) => buildLampShapes(of).filter((s) => DAWN.includes(s.lamp));
+  const shapeOf = (lamp: number, of: Elements = elements) => {
+    const [shape, ...more] = dawnOf(of).filter((s) => s.lamp === lamp);
+    if (!shape || more.length > 0) throw new Error(`not one lamp ${lamp}`);
+    return shape;
+  };
+  /** The points of each piece, from the center of the lamp (m). */
+  const piecesOf = ({ xs, ys, pieceStarts = [0], cx, cy }: ReturnType<typeof shapeOf>) =>
+    pieceStarts.map((from, i) =>
+      Array.from(xs.subarray(from, pieceStarts[i + 1]), (x, k): [number, number] => [
+        x - cx,
+        (ys[from + k] ?? NaN) - cy,
+      ]),
+    );
+  const close = (points: readonly (readonly number[])[]) =>
+    points.map((p) => p.map((v) => expect.closeTo(v, 9) as number));
+
+  it("are lamps 19 to 21, the last ones, and the only ones in the color of the dawn", () => {
+    expect(DAWN).toEqual([19, 20, 21]);
+    const shapes = buildLampShapes(elements);
+    expect(shapes.slice(-3).map((s) => s.lamp)).toEqual(DAWN);
+    expect(shapes.filter((s) => s.lit === DAWN_LIT).map((s) => s.lamp)).toEqual(DAWN);
+    for (const s of dawnOf(elements)) {
+      // Dark, nothing of them is there, not even a lens.
+      expect([s.unlit, s.elementDrawn, s.baked, s.noHotSpot]).toEqual([
+        undefined,
+        false,
+        true,
+        true,
+      ]);
+      expect([s.haloHalfSpan, s.haloSwellRadius, s.haloCy]).toEqual([0, undefined, s.cy]);
+    }
+  });
+
+  it("stand around the cup, wherever it is, and without a saucer there is none", () => {
+    for (const [x, y] of [
+      [1.45, 4.6],
+      [1.3, 4.35],
+    ] as const) {
+      const moved = resolve(
+        TABLE_SPEC.map((el) => (el.kind === "saucer" ? { ...el, center: { x, y } } : el)),
+      );
+      expect(dawnOf(moved).map((s) => [s.cx, s.cy])).toEqual(
+        close([
+          [x - 0.285, y - 0.62],
+          [x + 0.285, y - 0.62],
+          [x, y],
+        ]),
+      );
+    }
+    expect(dawnOf(elements.filter((e) => e.kind !== "saucer"))).toEqual([]);
+    expect(dawnOf(new PlanckWorld({ table: V11_TABLE_SPEC }).getElements())).toEqual([]);
+  });
+
+  it.each([LAMP_LOCK_LEFT, LAMP_LOCK_RIGHT])(
+    "sun %i: a half disc of 0.09 m, flat side down, over two bars, with a glow of 0.15 m",
+    (lamp) => {
+      const sun = shapeOf(lamp);
+      expect([sun.style, sun.closed, sun.haloRadius, sun.strokes]).toEqual([
+        "fill",
+        true,
+        0.15,
+        undefined,
+      ]);
+      const [disc = [], ...bars] = piecesOf(sun);
+      expect(disc.length).toBeGreaterThan(16);
+      for (const [x, y] of disc) {
+        expect(Math.hypot(x, y - 0.004)).toBeCloseTo(0.09, 9);
+        expect(y).toBeLessThan(0.004 + 1e-9);
+      }
+      expect([disc[0], disc.at(-1)]).toEqual(
+        close([
+          [-0.09, 0.004],
+          [0.09, 0.004],
+        ]),
+      );
+      const bar = (half: number, top: number, bottom: number) =>
+        close([
+          [-half, top],
+          [half, top],
+          [half, bottom],
+          [-half, bottom],
+        ]);
+      expect(bars).toEqual([bar(0.08, 0.024, 0.046), bar(0.05, 0.066, 0.088)]);
+    },
+  );
+
+  it("the rays: six lines from 0.33 to 0.45 m around the cup, with a white core over a glow of two wider strokes and no halo", () => {
+    const rays = shapeOf(LAMP_JACKPOT);
+    expect([rays.style, rays.closed, rays.lineWidth, rays.haloRadius]).toEqual([
+      "stroke",
+      false,
+      0.05,
+      0,
+    ]);
+    const pieces = piecesOf(rays);
+    expect(pieces).toHaveLength(6);
+    [30, 90, 150, 210, 270, 330].forEach((degrees, i) => {
+      const t = (degrees * Math.PI) / 180;
+      expect(pieces[i], `${degrees} degrees`).toEqual(
+        close([0.33, 0.45].map((r) => [r * Math.sin(t), -r * Math.cos(t)])),
+      );
+    });
+    expect(rays.strokes).toEqual([
+      { width: 0.15, alpha: 0.14, color: DAWN_LIT },
+      { width: 0.1, alpha: 0.22, color: DAWN_LIT },
+      { width: 0.05, alpha: 1, color: DAWN_LIT },
+      { width: 0.018, alpha: 0.8, color: "#ffffff" },
+    ]);
   });
 });
 
@@ -2694,15 +2814,16 @@ function sweepLevel(k: number, t: number): number {
 }
 
 describe("the lap of light after a completion (10 D-22, D-23)", () => {
-  it("goes over every lamp once: 0 to 18, the next one every 6 steps, 12 steps long, 120 in all", () => {
+  it("goes once over 19 of the 22 lamps, 0 to 18: the next one every 6 steps, 12 steps long, 120 in all", () => {
     expect(LAMP_SWEEP_ORDER).toEqual(SWEEP);
+    // The suns and the rays, 19 to 21, have no turn in it (11-UI-SPEC, "The sunrise").
     expect([...LAMP_SWEEP_ORDER].sort((a, b) => a - b)).toEqual(
-      Array.from({ length: LAMP_COUNT }, (_, i) => i),
+      Array.from({ length: LAMP_COUNT - 3 }, (_, i) => i),
     );
     expect([LAMP_SWEEP_STEP_STEPS, LAMP_SWEEP_ON_STEPS, LAMP_SWEEP_STEPS]).toEqual([6, 12, 120]);
   });
 
-  it("with nothing else lit each of the 19 lamps rises exactly once, in its turn, and 135 steps after the start all are dark", () => {
+  it("with nothing else lit each of its 19 lamps rises exactly once, in its turn, the other 3 never, and 135 steps after the start all are dark", () => {
     const { rules, missions, lamps } = goalRig();
     rules.state = "bonus";
     run(lamps, 40);
@@ -2726,7 +2847,7 @@ describe("the lap of light after a completion (10 D-22, D-23)", () => {
       if (t === 133) expect(Math.max(...now)).toBeGreaterThan(0);
       if (t >= 134) expect(Math.max(...now), `step ${t}`).toBe(0);
     }
-    expect(rises).toEqual(rises.map(() => 1));
+    expect(rises).toEqual(rises.map((_, lamp) => (SWEEP.some((l) => l === lamp) ? 1 : 0)));
     // Two or three are bright at a time, and it is a light that moves, not a flash of the table.
     expect(brightest).toBeLessThanOrEqual(3);
     expect(most).toBeLessThanOrEqual(5);
@@ -2890,7 +3011,7 @@ describe("the saucer's goal after a completion, in a real game (10-UI-SPEC accep
   /** The turn of the saucer's goal: the last of the lap. */
   const TURN = 108;
 
-  it("still playing: the lap goes over all 19 lamps beside their own light, and the blink begins on step 108", () => {
+  it("still playing: the lap goes over its 19 of 22 lamps beside their own light, and the blink begins on step 108", () => {
     const g = completed(0, false);
     const own = [LAMP_SAUCER]; // a catch pays all the time
     const dark = SWEEP.filter((lamp) => !own.includes(lamp) && lamp !== LAMP_GOAL_BUMPERS);

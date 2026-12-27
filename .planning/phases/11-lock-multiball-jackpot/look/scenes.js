@@ -29,6 +29,9 @@ const GOAL = {
   saucer: 18,
 };
 const GOALS = Object.values(GOAL);
+/** The lamps of Phase 11, by number for the same reason. */
+const SUNS = [19, 20];
+const RAYS = 21;
 /** All lamps of the commit that is drawn. */
 const EVERY_LAMP = Array.from({ length: LAMP_COUNT }, (_, lamp) => lamp);
 
@@ -47,6 +50,9 @@ const PLACES = {
   "left-orbit": { x: 0.35, y: 1.31 },
   "right-orbit": { x: 2.55, y: 2.79 },
   saucer: { x: 1.72, y: 4.15 },
+  /** Beside a sun and beside a ray, as close as a ball can look (11-08). */
+  sun: { x: 0.94, y: 3.98 },
+  ray: { x: 2.03, y: 4.6 },
 };
 
 /**
@@ -293,6 +299,14 @@ const SCENES = {
   "goals-all": lamps(GOALS),
   "lamps-all": lamps(EVERY_LAMP),
   "lamps-all-rings-stroked": ringsStroked(lamps(EVERY_LAMP)),
+  // The lamps of Phase 11, each with a ball beside it and the ring of the cup, which is always
+  // lit while playing. `dawn-all` is no state of the game: suns and rays are never lit together.
+  "lock-suns": lamps([...SUNS, LAMP_SAUCER], { balls: ["plunger", "sun"] }),
+  "jackpot-rays": lamps([RAYS, LAMP_SAUCER], { balls: ["plunger", "ray"] }),
+  "dawn-all": lamps([...SUNS, RAYS, LAMP_SAUCER, GOAL.saucer], {
+    balls: ["plunger", "sun", "ray"],
+  }),
+  "dawn-dark": lamps([]),
   "rings-dim": RINGS_DIM,
   "rings-dim-stroked": ringsStroked(RINGS_DIM),
   ...Object.fromEntries(

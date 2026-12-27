@@ -148,6 +148,9 @@ export const SAUCER_WAVE = "#8fb8ff";
 /** Goal lamp (phase 10, D-15), lit: shoot this now. Dark, it is not drawn at all (10-09). */
 export const GOAL_LIT = "#fff1d6";
 
+/** The two-ball game (phase 11, D-40): the suns of the lock and the rays of the jackpot, lit. */
+export const DAWN_LIT = "#ff6699";
+
 /** Line widths (meters; drawn after the world transform). */
 /** Bright wall and chute line. */
 export const WALL_LINE_M = 0.014;

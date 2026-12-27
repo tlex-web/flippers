@@ -17,13 +17,15 @@
  * built once in the constructor) reads its level from the frame's `LampReader`
  * at `frame.alpha`. A lamp above FLASH_EPS draws three layers at its level L:
  * the lens in its lit color at globalAlpha L (a round-capped stroke or a filled
- * polygon over the precomputed vertices), its baked halo under "lighter" at L,
+ * polygon over the precomputed vertices, or for a goal, a closed ring, a sun and the rays a
+ * picture made on resize), its baked halo under "lighter" at L (none for the rays),
  * and a LAMP_HOTSPOT mark at 0.8 * L (a short stroke over the middle half of an
  * open stroke lens, a small disc up-left of a fill lens's spot, none on a closed
- * stroke lens such as the ball-save ring). One halo sprite is baked per distinct lit
- * color in the table, after the ball shadow, so a new lamp color needs no renderer
- * edit. Unlit lenses live in the static layer; a goal lamp has none (10-09). The glow of
- * the saucer's ring widens with `saucerSwell`, except under reduced motion (09-19).
+ * stroke lens such as the ball-save ring, on a sun or on a ray). One halo sprite is
+ * baked per distinct lit color in the table, after the ball shadow, so a new lamp color
+ * needs no renderer edit. Unlit lenses live in the static layer; a goal (10-09), a sun and
+ * the rays (11-08) have none. The glow of the saucer's ring widens with
+ * `saucerSwell`, except under reduced motion (09-19).
  *
  * Flash pass (RND-03): every flashable element reads its level from the frame's
  * `FlashReader` at `frame.alpha` with its kind's timing. A lit element draws only
@@ -652,12 +654,14 @@ export class TableRenderer {
   }
 
   /**
-   * The lit lens of a stroked lamp at full level. The picture lies on whole device pixels, so
-   * that it shows the same pixels as the stroke would.
+   * The lit lens of a lamp at full level: its fill, or its strokes one after the other. The
+   * picture is as large as the widest of them and lies on whole device pixels, so that it shows
+   * the same pixels as if it were drawn on the table.
    */
   private bakeLampLens(s: LampShape, view: ViewTransform): BakedLens {
     const { scale, offX, offY } = view;
-    const edge = s.lineWidth / 2;
+    const strokes = s.strokes ?? [{ width: s.lineWidth, alpha: 1, color: s.lit }];
+    const edge = s.style === "stroke" ? Math.max(...strokes.map(({ width }) => width)) / 2 : 0;
     const left = Math.floor(offX + scale * (Math.min(...s.xs) - edge)) - 1;
     const top = Math.floor(offY + scale * (Math.min(...s.ys) - edge)) - 1;
     const width = Math.ceil(offX + scale * (Math.max(...s.xs) + edge)) + 1 - left;
@@ -667,9 +671,17 @@ export class TableRenderer {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     this.traceLamp(s, ctx);
-    ctx.strokeStyle = s.lit;
-    ctx.lineWidth = s.lineWidth;
-    ctx.stroke();
+    if (s.style === "fill") {
+      ctx.fillStyle = s.lit;
+      ctx.fill();
+    } else {
+      for (const { width, alpha, color } of strokes) {
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+    }
     return {
       canvas,
       x: (left - offX) / scale,
@@ -738,8 +750,9 @@ export class TableRenderer {
 
   /**
    * The lamp pass (D-21) for every lamp shape above FLASH_EPS: first every lens in its lit color
-   * at globalAlpha L (a goal's is a baked picture), then every baked halo under "lighter" at L,
-   * then the hot-spots at 0.8 * L (none on a closed ring) and the hole of the cup, source-over.
+   * at globalAlpha L (some are baked pictures), then every baked halo under "lighter" at L,
+   * then the hot-spots at 0.8 * L (none on a closed ring, a sun or a ray) and the hole of the cup,
+   * source-over.
    * One kind of mark after the other, because each change between them costs time (10-12). No
    * glow reaches another lamp's lens, so the pixels are those of one lamp after the other.
    * Index loops over the precomputed vertex arrays; nothing allocated. Ends source-over
@@ -787,7 +800,7 @@ export class TableRenderer {
       const l = levels[i] ?? 0;
       const slot = this.lampHaloSlot[i] ?? -1;
       const halo = this.lampHalos[slot];
-      if (!s || l === 0 || !halo) continue;
+      if (!s || l === 0 || !halo || s.haloRadius === 0) continue;
       const hr = s.haloRadius + ((s.haloSwellRadius ?? s.haloRadius) - s.haloRadius) * swell;
       ctx.globalAlpha = l;
       if (s.haloHalfSpan > 0) this.drawBarHalo(slot, s.cx, s.haloCy, s.haloHalfSpan, hr);
@@ -802,7 +815,7 @@ export class TableRenderer {
       const l = levels[i] ?? 0;
       if (!s || l === 0) continue;
       if (s.lamp === LAMP_SAUCER) this.drawHole(s.cx, s.cy);
-      if (s.style === "stroke" && s.closed) continue;
+      if (s.noHotSpot || (s.style === "stroke" && s.closed)) continue;
       ctx.globalAlpha = LAMP_HOTSPOT_ALPHA * l;
       if (s.style === "stroke") {
         const n = s.xs.length - 1;
@@ -1033,11 +1046,17 @@ export class TableRenderer {
 
   /** Path of a lamp lens from its precomputed vertices. */
   private traceLamp(s: LampShape, ctx: CanvasRenderingContext2D): void {
-    const xs = s.xs;
-    const ys = s.ys;
+    const { xs, ys, pieceStarts } = s;
+    let piece = 1;
     ctx.beginPath();
     ctx.moveTo(xs[0] ?? 0, ys[0] ?? 0);
-    for (let k = 1; k < xs.length; k++) ctx.lineTo(xs[k] ?? 0, ys[k] ?? 0);
+    for (let k = 1; k < xs.length; k++) {
+      if (k === pieceStarts?.[piece]) {
+        if (s.closed) ctx.closePath();
+        ctx.moveTo(xs[k] ?? 0, ys[k] ?? 0);
+        piece++;
+      } else ctx.lineTo(xs[k] ?? 0, ys[k] ?? 0);
+    }
     if (s.closed) ctx.closePath();
   }
 

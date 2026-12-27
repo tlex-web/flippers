@@ -26,6 +26,14 @@ The code of `8788e4c` (HEAD was `32c5fd7`, which adds documents only), before an
 | 2 | 37 / 48 % (18 to 91) | 6.47 / 12.74 | 7.94 / 14.06 | 2.40 / 6.65 | 2.12 / 5.88 |
 | 3 | 35 / 38 % (18 to 97) | 6.18 / 12.59 | 6.52 / 12.18 | 2.21 / 6.71 | 1.73 / 3.29 |
 
+After the test runs of this plan the load was down to 10 % for a moment, so the same code was drawn three more times, from the commit (`--ref 32c5fd7`). The moment did not last:
+
+| Run | Load before / during (range) | Ratio 1 | Ratio 2 | Reading one pixel alone, ratio 1 | The same, ratio 2 |
+|---|---|---|---|---|---|
+| 4 | 25 / 37 % (10 to 77) | 5.00 / 11.88 | 6.05 / 10.53 | 1.38 / 11.86 | 1.69 / 3.50 |
+| 5 | 30 / 59 % (22 to 98) | 6.16 / 13.63 | 7.83 / 14.71 | 2.30 / 11.10 | 2.27 / 6.92 |
+| 6 | 61 / 72 % (42 to 100) | 9.04 / 18.38 | 10.33 / 19.94 | 2.78 / 9.27 | 2.83 / 16.16 |
+
 Every 99th percentile is over 6.9 ms, the limit for 144 Hz. With this load that says nothing about a quiet computer, where Phase 9 had 6.37 and 8.04. 11-19 judges the limit.
 
 `--pairs together,together-sweep`, load 31 % before and 38 % during (19 to 81), median of a run of 160 frames in ms:
@@ -45,7 +53,16 @@ Phase 10 had 0.34 / 0.42 for the same comparison.
 
 The ring of the ball save and the ring of the cup are baked on resize, like the diamonds of the goals.
 
-**They save 0.18 ms at ratio 1 and 0.40 ms at ratio 2** (second measurement: 0.26 and 0.36). The contract had measured 0.49 and 0.59, with more load. So the saving is real, but smaller than the contract counts on, above all at ratio 1. That matters for UI acceptance 28 in 11-19: the rays, the suns and the sunrise have less to spend.
+**They save time in every measurement, and clearly more when the computer is busy.** Median of the ten paired differences, in ms:
+
+| Measurement | Load before / during | Ratio 1 | Ratio 2 |
+|---|---|---|---|
+| 1, right after the change | 20 / 23 % | **-0.18** | **-0.40** |
+| 2 | 18 / 31 % | -0.26 | -0.36 |
+| 3, with the lamps of task 2 in the code, but dark | 40 / 57 % | -0.63 | -0.89 |
+| The contract (11-UI-SPEC, "Frame Cost") | 15 to 83 % before | -0.49 | -0.59 |
+
+So on a quiet computer the saving is probably nearer to 0.2 / 0.4 than to the 0.49 / 0.59 that the contract counts on. The cost of the new marks was measured under load as well and should shrink with it. UI acceptance 28 compares both in one page, in 11-19.
 
 First measurement, load 20 % before and 23 % during (8 to 75):
 
@@ -69,6 +86,17 @@ Second measurement, load 18 % before and 31 % during (10 to 96):
 | 2 | `together` | 5.86 | 5.56 | 5.53 | 5.32 | 7.11 | 6.98 | 6.14 | 5.32 | 6.26 | 6.67 | |
 | 2 | difference | -0.22 | -0.28 | -0.47 | -0.42 | -0.25 | -0.97 | -0.19 | -0.31 | -0.56 | -1.37 | **-0.36** |
 
+Third measurement, load 40 % before and 57 % during (16 to 100):
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `together-rings-stroked` | 8.89 | 8.68 | 6.73 | 5.56 | 8.87 | 7.74 | 9.13 | 8.11 | 9.35 | 9.59 | |
+| 1 | `together` | 8.24 | 7.66 | 5.85 | 5.07 | 8.75 | 7.99 | 8.53 | 7.49 | 8.37 | 8.89 | |
+| 1 | difference | -0.65 | -1.02 | -0.89 | -0.49 | -0.12 | 0.25 | -0.60 | -0.62 | -0.98 | -0.70 | **-0.63** |
+| 2 | `together-rings-stroked` | 8.81 | 10.56 | 10.35 | 10.90 | 9.53 | 7.92 | 9.56 | 7.93 | 10.27 | 10.57 | |
+| 2 | `together` | 8.03 | 9.80 | 8.93 | 9.66 | 8.64 | 7.17 | 8.45 | 7.15 | 9.21 | 9.69 | |
+| 2 | difference | -0.79 | -0.76 | -1.42 | -1.25 | -0.89 | -0.75 | -1.11 | -0.78 | -1.06 | -0.89 | **-0.89** |
+
 One run of `--bench together` with the rings baked, load 28 % before and 47 % during (18 to 100): 4.89 / 9.09 at ratio 1 and 5.96 / 10.42 at ratio 2, the reading alone 1.83 / 3.54 and 1.93 / 3.08. It met another load than the three runs before, so it is no comparison.
 
 ### The picture stays the same
@@ -82,3 +110,27 @@ rings baked, byte for byte equal at 345x700: yes
 `lamps-all-rings-stroked` against `lamps-all`, both ways in the same code, is equal at the three sizes too.
 
 At full light, that is. In `rings-dim` the save ring is at level 0.5 and the ring of the cup at 0.3, as with a ball in it. There a color differs from the stroked rings by at most 1 of 255, in 103, 50 and 75 pixels at the three sizes.
+
+## The lamps of the lock and the jackpot (11-08)
+
+```
+node .planning/phases/11-lock-multiball-jackpot/look/shots.mjs --ref WORK --tag after --scenes lock-suns,jackpot-rays,dawn-all --vision protanopia,deuteranopia,tritanopia --out <folder>
+```
+
+The pictures are not in the repo, because no rule lights these lamps yet: 11-14 does. `lock-suns` and `jackpot-rays` have a ball right beside the lamp. `dawn-all` lights suns, rays and the diamond at once, which no game does.
+
+What the executor of 11-08 saw, in the whole pictures and in cut-outs enlarged 3 to 5 times. The user judges the look at play session 1.
+
+| Picture | What is seen |
+|---|---|
+| `lock-suns` at 1440x900 | Two pink half discs, flat side down, each over a wide and a narrow bar, left and right above the cup. The gaps between the bars are dark and clear. A soft round glow, a little lighter in the middle of the disc. No white dot. The ball beside it is a smooth gray disc with a bright rim |
+| `lock-suns` at 812x375 | About as large as the ball, and as a whole it looks rounder than at the large size: half disc and bars are only a pixel or two apart. The two dark lines across it can still be seen |
+| `jackpot-rays` at 1440x900 | Six short pink lines with a white core around the blue ring, none straight above or below the cup. The glow has two steps with an edge that can be seen when enlarged, unlike the soft halos of the other lamps |
+| `jackpot-rays` at 812x375 | Six short light pink lines. Core and line run into each other, the shape is clear |
+| `dawn-all` at 1440x900 and 345x700 | The diamond stands between the two upper rays and the suns with dark table all around it. No glow reaches another lens |
+| Protanopia and deuteranopia, 1440x900 and 812x375 | The suns turn blue-gray, the rays light gray with a white core. The rays are still lines. **The closest case is a sun beside a ball at 812x375 with deuteranopia:** the same size and nearly as light. The dark lines across the sun, its glow and the ball's dark outline tell them apart |
+| Tritanopia, the same sizes | Suns and rays are coral red, and the drain line is a darker red of the same kind. Its shape and place separate it |
+
+- **Dark, they are not there:** with no lamp lit the picture is byte for byte the one of `32c5fd7`, at 1440x900, 812x375 and 345x700.
+- **Baked rings with all 22 lamps lit:** `lamps-all` and `lamps-all-rings-stroked` are equal byte for byte at the three sizes (UI acceptance 27).
+- **Distances computed by `save-post.test.ts`** agree with the contract. The glow of a sun ends 0.063 m before a ray and 0.059 m before the flash of the lower bumper. The glow of the rays ends 0.041 m before the diamond and 0.12 m before a bat in any pose. The largest glow of the cup's ring ends 0.005 m before the rays, which is less than one pixel.

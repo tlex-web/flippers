@@ -22,6 +22,9 @@ import {
   LAMP_GOAL_SPINNER,
   LAMP_INLANE_500,
   LAMP_INLANE_501,
+  LAMP_JACKPOT,
+  LAMP_LOCK_LEFT,
+  LAMP_LOCK_RIGHT,
   LAMP_ORBIT_740,
   LAMP_ORBIT_741,
   LAMP_SAUCER,
@@ -48,8 +51,8 @@ import { computeView, tableBounds } from "./view-transform";
 /**
  * The ball save's bar as it is drawn, against its sensor and against everything around
  * it. What a player sees must be what kicks, and it must not lie on anything else. At the end
- * the same for the saucer's ring and its glow (09-19), for the glow of every new lamp (09-20) and
- * every goal (10-06), and for the ring of a catch (10-12).
+ * the same for the saucer's ring and its glow (09-19), for the glow of every new lamp (09-20),
+ * every goal (10-06), the suns and the rays (11-08), and for the ring of a catch (10-12).
  */
 
 /** The bar follows the size of the ball, so a ball smaller than the shipped 0.1 m has other gaps. */
@@ -311,14 +314,44 @@ describe("the saucer's ring and its glow at the largest (09-19, 09-UI-SPEC, Clea
   });
 });
 
-/** From `p` to the edge of a lamp's lens (m), its line included. */
-function toLens(p: Vec2, { xs, ys, closed, lineWidth }: LampShape): number {
-  const points = Array.from(xs, (x, i): Vec2 => ({ x, y: ys[i] ?? NaN }));
-  const sides = points.flatMap((a, i) => {
-    const b = points[i + 1] ?? (closed ? points[0] : undefined);
-    return b ? [{ a, b }] : [];
+/** The straight lines a lamp's lens is made of, piece by piece. */
+function sidesOf({ xs, ys, closed, pieceStarts = [0] }: LampShape): Segment[] {
+  return pieceStarts.flatMap((from, k) => {
+    const to = pieceStarts[k + 1] ?? xs.length;
+    const points = Array.from(xs.subarray(from, to), (x, i): Vec2 => ({
+      x,
+      y: ys[from + i] ?? NaN,
+    }));
+    return points.flatMap((a, i) => {
+      const b = points[i + 1] ?? (closed ? points[0] : undefined);
+      return b ? [{ a, b }] : [];
+    });
   });
-  return Math.min(...sides.map((side) => distanceToSegment(p, side))) - lineWidth / 2;
+}
+
+/** From `p` to the edge of a lamp's lens (m), its line included. */
+function toLens(p: Vec2, lamp: LampShape): number {
+  return Math.min(...sidesOf(lamp).map((s) => distanceToSegment(p, s))) - lamp.lineWidth / 2;
+}
+
+/** Points along a line, both ends included, 2 mm apart or less for a line of a lamp. */
+function along({ a, b }: Segment): Vec2[] {
+  return Array.from({ length: 101 }, (_, i): Vec2 => {
+    const t = i / 100;
+    return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+  });
+}
+
+/** Where the glow of a lamp comes from, and how far it reaches from there at the most (m). */
+function glowOf(lamp: LampShape): { from: readonly Vec2[]; reach: number } {
+  // The rays have no halo: the widest of their strokes is their glow.
+  if (lamp.strokes) {
+    const widest = Math.max(...lamp.strokes.map(({ width }) => width));
+    return { from: sidesOf(lamp).flatMap(along), reach: widest / 2 };
+  }
+  // A glow as long as a bar is measured from all along the bar.
+  const from = lamp.haloHalfSpan > 0 ? spine : [{ x: lamp.cx, y: lamp.haloCy }];
+  return { from, reach: Math.max(lamp.haloRadius, lamp.haloSwellRadius ?? 0) };
 }
 
 /** The two places the user compares in play session 1: 4.60 ships. */
@@ -337,6 +370,9 @@ describe.each([4.6, 4.35])("the glow of every new lamp, with the cup at y %f (09
     LAMP_GOAL_ORBIT_740,
     LAMP_GOAL_ORBIT_741,
     LAMP_GOAL_SAUCER,
+    LAMP_LOCK_LEFT,
+    LAMP_LOCK_RIGHT,
+    LAMP_JACKPOT,
   ];
 
   it("acceptance 5: with all new lamps lit no glow reaches a bat, a sling, the save bar or another lamp's lens", () => {
@@ -344,24 +380,32 @@ describe.each([4.6, 4.35])("the glow of every new lamp, with the cup at y %f (09
     expect(lit.map((s) => s.lamp)).toEqual(lamps);
     expect(slings.length).toBeGreaterThan(0);
     for (const lamp of lit) {
-      const at: Vec2 = { x: lamp.cx, y: lamp.haloCy };
-      const glow = Math.max(lamp.haloRadius, lamp.haloSwellRadius ?? 0);
+      const { from, reach: glow } = glowOf(lamp);
+      const nearestTo = (gap: (at: Vec2) => number): number => Math.min(...from.map(gap));
       let toBat = Infinity;
       for (let i = -4; i <= 40; i++) {
         const angle = FLIPPER_LOWER_ANGLE + ((FLIPPER_UPPER_ANGLE - FLIPPER_LOWER_ANGLE) * i) / 40;
-        for (const bat of batAxes(angle)) toBat = Math.min(toBat, distanceToSegment(at, bat));
+        for (const bat of batAxes(angle)) {
+          toBat = Math.min(
+            toBat,
+            nearestTo((at) => distanceToSegment(at, bat)),
+          );
+        }
       }
       const others = shapes
         .filter((s) => s !== lamp)
-        .map((s) => ({ lamp: s.lamp, gap: toLens(at, s) - glow }))
+        .map((s) => ({ lamp: s.lamp, gap: nearestTo((at) => toLens(at, s)) - glow }))
         .sort((a, b) => a.gap - b.gap);
       expect(others).toHaveLength(shapes.length - 1);
       const [nearest = { lamp: NaN, gap: NaN }] = others;
       /** From the edge of the glow to the edge of the other part (m). */
       const gaps = {
         bats: toBat - FLIPPER_TIP_RADIUS_M - glow,
-        slings: Math.min(...slings.map((s) => distanceToSegment(at, s))) - RUBBER_LINE_M / 2 - glow,
-        saveBar: distanceToSegment(at, axis) - bar.radius - glow,
+        slings:
+          nearestTo((at) => Math.min(...slings.map((s) => distanceToSegment(at, s)))) -
+          RUBBER_LINE_M / 2 -
+          glow,
+        saveBar: nearestTo((at) => distanceToSegment(at, axis)) - bar.radius - glow,
         [`lens of lamp ${nearest.lamp}`]: nearest.gap,
       };
       console.info(
@@ -383,15 +427,103 @@ describe("the glow of every lamp there is (10-12)", () => {
   it("reaches no other lamp's lens", () => {
     expect(shapes).toHaveLength(LAMP_COUNT);
     for (const lamp of shapes) {
-      const glow = Math.max(lamp.haloRadius, lamp.haloSwellRadius ?? 0);
+      const { from, reach } = glowOf(lamp);
       for (const other of shapes) {
         if (other === lamp) continue;
-        // A glow as long as a bar is measured from all along the bar.
-        const from = lamp.haloHalfSpan > 0 ? spine : [{ x: lamp.cx, y: lamp.haloCy }];
-        const gap = Math.min(...from.map((p) => toLens(p, other))) - glow;
+        const gap = Math.min(...from.map((p) => toLens(p, other))) - reach;
         expect(gap, `lamp ${lamp.lamp} to lamp ${other.lamp}`).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe("the suns and the rays (11-08, 11-UI-SPEC, Clearances and acceptance 7)", () => {
+  const shapes = buildLampShapes(elements);
+  /** The lamps around the cup. All five have to be there. */
+  const around = () => {
+    const wanted = [LAMP_LOCK_LEFT, LAMP_LOCK_RIGHT, LAMP_JACKPOT, LAMP_GOAL_SAUCER, LAMP_SAUCER];
+    const found = wanted.flatMap((lamp) => shapes.filter((s) => s.lamp === lamp));
+    expect(found.map((s) => s.lamp)).toEqual(wanted);
+    const [left, right, rays, goal, cup] = found as [
+      LampShape,
+      LampShape,
+      LampShape,
+      LampShape,
+      LampShape,
+    ];
+    return { suns: [left, right], rays, goal, cup };
+  };
+  /** From the lens of `lamp` to the lens of `other` (m). */
+  const apart = (lamp: LampShape, other: LampShape): number =>
+    Math.min(
+      ...sidesOf(lamp)
+        .flatMap(along)
+        .map((p) => toLens(p, other)),
+    ) -
+    lamp.lineWidth / 2;
+
+  it("keep the distances of the contract to each other, to the diamond and to the largest glow of the cup", () => {
+    const { suns, rays, goal, cup } = around();
+    for (const sun of suns) {
+      expect(apart(sun, rays)).toBeGreaterThan(0.115);
+      expect(apart(sun, goal)).toBeGreaterThan(0.115);
+      const { from, reach } = glowOf(sun);
+      const others = shapes.filter((s) => s !== sun);
+      const nearest = Math.min(...others.flatMap((s) => from.map((p) => toLens(p, s)))) - reach;
+      expect(nearest).toBeGreaterThan(0.055);
+    }
+    expect(apart(rays, goal)).toBeGreaterThan(0.085);
+    expect(apart(rays, goal) - (glowOf(rays).reach - rays.lineWidth / 2)).toBeGreaterThan(0.035);
+    // The glow of the cup's ring lies over the lenses, so it has to end before the rays.
+    const at = { x: cup.cx, y: cup.cy };
+    expect(toLens(at, rays) - (cup.haloSwellRadius ?? NaN)).toBeCloseTo(0.005, 9);
+  });
+
+  it("no glow of theirs reaches the flash of a bumper", () => {
+    const { suns, rays } = around();
+    const bumpers = elements.flatMap((el) =>
+      el.kind === "bumper" && el.circle ? [el.circle] : [],
+    );
+    expect(bumpers).toHaveLength(3);
+    const gaps = [...suns, rays].map((lamp) => {
+      const { from, reach } = glowOf(lamp);
+      const toFlash = bumpers.flatMap(({ center, radius }) =>
+        from.map((p) => Math.hypot(p.x - center.x, p.y - center.y) - HALO_SCALE * radius),
+      );
+      return Math.min(...toFlash) - reach;
+    });
+    console.info(
+      `[glow] suns and rays, clear of a bumper's flash (m): ${gaps.map((g) => g.toFixed(4)).join(", ")}`,
+    );
+    for (const gap of gaps) expect(gap).toBeGreaterThan(0.055);
+  });
+
+  it("no wall, rail or sling stands within 0.4 m of them", () => {
+    const { suns, rays } = around();
+    const solids = elements.filter((el) => !el.sensor && !el.mount).flatMap((el) => el.segments);
+    expect(solids.length).toBeGreaterThan(0);
+    for (const lamp of [...suns, rays]) {
+      const points = sidesOf(lamp).flatMap(along);
+      let nearest = Infinity;
+      for (const s of solids) {
+        for (const p of points) nearest = Math.min(nearest, distanceToSegment(p, s));
+      }
+      console.info(`[lens] lamp ${lamp.lamp}, clear of what is solid (m): ${nearest.toFixed(4)}`);
+      expect(nearest - lamp.lineWidth / 2, `lamp ${lamp.lamp}`).toBeGreaterThan(0.4);
+    }
+  });
+
+  it("control: taken as one line, the rays would fill the gaps between them, where there is nothing", () => {
+    const { rays } = around();
+    const joined = { ...rays, pieceStarts: [0] };
+    // In the middle between the outer end of the first ray and the inner end of the second.
+    const [x1 = NaN, x2 = NaN] = rays.xs.subarray(1, 3);
+    const [y1 = NaN, y2 = NaN] = rays.ys.subarray(1, 3);
+    const gap = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+    expect(toLens(gap, joined)).toBeLessThan(0);
+    expect(toLens(gap, rays)).toBeGreaterThan(0.1);
+    expect(sidesOf(rays)).toHaveLength(6);
+    expect(sidesOf(joined)).toHaveLength(11);
   });
 });
 

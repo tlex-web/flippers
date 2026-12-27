@@ -34,6 +34,9 @@ import {
   LAMP_COUNT,
   LAMP_GOAL_ORBIT_740,
   LAMP_GOAL_ORBIT_741,
+  LAMP_JACKPOT,
+  LAMP_LOCK_LEFT,
+  LAMP_LOCK_RIGHT,
   LAMP_ORBIT_740,
   LAMP_ORBIT_741,
   LAMP_ROLLOVER_401,
@@ -80,6 +83,7 @@ import {
   BALL_RIM_MIN_PX,
   BALL_RIM_SHARE,
   BG_BOTTOM,
+  DAWN_LIT,
   FLASH_BUMPER,
   FLASH_FLIPPER,
   FLASH_SENSOR,
@@ -172,7 +176,7 @@ const STAR_LAYERS = 5;
 /** The flash of the cabinet's outline (09-20). */
 const OUTLINE_LAYERS = 1;
 
-/** The lit lens of each goal lamp and of the two rings, baked last (10-12, 11-08). */
+/** The lit lenses that are pictures: the goals, the two rings, the suns, the rays (10-12, 11-08). */
 const LENS_LAYERS = LAMP_SHAPES.filter((s) => s.baked).length;
 
 /**
@@ -1180,8 +1184,9 @@ describe("TableRenderer lamp pass (PLSH-04, D-21, D-24)", () => {
     }
   });
 
-  it("every lamp at 1: one halo per shape (the bar's in three parts), all before the bats; no gradient, blur, text or new layer; ends clean", () => {
+  it("every lamp at 1: one halo per shape but the rays (the bar's in three parts), all before the bats; no gradient, blur, filter, text or new layer; ends clean (11-UI-SPEC acceptance 26)", () => {
     const rig = makeRig();
+    expect(LAMP_SHAPES).toHaveLength(22);
     const atResize = rig.layers.createCount;
     const allowed = new Set<unknown>(rig.layers.layers.map((l) => l.canvas));
     for (let f = 0; f < 10; f++) {
@@ -1190,7 +1195,7 @@ describe("TableRenderer lamp pass (PLSH-04, D-21, D-24)", () => {
       rig.rec.ctx.globalCompositeOperation = "lighter";
       rig.renderer.draw(frameOf(rig.world, { lamps: allLampsAt(1), alpha: 0.5 }));
       const halos = lampHaloDraws(rig);
-      expect(halos).toHaveLength(LAMP_SHAPES.length + 2);
+      expect(halos).toHaveLength(LAMP_SHAPES.length - 1 + 2);
       const firstRotate = rig.rec.log.findIndex((e) => e.kind === "call" && e.name === "rotate");
       expect(firstRotate).toBeGreaterThan(0);
       for (const d of halos) expect(rig.rec.log.indexOf(d)).toBeLessThan(firstRotate);
@@ -1199,6 +1204,7 @@ describe("TableRenderer lamp pass (PLSH-04, D-21, D-24)", () => {
       expect(
         rig.rec.sets("shadowBlur").filter((s) => typeof s.value !== "number" || s.value > 0),
       ).toHaveLength(0);
+      expect(rig.rec.sets("filter")).toHaveLength(0);
       expect(rig.rec.calls("fillText")).toHaveLength(0);
       expect(rig.rec.calls("strokeText")).toHaveLength(0);
       for (const d of rig.rec.calls("drawImage")) expect(allowed.has(d.args[0])).toBe(true);
@@ -2219,14 +2225,16 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
   });
 
-  it("with every lamp lit, every lens but the closed ones has its hot-spot (phase 9, UI-04)", () => {
+  it("with every lamp lit, every lens but the closed ones, the suns and the rays has its hot-spot (phase 9, UI-04, 11-UI-SPEC)", () => {
     const rig = makeRig();
     const all = Object.fromEntries(LAMP_SHAPES.map((s) => [s.lamp, 1]));
     rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt(all) }));
-    const open = LAMP_SHAPES.filter((s) => s.style === "stroke" && !s.closed);
-    const filled = LAMP_SHAPES.filter((s) => s.style === "fill");
-    // The bar of the ball save, the ring of the saucer (09-19) and the six goals (10-06).
-    expect(open.length + filled.length).toBe(LAMP_SHAPES.length - 8);
+    const old = LAMP_SHAPES.filter((s) => s.lit !== DAWN_LIT);
+    const open = old.filter((s) => s.style === "stroke" && !s.closed);
+    const filled = old.filter((s) => s.style === "fill");
+    // The bar of the ball save, the ring of the saucer (09-19) and the six goals (10-06), and
+    // the two suns and the rays (11-08).
+    expect(open.length + filled.length).toBe(LAMP_SHAPES.length - 8 - 3);
     expect(styledCalls(rig.rec, "strokeStyle", LAMP_HOTSPOT, "stroke")).toBe(open.length);
     expect(styledCalls(rig.rec, "fillStyle", LAMP_HOTSPOT, "fill")).toBe(filled.length);
   });
@@ -2237,8 +2245,8 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     rig.renderer.draw(frameOf(rig.world, { lamps: allLampsAt(1) }));
     const at = (calls: readonly CallEntry[]) => calls.map((c) => rec.log.indexOf(c));
     const glows = at(lampHaloDraws(rig));
-    // The bar of the ball save has three pieces.
-    expect(glows).toHaveLength(LAMP_SHAPES.length + 2);
+    // The bar of the ball save has three pieces, and the rays have no halo.
+    expect(glows).toHaveLength(LAMP_SHAPES.length - 1 + 2);
     const [first, last] = [Math.min(...glows), Math.max(...glows)];
     const lensColors = LAMP_SHAPES.map((s) => s.lit);
     const paints = rec.log.flatMap((e, i) => {
@@ -2271,8 +2279,8 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     expect(strokes.filter(({ closed }) => closed)).toEqual([]);
     // The open ones, the three rollovers, are found: the search does not pass by being blind.
     expect(strokes.map(({ color }) => color)).toEqual([ROLLOVER_LIT, ROLLOVER_LIT, ROLLOVER_LIT]);
-    const pictures = [SAVE_LIT, SAUCER_LIT, GOAL_LIT].map((color) => lensDraws(rig, color).length);
-    expect(pictures).toEqual([1, 1, 6]);
+    const pictures = BAKED_COLORS.map((color) => lensDraws(rig, color).length);
+    expect(pictures).toEqual([1, 1, 6, 3]);
   });
 
   it("a post at age 0 (rise start, flash 1): after the flash pass and before the bats, a dim SAVE_LIT bar at 0.7 of its size, a 0.02 m SAVE_LIT rim, and the ring's SAVE_LIT halo under lighter", () => {
@@ -2852,13 +2860,24 @@ function bakedLayer(rig: Rig): Recorder {
 /** The baked lenses in `color` that the last frame drew: each draw and what is baked in it. */
 function lensDraws(rig: Rig, color: string): { at: number; args: number[]; baked: Recorder }[] {
   const lenses = rig.layers.layers.filter(
-    ({ recorder }) => styledCalls(recorder, "strokeStyle", color, "stroke") > 0,
+    ({ recorder }) =>
+      styledCalls(recorder, "strokeStyle", color, "stroke") > 0 ||
+      styledCalls(recorder, "fillStyle", color, "fill") > 0,
   );
   return rig.rec.log.flatMap((e, at) => {
     if (e.kind !== "call" || e.name !== "drawImage") return [];
     const layer = lenses.find(({ canvas }) => canvas === e.args[0]);
     return layer ? [{ at, args: e.args.slice(1) as number[], baked: layer.recorder }] : [];
   });
+}
+
+/** One pixel of a picture drawn at `args` (m) is one device pixel, and they lie on each other. */
+function expectOnDevicePixels(rig: Rig, args: readonly number[]): void {
+  const { scale, offX, offY } = rig.view;
+  const [x = NaN, y = NaN, w = NaN, h = NaN] = args;
+  for (const edge of [offX + scale * x, offY + scale * y, scale * w, scale * h]) {
+    expect(edge).toBeCloseTo(Math.round(edge), 6);
+  }
 }
 
 const goalLensDraws = (rig: Rig) => lensDraws(rig, GOAL_LIT);
@@ -3045,9 +3064,7 @@ describe("TableRenderer with all new parts", () => {
       const [x = NaN, y = NaN, w = NaN, h = NaN] = lens.args;
       const left = offX + scale * x;
       const top = offY + scale * y;
-      for (const edge of [left, top, scale * w, scale * h]) {
-        expect(edge).toBeCloseTo(Math.round(edge), 6);
-      }
+      expectOnDevicePixels(rig, lens.args);
       // The same path as a stroke on the table would have.
       const { baked } = lens;
       const [transform] = baked.calls("setTransform");
@@ -3092,6 +3109,115 @@ describe("TableRenderer with all new parts", () => {
     drawn(1 / 15);
     expect(goalLensDraws(rig)).toHaveLength(6);
     expect(drawn(0)).toEqual(bare);
+  });
+
+  /** What frames with the suns and the rays at `level` record, after a first one that sets up. */
+  function dawnFrames(rig: Rig) {
+    const drawn = (lamps: LampReader | null) => {
+      rig.rec.clear();
+      rig.renderer.draw(frameOf(rig.world, { lamps }));
+      return rig.rec.log.slice();
+    };
+    drawn(null);
+    const at = (level: number) =>
+      drawn(lampsAt({ [LAMP_LOCK_LEFT]: level, [LAMP_LOCK_RIGHT]: level, [LAMP_JACKPOT]: level }));
+    return { bare: drawn(null), at };
+  }
+
+  it("11-UI-SPEC acceptance 7: the suns and the rays at level 0 draw nothing, and nothing of them is baked into the table", () => {
+    const rig = makeRig();
+    const { bare, at } = dawnFrames(rig);
+    expect(at(0)).toEqual(bare);
+    const painted = bakedLayer(rig).log.filter((e) => e.kind === "set" && e.value === DAWN_LIT);
+    expect(painted).toEqual([]);
+    // Control: on the last step of a fade all three are still there.
+    at(1 / 15);
+    expect(lensDraws(rig, DAWN_LIT)).toHaveLength(3);
+    expect(at(0)).toEqual(bare);
+  });
+
+  it("a sun is the picture of its three pieces, filled, at its level, with one halo and no white dot (11-08)", () => {
+    for (const lamp of [LAMP_LOCK_LEFT, LAMP_LOCK_RIGHT]) {
+      const rig = makeRig();
+      const sun = shapeOf(lamp);
+      rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt({ [lamp]: 0.6 }) }));
+      const [lens, ...more] = lensDraws(rig, DAWN_LIT);
+      if (!lens) throw new Error(`lamp ${lamp} is not drawn`);
+      expect(more).toEqual([]);
+      expect(stateAt(rig.rec, lens.at, "globalAlpha", 1)).toBe(0.6);
+      expect(stateAt(rig.rec, lens.at, "globalCompositeOperation", "")).toBe("source-over");
+      expectOnDevicePixels(rig, lens.args);
+
+      const { baked } = lens;
+      const path = callsOf(baked).filter((c) => /^(moveTo|lineTo|closePath)$/.test(c.name));
+      const starts = sun.pieceStarts ?? [];
+      expect(starts).toHaveLength(3);
+      // Each piece is closed before the next one begins, so no line joins two of them.
+      expect(path.map((c) => c.name)).toEqual(
+        starts.flatMap((from, i) => [
+          "moveTo",
+          ...Array.from({ length: (starts[i + 1] ?? sun.xs.length) - from - 1 }, () => "lineTo"),
+          "closePath",
+        ]),
+      );
+      expect(path.filter((c) => c.name !== "closePath").map((c) => c.args)).toEqual(
+        Array.from(sun.xs, (x, i) => [x, sun.ys[i]]),
+      );
+      expect(styledCalls(baked, "fillStyle", DAWN_LIT, "fill")).toBe(1);
+      expect(baked.calls("stroke")).toEqual([]);
+      const [x = NaN, y = NaN, w = NaN, h = NaN] = lens.args;
+      expect(x).toBeLessThan(Math.min(...sun.xs));
+      expect(x + w).toBeGreaterThan(Math.max(...sun.xs));
+      expect(y).toBeLessThan(Math.min(...sun.ys));
+      expect(y + h).toBeGreaterThan(Math.max(...sun.ys));
+
+      const [halo, ...halos] = lampHaloDraws(rig);
+      expect(halos).toEqual([]);
+      expect(halo?.args[0]).toBe(lampHaloCanvas(rig, DAWN_LIT));
+      const [hx = NaN, hy = NaN, side = NaN] = (halo?.args.slice(1) ?? []) as number[];
+      expect(side).toBeCloseTo(0.3, 12);
+      expect([hx + side / 2, hy + side / 2]).toEqual([
+        expect.closeTo(sun.cx, 12),
+        expect.closeTo(sun.cy, 12),
+      ]);
+      const colors = rig.rec.log.flatMap((e) => (e.kind === "set" ? [e.value] : []));
+      expect(colors).not.toContain(LAMP_HOTSPOT);
+    }
+  });
+
+  it("the rays are one picture of four strokes, as large as the widest, without a halo or a white mark on the live frame (11-08)", () => {
+    const rig = makeRig();
+    const rays = shapeOf(LAMP_JACKPOT);
+    rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt({ [LAMP_JACKPOT]: 1 }) }));
+    const [lens, ...more] = lensDraws(rig, DAWN_LIT);
+    if (!lens) throw new Error("no rays");
+    expect(more).toEqual([]);
+    expect(lampHaloDraws(rig)).toEqual([]);
+    const colors = rig.rec.log.flatMap((e) => (e.kind === "set" ? [e.value] : []));
+    expect(colors).not.toContain(LAMP_HOTSPOT);
+    expectOnDevicePixels(rig, lens.args);
+
+    const { baked } = lens;
+    const strokes = baked.log.flatMap((e, i) =>
+      e.kind === "call" && e.name === "stroke"
+        ? [["lineWidth", "globalAlpha", "strokeStyle"].map((name) => stateAt(baked, i, name, null))]
+        : [],
+    );
+    expect(strokes).toEqual([
+      [0.15, 0.14, DAWN_LIT],
+      [0.1, 0.22, DAWN_LIT],
+      [0.05, 1, DAWN_LIT],
+      [0.018, 0.8, LAMP_HOTSPOT],
+    ]);
+    expect(baked.sets("lineCap").map((e) => e.value)).toEqual(["round"]);
+    expect(baked.calls("moveTo")).toHaveLength(6);
+    expect(baked.calls("lineTo")).toHaveLength(6);
+    expect(baked.calls("closePath")).toHaveLength(0);
+    const [x = NaN, y = NaN, w = NaN, h = NaN] = lens.args;
+    expect(x).toBeLessThan(Math.min(...rays.xs) - 0.075);
+    expect(x + w).toBeGreaterThan(Math.max(...rays.xs) + 0.075);
+    expect(y).toBeLessThan(Math.min(...rays.ys) - 0.075);
+    expect(y + h).toBeGreaterThan(Math.max(...rays.ys) + 0.075);
   });
 
   it("every new part is there on the first frame after the page builds the table", () => {
@@ -3146,7 +3272,8 @@ describe("TableRenderer with all new parts", () => {
     ["spinner", [SPINNER_PLATE, SPINNER_COIL]],
     ["orbit", [ORBIT_LIT, ORBIT_UNLIT]],
     // Without a saucer nothing starts a mission, so there is no goal either (10-06). A dark
-    // goal lamp is not drawn, so it has a lit color only (10-09).
+    // goal lamp is not drawn, so it has a lit color only (10-09). The suns and the rays, which
+    // go with it too, are no part of Phase 9: lamps.test.ts looks at them (11-08).
     ["saucer", [SAUCER_LIT, SAUCER_UNLIT, SAUCER_HOLE, SAUCER_WAVE, GOAL_LIT]],
   ] as const)(
     "without its %s the table shows the other new parts and none of that",
