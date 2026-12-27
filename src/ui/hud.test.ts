@@ -11,6 +11,7 @@ import {
   MISSION_STEP_POINTS,
   ORBIT_POINTS,
   SWEEP_TWO_POINTS,
+  WARNING_FLASH_STEPS,
 } from "../game/tuning";
 import { FIXED_DT } from "../physics/constants";
 import {
@@ -346,14 +347,18 @@ describe("HudView status priority resolution (06-UI-SPEC rows 1, 5, 6, 7, 8)", (
     expect(status.textContent).toBe("");
   });
 
-  it("SKILL SHOT outranks WARNING, and WARNING shows once the window expires", () => {
+  it("WARNING outranks SKILL SHOT, which shows again for what is left of its window (11 D-38)", () => {
     const { view, src, status } = awarded();
     src.warning = true;
     view.update(src);
-    expect(status.textContent).toBe("SKILL SHOT 5,000");
-    src.step = 1000 + STATUS_TRANSIENT_STEPS;
-    view.update(src);
     expect(status.textContent).toBe("WARNING");
+    src.step = 1000 + STATUS_TRANSIENT_STEPS - 1;
+    src.warning = false;
+    view.update(src);
+    expect(status.textContent).toBe("SKILL SHOT 5,000");
+    src.step++;
+    view.update(src);
+    expect(status.textContent).toBe("");
   });
 
   it("game-over shows the attract prompt before any game and the game-over prompt after one", () => {
@@ -730,10 +735,13 @@ describe("HudView BALL SAVED row (plan 06-10 Task 2, 06-UI-SPEC row 5, D-10)", (
     expect(status.textContent).toBe("BALL SAVED");
   });
 
-  it("BALL SAVED outranks WARNING", () => {
+  it("WARNING outranks BALL SAVED, which shows again after it (11 D-38)", () => {
     const { view, src, status } = playing(100);
     src.warning = true;
     save(src, 100);
+    view.update(src);
+    expect(status.textContent).toBe("WARNING");
+    src.warning = false;
     view.update(src);
     expect(status.textContent).toBe("BALL SAVED");
   });
@@ -1456,8 +1464,9 @@ describe("HudView ORBIT row (09-10, D-24, 09-UI-SPEC status line rank 8)", () =>
     expect(show(180)).toBe("");
 
     src.warning = true;
-    expect(show(10)).toBe("ORBIT 5,000");
-    expect(show(180)).toBe("WARNING");
+    expect(show(10)).toBe("WARNING");
+    src.warning = false;
+    expect(show(130)).toBe("ORBIT 5,000");
   });
 
   it("hides the bar hint while it shows, and a view without the targets never shows it", () => {
@@ -1536,6 +1545,7 @@ describe("HudView status line, highest first (09-15, 10-05, 09 D-24, 10 D-18, D-
       ({ src }) =>
         Object.assign(src, { state: "game-over", best: 9, newBest: true, gameOverStep: 4990 }),
     ],
+    ["WARNING", ({ src }) => (src.warning = true)],
     [
       "DROP 2 TARGETS",
       ({ src, missions }) => {
@@ -1601,7 +1611,6 @@ describe("HudView status line, highest first (09-15, 10-05, 09 D-24, 10 D-18, D-
       },
     ],
     ["GAME OVER · PRESS ENTER", ({ src }) => (src.state = "game-over")],
-    ["WARNING", ({ src }) => (src.warning = true)],
   ];
 
   it("reads BANK CLEARED 12,000 and SWEEP 5,000, 19 and 11 characters", () => {
@@ -1639,6 +1648,25 @@ describe("HudView status line, highest first (09-15, 10-05, 09 D-24, 10 D-18, D-
       set(m);
       expect(shown(m), `${text} over all below`).toBe(text);
     }
+  });
+
+  it("a warning on the step of a mission start shows for its 120 steps, then the start for its last 60 (11 D-38)", () => {
+    const { src, targets, missions } = moment();
+    const status = new CountingSink();
+    const sink = new CountingSink();
+    const view = new HudView(sink, sink, status, null, null, null, targets, linesOf(missions));
+    missions.mission = 0;
+    const steps = { WARNING: 0, "HIT 10 BUMPERS": 0, "": 0 };
+    for (let age = 0; age < 300; age++) {
+      missions.startAge = age;
+      src.warning = age < WARNING_FLASH_STEPS;
+      view.update(src);
+      const text = age < 120 ? "WARNING" : age < 180 ? "HIT 10 BUMPERS" : "";
+      expect(status.textContent, `step ${age}`).toBe(text);
+      steps[text]++;
+    }
+    expect(steps).toEqual({ WARNING: 120, "HIT 10 BUMPERS": 60, "": 120 });
+    expect(status.writes).toBe(3);
   });
 
   it("a newer SKILL SHOT covers BALL SAVED, and both cover a cleared bank", () => {

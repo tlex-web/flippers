@@ -189,26 +189,26 @@ export function ballText(state: GameState, ball: number): string {
  *
  *  1. `tilt`, then `tiltNoBonus` for the forfeit hold;
  *  2. `newHighScore`, `NEW_BEST_STATUS_STEPS` after a game over that set a new best;
- *  3. `missionStarted`: what to hit, for the whole hold of the ball. The one text the player
- *     needs at that moment, so only a tilt covers it. It goes with its mission;
- *  4. `missionDone`, in play and in the tally, and on into the next ball;
- *  5. `rankUp`, for as long after it, only with a promotion;
- *  6. `bonus`, the whole tally, or what 4 and 5 leave of it: the total also stands in the panel;
- *  7. `ballSaved` or `skillShot`, the newer of the two;
- *  8. `missionTimeUp`;
- *  9. `bankCleared`, then `sweep`, then `orbit`;
- * 10. `attract` and `gameOver`, the prompts;
- * 11. `warning`;
+ *  3. `warning`, for its `WARNING_FLASH_STEPS`: the next nudge may cost the ball (11 D-38);
+ *  4. `missionStarted`: what to hit, for the whole hold of the ball. It goes with its mission;
+ *  5. `missionDone`, in play and in the tally, and on into the next ball;
+ *  6. `rankUp`, for as long after it, only with a promotion;
+ *  7. `bonus`, the whole tally, or what 5 and 6 leave of it: the total also stands in the panel;
+ *  8. `ballSaved` or `skillShot`, the newer of the two;
+ *  9. `missionTimeUp`;
+ * 10. `bankCleared`, then `sweep`, then `orbit`;
+ * 11. `attract` and `gameOver`, the prompts;
  * 12. `none`: empty, and the bar hint when the ball is on the plunger.
  *
- * A covered message shows for what is left of its own time, or not at all: nothing queues. 3, 7,
- * 8 and 9 end with the ball, and a tilt and game over end every one from 3 to 9.
+ * A covered message shows for what is left of its own time, or not at all: nothing queues. 4, 8,
+ * 9 and 10 end with the ball, and a tilt and game over end every one from 3 to 10.
  */
 export type StatusCode =
   | "none"
   | "tilt"
   | "tiltNoBonus"
   | "newHighScore"
+  | "warning"
   | "missionStarted"
   | "missionDone"
   | "rankUp"
@@ -220,8 +220,7 @@ export type StatusCode =
   | "sweep"
   | "orbit"
   | "attract"
-  | "gameOver"
-  | "warning";
+  | "gameOver";
 
 /**
  * How long a transient status holds (SKILL SHOT, BALL SAVED, BANK CLEARED, SWEEP, ORBIT and
@@ -485,11 +484,9 @@ export class HudView {
 
     if (this.missions !== null) this.updateMissions(this.missions, state, first);
 
-    // The order is the table at `StatusCode`: 1 TILT, TILT · NO BONUS, 2 NEW HIGH SCORE,
-    // 3 what to hit, 4 MISSION DONE, 5 RANK UP, 6 BONUS, 7 SKILL SHOT / BALL SAVED (the newer
-    // of the two), 8 TIME UP, 9 BANK CLEARED, SWEEP, ORBIT, 10 prompts, 11 WARNING, 12 empty.
-    // A sweep that clears the bank shows the bank (09 D-24). The bonus total is fixed for the
-    // whole tally, so BONUS is written (and announced) once.
+    // The order is the table at `StatusCode`. A sweep that clears the bank shows the bank
+    // (09 D-24). The bonus total is fixed for the whole tally, so BONUS is written (and
+    // announced) once.
     const now = src.getStep();
     const skillStep = src.getLastSkillStep();
     const saveStep = src.getLastSaveStep();
@@ -530,6 +527,8 @@ export class HudView {
       now < src.getGameOverStep() + NEW_BEST_STATUS_STEPS
     ) {
       code = "newHighScore";
+    } else if (src.isWarning()) {
+      code = "warning";
     } else if (startOn) {
       code = "missionStarted";
       value = mission;
@@ -560,8 +559,6 @@ export class HudView {
       value = ORBIT_POINTS;
     } else if (state === "game-over") {
       code = src.hasPlayed() ? "gameOver" : "attract";
-    } else if (src.isWarning()) {
-      code = "warning";
     } else {
       code = "none";
     }
