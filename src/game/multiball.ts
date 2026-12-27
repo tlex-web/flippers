@@ -1,6 +1,6 @@
 /**
  * Multiball: the lock in the saucer, the second ball and Double Dawn with its ball save (plans
- * 11-07 and 11-09, LOCK-01, MBALL-01, MBALL-03).
+ * 11-07 and 11-09, LOCK-01, MBALL-01 to MBALL-03).
  *
  * A pure module like the missions: no world, no wall clock, no random source. `composeGame`
  * attaches it to the session between the table's targets and the missions, and calls `tick()`
@@ -20,6 +20,8 @@
  *   (11 D-12, D-13). The age of the start is the only clock of that save, so a ball that comes
  *   back cannot start it afresh. The one-ball save ended with the lock and is not armed again
  *   before the next ball of the game, so the center post stays down (11 D-14, D-17).
+ * - It is over on the step on which one ball is left in all, on the table or owed (11 D-22). That
+ *   costs nothing, and the turn goes on. The last ball ends the turn, a tilt the multiball at once.
  *
  * What a catch does is decided by `saucerUse()` of the missions alone (11 D-07). Two getters give
  * its answer for two moments: `getSaucerUse()` for a catch that came now, and `getCatchUse()` for
@@ -69,6 +71,8 @@ export class Multiball implements SessionTargets, MultiballRules {
   private catchUse: SaucerUse = "plain";
   /** Lives for a turn, but not past a tilt: step ends since the start of Double Dawn, or -1. */
   private startAge = -1;
+  /** Lives for a turn, but not past a tilt: step ends since the latest end of Double Dawn, or -1. */
+  private endAge = -1;
   /**
    * Lives for a turn, but not past a tilt or the use of the lock: step ends since the latest target
    * or bank that counted, or -1.
@@ -93,6 +97,7 @@ export class Multiball implements SessionTargets, MultiballRules {
   private lockLits = 0;
   private locks = 0;
   private starts = 0;
+  private ends = 0;
 
   constructor(
     table: MultiballTable,
@@ -112,6 +117,7 @@ export class Multiball implements SessionTargets, MultiballRules {
   tick(ballInPlay: boolean, ballHeld: boolean): void {
     this.catchUse = "plain";
     if (this.startAge >= 0) this.startAge++;
+    if (this.endAge >= 0) this.endAge++;
     if (this.lockAge >= 0) this.lockAge++;
     // With the first ball in the cup, one in play is the second one.
     if (this.phase === "locked" && ballHeld && ballInPlay) this.start();
@@ -190,11 +196,17 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.startAge = 0;
   }
 
-  /** Nothing is locked and no multiball runs any more. What lives for a game stays. */
-  private endTurn(): void {
+  /** Nothing is locked and no multiball runs any more. */
+  private stop(): void {
     this.phase = "none";
     this.startAge = -1;
+  }
+
+  /** The turn is over, or the table tilted. What lives for a game stays. */
+  private endTurn(): void {
+    this.stop();
     this.lockAge = -1;
+    this.endAge = -1;
   }
 
   getPhase(): MultiballPhase {
@@ -232,7 +244,16 @@ export class Multiball implements SessionTargets, MultiballRules {
     return this.startAge < MULTIBALL_SAVE_STEPS - BALL_SAVE_BLINK_STEPS ? "steady" : "blink";
   }
 
-  onBallsLeft(): void {}
+  /**
+   * From the session: balls were lost for good, and `left` are still on the table or owed. With
+   * one left Double Dawn is over, wherever that one is, and it costs nothing else (11 D-22).
+   */
+  onBallsLeft(left: number): void {
+    if (this.phase !== "running" || left !== 1) return;
+    this.stop();
+    this.ends++;
+    this.endAge = 0;
+  }
 
   /** For the saucer: whether it keeps its ball without a time limit. */
   isHoldOpen(): boolean {
@@ -301,5 +322,18 @@ export class Multiball implements SessionTargets, MultiballRules {
    */
   getStartAge(): number {
     return this.startAge;
+  }
+
+  /** Times Double Dawn ended with one ball left. The end of the turn and a tilt do not count. */
+  getEndCount(): number {
+    return this.ends;
+  }
+
+  /**
+   * Step ends since the latest of these: 0 at the end of the step on which the other ball was
+   * lost, -1 before any, and after the turn, a tilt or the game.
+   */
+  getEndAge(): number {
+    return this.endAge;
   }
 }

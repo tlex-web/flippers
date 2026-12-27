@@ -37,8 +37,11 @@ const MISSION_CLOCK = 4800;
 /**
  * What can happen to the rules. `"target"` is one fallen target. `"bank"` is three of them, the
  * last of which clears the bank. `"start"` is the step on which the second ball is in play.
+ * `"one left"` is what the session says when one of two balls is lost, and `"lost"` that the last
+ * one is.
  */
-type Event = "target" | "bank" | "catch" | "start" | "tilt" | "lost" | "serve" | "game" | "step";
+type Event =
+  "target" | "bank" | "catch" | "start" | "one left" | "tilt" | "lost" | "serve" | "game" | "step";
 
 /** The rules beside real missions, in the order in which the session tells them. */
 function makeRig() {
@@ -77,6 +80,8 @@ function makeRig() {
         return send("saucer", 750);
       case "start":
         return tick(true, true);
+      case "one left":
+        return multiball.onBallsLeft(1);
       case "tilt":
         return both.forEach((rules) => rules.onTilt());
       case "lost":
@@ -104,8 +109,13 @@ function makeRig() {
     saved: multiball.isDrainSaved(),
     lamp: multiball.getSaveLampPhase(),
     uses: [multiball.getSaucerUse(), multiball.getCatchUse()],
-    ages: [multiball.getLockAge(), multiball.getStartAge()],
-    counts: [multiball.getLockLitCount(), multiball.getLockCount(), multiball.getStartCount()],
+    ages: [multiball.getLockAge(), multiball.getStartAge(), multiball.getEndAge()],
+    counts: [
+      multiball.getLockLitCount(),
+      multiball.getLockCount(),
+      multiball.getStartCount(),
+      multiball.getEndCount(),
+    ],
   });
   play("game");
   return { missions, multiball, send, target, tick, play, ahead, all, owed: () => owed };
@@ -581,5 +591,94 @@ describe("Multiball: the ball save of Double Dawn (MBALL-03, 11 D-12, D-13, D-17
     expect([multiball.getSaveLampPhase(), multiball.isDrainSaved()]).toEqual(["off", false]);
     play("step");
     expect([multiball.getSaveLampPhase(), multiball.isDrainSaved()]).toEqual(["off", false]);
+  });
+});
+
+describe("Multiball: it is over when one ball is left in all (MBALL-02, 11 D-03, D-22)", () => {
+  /** What shows whether and when it ended. */
+  const end = ({ multiball }: ReturnType<typeof makeRig>) => ({
+    phase: multiball.getPhase(),
+    start: multiball.getStartAge(),
+    ends: multiball.getEndCount(),
+    age: multiball.getEndAge(),
+  });
+
+  it("one ball left ends it on that step, and the age of the end goes on", () => {
+    const rig = makeRig();
+    rig.play(...RUNNING, "step", "step");
+    expect(end(rig)).toEqual({ phase: "running", start: 2, ends: 0, age: -1 });
+    rig.play("one left");
+    expect(end(rig)).toEqual({ phase: "none", start: -1, ends: 1, age: 0 });
+    expect([rig.multiball.isRunning(), rig.multiball.isActive()]).toEqual([false, false]);
+    expect([rig.multiball.isDrainSaved(), rig.multiball.getSaveLampPhase()]).toEqual([
+      false,
+      "off",
+    ]);
+    // A catch starts missions again.
+    expect(rig.multiball.getSaucerUse()).toBe("mission");
+    rig.play("step", "step", "step");
+    expect(end(rig)).toEqual({ phase: "none", start: -1, ends: 1, age: 3 });
+  });
+
+  it.each([0, 2, 3])("%i balls left do not end it", (left) => {
+    const rig = makeRig();
+    rig.play(...RUNNING, "step");
+    const before = rig.all();
+    rig.multiball.onBallsLeft(left);
+    expect(rig.all()).toEqual(before);
+  });
+
+  it.each<[string, readonly Event[]]>([
+    ["with nothing going on", []],
+    ["with a lit lock", ["target", "target"]],
+    ["with a locked ball", LOCKED],
+    ["a second time", [...RUNNING, "one left", "step"]],
+  ])("one ball left %s changes nothing", (_, events) => {
+    const rig = makeRig();
+    rig.play(...events);
+    const before = rig.all();
+    rig.play("one left");
+    expect(rig.all()).toEqual(before);
+  });
+
+  it.each<Event>(["lost", "tilt", "game"])("%s ends it too, but is no end of its own", (event) => {
+    const rig = makeRig();
+    rig.play(...RUNNING, "step", event);
+    expect(end(rig)).toEqual({ phase: "none", start: -1, ends: 0, age: -1 });
+  });
+
+  it.each<Event>(["lost", "tilt", "game"])("the age of an end is gone after %s", (event) => {
+    const rig = makeRig();
+    rig.play(...RUNNING, "one left", "step");
+    expect(rig.multiball.getEndAge()).toBe(1);
+    rig.play(event, "step");
+    expect([rig.multiball.getEndAge(), rig.multiball.getEndCount()]).toEqual([-1, 1]);
+  });
+
+  it("counting for the next lock starts at zero then (11 D-03)", () => {
+    const rig = makeRig();
+    rig.play(...RUNNING, "bank", "target", "one left");
+    expect(rig.ahead()).toEqual({ lit: false, progress: 0, first: false });
+    rig.play("target", "target");
+    expect(rig.ahead(), "after two targets").toEqual({ lit: false, progress: 0, first: false });
+    rig.play("bank");
+    expect(rig.ahead(), "after a bank").toEqual({ lit: false, progress: 1, first: false });
+    rig.play("bank");
+    expect(rig.ahead(), "after two banks").toEqual({ lit: true, progress: 0, first: false });
+  });
+
+  it("the next multiball of the same game has a whole save of its own", () => {
+    const rig = makeRig();
+    const { multiball, play } = rig;
+    play(...RUNNING, ...Array<Event>(2000).fill("step"), "one left");
+    play("bank", "bank", "catch", "step", "start");
+    expect(multiball.getStartCount()).toBe(2);
+    expect([multiball.getStartAge(), multiball.getSaveLampPhase()]).toEqual([0, "steady"]);
+    play(...Array<Event>(1439).fill("step"));
+    expect(multiball.isDrainSaved()).toBe(true);
+    play("step");
+    expect(multiball.isDrainSaved()).toBe(false);
+    play("one left");
+    expect(multiball.getEndCount()).toBe(2);
   });
 });

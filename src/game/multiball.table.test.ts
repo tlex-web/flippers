@@ -24,7 +24,7 @@ afterEach(() => {
 
 /**
  * Lock, second ball, Double Dawn and its ball save in the game of main.ts (`composeGame`) on the
- * shipped table (plans 11-07 and 11-09, LOCK-01, MBALL-01, MBALL-03). The rules by themselves
+ * shipped table (plans 11-07 and 11-09, LOCK-01, MBALL-01 to MBALL-03). The rules by themselves
  * are in multiball.test.ts.
  *
  * Everything reaches the rules as it does in the game: a target, a bat, a rollover and a drain as
@@ -923,5 +923,336 @@ describe("a ball in play that falls back into the chute (11 D-16, D-43)", () => 
     expect(starts).toEqual([second, first]);
     expect([...out]).toEqual([second, first]);
     expect(session.getSaveCount()).toBe(0);
+  });
+});
+
+describe("losing one of two balls costs nothing (MBALL-02, 11 D-22, D-24)", () => {
+  /** Every value of the turn and the game that a lost ball could change. */
+  const turn = (g: Game) => ({
+    ...kept(g),
+    score: g.session.getScore(),
+    saves: [g.session.getSaveCount(), g.session.getReserveCount()],
+    skill: [g.session.getSkillPhase(), g.session.getSkillShotCount()],
+    lamp: g.session.getSaveLampPhase(),
+    rank: g.missions.getRank(),
+    mission: {
+      number: g.missions.getMission(),
+      progress: g.missions.getProgress(),
+      stepsLeft: g.missions.getStepsLeft(),
+      starts: g.missions.getStartCount(),
+      fails: g.missions.getFailCount(),
+      completions: g.missions.getCompletionCount(),
+    },
+    lock: [
+      g.multiball.isLockLit(),
+      g.multiball.getLockProgress(),
+      g.multiball.isFirstLock(),
+      g.multiball.getLockCount(),
+    ],
+    bank: [720, 721, 722].map((id) => g.targets.isTargetUp(id)),
+    cup: [g.targets.getCatchCount(), g.targets.getEjectCount()],
+    flippers: g.game.controller.isEnabled(),
+  });
+
+  /** Catch the ball of the game without a lit lock, and put it back in play. */
+  function plainCatch(g: Game): void {
+    g.catchBall(g.first);
+    g.until(() => !g.targets.isHolding(), 180, "eject");
+    g.steps(CLEAR_OF_CUP);
+    g.park(g.first);
+  }
+
+  /**
+   * Double Dawn in a turn in which there is something to lose: a rank, a running mission, bonus
+   * counters, an inlane and some tilt. It stands at step 1,439.
+   */
+  function richTurn() {
+    const start = makeGame();
+    plainCatch(start); // a mission of ten bumper hits
+    for (let i = 0; i < 10; i++) {
+      start.world.hits.push(madeUpHit("bumper", 200));
+      start.steps(40);
+    }
+    expect([start.missions.getCompletionCount(), start.missions.getRank()]).toEqual([1, 2]);
+    plainCatch(start); // the next mission
+    const g = doubleDawn(start);
+    g.world.hits.push(
+      madeUpHit("lane", 500, undefined, g.first),
+      madeUpHit("rollover", 400, undefined, g.first),
+    );
+    g.step();
+    g.until(() => g.multiball.getStartAge() === 1430, 1430, "step 1,430");
+    g.step({ game: { nudgeUp: true } });
+    g.until(() => g.multiball.getStartAge() === 1439, 1439, "step 1,439");
+    const now = turn(g);
+    expect(now).toMatchObject({ state: "playing", ball: 1, lanes: [true, false], rank: 2 });
+    expect(now.counters).toMatchObject({ rollovers: 1, inlanes: 1, targets: 2 });
+    expect(now.mission).toMatchObject({ number: 1, fails: 0 });
+    expect(now.tilt).toBeGreaterThan(0.1);
+    return g;
+  }
+
+  /** The step in which the other ball rolls over a lane for 1,000 points, and `lost` drains. */
+  function lossStep(g: ReturnType<typeof richTurn>, ...lost: BallId[]): void {
+    g.world.hits.push(madeUpHit("rollover", 401, undefined, g.second));
+    g.drain(...lost);
+  }
+
+  /** The same turn twice, up to 200 steps after the loss: with it and without. */
+  function withAndWithout(change: (g: ReturnType<typeof richTurn>) => void = () => {}) {
+    const [lost, whole] = [true, false].map((loses) => {
+      const g = richTurn();
+      change(g);
+      const before = turn(g);
+      const ends = g.multiball.getEndCount();
+      lossStep(g, ...(loses ? [g.first] : []));
+      const onStep = {
+        phase: g.multiball.getPhase(),
+        ends: g.multiball.getEndCount() - ends,
+        age: g.multiball.getEndAge(),
+        balls: g.session.getBallCount(),
+      };
+      const after = [turn(g)];
+      for (let i = 0; i < 200; i++) {
+        g.step();
+        after.push(turn(g));
+      }
+      return { before, onStep, after };
+    });
+    if (!lost || !whole) throw new Error("two turns are needed");
+    return { lost, whole };
+  }
+
+  it("multiball ends on that step, and every value of the turn goes on as with both balls", () => {
+    const { lost, whole } = withAndWithout();
+    expect(lost.onStep).toEqual({ phase: "none", ends: 1, age: 0, balls: 1 });
+    expect(whole.onStep).toEqual({ phase: "running", ends: 0, age: -1, balls: 2 });
+    expect(lost.before).toEqual(whole.before);
+    expect(lost.after).toEqual(whole.after);
+    // Nor does the step itself change more than what it pays, and what runs by the clock.
+    const { before } = lost;
+    const [now] = lost.after;
+    expect(now).toEqual({
+      ...before,
+      score: before.score + ROLLOVER_POINTS,
+      counters: { ...before.counters, rollovers: 2 },
+      tilt: now?.tilt,
+      mission: { ...before.mission, stepsLeft: before.mission.stepsLeft - 1 },
+    });
+  });
+
+  it("control: rules that end the turn with the first lost ball fail that", () => {
+    const { lost, whole } = withAndWithout(({ session, multiball }) => {
+      vi.spyOn(multiball, "onBallsLeft").mockImplementation(() =>
+        (session as unknown as { endTurn(): void }).endTurn(),
+      );
+    });
+    expect(lost.before).toEqual(whole.before);
+    expect(lost.after[0]).not.toEqual(whole.after[0]);
+    expect(lost.after[0]).toMatchObject({ state: "bonus", mission: { fails: 1 } });
+  });
+
+  it("the other ball drains 1,000 steps later: one tally with everything since the serve", () => {
+    const g = richTurn();
+    const { session, targets, first, second } = g;
+    const lost = vi.spyOn(targets, "onBallLost");
+    lossStep(g, first);
+    g.steps(999);
+    expect(lost).not.toHaveBeenCalled();
+    g.drain(second);
+    expect(session.getState()).toBe("bonus");
+    // Two rollovers, an inlane and two targets, times two for the rank.
+    expect(session.getBonusTally()).toMatchObject({ rows: 3, multiplier: 2, forfeit: false });
+    expect(session.getBonusTotal()).toBe((2 * 1000 + 2000 + 2 * 1000) * 2);
+    const score = session.getScore();
+    g.until(() => session.getState() === "playing", 1200, "next ball");
+    expect(session.getScore() - score).toBe(session.getBonusTotal());
+    expect([session.getBall(), session.getBallCount(), session.getOwedBalls()]).toEqual([2, 1, 0]);
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
+
+  it("the other one waits for the chute: it is fed and still starts by itself", () => {
+    const g = doubleDawn();
+    const { session, multiball, first, second } = g;
+    g.until(() => multiball.getStartAge() === 1430, 1430, "step 1,430");
+    g.park(second, IN_CHUTE);
+    g.drainAt(1439, first);
+    expect([session.getBallCount(), session.getOwedBalls()]).toEqual([1, 1]);
+    g.drain(second);
+    expect([multiball.getPhase(), multiball.getEndCount()]).toEqual(["none", 1]);
+    expect([session.getState(), session.getBall()]).toEqual(["playing", 1]);
+    expect([session.getBallCount(), session.getOwedBalls()]).toEqual([1, 0]);
+    // A late report of balls that are gone.
+    const drains = session.getDrainCount();
+    g.drain(first, second);
+    expect([session.getState(), session.getDrainCount()]).toEqual(["playing", drains]);
+    expect([session.getBallCount(), multiball.getEndCount()]).toEqual([1, 1]);
+    const left = g.onPlunger();
+    expect(g.untilOwnStart(20)).toBe(REST - 1);
+    expect(g.followToBat(left)).toEqual({ way: APPROVED_WAY, bat: LEFT_BAT });
+    expect(session.getState()).toBe("playing");
+  });
+
+  it("a late report of a lost ball changes nothing while the other one is still owed", () => {
+    const g = doubleDawn();
+    const { session, multiball, first, second } = g;
+    g.until(() => multiball.getStartAge() === 1430, 1430, "step 1,430");
+    // A third ball keeps the chute busy. The game never has one, so the test puts it in.
+    const stray = (session as unknown as { feedBall(): BallId }).feedBall();
+    g.park(stray, IN_CHUTE);
+    g.drainAt(1439, first);
+    g.drain(second);
+    const read = () => [
+      multiball.getPhase(),
+      session.getState(),
+      session.getBallCount(),
+      session.getOwedBalls(),
+      session.getDrainCount(),
+    ];
+    // Two are left in all, so it goes on.
+    expect(read()).toEqual(["running", "playing", 1, 1, 2]);
+    g.drain(second, first);
+    expect(read()).toEqual(["running", "playing", 1, 1, 2]);
+  });
+
+  it("the other one lies on the plunger: it still starts by itself", () => {
+    const g = doubleDawn();
+    const { session, multiball, first, second } = g;
+    g.drainAt(1435, first);
+    const left = g.onPlunger();
+    g.drainAt(1440, second);
+    expect([multiball.getPhase(), multiball.getEndCount()]).toEqual(["none", 1]);
+    expect(session.isBallOnPlunger(), "no hint for the player").toBe(false);
+    expect(g.untilOwnStart(20)).toBe(REST - 5);
+    expect(g.followToBat(left)).toEqual({ way: APPROVED_WAY, bat: LEFT_BAT });
+    expect([session.getState(), session.getBall()]).toEqual(["playing", 1]);
+  });
+
+  it("the other one lies in the cup: it is sent off as usual and plays on", () => {
+    const g = doubleDawn();
+    const { session, targets, multiball, first, second } = g;
+    g.until(() => multiball.getStartAge() === 1395, 1395, "step 1,395");
+    g.catchBall(second);
+    g.drainAt(1440, first);
+    expect([multiball.getPhase(), multiball.getEndCount()]).toEqual(["none", 1]);
+    expect(targets.getHeldBallId()).toBe(second);
+    const ejects = targets.getEjectCount();
+    g.until(() => !targets.isHolding(), HOLD, "eject");
+    expect(targets.getEjectCount()).toBe(ejects + 1);
+    expect(session.getBallRole(second)).toBe("inPlay");
+    expect([session.getState(), session.getBall()]).toEqual(["playing", 1]);
+  });
+
+  it("both of the last ball of the game on one step: one tally, game over, and a clean new game", () => {
+    const start = makeGame();
+    const { session, multiball } = start;
+    for (const ball of [2, 3]) {
+      start.drain(session.activeBallId);
+      start.until(() => session.getBall() === ball, 1200, `ball ${ball}`);
+    }
+    const third = session.activeBallId;
+    start.park(third);
+    const g = doubleDawn({ ...start, first: third });
+    const lost = vi.spyOn(g.targets, "onBallLost");
+    const over = vi.spyOn(g.targets, "onGameOver");
+    g.drainAt(1440, g.first, g.second);
+    expect(session.getState()).toBe("bonus");
+    g.until(() => session.getState() === "game-over", 1200, "game over");
+    expect([lost.mock.calls.length, over.mock.calls.length]).toEqual([1, 1]);
+    expect(session.getScore()).toBeGreaterThan(0);
+
+    const clean = (one: Game) => ({
+      ...turn(one),
+      saves: 0,
+      cup: 0,
+      locks: [one.multiball.isLockLit(), one.multiball.getLockProgress()],
+      lock: one.multiball.isFirstLock(),
+      phase: one.multiball.getPhase(),
+      ages: [one.multiball.getLockAge(), one.multiball.getStartAge(), one.multiball.getEndAge()],
+      balls: [one.session.getBallCount(), one.session.getOwedBalls()],
+    });
+    g.step({ game: { start: true } });
+    g.park(session.activeBallId);
+    g.step();
+    expect(clean(g)).toEqual(clean(makeGame()));
+    g.steps(REST * 2);
+    expect(multiball.getEndCount()).toBe(0);
+    g.drain(session.activeBallId);
+    expect(session.getState(), "nothing is saved in it").toBe("bonus");
+  });
+});
+
+describe("Double Dawn with nobody at the bats (MBALL-02, MBALL-03)", () => {
+  it("every ball that really drains comes back in time, then one is lost, then the turn ends", () => {
+    const g = doubleDawn();
+    const { world, session, targets, multiball, first, second } = g;
+    const lost = vi.spyOn(targets, "onBallLost");
+    world.releaseBall(first, 0, 0);
+    world.releaseBall(second, 0, 0);
+    /** Steps after the start at which a ball was saved, and the number of balls after each loss. */
+    const savedAt: number[] = [];
+    const left: number[] = [];
+    let saves = session.getSaveCount();
+    for (let i = 0; session.getState() === "playing"; i++) {
+      if (i > 6000) throw new Error("the turn did not end");
+      const drains = session.getDrainCount();
+      g.step();
+      expect(world.getBalls(), `step ${i}`).toHaveLength(session.getBallCount());
+      if (session.getSaveCount() > saves) savedAt.push(multiball.getStartAge());
+      else if (session.getDrainCount() > drains) left.push(session.getBallCount());
+      saves = session.getSaveCount();
+    }
+    expect(savedAt.length).toBeGreaterThanOrEqual(2);
+    expect(savedAt.filter((age) => age < 0 || age > 1439)).toEqual([]);
+    expect(left).toEqual([1, 0]);
+    expect(multiball.getEndCount()).toBe(1);
+    expect([session.getState(), session.getBall()]).toEqual(["bonus", 1]);
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("after Double Dawn, in the same game (LOCK-01, MBALL-03, 11 D-03)", () => {
+  /** Hit the whole bank in one step, and wait until it is up again. */
+  function clearBank(g: Game, id: BallId): void {
+    g.hitTargets(id, 720, 721, 722);
+    g.until(() => g.targets.isTargetUp(720), 600, "the bank is up again");
+  }
+
+  it("single targets count for nothing, two banks light the lock, and it has a fresh save", () => {
+    const g = doubleDawn();
+    const { session, targets, multiball, first, second } = g;
+    // Two targets lit the first lock. The third one clears that bank in Double Dawn.
+    g.hitTargets(first, 722);
+    expect(targets.getClearCount()).toBe(1);
+    g.drainAt(1440, first);
+    expect(multiball.getEndCount()).toBe(1);
+    expect(targets.isTargetUp(720)).toBe(true);
+    const ahead = () => [multiball.isLockLit(), multiball.getLockProgress()];
+    g.hitTargets(second, 720);
+    g.hitTargets(second, 721);
+    expect(ahead()).toEqual([false, 0]);
+    g.hitTargets(second, 722);
+    expect(ahead()).toEqual([false, 1]);
+    g.until(() => targets.isTargetUp(720), 600, "the bank is up again");
+    clearBank(g, second);
+    expect(ahead()).toEqual([true, 0]);
+
+    g.catchBall(second);
+    const third = g.onPlunger();
+    g.steps(20);
+    g.park(third, ASIDE);
+    g.until(() => multiball.isRunning(), 2, "start of Double Dawn");
+    expect([multiball.getStartCount(), multiball.getStartAge()]).toEqual([2, 0]);
+    expect(multiball.getSaveLampPhase()).toBe("steady");
+    g.until(() => !targets.isHolding(), WARNING, "eject");
+    g.park(second);
+    const saves = session.getSaveCount();
+    g.drainAt(1439, second);
+    expect(session.getSaveCount() - saves).toBe(1);
+    const back = g.onPlunger();
+    g.drain(back);
+    expect([session.getSaveCount() - saves, multiball.getEndCount()]).toEqual([1, 2]);
+    expect([session.getState(), session.getBallCount()]).toEqual(["playing", 1]);
+    expect(session.getBallRole(third)).toBe("inPlay");
   });
 });
