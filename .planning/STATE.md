@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-13-PLAN.md
-last_updated: "2026-12-27T07:13:03.861Z"
+stopped_at: Completed 11-14-PLAN.md
+last_updated: "2026-12-27T08:30:24.448Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: 1ab47304eadc4ad55e186977452291c0da2c36cc
+state_head: 71df7bf1411cc1b7a8203fcb9691c4e88d8412b3
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 78
+  completed_plans: 79
   percent: 67
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 14 of 22
+Plan: 15 of 22
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 11 execution started
 
@@ -236,6 +236,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P11 | 60 min | 3 tasks | 11 files |
 | Phase 11 P12 | 57 min | 3 tasks | 16 files |
 | Phase 11 P13 | 46 min | 3 tasks | 9 files |
+| Phase 11 P14 | 65 min | 3 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -436,6 +437,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: Aiming pays 1.18 +- 0.06 times what the bumpers pay (1.29 in Phase 10, at least 1.15 asked): measure again after any change of D-01 or D-19 (11-12)
 - [Phase 11]: The tilt WARNING is third in the status line, below TILT and NEW HIGH SCORE; the seven new codes of lock and multiball have the ranks of 11-UI-SPEC (D-38, D-39)
 - [Phase 11]: data-frozen stands on the mission time from the lock to the end of multiball, with or without a mission, and never beside data-low
+- [Phase 11]: The white diamond waits 75 steps after every paid jackpot, and in the last chance the blink of the rays comes before their 60 steady steps
+- [Phase 11]: The arrows of an unlit jackpot keep the pace of a mission's goal, also after that mission is done
 
 ### Pending Todos
 
@@ -489,8 +492,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T07:12:56.889Z
-Stopped at: Completed 11-13-PLAN.md
+Last session: 2026-12-27T08:30:05.707Z
+Stopped at: Completed 11-14-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

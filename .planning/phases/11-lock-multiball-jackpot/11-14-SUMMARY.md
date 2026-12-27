@@ -19,7 +19,7 @@ provides:
   - "MovingParts keeps the size of two balls at the saucer"
 affects: [11-15, 11-16, 11-19, 11-20, 11-22, Phase 12]
 
-# chars/4 over the diff of the three commits (102,721 characters). About three quarters are tests.
+# chars/4 over the diff of the three commits (102,721 characters). About two thirds are tests.
 actuals:
   tokens: 25680
   tasks: 3
