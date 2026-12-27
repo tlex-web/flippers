@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-19-PLAN.md
-last_updated: "2026-12-27T22:30:04.553Z"
+stopped_at: Completed 11-20-PLAN.md
+last_updated: "2026-12-27T23:20:54.724Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: e698e2b3b466130f3657e4c962878209f9fafba6
+state_head: f407cf1241b02e2e6a3343bc1987d4415fa4c499
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 84
-  percent: 81
+  completed_plans: 85
+  percent: 82
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 20 of 22
+Plan: 21 of 22
 Status: In progress
 Last activity: 2026-12-26 — Phase 11 execution started
 
-Progress: [████████░░] 81%
+Progress: [████████░░] 82%
 
 ## Performance Metrics
 
@@ -242,6 +242,7 @@ Progress: [████████░░] 81%
 | Phase 11 P17 | 77 min | 2 tasks | 10 files |
 | Phase 11 P18 | 120 min | 2 tasks | 9 files |
 | Phase 11 P19 | 110min | 3 tasks | 16 files |
+| Phase 11 P20 | 50 min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -453,6 +454,7 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: The game to be recorded for v1.1-multiball is seed 1710 (12,706 steps, in Node). It must be searched again with search-multiball-seed.mjs if a rule, a value or the table changes before the recording
 - [Phase 11]: 11-19: user decision, 2026-12-27 (D-36): the frame time of multiball is accepted as it is ("Accept it as it is"); the limit of 6.9 ms for 144 Hz was not shown to be kept (17.43 / 15.99 ms at 53 % load, no quiet moment), so no later document may write that it is
 - [Phase 11]: 11-19: no saving is built: the three of the plan bring next to nothing together, and the ball as one picture and sparks as rectangles change the picture; both prototypes are in look/scenes.js
+- [Phase 11]: 11-20: review round 1 read all 106 files: 1 warning (R1-WR-01, a tilt that ends the turn on its own step has no buzzer and no shake) and 8 notes; no source was changed, 11-22 decides about each
 
 ### Pending Todos
 
@@ -506,8 +508,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T22:29:59.801Z
-Stopped at: Completed 11-19-PLAN.md
+Last session: 2026-12-27T23:20:50.094Z
+Stopped at: Completed 11-20-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

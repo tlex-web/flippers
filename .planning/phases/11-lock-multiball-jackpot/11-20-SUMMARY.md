@@ -11,7 +11,7 @@ provides:
   - "11-REVIEW-ROUND1.md: 1 warning and 8 notes over 106 files, each with file, proof and proposal"
   - "11-REVIEW-ROUND1.md: an end for each of the nine points of earlier plans, and a row for each control"
   - "11-REVIEW.md: the start point of the automatic review, which is round 2 and the last one"
-affects: [11-21, 11-22]
+affects: [11-22, 11-21]
 
 # chars/4 over the diff that was read, contract, context and plan, the diff that was made and the
 # results of the controls. The source around the diff is not counted, so there is no `basis`.
@@ -144,8 +144,9 @@ None.
 
 ## Next Phase Readiness
 
-- 11-21 (play session 2) can start. R1-WR-01 can be met there only by a tilt within a tenth of a second after two balls were saved together.
-- 11-22 has nine findings to end. `requirements-completed` is empty: every requirement stays open until 11-21.
+- 11-22 is next and has nine findings to end. It runs before 11-21, although its number is higher.
+- R1-WR-01 can hardly be met in play session 2 (11-21): only by a tilt within a tenth of a second after two balls were saved together.
+- `requirements-completed` is empty: every requirement stays open until 11-21.
 
 ---
 *Phase: 11-lock-multiball-jackpot*
