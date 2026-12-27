@@ -24,6 +24,9 @@
  *
  * All three play games with one ball, so every game in them is built with `lockRules: false`
  * (11 D-33): here, and in `playFullTable()` for the two whole games of the full table.
+ *
+ * `MULTIBALL_SCENARIOS` is the fourth list: the one game with two balls, and with `lockRules: true`
+ * (11 D-35).
  */
 
 import { CollisionRouter } from "../app/collision-router";
@@ -64,6 +67,12 @@ import {
   playFullTable,
   requireEveryPart,
 } from "./full-table-game";
+import {
+  V11_MULTIBALL_COLUMNS,
+  V11_MULTIBALL_SEED,
+  playMultiballGame,
+  requireEveryPart as requireEveryMultiballPart,
+} from "./multiball-game";
 import { drive, stateIndex } from "./replay-drive";
 import { RECORDED_ANCHOR_HOLD_STEPS, playScriptedGame } from "./scripted-game";
 import { runSoak, type EscapeKind, type LaunchMode, type SoakConfig } from "./soak";
@@ -78,7 +87,7 @@ export interface ReplayScenario {
   readonly cadences: readonly number[];
   /**
    * Play it with render frames of `frameMs` and return one row per recorded step.
-   * `table` is V11_TABLE_SPEC unless given (V11_FULL_TABLE_SPEC in the other two lists,
+   * `table` is V11_TABLE_SPEC unless given (V11_FULL_TABLE_SPEC in the other three lists,
    * 11 D-34), never the table that ships; a proof-box scenario ignores it.
    * `targetRules` is true unless given: whether the rules of the new targets run
    * (`ComposeOptions.targetRules`). A scenario without a whole game ignores it.
@@ -908,3 +917,27 @@ const missionGame: ReplayScenario = {
 
 /** The scenarios with the mission rules: those of the closed set `v1.1-missions`. */
 export const MISSION_SCENARIOS: readonly ReplayScenario[] = [missionGame];
+
+/**
+ * One whole game with two balls (11-18, 11 D-35): a ball is locked, Double Dawn starts, the two
+ * balls hit each other, and jackpots are paid. It plays the frozen full table
+ * (V11_FULL_TABLE_SPEC) unless given another one, always with the mission rules and those of the
+ * lock, and throws when one of its parts did not happen.
+ *
+ * It is the game of the set `v1.1-multiball`, with a hand, a seed, parts and columns of its own
+ * (multiball-game.ts).
+ */
+const multiballGame: ReplayScenario = {
+  name: "multiball-game",
+  balls: [BALL_RADIUS_M],
+  columns: V11_MULTIBALL_COLUMNS,
+  cadences: RENDER_RATES,
+  run(frameMs, table = V11_FULL_TABLE_SPEC) {
+    const played = playMultiballGame(frameMs, V11_MULTIBALL_SEED, { table, lockRules: true });
+    requireEveryMultiballPart(played);
+    return played.rows;
+  },
+};
+
+/** The scenarios with two balls: those of the set `v1.1-multiball`. */
+export const MULTIBALL_SCENARIOS: readonly ReplayScenario[] = [multiballGame];

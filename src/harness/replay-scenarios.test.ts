@@ -7,12 +7,14 @@ import { TableTargets } from "../game/table-targets";
 import { MISSION_GRACE_STEPS } from "../game/tuning";
 import { BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
-import { V11_TABLE_SPEC } from "../table/spec";
+import { V11_FULL_TABLE_SPEC, V11_TABLE_SPEC } from "../table/spec";
 import type { ComposedGame, ComposeOptions } from "./compose-game";
 import { FULL_TABLE_SEED, playFullTable } from "./full-table-game";
-import { V11_META } from "./replay-record";
+import { V11_MULTIBALL_COLUMNS, V11_MULTIBALL_SEED, playMultiballGame } from "./multiball-game";
+import { V11_META, compareRecording } from "./replay-record";
 import {
   MISSION_SCENARIOS,
+  MULTIBALL_SCENARIOS,
   REPLAY_SCENARIOS,
   TARGET_SCENARIOS,
   type ReplayScenario,
@@ -160,9 +162,14 @@ describe("the replay scenarios", () => {
   });
 
   // The replay tests play whatever rates a scenario names. With 60 Hz alone in the list all of
-  // them still passed (10-REVIEW, IN-03), so the rates of the three closed sets are named here.
+  // them still passed (10-REVIEW, IN-03), so the rates of every set are named here.
   it("every recorded scenario is replayed at 60, 120 and 144 Hz, or once without the render loop", () => {
-    const recorded = [...REPLAY_SCENARIOS, ...TARGET_SCENARIOS, ...MISSION_SCENARIOS];
+    const recorded = [
+      ...REPLAY_SCENARIOS,
+      ...TARGET_SCENARIOS,
+      ...MISSION_SCENARIOS,
+      ...MULTIBALL_SCENARIOS,
+    ];
     for (const { name, cadences } of recorded) {
       expect(cadences, name).toEqual(WITHOUT_RENDER_LOOP.includes(name) ? [120] : [60, 120, 144]);
     }
@@ -348,6 +355,46 @@ describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
       it.each(MISSION_SCENARIOS)("$name throws on a table without the parts", (scenario) => {
         expect(() => scenario.run(1000 / 60, V11_TABLE_SPEC)).toThrow(
           /no drops, .*catches, .*missionsStarted, missionsCompleted, missionsFailed, .*rankUps, multipliedTallies, .*so the game proves nothing/,
+        );
+      });
+    });
+
+    describe("the game with two balls (11 D-35)", () => {
+      it("stands alone in a fourth list, under a name of its own", () => {
+        expect(MULTIBALL_SCENARIOS.map((s) => s.name)).toEqual(["multiball-game"]);
+        const others = [...REPLAY_SCENARIOS, ...TARGET_SCENARIOS, ...MISSION_SCENARIOS];
+        expect(others.map((s) => s.name)).not.toContain("multiball-game");
+      });
+
+      // Both switches are on by default today. The recorded game must not hang on that.
+      it.each(MULTIBALL_SCENARIOS)(
+        "$name plays with the rules of the lock and of the missions, both asked for by name",
+        (scenario) => {
+          const tick = vi.spyOn(Multiball.prototype, "tick");
+          const rows = scenario.run(1000 / 60);
+          expect(built.map(({ options }) => [options.lockRules, options.missionRules])).toEqual([
+            [true, true],
+          ]);
+          expect(built.map(({ game }) => [game.lockRules, game.missionRules])).toEqual([
+            [true, true],
+          ]);
+          expect(tick).toHaveBeenCalledTimes(rows.length);
+          expect(scenario.balls).toEqual([BALL_RADIUS_M]);
+        },
+      );
+
+      it.each(MULTIBALL_SCENARIOS)("$name plays the game of its seed, on the frozen table", (s) => {
+        const { rows } = playMultiballGame(1000 / 60, V11_MULTIBALL_SEED, {
+          table: V11_FULL_TABLE_SPEC,
+        });
+        expect(s.columns).toEqual(V11_MULTIBALL_COLUMNS);
+        const [columns, recorded] = [s.columns, s.run(1000 / 60)];
+        expect(compareRecording({ columns, rows }, { columns, rows: recorded })).toBeNull();
+      });
+
+      it.each(MULTIBALL_SCENARIOS)("$name throws on a table without the parts", (scenario) => {
+        expect(() => scenario.run(1000 / 60, V11_TABLE_SPEC)).toThrow(
+          /no firstLocksLit, locks, .*ballHits, .*jackpots, .*so the game proves nothing/,
         );
       });
     });

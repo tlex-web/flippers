@@ -14,7 +14,12 @@ import {
   type Recording,
   type RecordingSet,
 } from "./replay-record";
-import { MISSION_SCENARIOS, REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
+import {
+  MISSION_SCENARIOS,
+  MULTIBALL_SCENARIOS,
+  REPLAY_SCENARIOS,
+  TARGET_SCENARIOS,
+} from "./replay-scenarios";
 
 /**
  * Proof that the v1.0 comparison can fail (MAINT-02, plan 07-01): one double
@@ -303,6 +308,27 @@ describe("the recording sets", () => {
     expect(recordingSetFiles({ scenarios })).toEqual(["mission-game.txt", "approved-table.jsonl"]);
   });
 
+  it("v1.1-multiball is open and names the game with two balls, on the frozen table (11 D-34, D-35)", () => {
+    const { closed, folder, table, scenarios } = set("v1.1-multiball");
+    expect(closed).toBe(false);
+    expect(openRecordingSet("v1.1-multiball")).toBe(set("v1.1-multiball"));
+    expect(folder).toBe("src/harness/recordings/v1.1-multiball");
+    expect(table).toBe(V11_FULL_TABLE_SPEC);
+    expect(scenarios).toEqual(["multiball-game"]);
+    expect(recordingSetFiles({ scenarios })).toEqual([
+      "multiball-game.txt",
+      "approved-table.jsonl",
+    ]);
+  });
+
+  // The user approves the table that ships, so an open set has to have its parts. Once it is
+  // closed the shipped table may grow.
+  it("the table of an open set has the parts of the one that ships, in the same order", () => {
+    const open = RECORDING_SETS.filter((s) => !s.closed);
+    expect(open.map((s) => s.name)).toEqual(["v1.1-multiball"]);
+    for (const { name, table } of open) expect(table, name).toEqual(TABLE_SPEC);
+  });
+
   // A set that named the shipped table would play another game with the next new part.
   it("no set names the table that ships, which has the same elements in the same order today (11 D-34)", () => {
     for (const { name, table } of RECORDING_SETS) expect(table, name).not.toBe(TABLE_SPEC);
@@ -310,11 +336,12 @@ describe("the recording sets", () => {
     expect(TABLE_SPEC.map((el) => el.id)).toEqual(V11_FULL_TABLE_SPEC.map((el) => el.id));
   });
 
-  it("all three are refused, and none is open", () => {
-    expect(RECORDING_SETS.map((s) => s.name)).toEqual(["v1.1", "v1.1-targets", "v1.1-missions"]);
-    for (const { name } of RECORDING_SETS) {
+  it("the three older ones are refused by name, and the message lists the new one as open", () => {
+    const older = ["v1.1", "v1.1-targets", "v1.1-missions"];
+    expect(RECORDING_SETS.map((s) => s.name)).toEqual([...older, "v1.1-multiball"]);
+    for (const name of older) {
       expect(() => openRecordingSet(name)).toThrow(
-        `recorder: the set "${name}" is closed, nothing is written there any more. Open sets: none`,
+        `recorder: the set "${name}" is closed, nothing is written there any more. Open sets: v1.1-multiball`,
       );
     }
   });
@@ -364,7 +391,7 @@ describe("the recording sets", () => {
   });
 
   it("each has a name and a folder of its own, and names only scenarios that exist", () => {
-    const lists = [REPLAY_SCENARIOS, TARGET_SCENARIOS, MISSION_SCENARIOS];
+    const lists = [REPLAY_SCENARIOS, TARGET_SCENARIOS, MISSION_SCENARIOS, MULTIBALL_SCENARIOS];
     const known = lists.flat().map((s) => s.name);
     expect(new Set(known).size).toBe(known.length);
     expect(new Set(RECORDING_SETS.map((s) => s.name)).size).toBe(RECORDING_SETS.length);

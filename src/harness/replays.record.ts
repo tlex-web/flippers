@@ -13,7 +13,12 @@ import {
   requireSameRecording,
   type Recording,
 } from "./replay-record";
-import { MISSION_SCENARIOS, REPLAY_SCENARIOS, TARGET_SCENARIOS } from "./replay-scenarios";
+import {
+  MISSION_SCENARIOS,
+  MULTIBALL_SCENARIOS,
+  REPLAY_SCENARIOS,
+  TARGET_SCENARIOS,
+} from "./replay-scenarios";
 
 /**
  * Writes one set of recordings and the table they were made on (`approved-table.ts`), as
@@ -206,7 +211,12 @@ afterAll(() => {
 });
 
 /** Every scenario there is, looked up by name. */
-const SCENARIOS = [...REPLAY_SCENARIOS, ...TARGET_SCENARIOS, ...MISSION_SCENARIOS];
+const SCENARIOS = [
+  ...REPLAY_SCENARIOS,
+  ...TARGET_SCENARIOS,
+  ...MISSION_SCENARIOS,
+  ...MULTIBALL_SCENARIOS,
+];
 
 describe(`record the missing replays of ${SET.name} and check the others`, () => {
   for (const name of SET.scenarios) {
