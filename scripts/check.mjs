@@ -109,6 +109,8 @@ const CHECKS = {
       "saucer-bot-down/b",
       "two-balls/a",
       "two-balls/b",
+      "multiball-watchdog/a",
+      "multiball-watchdog/b",
       // The players' own lines come from the judge over all their parts (mission-judge.ts).
       "mission-players/idle",
       "mission-players/idle/a",
@@ -188,6 +190,7 @@ const CHECKS = {
       "flipper-tunnel",
       "stability",
       "two-balls/unit",
+      "multiball-watchdog/unit",
       ...ROOT_SHOT_PARTS,
       "root-shot/down",
       "root-shot-v1",
