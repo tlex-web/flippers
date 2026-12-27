@@ -18,6 +18,7 @@ import {
   type ObserverFlippers,
   type ObserverFx,
   type ObserverMissions,
+  type ObserverMultiball,
   type ObserverPlunger,
   type ObserverSession,
   type ObserverTargets,
@@ -212,6 +213,14 @@ class FakeMissions implements ObserverMissions {
   }
 }
 
+/** The settable counter of the jackpots (11-14). */
+class FakeMultiball implements ObserverMultiball {
+  jackpots = 0;
+  getJackpotCount(): number {
+    return this.jackpots;
+  }
+}
+
 /** Flipper ids the observer watches (left 0, right 1). */
 const FLIPPER_IDS: readonly number[] = [0, 1];
 
@@ -225,7 +234,7 @@ class SpyFlash implements FlashSink {
 /**
  * Records every effects call as "nudge:<dir>", "tilt" or "drain" (06-09), and
  * "skill:<lane>" or "save:<kind>" (06-13), and "clear" or
- * "lost:<x>,<y>" (09-15), and "catch" or "eject" (09-19).
+ * "lost:<x>,<y>" (09-15), "catch" or "eject" (09-19), and "jackpot" (11-14).
  */
 class SpyFx implements ObserverFx {
   readonly calls: string[] = [];
@@ -256,6 +265,9 @@ class SpyFx implements ObserverFx {
   onSaucerEject(): void {
     this.calls.push("eject");
   }
+  onJackpot(): void {
+    this.calls.push("jackpot");
+  }
 }
 
 interface Rig {
@@ -267,6 +279,7 @@ interface Rig {
   fx: SpyFx;
   targets: FakeTargets;
   missions: FakeMissions;
+  multiball: FakeMultiball;
   observer: PresentationObserver;
 }
 
@@ -281,6 +294,7 @@ function rig(state: GameState = "game-over", ball = 0): Rig {
   const fx = new SpyFx();
   const targets = new FakeTargets();
   const missions = new FakeMissions();
+  const multiball = new FakeMultiball();
   const observer = new PresentationObserver(
     cues,
     flash,
@@ -292,8 +306,9 @@ function rig(state: GameState = "game-over", ball = 0): Rig {
     fx,
     targets,
     missions,
+    multiball,
   );
-  return { session, plunger, flippers, cues, flash, fx, targets, missions, observer };
+  return { session, plunger, flippers, cues, flash, fx, targets, missions, multiball, observer };
 }
 
 /** Run one observe() and return the kinds it pushed (then clear the ring). */
@@ -1441,5 +1456,49 @@ describe("PresentationObserver over a real GameSession: the kickback grace re-se
     expect(session.getBall()).toBe(1);
     expect(session.getSaveCount()).toBe(1);
     expect(session.getReserveCount()).toBe(1);
+  });
+});
+
+describe("PresentationObserver: a paid jackpot (11-14, JACK-01, 11-UI-SPEC, Payoff of a jackpot)", () => {
+  it("throws its light once, on the step it is paid, after the ring of its catch and with nothing else", () => {
+    const r = rig("playing", 1);
+    step(r);
+    r.targets.catches++;
+    r.multiball.jackpots++;
+    step(r);
+    expect(r.fx.calls).toEqual(["catch", "jackpot"]);
+    for (let n = 0; n < 60; n++) step(r);
+    expect(r.fx.calls).toEqual(["catch", "jackpot"]);
+    r.multiball.jackpots++;
+    step(r);
+    expect(r.fx.calls).toEqual(["catch", "jackpot", "jackpot"]);
+    // No part of the table flashes.
+    expect(r.flash.records).toEqual([]);
+  });
+
+  it("construction snapshots the count, and without the multiball or the effects nothing is called", () => {
+    const paid = new FakeMultiball();
+    paid.jackpots = 3;
+    const fx = new SpyFx();
+    const build = (sink: SpyFx | null, multiball?: FakeMultiball): PresentationObserver =>
+      new PresentationObserver(
+        new CueQueue(),
+        new SpyFlash(),
+        new FakeSession(),
+        new FakePlunger(),
+        DRAIN,
+        new FakeFlippers(),
+        FLIPPER_IDS,
+        sink,
+        new FakeTargets(),
+        new FakeMissions(),
+        multiball,
+      );
+    build(fx, paid).observe();
+    build(fx).observe();
+    const blind = build(null, paid);
+    paid.jackpots++;
+    blind.observe();
+    expect(fx.calls).toEqual([]);
   });
 });

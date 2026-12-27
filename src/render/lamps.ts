@@ -374,7 +374,7 @@ const SUN_HALO_M = 0.15;
 const RAY_FROM_M = 0.33;
 const RAY_TO_M = 0.45;
 const RAY_WIDTH_M = 0.05;
-const RAY_ANGLES_DEG: readonly number[] = [30, 90, 150, 210, 270, 330];
+export const RAY_ANGLES_DEG: readonly number[] = [30, 90, 150, 210, 270, 330];
 /**
  * What is drawn along each ray. The two wide ones are its glow: a halo large enough for all six
  * would lie over the ring, the diamond and the hole. Without the white core the rays were as red

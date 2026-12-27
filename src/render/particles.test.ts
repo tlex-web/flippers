@@ -37,10 +37,12 @@ import {
   ParticlePool,
   RING,
   RING_BALL,
+  RING_JACKPOT,
   RING_SAUCER,
   SPARK_BUMPER,
   SPARK_SAVE,
   SPARK_SLING,
+  SPARK_JACKPOT,
   SPARK_SAUCER,
   SPARK_TARGET,
 } from "./particles";
@@ -584,17 +586,72 @@ describe("EffectsTracker reward and save emitters (06-13, D-19)", () => {
     const there = new EffectsTracker(moved);
     there.onSaucerCatch();
     there.onSaucerEject();
+    there.onJackpot();
     for (const i of [
       ...liveOf(there.particles, RING_SAUCER),
       ...liveOf(there.particles, SPARK_SAUCER),
+      ...liveOf(there.particles, RING_JACKPOT),
     ])
       expect(there.particles.y[i]).toBeCloseTo(4.35, 5);
+    for (const i of liveOf(there.particles, SPARK_JACKPOT)) {
+      const { x, y } = there.particles;
+      expect(Math.hypot((x[i] ?? NaN) - 1.2, (y[i] ?? NaN) - 4.35)).toBeCloseTo(0.47, 5);
+    }
     const none = new EffectsTracker(ELEMENTS.filter((el) => el.kind !== "saucer"));
     const trauma = vi.spyOn(none.shake, "addTrauma");
     none.onSaucerCatch();
     none.onSaucerEject();
+    none.onJackpot();
     expect(none.particles.aliveCount()).toBe(0);
     expect(trauma).not.toHaveBeenCalled();
+  });
+
+  it("a jackpot throws one ring from 0.30 m for 24 steps, and two sparks from the end of each ray straight outward, and no shake (11-14, 11-UI-SPEC, Payoff of a jackpot)", () => {
+    const fx = new EffectsTracker(ELEMENTS);
+    const trauma = vi.spyOn(fx.shake, "addTrauma");
+    const kick = vi.spyOn(fx.shake, "kick");
+    // Many, so that the draws reach the ends of their ranges.
+    for (let n = 0; n < 200; n++) {
+      const p = fx.particles;
+      fx.onJackpot();
+      const [ring = -1, ...rings] = liveOf(p, RING_JACKPOT);
+      const sparks = liveOf(p, SPARK_JACKPOT);
+      expect([rings.length, sparks.length, p.aliveCount()]).toEqual([0, 12, 13]);
+      expect([p.x[ring], p.y[ring], p.size[ring]]).toEqual([
+        expect.closeTo(CUP.x, 5),
+        expect.closeTo(CUP.y, 5),
+        expect.closeTo(0.3, 6),
+      ]);
+      expect(p.life[ring]).toBeCloseTo(24 / 120, 6);
+      const rays: number[] = [];
+      sparks.forEach((i) => {
+        const [ox, oy] = [((p.x[i] ?? NaN) - CUP.x) / 0.47, ((p.y[i] ?? NaN) - CUP.y) / 0.47];
+        expect(Math.hypot(ox, oy)).toBeCloseTo(1, 5);
+        // From straight up, clockwise.
+        rays.push(Math.round((Math.atan2(ox, -oy) * 180) / Math.PI + 360) % 360);
+        const [vx, vy] = [p.vx[i] ?? NaN, p.vy[i] ?? NaN];
+        expect(angleBetween(vx, vy, ox, oy)).toBeLessThanOrEqual((20 * Math.PI) / 180 + 1e-4);
+        expect(Math.hypot(vx, vy)).toBeGreaterThanOrEqual(1.2 - 1e-5);
+        expect(Math.hypot(vx, vy)).toBeLessThanOrEqual(2.4 + 1e-5);
+        expect(p.life[i]).toBeGreaterThanOrEqual(0.2 - 1e-6);
+        expect(p.life[i]).toBeLessThanOrEqual(0.32 + 1e-6);
+      });
+      expect(rays.sort((a, b) => a - b)).toEqual(
+        [30, 90, 150, 210, 270, 330].flatMap((degrees) => [degrees, degrees]),
+      );
+      // They fly away from the cup: a kind that `tick()` does not know would stand still.
+      fx.tick();
+      for (const i of sparks) {
+        const out = Math.hypot((p.x[i] ?? NaN) - CUP.x, (p.y[i] ?? NaN) - CUP.y);
+        expect(out).toBeGreaterThan(0.475);
+      }
+      for (let k = 1; k < 24; k++) fx.tick();
+      expect(liveOf(p, RING_JACKPOT)).toEqual([]);
+      for (let k = 24; k < 39; k++) fx.tick();
+      expect(p.aliveCount()).toBe(0);
+    }
+    expect(trauma).not.toHaveBeenCalled();
+    expect(kick).not.toHaveBeenCalled();
   });
 
   it("each reward has its own kind: no kind falls back to a rollover's (09-10)", () => {

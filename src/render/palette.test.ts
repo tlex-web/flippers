@@ -92,13 +92,24 @@ describe("the colors of the new targets (09 D-21)", () => {
     expect(Object.keys(palette).filter((name) => name.startsWith("GOAL_"))).toEqual(["GOAL_LIT"]);
   });
 
-  it("11-UI-SPEC acceptance 8: the dawn has a contrast of at least 5, and the lamps alone use it", () => {
+  it("11-UI-SPEC acceptance 8: the dawn has a contrast of at least 5, and the three lamps and the two particles of a jackpot alone use it", () => {
     expect(contrast(palette.DAWN_LIT, LIGHTEST)).toBeCloseTo(5.8, 1);
     expect(contrast(palette.DAWN_LIT, LIGHTEST)).toBeGreaterThanOrEqual(5);
     const named = Object.entries(SOURCES)
       .filter(([, text]) => /\bDAWN_LIT\b/.test(text))
       .map(([path]) => path);
-    expect(named.sort()).toEqual(["/src/render/lamps.ts", "/src/render/palette.ts"]);
+    expect(named.sort()).toEqual([
+      "/src/render/lamps.ts",
+      "/src/render/palette.ts",
+      "/src/render/table-renderer.ts",
+    ]);
+    // The renderer sets it once, for the ring and the sparks of a jackpot (11-14), and nowhere
+    // else: once in its import and once there.
+    const renderer = SOURCES["/src/render/table-renderer.ts"] ?? "";
+    expect(renderer.match(/\bDAWN_LIT\b/g)).toHaveLength(2);
+    expect(renderer).toMatch(
+      /strokeStyle = DAWN_LIT;\s+this\.drawRings\(\w+, a, RING_JACKPOT\);\s+this\.drawSparks\(\w+, a, SPARK_JACKPOT\);\s+this\.drawGlints/,
+    );
     // Dark, a sun or a ray is not drawn, so there is no color for it.
     expect(Object.keys(palette).filter((name) => name.startsWith("DAWN_"))).toEqual(["DAWN_LIT"]);
   });

@@ -78,10 +78,11 @@
  * re-serve's sting calls no effect: no save was spent, so no sparks. A cleared bank calls
  * `fx.onBankClear()` after its cue, and a ball given up `fx.onGiveUp(x, y)` with its last
  * place (09-15). A catch calls `fx.onSaucerCatch()` and an eject `fx.onSaucerEject()`, the
- * warning nothing: its light is the lamp's (09-19).
+ * warning nothing: its light is the lamp's (09-19). A paid jackpot calls `fx.onJackpot()` once,
+ * after that of its catch (11-14).
  *
  * Read-only by construction (T-05-16): it holds only `Pick<>` getter slices of
- * the session, the plunger, the flipper controller, the targets and the missions, never a
+ * the session, the plunger, the flipper controller, the targets, the missions and the multiball, never a
  * world handle, and writes only scalars into the cue ring, the flash sink and the effects
  * sink. No allocation, no closures, no DOM, no engine import (type-only imports, plus
  * `fanfareRings`, the plain `SKILL_SHOT_MAX_POINTS` and `MISSION_LAST_SECONDS` tuning
@@ -94,6 +95,7 @@ import type { PlungerController } from "../control/plunger-controller";
 import { revealedRowCount } from "../game/bonus";
 import type { GameSession, GameState } from "../game/game-session";
 import type { Missions } from "../game/missions";
+import type { Multiball } from "../game/multiball";
 import type { TableTargets } from "../game/table-targets";
 import { MISSION_LAST_SECONDS, SKILL_SHOT_MAX_POINTS, type NudgeDir } from "../game/tuning";
 
@@ -149,6 +151,9 @@ export type ObserverMissions = Pick<
   | "getSecondsLeft"
 >;
 
+/** The read-only counter of the jackpots (11-14). */
+export type ObserverMultiball = Pick<Multiball, "getJackpotCount">;
+
 /** Where the observer's game events reach the effects (defined in app/cue-queue). */
 export type { ObserverFx };
 
@@ -173,6 +178,8 @@ export class PresentationObserver {
   private readonly targets: ObserverTargets | null;
   /** The missions (optional: without them nothing of them is heard). */
   private readonly missions: ObserverMissions | null;
+  /** The lock and Double Dawn (optional: without them no jackpot is shown). */
+  private readonly multiball: ObserverMultiball | null;
 
   private prevState: GameState;
   private prevWarning: boolean;
@@ -195,6 +202,7 @@ export class PresentationObserver {
   private prevCompletions = 0;
   private prevTimeOuts = 0;
   private prevSeconds = 0;
+  private prevJackpots: number;
   /**
    * Bonus tally rows, the rank row included, revealed at the previous observe (0 outside a
    * tickable tally).
@@ -215,11 +223,14 @@ export class PresentationObserver {
     fx: ObserverFx | null = null,
     targets: ObserverTargets | null = null,
     missions: ObserverMissions | null = null,
+    multiball: ObserverMultiball | null = null,
   ) {
     this.cues = cues;
     this.fx = fx;
     this.targets = targets;
     this.missions = missions;
+    this.multiball = multiball;
+    this.prevJackpots = multiball?.getJackpotCount() ?? 0;
     this.flash = flash;
     this.session = session;
     this.plunger = plunger;
@@ -323,6 +334,7 @@ export class PresentationObserver {
       this.observeBank(this.targets, fanfare);
       this.observeSaucer(this.targets);
     }
+    if (this.multiball) this.observeJackpot(this.multiball);
     if (this.missions) this.observeMissions(this.missions);
 
     for (let n = this.prevDrains; n < drains; n++) {
@@ -407,6 +419,13 @@ export class PresentationObserver {
     this.prevCatches = targets.getCatchCount();
     this.prevWarns = targets.getWarnCount();
     this.prevEjects = targets.getEjectCount();
+  }
+
+  /** The light of a paid jackpot, beside the ring of its catch. */
+  private observeJackpot(multiball: ObserverMultiball): void {
+    const jackpots = multiball.getJackpotCount();
+    if (jackpots > this.prevJackpots && this.fx) this.fx.onJackpot();
+    this.prevJackpots = jackpots;
   }
 
   /** Start, time-out and tick of a mission. Its fanfare is above, at the skill shot. */

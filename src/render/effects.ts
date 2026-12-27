@@ -24,7 +24,9 @@
  *   front of each slot, and no shake of its own (09-15). A ball that ball search gives up
  *   leaves one ring where it was, and no shake: it did not drain (D-33). A ball caught in the
  *   saucer adds TRAUMA_SAUCER and one ring around the cup, and its eject throws
- *   SAUCER_SPARK_COUNT sparks to the left, without a shake (09-19).
+ *   SAUCER_SPARK_COUNT sparks to the left, without a shake (09-19). A paid jackpot throws a
+ *   second ring and two sparks off the end of each ray of its lamp, without a shake of its
+ *   own (11-14).
  * `tick()` runs once per fixed step in `onPostStep` (after `lamps.update()`,
  * before `flash.tick()`) and advances every effect clock.
  *
@@ -43,7 +45,7 @@ import type { Vec2 } from "../physics/types";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import type { Bar } from "../table/spec";
 import { maxElementId } from "./flash";
-import { orbitGlowCenter, SAUCER_HOLE_M } from "./lamps";
+import { orbitGlowCenter, RAY_ANGLES_DEG, SAUCER_HOLE_M } from "./lamps";
 import {
   GLINT_INLANE,
   GLINT_ORBIT,
@@ -58,8 +60,10 @@ import {
   ParticlePool,
   RING,
   RING_BALL,
+  RING_JACKPOT,
   RING_SAUCER,
   SPARK_BUMPER,
+  SPARK_JACKPOT,
   SPARK_SAUCER,
   SPARK_SAVE,
   SPARK_SLING,
@@ -77,7 +81,7 @@ import {
 
 const DEG = Math.PI / 180;
 
-/** Shockwave ring life, of a bumper, a ball given up and a catch: 24 fixed steps (UI-SPEC). */
+/** Shockwave ring life, of a bumper, a ball given up, a catch and a jackpot: 24 fixed steps (UI-SPEC). */
 export const RING_LIFE_S = 24 * FIXED_DT;
 /** Bumper sparks: count round(BASE + PER_STRENGTH * s), spread, speed and life (D-19). */
 export const BUMPER_SPARK_BASE = 12;
@@ -128,6 +132,17 @@ export const SAVE_SPARK_SPREAD_RAD = 80 * DEG;
  */
 export const SAUCER_CATCH_RING_M = 1.8 * BALL_RADIUS_M;
 export const SAUCER_SPARK_COUNT = 6;
+
+/**
+ * A paid jackpot (11-UI-SPEC, "Payoff of a jackpot"). Its ring starts this far from the middle of
+ * the cup (m) and grows to twice that. The sparks leave the outer end of each ray of the lamp,
+ * this far out, straight outward within the spread, with the speed and life of the sling's. None
+ * starts over the cup, or it would cover the ball that lies there.
+ */
+export const JACKPOT_RING_M = 0.3;
+export const JACKPOT_SPARK_FROM_M = 0.47;
+export const JACKPOT_SPARKS_PER_RAY = 2;
+export const JACKPOT_SPARK_SPREAD_RAD = 20 * DEG;
 
 /** Which award shows at an element, as the codes in `rewardAt`. 0 is none. */
 const AT_ROLLOVER = 1;
@@ -285,9 +300,18 @@ export class EffectsTracker implements FxSink, ObserverFx {
 
   /**
    * `n` sparks of `kind` from the contact point (px, py) around the direction (nx, ny), with
-   * the spread, speed and life of the sling's. None from a point that is no number.
+   * the speed and life of the sling's, and its spread if none is given. None from a point that is
+   * no number.
    */
-  private burstFrom(kind: number, n: number, px: number, py: number, nx: number, ny: number): void {
+  private burstFrom(
+    kind: number,
+    n: number,
+    px: number,
+    py: number,
+    nx: number,
+    ny: number,
+    spreadRad: number = SLING_SPARK_SPREAD_RAD,
+  ): void {
     if (!Number.isFinite(px) || !Number.isFinite(py)) return;
     const pool = this.particles;
     for (let k = 0; k < n; k++) {
@@ -297,7 +321,7 @@ export class EffectsTracker implements FxSink, ObserverFx {
         py,
         nx,
         ny,
-        SLING_SPARK_SPREAD_RAD,
+        spreadRad,
         SLING_SPARK_SPEED_MIN,
         SLING_SPARK_SPEED_MAX,
         SLING_SPARK_LIFE_MIN,
@@ -374,6 +398,27 @@ export class EffectsTracker implements FxSink, ObserverFx {
   onSaucerEject(): void {
     const at = this.cupAt;
     if (at) this.burstFrom(SPARK_SAUCER, SAUCER_SPARK_COUNT, at.x - SAUCER_HOLE_M, at.y, -1, 0);
+  }
+
+  /** A jackpot was paid (11-14, D-20): a ring around the cup, and sparks off the rays of its lamp. */
+  onJackpot(): void {
+    const at = this.cupAt;
+    if (!at) return;
+    this.particles.emitRing(RING_JACKPOT, at.x, at.y, JACKPOT_RING_M, RING_LIFE_S);
+    for (let i = 0; i < RAY_ANGLES_DEG.length; i++) {
+      const t = (RAY_ANGLES_DEG[i] ?? 0) * DEG;
+      const nx = Math.sin(t);
+      const ny = -Math.cos(t);
+      this.burstFrom(
+        SPARK_JACKPOT,
+        JACKPOT_SPARKS_PER_RAY,
+        at.x + JACKPOT_SPARK_FROM_M * nx,
+        at.y + JACKPOT_SPARK_FROM_M * ny,
+        nx,
+        ny,
+        JACKPOT_SPARK_SPREAD_RAD,
+      );
+    }
   }
 
   /**

@@ -17,7 +17,7 @@
  *   never writes them.
  *
  * A slot is live while `age < life`; a fresh pool has every slot dead (both 0).
- * Sparks (bumper, sling, save, target and saucer) feel drag PARTICLE_DRAG_PER_S and gravity
+ * Sparks (bumper, sling, save, target, saucer and jackpot) feel drag PARTICLE_DRAG_PER_S and gravity
  * PARTICLE_GRAVITY along +y; motes drift at constant velocity (no drag, no
  * gravity); rings and glints never move, they only age (the renderer grows a
  * ring from `size` and scales a glint's baked star with its age).
@@ -74,6 +74,9 @@ export const RING_BALL = 16;
 /** The ring of a catch in the saucer (SAUCER_WAVE) and the sparks of its eject (SAUCER_LIT, 09-19). */
 export const RING_SAUCER = 17;
 export const SPARK_SAUCER = 18;
+/** The sparks off the rays of a paid jackpot and its ring, in the color of the dawn (11-14). */
+export const SPARK_JACKPOT = 19;
+export const RING_JACKPOT = 20;
 
 /** A glint lives this many fixed steps (UI-SPEC: 42 steps, 0.35 s). */
 export const GLINT_LIFE_STEPS = 42;
@@ -277,7 +280,8 @@ export class ParticlePool {
         k === SPARK_SLING ||
         k === SPARK_SAVE ||
         k === SPARK_TARGET ||
-        k === SPARK_SAUCER
+        k === SPARK_SAUCER ||
+        k === SPARK_JACKPOT
       ) {
         const nvx = (vx[i] ?? 0) * DAMP;
         const nvy = (vy[i] ?? 0) * DAMP + GRAVITY_STEP;

@@ -99,11 +99,23 @@ describe("the multiball on the page (11 D-39, T-11-31)", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter" }));
     next();
     expect([text("hud-status"), text("hud-mission")]).toEqual(["", "SHOOT THE SAUCER"]);
-    // The same module that main.ts has loaded. Nothing but the HUD asks for the phase.
+    // The same module that main.ts has loaded.
     const { Multiball } = await import("../game/multiball");
     vi.spyOn(Multiball.prototype, "getPhase").mockReturnValue("locked");
     next();
     expect(text("hud-status")).toBe("BALL LOCKED · LAUNCH");
     expect(text("hud-mission")).toBe("LAUNCH THE BALL");
+  });
+
+  it("the lamps and the observer read them too (11-14)", async () => {
+    localStorageGetter(() => null);
+    const next = await loadPage();
+    const { Multiball } = await import("../game/multiball");
+    // Only the lamps ask what a catch would do, and only the observer counts the jackpots.
+    const use = vi.spyOn(Multiball.prototype, "getSaucerUse");
+    const count = vi.spyOn(Multiball.prototype, "getJackpotCount");
+    for (let n = 0; n < 3; n++) next();
+    expect(use).toHaveBeenCalled();
+    expect(count).toHaveBeenCalled();
   });
 });

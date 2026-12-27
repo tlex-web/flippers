@@ -2590,6 +2590,37 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
     for (const [k, r] of radii.entries()) if (k > 0) expect(r).toBeGreaterThan(radii[k - 1] ?? NaN);
   });
 
+  it.each([false, true])(
+    "the ring of a jackpot grows from 0.30 to 0.60 m in 24 steps in DAWN_LIT, and its 12 sparks fly in it, with reduced motion %s (11-14)",
+    (reducedMotion) => {
+      const rig = makeRig();
+      const effects = new EffectsTracker(rig.world.getElements());
+      effects.onJackpot();
+      const radii: number[] = [];
+      let sparks = 0;
+      for (let t = 0; t < 40; t++) {
+        rig.rec.clear();
+        rig.renderer.draw(frameOf(rig.world, { effects, alpha: 1, reducedMotion }));
+        const { start } = particlePass(rig.rec);
+        rig.rec.log.forEach((e, i) => {
+          if (i <= start || e.kind !== "call" || e.name !== "stroke") return;
+          expect(stateAt(rig.rec, i, "strokeStyle", "none")).toBe(DAWN_LIT);
+          const [arc] = rig.rec.log
+            .slice(lastCallIndexBefore(rig.rec, i, "beginPath"), i)
+            .filter((p) => p.name === "arc");
+          if (arc?.kind === "call") radii.push(arc.args[2] as number);
+          else if (t === 0) sparks++;
+        });
+        expectCleanPass(rig);
+        effects.tick();
+      }
+      expect(sparks).toBe(12);
+      expect(radii).toHaveLength(24);
+      expect(radii[0]).toBeCloseTo(0.3, 6);
+      expect(radii[23]).toBeCloseTo(0.3 * (1 + 23 / 24), 6);
+    },
+  );
+
   it("the particle pass still draws under reducedMotion (D-18)", () => {
     const rig = makeRig();
     rig.renderer.draw(
@@ -3044,6 +3075,79 @@ describe("TableRenderer with all new parts", () => {
     expect(rig.layers.createCount).toBe(atResize);
   });
 
+  it("11-UI-SPEC acceptance 26: 22 lamps, a sunrise, two balls and a full pool: no gradient, blur, filter or new layer, and a clean end", () => {
+    const rig = makeRig();
+    const { step, ...readers } = busiest(rig);
+    const { effects, targets } = readers;
+    let age = -1;
+    const climbing = new LampTracker(
+      { isLit: () => true },
+      {
+        getState: () => "playing",
+        getSkillPhase: () => "off",
+        getSkillLitLane: () => -1,
+        getSkillShotCount: () => 0,
+        getLastSkillLane: () => -1,
+        isInlaneScored: () => true,
+        getSaveLampPhase: () => "off",
+        getSaveCount: () => 0,
+        getLastSaveKind: () => "none",
+        isBallOnPlunger: () => false,
+      },
+      targets,
+      null,
+      {
+        getPhase: () => "running",
+        isActive: () => true,
+        getSaucerUse: () => "jackpot",
+        getLockProgress: () => 0,
+        getJackpotAge: () => 0,
+        getStartAge: () => age,
+        getSaveLampPhase: () => "steady",
+      },
+    );
+    const everyLamp = { ...allLampsAt(1), saucerSwell: () => 1 };
+    const balls = [ball(1.45, 4.6), { ...ball(1.2, 3.4), id: 2 }];
+    // One frame first: whatever it sets up is there from then on.
+    rig.renderer.draw(frameOf(rig.world, { ...readers, balls }));
+    const layers = rig.layers.createCount;
+    /** Every color and gradient that a frame may use is there after the first ones. */
+    const styles = new Set<unknown>();
+    let climbed = 0;
+    for (; age < 131; age++) {
+      climbing.update();
+      step();
+      while (effects.particles.aliveCount() < effects.particles.capacity) effects.onJackpot();
+      for (const lamps of [climbing, everyLamp]) {
+        rig.rec.clear();
+        rig.renderer.draw(frameOf(rig.world, { ...readers, lamps, balls, alpha: 0.5 }));
+        for (const banned of ["createLinearGradient", "createRadialGradient", "createPattern"]) {
+          expect(rig.rec.calls(banned), banned).toHaveLength(0);
+        }
+        expect(rig.rec.sets("shadowBlur")).toHaveLength(0);
+        expect(rig.rec.sets("filter")).toHaveLength(0);
+        expect(rig.rec.ctx.globalAlpha).toBe(1);
+        expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
+        // Suns or rays of the lamps are in the frame, and the jackpot's particles.
+        expect(lensDraws(rig, DAWN_LIT).length).toBeGreaterThanOrEqual(lamps === everyLamp ? 3 : 1);
+        const strokes = rig.rec.log.filter(
+          (e, i) =>
+            e.kind === "call" &&
+            e.name === "stroke" &&
+            stateAt(rig.rec, i, "strokeStyle", "") === DAWN_LIT,
+        );
+        expect(strokes.length).toBeGreaterThan(12);
+        for (const name of ["fillStyle", "strokeStyle"]) {
+          for (const { value } of rig.rec.sets(name)) styles.add(value);
+        }
+      }
+      if (climbing.level(LAMP_LOCK_LEFT, 1) + climbing.level(LAMP_LOCK_RIGHT, 1) > 0) climbed++;
+    }
+    expect(climbed).toBeGreaterThan(50);
+    expect(rig.layers.createCount).toBe(layers);
+    expect(styles.size).toBeLessThan(40);
+  });
+
   it("a goal lamp and a closed ring are drawn as the picture of their stroke, on whole device pixels, at their level and under their glow (10-12, 11-08)", () => {
     const rig = makeRig();
     const { scale, offX, offY } = rig.view;
@@ -3264,6 +3368,7 @@ describe("TableRenderer with all new parts", () => {
     effects.onBankClear();
     effects.onSaucerCatch();
     effects.onSaucerEject();
+    effects.onJackpot();
     expect([effects.particles.aliveCount(), effects.shake.getTrauma()]).toEqual([0, 0]);
   });
 

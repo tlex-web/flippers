@@ -131,6 +131,7 @@ import {
   BALL_RIM_MIN_PX,
   BALL_RIM_SHARE,
   BG_BOTTOM,
+  DAWN_LIT,
   FLASH_BUMPER,
   FLASH_DRAIN,
   FLASH_FLIPPER,
@@ -174,8 +175,10 @@ import {
   MOTE_TARGET,
   RING,
   RING_BALL,
+  RING_JACKPOT,
   RING_SAUCER,
   SPARK_BUMPER,
+  SPARK_JACKPOT,
   SPARK_SAUCER,
   SPARK_SAVE,
   SPARK_SLING,
@@ -1273,7 +1276,7 @@ export class TableRenderer {
 
   /**
    * The particle pass (D-19): under "lighter", rings then bumper, sling, save,
-   * target and saucer sparks, then the reward glints and motes, each kind's color assigned
+   * target, saucer and jackpot sparks, then the reward glints and motes, each kind's color assigned
    * once. Index loops over the pool's typed arrays; no allocation, gradient,
    * blur or text. Ends source-over at alpha 1.
    */
@@ -1296,6 +1299,9 @@ export class TableRenderer {
     this.drawRings(particles, a, RING_SAUCER);
     ctx.strokeStyle = SAUCER_LIT;
     this.drawSparks(particles, a, SPARK_SAUCER);
+    ctx.strokeStyle = DAWN_LIT;
+    this.drawRings(particles, a, RING_JACKPOT);
+    this.drawSparks(particles, a, SPARK_JACKPOT);
     this.drawGlints(particles, a, GLINT_ROLLOVER, this.starRollover);
     this.drawGlints(particles, a, GLINT_INLANE, this.starInlane);
     this.drawGlints(particles, a, GLINT_SKILL, this.starSkill);

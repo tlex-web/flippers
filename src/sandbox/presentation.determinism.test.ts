@@ -43,7 +43,7 @@ import {
   type LampReader,
 } from "../render/lamps";
 import { MovingParts, type MovingPartsReader } from "../render/moving-parts";
-import { TARGET_BODY } from "../render/palette";
+import { DAWN_LIT, TARGET_BODY } from "../render/palette";
 import { RING_BALL, RING_SAUCER } from "../render/particles";
 import {
   TableRenderer,
@@ -254,6 +254,8 @@ interface DrawnParts {
   /** Every half height of the spinner's plate, and every radius of the saucer's glow (m). */
   readonly plateHalfHeights: Set<number>;
   readonly glowRadii: Set<number>;
+  /** Frames with the ring or the sparks of a jackpot (11-14). */
+  jackpotFrames: number;
 }
 
 /** game.determinism.test.ts's Outcome, plus the presentation tally. */
@@ -384,6 +386,7 @@ function play(
           effects,
           targets,
           missions,
+          multiball,
         )
       : null;
   const lamps = presented ? new LampTracker(reactive, session, targets, missions, multiball) : null;
@@ -647,6 +650,7 @@ function play(
     unlikeRules: 0,
     plateHalfHeights: new Set(),
     glowRadii: new Set(),
+    jackpotFrames: 0,
   };
   const targetIds = world.getElements().flatMap((el) => (el.kind === "target" ? [el.id] : []));
   const axleY = world.getElements().find((el) => el.kind === "spinner")?.vertices[0]?.y ?? NaN;
@@ -660,6 +664,14 @@ function play(
     // The plate is the only rounded rectangle; its first corner is on its upper edge.
     const corner = r.calls("arcTo")[0]?.args[1] as number | undefined;
     if (corner !== undefined) drawn.plateHalfHeights.add(rounded(axleY - corner));
+    // Suns and rays are pictures, so nothing else is stroked in this color.
+    let color: unknown;
+    let dawn = false;
+    for (const e of r.log) {
+      if (e.kind === "set" && e.name === "strokeStyle") color = e.value;
+      else if (e.kind === "call" && e.name === "stroke") dawn ||= color === DAWN_LIT;
+    }
+    if (dawn) drawn.jackpotFrames++;
     // Nothing but the glow of the saucer's ring is a picture around the middle of the cup.
     for (const { args } of r.calls("drawImage")) {
       const [, x = NaN, y = NaN, w = NaN] = args as number[];
@@ -1139,6 +1151,10 @@ describe("a lock, Double Dawn and a jackpot, with their texts, the frozen time a
       SUNRISE_ORDER.filter(([, lamp]) => !lit?.has(lamp)).length;
     expect(climbs(normal)).toBe(0);
     expect(climbs(reduced)).toBeGreaterThan(0);
+    // The light of the jackpot, the same with reduced motion.
+    const [thrown = 0, , still] = runs.map((run) => run.presentation?.drawn.jackpotFrames);
+    expect(thrown).toBeGreaterThan(24);
+    expect(still).toBe(thrown);
   });
 });
 
@@ -1511,6 +1527,7 @@ describe("the whole new presentation at once", () => {
     expect(r.drawn).toEqual({
       slidingFrames: 0,
       unlikeRules: 0,
+      jackpotFrames: 0,
       plateHalfHeights: new Set([0.07]),
       glowRadii: new Set([rounded(2.2 * BALL_RADIUS_M)]),
     });
@@ -1530,6 +1547,7 @@ describe("the whole new presentation at once", () => {
     expect(drawn).toEqual({
       slidingFrames: 0,
       unlikeRules: 0,
+      jackpotFrames: 0,
       plateHalfHeights: new Set(),
       glowRadii: new Set(),
     });
