@@ -65,7 +65,7 @@
  *   spinner, saucer), then `session.service()` (takes a drained ball off and serves the
  *   next one), then `observer.observe()` (game-event cues), then `lamps.update()` (the
  *   insert lamp levels, PLSH-04) and `movingParts.update()` (plate, targets, held ball),
- *   then `effects.tick()` (the screen shake, PLSH-01), then `flash.tick()` (the flash
+ *   then `ballClack.tick()` (the wait after a click of two balls), then `effects.tick()` (the screen shake, PLSH-01), then `flash.tick()` (the flash
  *   clock, RND-03).
  *
  * Screen shake (PLSH-01, D-17): one `EffectsTracker` receives bumper and sling
@@ -92,6 +92,7 @@
  */
 
 import { PlanckWorld } from "../physics/planck-world";
+import { BallClack } from "../app/ball-clack";
 import { CueFeedback, CueQueue } from "../app/cue-queue";
 import { AudioEngine } from "../audio/audio-engine";
 import { AudioUnlock } from "../audio/audio-unlock";
@@ -208,6 +209,9 @@ function main(): void {
   // Walls, the chute and the bats flash on a real hit straight off the bus,
   // silently (D-03): ContactFlash holds only the flash sink, never the cues.
   new ContactFlash(router, flash);
+  // Two balls that hit each other click, straight off the bus as well (11-15): BallClack holds
+  // only the cues, so nothing flashes and nothing shakes.
+  const ballClack = new BallClack(router, cues);
   // Game-event cues (launch, drain, tilt, warning, start, game over) are derived
   // once per step by diffing read-only getters at the end of onPostStep; a drain
   // also flashes the drain apron. Resolved once: -1 when the table has no drain.
@@ -279,6 +283,8 @@ function main(): void {
     // Reduced motion has steady goals in place of the lap after a completed mission (10-06).
     lamps.update(reducedMotion);
     movingParts.update();
+    // The wait between two clicks of the balls.
+    ballClack.tick();
     // The effect clocks (shake trauma decay) advance after this step's inputs.
     effects.tick();
     // Last: advance the flash clock one fixed step (it pauses with the sim).

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { afterEach, describe, it, expect, vi } from "vitest";
 
+import { BallClack } from "../app/ball-clack";
 import { CollisionRouter } from "../app/collision-router";
 import {
   CUE_KINDS,
@@ -560,6 +561,7 @@ function presentedGame(options: ComposeOptions = {}, attach = true) {
   const feedback = new CueFeedback(cues, flash, effects);
   const game = composeGame(world, { ...options, feedback, targetFeedback: feedback });
   const { session, targets, missions, multiball } = game;
+  const clack = new BallClack(game.router, cues);
   const observer = new PresentationObserver(
     cues,
     flash,
@@ -602,6 +604,7 @@ function presentedGame(options: ComposeOptions = {}, attach = true) {
     observer.observe();
     lamps.update();
     effects.tick();
+    clack.tick();
     n++;
     fake.currentTime = n * FIXED_DT;
     latest = [];
@@ -1624,6 +1627,78 @@ describe("what a drain sounds and looks like (11-15, D-22, 11-UI-SPEC, When a ba
     }
     expect(launches).toHaveLength(2);
     expect(launches[0]).toBeLessThan(30);
+  });
+});
+
+describe("two balls that meet, in the game (11-15, D-30, 11-UI-SPEC acceptance 24)", () => {
+  type Dawn = ReturnType<typeof dawnGame>;
+  /** The second ball flies at the first one, which hangs still in the free space below the cup. */
+  const throwAtFirst = (g: Dawn, second: BallId): CueKind[] => {
+    g.park(second, { x: CUP.x + 0.5, y: 5.1 });
+    // Around the cup, which would catch it on a straight way.
+    for (const [x, y] of [
+      [0.8, 3.5],
+      [0.8, 5.1],
+      [CUP.x, 5.1],
+    ] as const) {
+      g.park(g.first, { x, y });
+      g.step();
+    }
+    expect(g.targets.isHolding()).toBe(false);
+    g.world.releaseBall(second, -4, 0);
+    // It bounces off, and reaches nothing else by then.
+    return Array.from({ length: 12 }, () => g.step()).flat();
+  };
+
+  it("one click, and no spark, no flash and no shake", () => {
+    const g = dawnGame();
+    const second = g.dawn();
+    new ContactFlash(g.game.router, g.flash);
+    g.steps(60);
+    const alive = g.effects.particles.aliveCount();
+    const trauma = vi.spyOn(g.effects.shake, "addTrauma");
+    g.flash.records.length = 0;
+    expect(throwAtFirst(g, second)).toEqual(["ballClack"]);
+    expect(g.effects.particles.aliveCount()).toBeLessThanOrEqual(alive);
+    expect(trauma).not.toHaveBeenCalled();
+    expect(g.flash.records).toEqual([]);
+  });
+
+  it("a hit on the ball in the cup clicks too, and there is no second saucerCatch", () => {
+    const g = dawnGame();
+    g.lightLock();
+    g.catchBall(g.first);
+    const second = g.launch();
+    g.park(second, { x: CUP.x + 0.02, y: 4.1 });
+    g.step();
+    expect(g.targets.isHolding()).toBe(true);
+    const catches = g.targets.getCatchCount();
+    g.world.releaseBall(second, 0, 3);
+    const kinds = Array.from({ length: 12 }, () => g.step()).flat();
+    expect(kinds.filter((kind) => kind !== "saucerWarn")).toEqual(["ballClack"]);
+    expect(g.targets.getCatchCount()).toBe(catches);
+  });
+
+  it("on a tilted table two balls still click: it is a contact and no score", () => {
+    const g = dawnGame();
+    const second = g.dawn();
+    for (let i = 0; g.session.getState() !== "tilted"; i++) {
+      if (i > 4 * NUDGE_COOLDOWN_STEPS) throw new Error("no tilt");
+      g.step({ game: { nudgeUp: true } });
+    }
+    const score = g.session.getScore();
+    expect(throwAtFirst(g, second)).toEqual(["ballClack"]);
+    expect(g.session.getScore()).toBe(score);
+  });
+
+  it("main.ts builds it once, on the router and the cues of the game, and ticks it once in the step", () => {
+    const code = mainSrc.replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
+    expect(code.split("new BallClack(")).toHaveLength(2);
+    expect(code).toContain("const ballClack = new BallClack(router, cues);");
+    const post = code.slice(code.indexOf("function onPostStep()"));
+    const body = post.slice(0, post.indexOf("\n  }"));
+    expect(body.split("ballClack.tick();")).toHaveLength(2);
+    expect(body.indexOf("ballClack.tick();")).toBeGreaterThan(body.indexOf("afterStep();"));
   });
 });
 

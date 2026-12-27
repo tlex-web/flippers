@@ -1,5 +1,6 @@
 import { beforeAll, describe, it, expect, vi } from "vitest";
 
+import { BallClack } from "../app/ball-clack";
 import { CueFeedback, CueQueue, CUE_KINDS, type CueKind } from "../app/cue-queue";
 import { AudioEngine } from "../audio/audio-engine";
 import { FakeAudioContext } from "../audio/test/fake-audio-context";
@@ -345,7 +346,7 @@ function play(
   const gameInput = new GameInput();
 
   // Presentation (main.ts order): cues, flash, effects and CueFeedback, which the
-  // rules report to, then the game, then ContactFlash on the bus, the observer, the
+  // rules report to, then the game, then ContactFlash and BallClack on the bus, the observer, the
   // lamps, audio, the renderer, the HUD and the bonus overlay.
   const cues = presented ? new CueQueue() : null;
   const flash = presented ? new FlashTracker(maxElementId(world.getElements())) : null;
@@ -371,7 +372,9 @@ function play(
     ...(lockRules !== undefined && { lockRules }),
   });
   cueFeedback?.attachMissions(missions);
+  cueFeedback?.attachMultiball(multiball);
   if (flash) new ContactFlash(router, flash);
+  const ballClack = cues ? new BallClack(router, cues) : null;
   const drainId = world.getElements().find((e) => e.kind === "drain")?.id ?? -1;
   const observer =
     cues && flash && effects
@@ -474,6 +477,7 @@ function play(
     if (observer) observer.observe();
     if (lamps) lamps.update(reducedMotion);
     if (movingParts) movingParts.update();
+    ballClack?.tick();
     if (effects) effects.tick();
     if (flash) flash.tick();
     writeDown();
@@ -1132,6 +1136,14 @@ describe("a lock, Double Dawn and a jackpot, with their texts, the frozen time a
     expect(bare.multiball).toEqual([1, 1, 1]);
     for (const { presentation } of runs) {
       expect(presentation?.dropped).toBe(0);
+      // And their sounds, each once (11-15).
+      expect(presentation?.cues).toMatchObject({
+        lockLit: 1,
+        ballLocked: 1,
+        doubleDawn: 1,
+        jackpotUp: 1,
+        jackpot: 0,
+      });
       expect([...(presentation?.statusTexts ?? [])]).toEqual(
         expect.arrayContaining([
           "LOCK LIT AT THE SAUCER",
@@ -1519,8 +1531,11 @@ describe("the whole new presentation at once", () => {
     expect(reduced.path).toEqual(normal.path);
     expect(r.heard).toEqual(n.heard);
     for (const run of [normal, reduced]) expect({ ...run, presentation: null }).toEqual(bare);
-    for (const kind of NEW_CUES) {
-      if (kind !== "orbit") expect(n.cues[kind], kind).toBeGreaterThan(0);
+    // The second of two targets lights the first lock of a game, and that sound takes the place
+    // of the sweep's (11-15).
+    for (const kind of [...NEW_CUES, "lockLit"] as const) {
+      if (kind === "sweep") expect(n.cues[kind], kind).toBe(0);
+      else if (kind !== "orbit") expect(n.cues[kind], kind).toBeGreaterThan(0);
     }
 
     expect(r.shakenFrames).toBe(0);
