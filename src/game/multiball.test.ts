@@ -5,12 +5,18 @@ import { Missions } from "./missions";
 import { Multiball } from "./multiball";
 import { BestRank, Ranks } from "./ranks";
 import type { SwitchKind } from "./reactive-elements";
-import { LOCK_BANKS, LOCK_FIRST_TARGETS } from "./tuning";
+import {
+  LOCK_BANKS,
+  LOCK_FIRST_TARGETS,
+  MULTIBALL_SAVE_GRACE_STEPS,
+  MULTIBALL_SAVE_STEPS,
+} from "./tuning";
 
 /**
- * The rules of the lock and the start of Double Dawn by themselves (plan 11-07, LOCK-01): what
- * lights the lock, how long that lasts, and what a catch does. That hits, balls and keys of the
- * real table reach them is in multiball.table.test.ts.
+ * The rules of the lock and of Double Dawn by themselves (plans 11-07 and 11-09, LOCK-01,
+ * MBALL-03): what lights the lock, how long that lasts, what a catch does, and how long lost
+ * balls come back. That hits, balls and keys of the real table reach them is in
+ * multiball.table.test.ts.
  */
 
 /** Every kind of switch. A new one fails tsc until it is here. */
@@ -96,6 +102,7 @@ function makeRig() {
     phase: multiball.getPhase(),
     flags: [multiball.isActive(), multiball.isRunning(), multiball.isHoldOpen()],
     saved: multiball.isDrainSaved(),
+    lamp: multiball.getSaveLampPhase(),
     uses: [multiball.getSaucerUse(), multiball.getCatchUse()],
     ages: [multiball.getLockAge(), multiball.getStartAge()],
     counts: [multiball.getLockLitCount(), multiball.getLockCount(), multiball.getStartCount()],
@@ -103,6 +110,10 @@ function makeRig() {
   play("game");
   return { missions, multiball, send, target, tick, play, ahead, all, owed: () => owed };
 }
+
+/** The first ball of a game locked, and then the second one in play. */
+const LOCKED: readonly Event[] = ["target", "target", "catch"];
+const RUNNING: readonly Event[] = [...LOCKED, "step", "start"];
 
 /** The first lock of a game lit and used, its multiball played, and the next ball served. */
 const FIRST_LOCK_OVER: readonly Event[] = [
@@ -323,9 +334,6 @@ describe("Multiball: how long ago something counted for the lock", () => {
 });
 
 describe("Multiball: the phases, and what the session and the saucer hear of them", () => {
-  const LOCKED: readonly Event[] = ["target", "target", "catch"];
-  const RUNNING: readonly Event[] = [...LOCKED, "step", "start"];
-
   it("a catch locks one ball and asks for one more, and the second ball in play starts it", () => {
     const { multiball, play, tick, owed } = makeRig();
     play("target", "target");
@@ -479,4 +487,99 @@ describe("Multiball: what a catch does (11 D-07)", () => {
       expect(read()).toEqual(before);
     },
   );
+});
+
+describe("Multiball: the ball save of Double Dawn (MBALL-03, 11 D-12, D-13, D-17)", () => {
+  /** Double Dawn, `age` steps after its start. */
+  function running(age = 0) {
+    const rig = makeRig();
+    rig.play(...RUNNING, ...Array<Event>(age).fill("step"));
+    expect(rig.multiball.getStartAge()).toBe(age);
+    return rig;
+  }
+  /** Each value that `read` gives from now on over `steps` steps, with the step it began on. */
+  function changes<T>({ play }: ReturnType<typeof makeRig>, steps: number, read: () => T) {
+    const seen: [number, T][] = [];
+    for (let i = 0; i <= steps; i++) {
+      if (i > 0) play("step");
+      const now = read();
+      if (seen.at(-1)?.[1] !== now) seen.push([i, now]);
+    }
+    return seen;
+  }
+
+  it("lasts 10 seconds, and 2 more that nobody sees", () => {
+    expect([MULTIBALL_SAVE_STEPS, MULTIBALL_SAVE_GRACE_STEPS]).toEqual([1200, 240]);
+  });
+
+  it("a drain 1,439 steps after the start is saved, and one after 1,440 is not", () => {
+    expect(running(1439).multiball.isDrainSaved()).toBe(true);
+    expect(running(1440).multiball.isDrainSaved()).toBe(false);
+    const rig = running();
+    expect(changes(rig, 5000, () => rig.multiball.isDrainSaved())).toEqual([
+      [0, true],
+      [1440, false],
+    ]);
+  });
+
+  it("the lamp is steady to step 959, blinks to 1,199 and is dark from 1,200 on", () => {
+    const rig = running();
+    expect(changes(rig, 5000, () => rig.multiball.getSaveLampPhase())).toEqual([
+      [0, "steady"],
+      [960, "blink"],
+      [1200, "off"],
+    ]);
+  });
+
+  it("while a ball is locked the lamp is steady and a drain is saved, however long that takes", () => {
+    const rig = makeRig();
+    rig.play("target", "target");
+    expect([rig.multiball.getSaveLampPhase(), rig.multiball.isDrainSaved()]).toEqual([
+      "off",
+      false,
+    ]);
+    rig.play("catch");
+    expect(changes(rig, 5000, () => rig.multiball.getSaveLampPhase())).toEqual([[0, "steady"]]);
+    expect(rig.multiball.isDrainSaved()).toBe(true);
+    // The time begins with the second ball in play.
+    rig.play("start");
+    expect(rig.multiball.getStartAge()).toBe(0);
+    rig.play(...Array<Event>(1439).fill("step"));
+    expect(rig.multiball.isDrainSaved()).toBe(true);
+    rig.play("step");
+    expect(rig.multiball.isDrainSaved()).toBe(false);
+  });
+
+  it("saving balls does not make it longer", () => {
+    const rig = running();
+    const { multiball, play } = rig;
+    const saved = changes(rig, 1500, () => {
+      const answer = multiball.isDrainSaved();
+      // A saved ball that is fed is no re-serve, but even that would change nothing.
+      multiball.onReServe();
+      return answer;
+    });
+    expect(saved).toEqual([
+      [0, true],
+      [1440, false],
+    ]);
+    play("start");
+    expect([multiball.getStartCount(), multiball.isDrainSaved()]).toEqual([1, false]);
+  });
+
+  it.each<[string, readonly Event[], Event]>([
+    ["a tilt with a locked ball", LOCKED, "tilt"],
+    ["a tilt with a steady lamp", RUNNING, "tilt"],
+    ["a tilt with a blinking lamp", [...RUNNING, ...Array<Event>(1000).fill("step")], "tilt"],
+    ["the last ball", RUNNING, "lost"],
+    ["a new game", RUNNING, "game"],
+  ])("%s ends it at once, lamp and all", (_, events, end) => {
+    const { multiball, play } = makeRig();
+    play(...events);
+    expect(multiball.getSaveLampPhase()).not.toBe("off");
+    play(end);
+    expect([multiball.getSaveLampPhase(), multiball.isDrainSaved()]).toEqual(["off", false]);
+    play("step");
+    expect([multiball.getSaveLampPhase(), multiball.isDrainSaved()]).toEqual(["off", false]);
+  });
 });

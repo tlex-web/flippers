@@ -11,7 +11,7 @@ import type { GameEdges } from "../input/game-input";
 import type { PlungerEdges } from "../input/plunger-input";
 import { FIXED_DT } from "../physics/constants";
 import type { BallId, BallState, CollisionEvent, Vec2 } from "../physics/types";
-import { CHUTE_X, RESERVED_SPACE, SAUCER_RADIUS_M } from "../table/spec";
+import { CHUTE_X, PLUNGER_REST, RESERVED_SPACE, SAUCER_RADIUS_M } from "../table/spec";
 import { NO_MISSION } from "./missions";
 import { Multiball } from "./multiball";
 
@@ -61,6 +61,8 @@ const ABOVE: Vec2 = { x: CUP.x, y: CUP.y - SAUCER_RADIUS_M - 0.01 };
 const FAR_ABOVE: Vec2 = { x: CUP.x, y: 3.5 };
 /** A place in play far from the cup and from the way of a full plunge. */
 const ASIDE: Vec2 = { x: 2.3, y: 3.2 };
+/** Half way up the chute. */
+const IN_CHUTE: Vec2 = { x: PLUNGER_REST.x, y: 3 };
 /** Steps after which a ball sent off is clear of the cup. */
 const CLEAR_OF_CUP = 40;
 
@@ -186,6 +188,11 @@ function makeGame({ lockRules = true, ballSaveSteps = 0 }: GameOptions = {}) {
     until(() => bat >= 0, 600, "first bat");
     return { way: met.join(" "), bat };
   };
+  /** Ball `id` falls back: from here on it lies on the plunger, or falls there from `y`. */
+  const fallBack = (id: BallId, y = PLUNGER_REST.y): void => {
+    world.holdBall(id, PLUNGER_REST.x, y);
+    world.releaseBall(id, 0, 0);
+  };
   /** Whether ball `id` is wholly left of the chute wall. */
   const isClear = (id: BallId): boolean => ball(id).x + ball(id).radius < CHUTE_X;
 
@@ -217,6 +224,7 @@ function makeGame({ lockRules = true, ballSaveSteps = 0 }: GameOptions = {}) {
     drainAt,
     untilOwnStart,
     followToBat,
+    fallBack,
     isClear,
   };
 }
@@ -737,5 +745,183 @@ describe("a ball lost in Double Dawn comes back (MBALL-03, 11 D-12, D-14, D-15)"
     expect(asked[0]).toBe(true);
     expect(up).toBeLessThan(-1);
     expect(g.session.getLastSaveKind()).toBe("kickback");
+  });
+});
+
+describe("the limits of the save (MBALL-03, 11 D-12, D-13, D-16, D-17, D-24)", () => {
+  /** How the turn stands, and what the save has done since `saves` of them. */
+  const now = ({ session }: Game, saves = 0) => ({
+    state: session.getState(),
+    ball: session.getBall(),
+    saved: session.getSaveCount() - saves,
+    left: session.getBallCount() + session.getOwedBalls(),
+  });
+
+  it.each([
+    [1439, "comes back", 1, 2],
+    [1440, "is lost", 0, 1],
+  ])("one ball that drains %i steps after the start %s", (age, _, saved, left) => {
+    const g = doubleDawn();
+    g.drainAt(age, g.first);
+    expect(now(g)).toEqual({ state: "playing", ball: 1, saved, left });
+    expect(g.session.getDrainCount()).toBe(1);
+  });
+
+  it("the lamp says so at every step, from the lock on", () => {
+    const g = makeGame();
+    const { multiball } = g;
+    expect(multiball.getSaveLampPhase()).toBe("off");
+    const second = g.lock(g.first);
+    for (let i = 0; i < 100; i++) {
+      expect(multiball.getSaveLampPhase(), `step ${i} of the lock`).toBe("steady");
+      g.step();
+    }
+    g.park(second, ASIDE);
+    g.until(() => multiball.isRunning(), 2, "start of Double Dawn");
+    for (let age = 0; age < 1600; age++) {
+      const lamp = age < 960 ? "steady" : age < 1200 ? "blink" : "off";
+      expect([multiball.getStartAge(), multiball.getSaveLampPhase()]).toEqual([age, lamp]);
+      // The first ball would drain without anybody at the bats.
+      if (age === WARNING) g.park(g.first);
+      else g.step();
+    }
+  });
+
+  it("a tilt puts the lamp out in the same step, and nothing is saved any more", () => {
+    const g = doubleDawn();
+    expect(g.multiball.getSaveLampPhase()).toBe("steady");
+    for (let i = 0; g.session.getState() === "playing"; i++) {
+      if (i > 10) throw new Error("the table did not tilt");
+      g.step({ game: { nudgeUp: true } });
+      if (g.session.getState() === "playing") g.steps(30);
+    }
+    expect(g.session.getState()).toBe("tilted");
+    expect(g.multiball.getSaveLampPhase()).toBe("off");
+    g.drain(g.first);
+    expect(now(g)).toEqual({ state: "tilted", ball: 1, saved: 0, left: 1 });
+  });
+
+  it("both drain 1,439 steps after the start: both come back, one after the other", () => {
+    const g = doubleDawn();
+    const { session, multiball, first, second } = g;
+    g.drainAt(1439, second, first);
+    expect(now(g)).toEqual({ state: "playing", ball: 1, saved: 2, left: 2 });
+    expect([session.getBallCount(), session.getOwedBalls()]).toEqual([1, 1]);
+    const one = g.onPlunger();
+    expect(g.untilOwnStart(20)).toBe(REST);
+    g.until(() => session.getOwedBalls() === 0, OUT_OF_CHUTE_CAP, "feed of the other one");
+    expect(g.isClear(one), "never onto a ball in the chute").toBe(true);
+    // The first one is in play from the next step on.
+    const other = g.world.getBalls().find(({ id }) => id !== one)?.id ?? -1;
+    expect(session.getBallRole(other)).toBe("plunger");
+    expect(g.untilOwnStart(20)).toBe(REST);
+    g.until(() => g.isClear(other), OUT_OF_CHUTE_CAP, "the other one in play");
+    expect(now(g)).toEqual({ state: "playing", ball: 1, saved: 2, left: 2 });
+    expect(multiball.isRunning()).toBe(true);
+  });
+
+  it("both drain 1,440 steps after the start: the turn ends once, with one tally", () => {
+    const g = doubleDawn();
+    const { session, targets, first, second } = g;
+    const lost = vi.spyOn(targets, "onBallLost");
+    const score = session.getScore();
+    g.drainAt(1440, second, first);
+    expect(now(g)).toEqual({ state: "bonus", ball: 1, saved: 0, left: 0 });
+    expect(session.getDrainCount()).toBe(2);
+    const total = session.getBonusTotal();
+    expect(total).toBeGreaterThan(0);
+    g.until(() => session.getState() === "playing", 1200, "next ball");
+    expect(now(g)).toEqual({ state: "playing", ball: 2, saved: 0, left: 1 });
+    expect(session.getScore() - score).toBe(total);
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
+
+  it("a ball saved at 1,439 waits for the chute until 1,500, and is still owed then", () => {
+    const g = doubleDawn();
+    const { world, session, multiball, first, second } = g;
+    g.until(() => multiball.getStartAge() === 1400, 1400, "step 1,400");
+    g.park(second, IN_CHUTE);
+    g.drainAt(1439, first);
+    while (multiball.getStartAge() < 1499) {
+      expect([session.getBallCount(), session.getOwedBalls()]).toEqual([1, 1]);
+      g.step();
+    }
+    expect(multiball.isDrainSaved(), "the save has run out").toBe(false);
+    world.holdBall(second, ASIDE.x, ASIDE.y);
+    g.step();
+    expect(multiball.getStartAge()).toBe(1500);
+    expect([session.getBallCount(), session.getOwedBalls()]).toEqual([2, 0]);
+    expect(g.untilOwnStart(20)).toBe(REST);
+    expect(now(g)).toEqual({ state: "playing", ball: 1, saved: 1, left: 2 });
+  });
+
+  it("two balls that came back make the save no longer, and the ball that is left has none", () => {
+    const g = doubleDawn();
+    const { session, first, second } = g;
+    let ball = first;
+    for (const age of [300, 900]) {
+      g.drainAt(age, ball);
+      ball = g.onPlunger();
+      g.park(ball);
+    }
+    expect(now(g)).toEqual({ state: "playing", ball: 1, saved: 2, left: 2 });
+    g.drainAt(1440, second);
+    expect(now(g)).toEqual({ state: "playing", ball: 1, saved: 2, left: 1 });
+    g.steps(100);
+    expect(session.getSaveLampPhase()).toBe("off");
+    g.drain(ball);
+    expect(now(g)).toEqual({ state: "bonus", ball: 1, saved: 2, left: 0 });
+  });
+});
+
+describe("a ball in play that falls back into the chute (11 D-16, D-43)", () => {
+  it.each([100, 2000])(
+    "at step %i: it starts by itself, free of charge, and no key does",
+    (age) => {
+      const g = doubleDawn();
+      const { session, multiball, plunger, second } = g;
+      g.until(() => multiball.getStartAge() === age, age, `step ${age}`);
+      const read = () => ({
+        saves: [session.getSaveCount(), session.getReserveCount(), session.getDrainCount()],
+        score: session.getScore(),
+        balls: [session.getBallCount(), session.getOwedBalls()],
+      });
+      const before = read();
+      const launches = plunger.getSelfLaunchCount();
+      g.fallBack(second);
+      // The launch key goes down on the first step and up on the eighth.
+      for (let i = 1; i <= REST; i++) {
+        expect(plunger.getSelfLaunchCount(), `before step ${i}`).toBe(launches);
+        expect(Math.abs(g.ball(second).vy), `before step ${i}`).toBeLessThan(0.05);
+        expect(session.isBallOnPlunger(), "no hint").toBe(false);
+        g.step({ plunger: { press: i === 1, release: i === 8 }, plungerHeld: i < 8 });
+      }
+      expect(plunger.getSelfLaunchCount()).toBe(launches + 1);
+      expect(read()).toEqual(before);
+      expect(g.followToBat(second)).toEqual({ way: APPROVED_WAY, bat: LEFT_BAT });
+      expect(read().saves).toEqual(before.saves);
+    },
+  );
+
+  it("one that falls onto a ball that waits there starts first, and both get out", () => {
+    const g = doubleDawn();
+    const { plunger, session, first, second } = g;
+    const starts: BallId[] = [];
+    const launchFull = plunger.launchFull.bind(plunger);
+    vi.spyOn(plunger, "launchFull").mockImplementation((id) => {
+      const launched = launchFull(id);
+      if (launched) starts.push(id);
+      return launched;
+    });
+    g.fallBack(first);
+    g.fallBack(second, 2.5);
+    const out = new Set<BallId>();
+    for (let i = 0; i < 600 && out.size < 2; i++) {
+      g.step();
+      for (const id of starts) if (g.isClear(id)) out.add(id);
+    }
+    expect(starts).toEqual([second, first]);
+    expect([...out]).toEqual([second, first]);
+    expect(session.getSaveCount()).toBe(0);
   });
 });

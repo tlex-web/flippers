@@ -39,11 +39,13 @@
  * construction.
  */
 
+import type { SaveLampPhase } from "./ball-save";
 import type { GameSession, MultiballRules, SessionTargets } from "./game-session";
 import { saucerUse, type Missions, type SaucerUse } from "./missions";
 import type { SwitchKind } from "./reactive-elements";
 import type { TableTargets } from "./table-targets";
 import {
+  BALL_SAVE_BLINK_STEPS,
   LOCK_BANKS,
   LOCK_FIRST_TARGETS,
   MULTIBALL_SAVE_GRACE_STEPS,
@@ -217,6 +219,17 @@ export class Multiball implements SessionTargets, MultiballRules {
   isDrainSaved(): boolean {
     if (this.phase !== "running") return this.phase === "locked";
     return this.startAge < MULTIBALL_SAVE_STEPS + MULTIBALL_SAVE_GRACE_STEPS;
+  }
+
+  /**
+   * The save lamp: steady while a ball is locked and in Double Dawn, blinking in the last
+   * `BALL_SAVE_BLINK_STEPS` of the save, then off. Nothing shows the grace (11 D-13). Always off
+   * without a multiball: then the session's own save has the lamp.
+   */
+  getSaveLampPhase(): SaveLampPhase {
+    if (this.phase === "locked") return "steady";
+    if (this.phase === "none" || this.startAge >= MULTIBALL_SAVE_STEPS) return "off";
+    return this.startAge < MULTIBALL_SAVE_STEPS - BALL_SAVE_BLINK_STEPS ? "steady" : "blink";
   }
 
   onBallsLeft(): void {}

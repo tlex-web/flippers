@@ -107,8 +107,8 @@
  * More than one ball (Phase 11): the rules of the multiball (`attachMultiball()`) say whether a
  * drained ball comes back and whether the multiball runs, and `lockBall()` asks for a second one.
  * Such a ball is owed first and fed by `feedOwed()`, one at a time and only into a free chute; that
- * path resets nothing (D-08, D-31). A saved ball, and one that comes to rest on the plunger
- * while the multiball runs, carries a mark: it starts by itself with a full plunge after
+ * path resets nothing (D-08, D-31). A ball that is saved or comes to rest on the plunger
+ * while the multiball runs carries a mark: it starts by itself with a full plunge after
  * `SELF_START_REST_STEPS` ticks of rest (D-15, D-43), the upper one of two first (D-16). A tilt
  * empties the queue and takes the marks, and after a tilt with two balls one that rests on the
  * plunger is given up (D-28). Without attached rules none of this happens.
@@ -605,14 +605,16 @@ export class GameSession implements RulesGate, RuleHooks {
 
   /**
    * The rules of the multiball bring a drained ball back (11 D-12, D-16): it is owed from now
-   * on, whatever becomes of their save while it waits.
+   * on, whatever becomes of their save while it waits. It starts by itself while the multiball
+   * runs. Before that, with another ball locked, the player launches it by hand (11 D-11).
    */
   private oweSaved(): void {
     this.saveCount++;
     this.reserveCount++;
     this.lastSaveKind = "backstop";
     this.lastSaveStep = this.step;
-    this.owedSelfStarts++;
+    if (this.isMultiballRunning()) this.owedSelfStarts++;
+    else this.owedByHand++;
   }
 
   /**

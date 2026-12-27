@@ -2884,6 +2884,39 @@ describe("GameSession owes balls and feeds them one at a time (11 D-16, MBALL-03
     expect(r.session.isBallOnPlunger()).toBe(false);
   });
 
+  it("one saved while another ball is locked is the player's: fed without a mark (11 D-08)", () => {
+    const rules = new HandRules();
+    rules.running = false;
+    const r = multiballRig(rules, 2);
+    r.session.onHold(A);
+    r.step(drainOf(B));
+    expect(r.session.getState()).toBe("playing");
+    expect(r.session.getSaveCount()).toBe(1);
+    expect([r.session.getBallCount(), r.session.getOwedBalls()]).toEqual([2, 0]);
+    expect(r.session.getBallRole(NEXT)).toBe("plunger");
+    for (let i = 1; i <= 600; i++) {
+      r.tick(1);
+      r.step();
+      expect(r.session.getSelfStartBallId(), `tick ${i}`).toBe(NO_BALL);
+      expect(r.session.getHandBallId(), `tick ${i}`).toBe(NEXT);
+    }
+    expect(r.session.isBallOnPlunger()).toBe(true);
+  });
+
+  it("the same while the multiball runs: it has the mark and starts by itself (11 D-15)", () => {
+    const rules = new HandRules();
+    const r = multiballRig(rules, 2);
+    r.session.onHold(A);
+    r.step(drainOf(B));
+    // It has the mark from its feed, not from its rest while the rules still say that they run.
+    rules.running = false;
+    r.tick(SELF_START_REST_STEPS - 1);
+    expect(r.session.getSelfStartBallId()).toBe(NO_BALL);
+    r.tick(1);
+    expect(r.session.getSelfStartBallId()).toBe(NEXT);
+    expect(r.session.getHandBallId()).toBe(NO_BALL);
+  });
+
   it.each<[string, Vec2, number]>([
     ["is on its way up the chute", { x: SPAWN.x, y: 3 }, 1],
     ["is over the open top of the chute", { x: 2.95, y: 0.5 }, 1],
