@@ -1,8 +1,8 @@
 /**
  * The one composition of the game (09 D-34, 07 IN-10): flipper controller,
  * plunger, collision bus, flipper gate, session, reactive elements, the targets
- * of Phase 9 and the missions of Phase 10, in the order the browser needs, plus the
- * bodies of the two fixed-step hooks.
+ * of Phase 9, the missions of Phase 10 and the lock and multiball of Phase 11, in the
+ * order the browser needs, plus the bodies of the two fixed-step hooks.
  *
  * `src/sandbox/main.ts` and every test that plays a whole game build it here, so
  * a part that is wired here is in all of them. What needs a device stays with the
@@ -31,6 +31,7 @@ import {
   type SessionTargets,
 } from "../game/game-session";
 import { Missions } from "../game/missions";
+import { Multiball } from "../game/multiball";
 import { BestRank, Ranks, type BestRankSink } from "../game/ranks";
 import { ReactiveElements, type ReactiveFeedback, type RuleHooks } from "../game/reactive-elements";
 import { TableTargets, type TargetFeedback } from "../game/table-targets";
@@ -119,12 +120,14 @@ export interface ComposedGame {
   readonly targets: TableTargets;
   /** The missions and the rank. Without the mission rules they stay idle: no mission, rank 0. */
   readonly missions: Missions;
+  /**
+   * The rules of the lock and of Double Dawn. Without `lockRules` they stay idle and hear nothing.
+   * `getSaucerUse()` answers all the same.
+   */
+  readonly multiball: Multiball;
   /** Whether the mission rules run: `ComposeOptions.missionRules` after its two conditions. */
   readonly missionRules: boolean;
-  /**
-   * Whether the rules of the lock run: `ComposeOptions.lockRules` after its conditions. No rule
-   * stands behind it yet.
-   */
+  /** Whether the rules of the lock run: `ComposeOptions.lockRules` after its conditions. */
   readonly lockRules: boolean;
   readonly leftFlipperId: number;
   readonly rightFlipperId: number;
@@ -177,47 +180,48 @@ const NONE_HELD = (): boolean => false;
  * Serve point: the session parks every ball on the plunger at `PLUNGER_REST`
  * (from the spec), so the player launches each one up the chute with Space. The
  * next ball is served there only when the ball in play hits the drain sensor (on
- * the bus, see `GameSession`), and the drained ball is REMOVED first, so at most
- * one ball ever exists. (The rest position lies below `DRAIN_Y`, so a positional
- * check would respawn the parked ball every frame, 03-REVIEW CR-01.)
+ * the bus, see `GameSession`), and the drained ball is REMOVED first, so without
+ * the rules of the lock at most one ball ever exists. (The rest position lies below
+ * `DRAIN_Y`, so a positional check would respawn the parked ball every frame,
+ * 03-REVIEW CR-01.)
  */
 const BALL_SPAWN: Vec2 = { x: PLUNGER_REST.x, y: PLUNGER_REST.y };
 
 /**
- * One listener for the session, which takes only one: it passes every call on to the targets
- * first and to the missions second. The multiplier of the bonus is that of the missions.
+ * One listener for the session, which takes only one: it passes every call on to `first`, then
+ * to `second`. The multiplier of the bonus is that of `second`.
  */
-function targetsThenMissions(targets: SessionTargets, missions: SessionTargets): SessionTargets {
+function inOrder(first: SessionTargets, second: SessionTargets): SessionTargets {
   return Object.freeze({
     onGameStart(): void {
-      targets.onGameStart();
-      missions.onGameStart();
+      first.onGameStart();
+      second.onGameStart();
     },
     onServe(): void {
-      targets.onServe();
-      missions.onServe();
+      first.onServe();
+      second.onServe();
     },
     onReServe(): void {
-      targets.onReServe();
-      missions.onReServe();
+      first.onReServe();
+      second.onReServe();
     },
     onBallLost(): void {
-      targets.onBallLost();
-      missions.onBallLost();
+      first.onBallLost();
+      second.onBallLost();
     },
     onTilt(): void {
-      targets.onTilt();
-      missions.onTilt();
+      first.onTilt();
+      second.onTilt();
     },
     onGameOver(): void {
-      targets.onGameOver();
-      missions.onGameOver();
+      first.onGameOver();
+      second.onGameOver();
     },
     onSwitch(kind, elementId, ballId): void {
-      targets.onSwitch(kind, elementId, ballId);
-      missions.onSwitch(kind, elementId, ballId);
+      first.onSwitch(kind, elementId, ballId);
+      second.onSwitch(kind, elementId, ballId);
     },
-    getBonusMultiplier: () => missions.getBonusMultiplier(),
+    getBonusMultiplier: () => second.getBonusMultiplier(),
   } satisfies SessionTargets);
 }
 
@@ -293,7 +297,13 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   // The missions score through the session (10 D-07). Without their rules they hear nothing,
   // so every hold stays as long as it was, and no best rank is known.
   const bestRank = missionRules ? options.bestRank : undefined;
-  const missions = new Missions(session, new Ranks(bestRank ?? new BestRank(null)));
+  const ranks = new Ranks(bestRank ?? new BestRank(null));
+  // With the rules of the lock those decide what a catch is used for (11 D-07).
+  const missions = new Missions(
+    session,
+    ranks,
+    lockRules ? () => multiball.getCatchUse() : undefined,
+  );
   // The targets hear the bats on the bus, and the session tells them of a serve, a lost
   // ball, a tilt and each switch in the same step (09-06). Without their rules they hear
   // neither. They ask the session whether a ball is held and none in play (10 D-11), and the missions how long
@@ -309,12 +319,17 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       // that is whenever it is held.
       isBallHeld: () => session.isBallHeld() && !session.isBallInPlay(),
       getHoldSteps: () => missions.getHoldSteps(),
+      isHoldOpen: () => multiball.isHoldOpen(),
     },
   );
-  // The missions hear of a switch behind the targets.
+  const multiball: Multiball = new Multiball(session, missions);
+  // The missions hear of a switch behind the targets, and between the two the multiball, which
+  // decides whether a catch is theirs.
   if (targetRules) {
-    session.attachTargets(missionRules ? targetsThenMissions(targets, missions) : targets);
+    const rules = lockRules ? inOrder(multiball, missions) : missions;
+    session.attachTargets(missionRules ? inOrder(targets, rules) : targets);
   }
+  if (lockRules) session.attachMultiball(multiball);
 
   return {
     controller,
@@ -324,6 +339,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     reactive,
     targets,
     missions,
+    multiball,
     missionRules,
     lockRules,
     leftFlipperId,
@@ -362,14 +378,15 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       // ignored by the session); a new game turns every rollover light off (R12).
       // Then each latched nudge (R9): the session applies it only while playing
       // and outside the cooldown, as a velocity impulse at the top of this step.
-      // Then the session clock advances one fixed step, and after it that of the missions,
-      // when the session says that it runs: before this step's hits, and after a nudge that
-      // tilts.
+      // Then the session clock advances one fixed step, after it that of the multiball, and
+      // that of the missions when the session says that it runs: before this step's hits, and
+      // after a nudge that tilts.
       if (gameEdges.start && session.onStart()) reactive.resetLights();
       if (gameEdges.nudgeLeft) session.onNudge("left");
       if (gameEdges.nudgeRight) session.onNudge("right");
       if (gameEdges.nudgeUp) session.onNudge("up");
       session.tick();
+      if (lockRules) multiball.tick(session.isBallInPlay(), session.isBallHeld());
       // A ball that starts by itself (11 D-15), on the tick that says it has lain still long
       // enough.
       const ownStart = session.getSelfStartBallId();

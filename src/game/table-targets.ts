@@ -54,9 +54,10 @@
  * caught, at any speed and from any side. Aim alone decides (D-14). The test is the distance
  * of its way in this step, because a shot can jump over the cup within one step. The ball
  * lies in the cup for `SAUCER_HOLD_STEPS`, or longer when the catch started a mission
- * (`HoldRules`, 10 D-05), and then goes off to the left bat, the same every time (D-17). It
- * is not caught again until it has left. All of this is mechanics, so it runs in every state of
- * the game: a ball held at a tilt comes out as usual (D-19). A catch pays `SAUCER_POINTS` and
+ * (`HoldRules`, 10 D-05), or without a time limit when the catch locked the ball (11 D-08), and
+ * then goes off to the left bat, the same every time (D-17). It is not caught again until it has
+ * left. All of this is mechanics, so it runs in every state of the game: a ball held at a tilt
+ * comes out as usual (D-19). A catch pays `SAUCER_POINTS` and
  * is a switch only while the game is live (D-18). It always takes back the bat touch of the
  * ball it caught, and of no other (11 D-31), so no orbit is lit for a ball in the cup.
  *
@@ -139,6 +140,12 @@ export interface HoldRules {
    * (10 D-05). Asked right after `RuleHooks.onSwitch("saucer")`, so only for a catch that pays.
    */
   getHoldSteps(): number;
+  /**
+   * Whether the saucer keeps its ball without a time limit (11 D-08). Asked right after
+   * `getHoldSteps()`, and on each later step before the saucer counts. A hold that was open warns
+   * on the very step on which this says no.
+   */
+  isHoldOpen(): boolean;
 }
 
 /**
@@ -261,6 +268,7 @@ export class TableTargets implements SessionTargets {
     this.holds = holds ?? {
       isBallHeld: () => this.isHolding(),
       getHoldSteps: () => SAUCER_HOLD_STEPS,
+      isHoldOpen: () => false,
     };
     for (const el of world.getElements()) {
       if (el.kind === "spinner") {
@@ -507,6 +515,7 @@ export class TableTargets implements SessionTargets {
    */
   private serviceSaucer(cup: Cup, balls: readonly BallState[]): void {
     const held = this.saucer.getHeldBallId();
+    if (!this.holds.isHoldOpen()) this.saucer.releaseSoon();
     if (this.saucer.tick() === "eject") {
       this.world.releaseBall(held, -SAUCER_EJECT_SPEED, 0);
       this.hooks.onRelease(held);
@@ -525,6 +534,7 @@ export class TableTargets implements SessionTargets {
       // The countdown of this step is over, so this length counts from the end of the step.
       const steps = this.holds.getHoldSteps();
       if (steps !== SAUCER_HOLD_STEPS) this.saucer.extendHold(steps);
+      if (this.holds.isHoldOpen()) this.saucer.holdOpen();
     }
     // After the catches: the step in which a ball leaves is still part of its eject.
     if (this.hasLeft(cup, balls)) this.saucer.left();
@@ -693,7 +703,8 @@ export class TableTargets implements SessionTargets {
 
   /**
    * Fixed steps until the saucer sends its ball off: the whole hold at the end of the catch's
-   * step, which is 120, or 180 when the catch started a mission; 0 when empty.
+   * step, which is 120, or 180 when the catch started a mission; 0 when empty. While a ball is
+   * locked it stays at 120.
    */
   getHoldLeft(): number {
     return this.saucer.getHoldLeft();

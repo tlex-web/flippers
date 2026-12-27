@@ -562,3 +562,20 @@ export const PLUNGER_HINT_SETTLE_STEPS = 12;
  * plunge-guide.test.ts).
  */
 export const SELF_START_REST_STEPS = 12;
+
+// ---------------------------------------------------------------------------
+// Lock, multiball and jackpot (LOCK-01, MBALL-01)
+// ---------------------------------------------------------------------------
+//
+// Fallen targets and cleared banks light the lock in the saucer. A catch with a lit lock keeps
+// the ball, and a second one starts Double Dawn, the multiball with two balls.
+
+/**
+ * Fallen targets that light the first lock of a game, counted over all of its balls (11 D-01). In
+ * 400 scripted games of an aiming player a ball was locked in 65.8% with this rule, against 17.8%
+ * when the first lock needs a whole bank too (11-RESEARCH, question 1). The user chose it.
+ */
+export const LOCK_FIRST_TARGETS = 2;
+
+/** Cleared banks that light each later lock (11 D-01). */
+export const LOCK_BANKS = 2;

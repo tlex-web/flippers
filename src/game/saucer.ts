@@ -8,6 +8,8 @@
  * - `canCatch(id)`: whether a ball that passes over the cup now is caught;
  * - `catch(id)`: it is, on this step end;
  * - `extendHold(steps)`: another length for this catch alone, in the step of the catch;
+ * - `holdOpen()`: no end at all for this catch, in the step of the catch, and `releaseSoon()`
+ *   gives it one: the usual warning, then the eject (11 D-08, D-11);
  * - `tick()`: one fixed step, before the catches of that step. It reports when the warning
  *   starts and when the ball goes off, which is on tick `holdSteps` after the catch;
  * - `left()`: the ball sent off is clear of the cup. Until then it is not caught again, or
@@ -44,6 +46,8 @@ export class Saucer {
   private held: BallId = NO_BALL;
   /** Ticks until the eject, 0 with an empty cup. */
   private holdLeft = 0;
+  /** Whether the hold has no end yet: `holdLeft` stands still. */
+  private open = false;
   /** The ball sent off last, until it is clear of the cup. */
   private awaited: BallId = NO_BALL;
   private catches = 0;
@@ -83,9 +87,27 @@ export class Saucer {
     this.holdLeft = checkedHold(steps, this.warnSteps);
   }
 
+  /**
+   * Hold the ball that was caught in this step until `releaseSoon()`. `getHoldLeft()` stays at the
+   * whole hold, above the warning. Ignored with an empty cup.
+   */
+  holdOpen(): void {
+    this.open = this.isHolding();
+  }
+
+  /**
+   * End an open hold: the `tick()` of the same step reports `"warn"`, and the ball goes off when
+   * the warning is over. Any other hold runs on as it is.
+   */
+  releaseSoon(): void {
+    if (!this.open) return;
+    this.open = false;
+    this.holdLeft = this.warnSteps + 1;
+  }
+
   /** One fixed step. After `"eject"` the cup is empty and waits for that ball to leave. */
   tick(): SaucerEvent {
-    if (!this.isHolding()) return "none";
+    if (!this.isHolding() || this.open) return "none";
     this.holdLeft--;
     if (this.holdLeft === 0) {
       this.awaited = this.held;
@@ -118,7 +140,10 @@ export class Saucer {
     return this.held;
   }
 
-  /** Steps until the ball goes off: the whole hold at the end of the catch's step, 0 when empty. */
+  /**
+   * Steps until the ball goes off: the whole hold at the end of the catch's step and for as long
+   * as the hold is open, 0 when empty.
+   */
   getHoldLeft(): number {
     return this.holdLeft;
   }

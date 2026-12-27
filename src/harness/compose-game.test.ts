@@ -69,6 +69,7 @@ function recordCalls(game: ComposedGame): string[] {
   watch("reactive", game.reactive, ["resetLights", "service"]);
   watch("targets", game.targets, ["service"]);
   watch("missions", game.missions, ["tick"]);
+  watch("multiball", game.multiball, ["tick"]);
   watch("router", game.router, ["dispatch"]);
   return calls;
 }
@@ -151,6 +152,20 @@ describe("composeGame: the order of one fixed step", () => {
     ]);
   });
 
+  it("with lockRules the clock of the multiball comes between the session's and the missions'", () => {
+    const game = composeGame(new PlanckWorld(), { lockRules: true });
+    const calls = recordCalls(game);
+    game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
+    expect(calls).toEqual([
+      "controller.update()",
+      "plunger.applyEdges(false,false,false,false,-1)",
+      "plunger.update()",
+      "session.tick()",
+      "multiball.tick(false,false)",
+      "missions.tick(false)",
+    ]);
+  });
+
   it("clears the rollover lights only when the start key started a game", () => {
     const game = composeGame(new PlanckWorld());
     start(game);
@@ -205,6 +220,18 @@ describe("composeGame: the switch of the lock rules (11 D-33)", () => {
     const world = new PlanckWorld({ table: V11_TABLE_SPEC });
     expect(composeGame(world, { missionRules: true, lockRules: true }).lockRules).toBe(false);
   });
+
+  it("the session asks the rules of the multiball only with the switch on", () => {
+    const attach = vi.spyOn(GameSession.prototype, "attachMultiball");
+    try {
+      composeGame(new PlanckWorld());
+      expect(attach).not.toHaveBeenCalled();
+      const { multiball } = composeGame(new PlanckWorld(), { lockRules: true });
+      expect(attach.mock.calls).toEqual([[multiball]]);
+    } finally {
+      attach.mockRestore();
+    }
+  });
 });
 
 describe("composeGame: the session tells the targets first, then the missions (10 D-07)", () => {
@@ -221,8 +248,12 @@ describe("composeGame: the session tells the targets first, then the missions (1
     }
   }
 
-  it("passes every call on to both, in this order", () => {
-    const { game, heard } = attached({});
+  it.each([
+    ["both", {}, ["targets", "missions"]],
+    // The multiball decides what a catch is used for, so it hears of it first (11 D-07).
+    ["all three with lockRules", { lockRules: true }, ["targets", "multiball", "missions"]],
+  ] as const)("passes every call on to %s, in this order", (_, options, parts) => {
+    const { game, heard } = attached(options);
     // Every call of the interface, with its arguments: a new one fails tsc until it is here.
     // The multiplier is a question and has one answer (below).
     type Told = Exclude<keyof SessionTargets, "getBonusMultiplier">;
@@ -237,20 +268,23 @@ describe("composeGame: the session tells the targets first, then the missions (1
     };
     for (const name of Object.keys(calls) as Told[]) {
       const order: string[] = [];
-      vi.spyOn(game.targets, name).mockImplementation((...args: unknown[]) => {
-        order.push(`targets(${args.join()})`);
-      });
-      vi.spyOn(game.missions, name).mockImplementation((...args: unknown[]) => {
-        order.push(`missions(${args.join()})`);
-      });
+      for (const part of ["missions", "multiball", "targets"] as const) {
+        const listener: SessionTargets = game[part];
+        vi.spyOn(listener, name).mockImplementation((...args: unknown[]) => {
+          order.push(`${part}(${args.join()})`);
+        });
+      }
       (heard[name] as (...args: unknown[]) => void)(...calls[name]);
       const args = calls[name].join();
-      expect(order, name).toEqual([`targets(${args})`, `missions(${args})`]);
+      expect(order, name).toEqual(parts.map((part) => `${part}(${args})`));
     }
   });
 
-  it("answers with the multiplier of the missions: the rank, and 1 before the first game", () => {
-    const { game, heard } = attached({});
+  it.each([
+    ["", {}],
+    [" with lockRules too", { lockRules: true }],
+  ])("answers with the multiplier of the missions%s: the rank, 1 before a game", (_, options) => {
+    const { game, heard } = attached(options);
     expect(game.targets.getBonusMultiplier()).toBe(1);
     expect([game.missions.getRank(), heard.getBonusMultiplier()]).toEqual([0, 1]);
     for (const rank of [1, 2, 3, 4, 5]) {

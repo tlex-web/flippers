@@ -1,0 +1,238 @@
+/**
+ * Multiball: the lock in the saucer, the second ball and Double Dawn (plan 11-07, LOCK-01,
+ * MBALL-01).
+ *
+ * A pure module like the missions: no world, no wall clock, no random source. `composeGame`
+ * attaches it to the session between the table's targets and the missions, and calls `tick()`
+ * once per fixed step.
+ *
+ * - The first lock of a game is lit by `LOCK_FIRST_TARGETS` fallen targets, counted over all of
+ *   its balls (11 D-01, D-02). Nothing else lights it.
+ * - A catch with a lit lock keeps the ball in the cup, with no time limit, and the session owes
+ *   the player a second one to launch (`GameSession.lockBall()`, 11 D-08).
+ * - Double Dawn starts on the step on which that ball is clear of the launch chute. From that step
+ *   on the cup is no longer to be held open, so it warns and sends the first ball off (11 D-11).
+ *   A weak plunge that falls back changes nothing.
+ *
+ * What a catch does is decided by `saucerUse()` of the missions alone (11 D-07). Two getters give
+ * its answer for two moments: `getSaucerUse()` for a catch that came now, and `getCatchUse()` for
+ * the catch of this step.
+ *
+ * Phases: `"none"`, `"locked"` from the catch until the second ball is clear of the chute, and
+ * `"running"`. They are no states of the game: the session stays `"playing"` in all three.
+ *
+ * Order of a step: nudge and tilt, `session.tick()`, `tick()` here, the clock of the missions, the
+ * contacts, the targets, the saucer, the drain. So a target that falls on the step of a catch
+ * counts before it.
+ *
+ * Counters only go up, over a new game too. Ages count step ends: 0 at the end of the event's own
+ * step, -1 for none.
+ *
+ * Each field names how long it lives: step, turn, game or page. Allocation-free after
+ * construction.
+ */
+
+import type { GameSession, MultiballRules, SessionTargets } from "./game-session";
+import { saucerUse, type Missions, type SaucerUse } from "./missions";
+import type { SwitchKind } from "./reactive-elements";
+import { LOCK_FIRST_TARGETS } from "./tuning";
+
+/** Where the multiball stands. */
+export type MultiballPhase = "none" | "locked" | "running";
+
+/** What the rules ask of the session. */
+export type MultiballTable = Pick<GameSession, "award" | "lockBall">;
+
+export class Multiball implements SessionTargets, MultiballRules {
+  private readonly table: MultiballTable;
+  private readonly missions: Pick<Missions, "isReady">;
+
+  /** Lives for a turn, but not past a tilt. */
+  private phase: MultiballPhase = "none";
+  /** Lives for a step, from its catch to the next `tick()`: what that catch does. */
+  private catchUse: SaucerUse = "plain";
+  /** Lives for a turn, but not past a tilt: step ends since the start of Double Dawn, or -1. */
+  private startAge = -1;
+
+  /** Lives for a game: whether the next catch locks its ball. */
+  private lockLit = false;
+  /** Lives for a game: what has fallen for the lock ahead. 0 while one is lit. */
+  private progress = 0;
+  /** Lives for a game: whether no ball of it was locked yet. */
+  private firstLock = true;
+
+  /** Live as long as the page. */
+  private lockLits = 0;
+  private locks = 0;
+  private starts = 0;
+
+  constructor(table: MultiballTable, missions: Pick<Missions, "isReady">) {
+    this.table = table;
+    this.missions = missions;
+  }
+
+  /**
+   * One fixed step, after `session.tick()`, which has brought the roles of the balls up to date.
+   * `ballInPlay`: whether any ball is clear of the chute and not held. `ballHeld`: whether one is.
+   */
+  tick(ballInPlay: boolean, ballHeld: boolean): void {
+    this.catchUse = "plain";
+    if (this.startAge >= 0) this.startAge++;
+    // With the first ball in the cup, one in play is the second one.
+    if (this.phase === "locked" && ballHeld && ballInPlay) this.start();
+  }
+
+  /** A new game: no lock, no progress, and the first lock ahead (11 D-01). */
+  onGameStart(): void {
+    this.endTurn();
+    this.lockLit = false;
+    this.progress = 0;
+    this.firstLock = true;
+  }
+
+  /** A lit lock and its progress go on to the next ball (11 D-02). */
+  onServe(): void {}
+
+  onReServe(): void {}
+
+  onBallLost(): void {
+    this.endTurn();
+  }
+
+  /** The locked ball is lost with the others. A lit lock and its progress stay (11 D-27). */
+  onTilt(): void {
+    this.endTurn();
+  }
+
+  onGameOver(): void {
+    this.endTurn();
+  }
+
+  /** A scored switch, passed on by the session: a fallen target, then the catches of the step. */
+  onSwitch(kind: SwitchKind): void {
+    if (kind === "target") this.countTarget();
+    else if (kind === "saucer") this.catchBall();
+  }
+
+  /** The rank multiplies the bonus, not the multiball. `composeGame` asks the missions. */
+  getBonusMultiplier(): number {
+    return 1;
+  }
+
+  private countTarget(): void {
+    if (this.isActive() || this.lockLit || !this.firstLock) return;
+    this.progress++;
+    if (this.progress < LOCK_FIRST_TARGETS) return;
+    this.progress = 0;
+    this.lockLit = true;
+    this.lockLits++;
+  }
+
+  private catchBall(): void {
+    // Before anything changes: a used lock is no longer lit.
+    this.catchUse = this.getSaucerUse();
+    if (this.catchUse !== "lock") return;
+    this.phase = "locked";
+    this.lockLit = false;
+    this.firstLock = false;
+    this.locks++;
+    this.table.lockBall();
+  }
+
+  private start(): void {
+    this.phase = "running";
+    this.starts++;
+    this.startAge = 0;
+  }
+
+  /** Nothing is locked and no multiball runs any more. What lives for a game stays. */
+  private endTurn(): void {
+    this.phase = "none";
+    this.startAge = -1;
+  }
+
+  getPhase(): MultiballPhase {
+    return this.phase;
+  }
+
+  /** Whether a ball is locked or Double Dawn runs. */
+  isActive(): boolean {
+    return this.phase !== "none";
+  }
+
+  /** For the session: whether every ball on the plunger starts by itself. Not while one is locked. */
+  isRunning(): boolean {
+    return this.phase === "running";
+  }
+
+  /**
+   * For the session: whether a drained ball comes back. While one is locked it does, or the ball
+   * in the cup would wait for a partner that never comes (11 D-08).
+   */
+  isDrainSaved(): boolean {
+    return this.phase === "locked";
+  }
+
+  onBallsLeft(): void {}
+
+  /** For the saucer: whether it keeps its ball without a time limit. */
+  isHoldOpen(): boolean {
+    return this.phase === "locked";
+  }
+
+  /**
+   * What a catch would do if it came now. Computed on each call and right on every step, also
+   * between two catches and without `lockRules`. It does not look at a tilt, the tally or game
+   * over. The lamps read it.
+   */
+  getSaucerUse(): SaucerUse {
+    return saucerUse(this.lockLit, false, this.isActive(), this.missions.isReady());
+  }
+
+  /**
+   * What the catch of this step does, `"plain"` without one. Kept from before the catch, because
+   * the catch itself changes the answer of `getSaucerUse()`. Only the missions read it, later in
+   * the same step.
+   */
+  getCatchUse(): SaucerUse {
+    return this.catchUse;
+  }
+
+  /** Whether the next catch locks its ball. */
+  isLockLit(): boolean {
+    return this.lockLit;
+  }
+
+  /** How much of the two that light the lock ahead is done: 0 or 1. */
+  getLockProgress(): number {
+    return this.progress;
+  }
+
+  /** Whether the lock ahead, lit or not, is the first one of the game. */
+  isFirstLock(): boolean {
+    return this.firstLock;
+  }
+
+  /** Times the lock was lit since construction. */
+  getLockLitCount(): number {
+    return this.lockLits;
+  }
+
+  /** Balls locked since construction. */
+  getLockCount(): number {
+    return this.locks;
+  }
+
+  /** Starts of Double Dawn since construction. */
+  getStartCount(): number {
+    return this.starts;
+  }
+
+  /**
+   * Step ends since Double Dawn started: 0 at the end of the step on which the second ball was
+   * clear of the chute, -1 when none runs.
+   */
+  getStartAge(): number {
+    return this.startAge;
+  }
+}

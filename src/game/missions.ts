@@ -87,20 +87,28 @@ export const NO_MISSION = -1;
 const STEPS_PER_SECOND = Math.round(1 / FIXED_DT);
 
 /** What a catch in the saucer is used for. */
-export type SaucerUse = "lock" | "mission" | "plain";
+export type SaucerUse = "lock" | "jackpot" | "mission" | "plain";
 
 /**
- * What a catch does, in this order (D-01): lock, then mission, then a plain catch. It pays its
- * points in every case. Phase 11 lights the lock, and Phase 12 adds an entry of its own.
+ * What a catch does, in this order (D-01, 11 D-07): lock, then jackpot, then mission, then a
+ * plain catch. In multiball, which begins with the lock, it never starts a mission. It pays its
+ * points in every case. Phase 12 adds an entry of its own.
  */
-export function saucerUse(lockLit: boolean, missionReady: boolean): SaucerUse {
+export function saucerUse(
+  lockLit: boolean,
+  jackpotLit: boolean,
+  inMultiball: boolean,
+  missionReady: boolean,
+): SaucerUse {
   if (lockLit) return "lock";
-  return missionReady ? "mission" : "plain";
+  if (jackpotLit) return "jackpot";
+  return missionReady && !inMultiball ? "mission" : "plain";
 }
 
 export class Missions implements SessionTargets {
   private readonly gate: Pick<RulesGate, "award">;
   private readonly ranks: Ranks;
+  private readonly getCatchUse: () => SaucerUse;
 
   /** Lives for a ball: whether a mission runs. It is the one at the head of the queue. */
   private running = false;
@@ -140,9 +148,14 @@ export class Missions implements SessionTargets {
   private fails = 0;
   private timeOuts = 0;
 
-  constructor(gate: Pick<RulesGate, "award">, ranks: Ranks) {
+  /**
+   * `getCatchUse`: what the catch of this step does, asked in the step of each catch
+   * (`Multiball.getCatchUse()`). Default: `saucerUse()` with no lock and no jackpot.
+   */
+  constructor(gate: Pick<RulesGate, "award">, ranks: Ranks, getCatchUse?: () => SaucerUse) {
     this.gate = gate;
     this.ranks = ranks;
+    this.getCatchUse = getCatchUse ?? (() => saucerUse(false, false, false, this.isReady()));
   }
 
   /**
@@ -206,8 +219,7 @@ export class Missions implements SessionTargets {
       if (this.progress >= mission.goal) this.complete();
     }
     if (kind !== "saucer") return;
-    // Nothing lights the lock before Phase 11.
-    if (saucerUse(false, !this.running || this.isInGrace()) !== "mission") return;
+    if (this.getCatchUse() !== "mission") return;
     this.fail();
     this.start();
   }
@@ -303,6 +315,11 @@ export class Missions implements SessionTargets {
   /** Whether the clock of the running mission is at 0 and its hits still count (D-12). */
   isInGrace(): boolean {
     return this.running && this.countdown <= MISSION_GRACE_STEPS;
+  }
+
+  /** Whether a catch could start a mission: none runs, or the one that does is in its grace. */
+  isReady(): boolean {
+    return !this.running || this.isInGrace();
   }
 
   /** The rank of this game or the last one: 1 to 5, 0 before the first game. */

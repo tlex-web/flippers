@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MISSIONS, Missions, NO_MISSION, saucerUse } from "./missions";
+import { MISSIONS, Missions, NO_MISSION, saucerUse, type SaucerUse } from "./missions";
 import { BestRank, Ranks } from "./ranks";
 import type { SwitchKind } from "./reactive-elements";
 import { MISSION_CLOCK_STEPS, MISSION_GRACE_STEPS, MISSION_LAST_SECONDS } from "./tuning";
@@ -83,19 +83,73 @@ function makeGame() {
   return rig;
 }
 
-describe("saucerUse: what a catch does (10 D-01)", () => {
-  it("the lit lock comes first, also when a mission is ready", () => {
-    expect(saucerUse(true, true)).toBe("lock");
-    expect(saucerUse(true, false)).toBe("lock");
+describe("saucerUse: what a catch does (10 D-01, 11 D-07)", () => {
+  /** Lock lit, jackpot lit, in multiball, mission ready: all 16 cases. */
+  const CASES: [boolean, boolean, boolean, boolean, SaucerUse][] = [
+    [false, false, false, false, "plain"],
+    [false, false, false, true, "mission"],
+    [false, false, true, false, "plain"],
+    [false, false, true, true, "plain"],
+    [false, true, false, false, "jackpot"],
+    [false, true, false, true, "jackpot"],
+    [false, true, true, false, "jackpot"],
+    [false, true, true, true, "jackpot"],
+    [true, false, false, false, "lock"],
+    [true, false, false, true, "lock"],
+    [true, false, true, false, "lock"],
+    [true, false, true, true, "lock"],
+    [true, true, false, false, "lock"],
+    [true, true, false, true, "lock"],
+    [true, true, true, false, "lock"],
+    [true, true, true, true, "lock"],
+  ];
+
+  it.each(CASES)(
+    "lock lit %s, jackpot lit %s, multiball %s, mission ready %s: %s",
+    (lockLit, jackpotLit, inMultiball, missionReady, use) => {
+      expect(saucerUse(lockLit, jackpotLit, inMultiball, missionReady)).toBe(use);
+    },
+  );
+
+  it("the table names each case once", () => {
+    expect(new Set(CASES.map((row) => row.slice(0, 4).join())).size).toBe(16);
+  });
+});
+
+describe("Missions: what a catch is used for (11 D-07)", () => {
+  it("is ready without a mission and in the grace of one", () => {
+    const { missions, catchBall, run } = makeGame();
+    expect(missions.isReady()).toBe(true);
+    catchBall();
+    expect(missions.isReady()).toBe(false);
+    run(CLOCK - 1);
+    expect(missions.isReady()).toBe(false);
+    run(1);
+    expect(missions.isReady()).toBe(true);
+    run(GRACE);
+    expect([missions.getMission(), missions.isReady()]).toEqual([NO_MISSION, true]);
   });
 
-  it("then the mission", () => {
-    expect(saucerUse(false, true)).toBe("mission");
-  });
-
-  it("and with neither it is a plain catch", () => {
-    expect(saucerUse(false, false)).toBe("plain");
-  });
+  it.each(["lock", "jackpot", "plain"] as const)(
+    "a catch that is a %s starts no mission and fails none in its grace",
+    (use) => {
+      let answer: SaucerUse = "mission";
+      const ranks = new Ranks(new BestRank(null));
+      const missions = new Missions({ award: () => {} }, ranks, () => answer);
+      missions.onGameStart();
+      answer = use;
+      missions.onSwitch("saucer");
+      expect(missions.getStartCount()).toBe(0);
+      answer = "mission";
+      missions.onSwitch("saucer");
+      expect(missions.getMission()).toBe(0);
+      for (let i = 0; i < CLOCK; i++) missions.tick(true);
+      expect(missions.isInGrace()).toBe(true);
+      answer = use;
+      missions.onSwitch("saucer");
+      expect([missions.getMission(), missions.getFailCount()]).toEqual([0, 0]);
+    },
+  );
 });
 
 describe("Missions: what counts (10 D-07, D-08)", () => {
