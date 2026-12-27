@@ -5,9 +5,10 @@ reviewed: 2026-12-27T22:45:00Z
 depth: deep
 diff_base: 2b13376
 reviewed_commit: abcd523
-groups_done: rules
-files_reviewed: 35
+groups_done: rules, harness
+files_reviewed: 68
 files_reviewed_list:
+  - scripts/check.mjs
   - src/control/plunger-controller.test.ts
   - src/control/plunger-controller.ts
   - src/game/ball-ledger.test.ts
@@ -39,6 +40,38 @@ files_reviewed_list:
   - src/game/table-targets.test.ts
   - src/game/table-targets.ts
   - src/game/tuning.ts
+  - src/harness/compose-game.test.ts
+  - src/harness/compose-game.ts
+  - src/harness/drain-bot.test.ts
+  - src/harness/drain-bot.ts
+  - src/harness/full-table-game.ts
+  - src/harness/mission-players-gate.ts
+  - src/harness/mission-players.test.ts
+  - src/harness/mission-players.ts
+  - src/harness/mission-scores.test.ts
+  - src/harness/mission-scores.ts
+  - src/harness/mission-shots.test.ts
+  - src/harness/multiball-game.test.ts
+  - src/harness/multiball-game.ts
+  - src/harness/multiball-watchdog-a.gate.test.ts
+  - src/harness/multiball-watchdog-b.gate.test.ts
+  - src/harness/multiball-watchdog.test.ts
+  - src/harness/multiball-watchdog.ts
+  - src/harness/orbit-shots.test.ts
+  - src/harness/plunge-guide.test.ts
+  - src/harness/replay-missions.test.ts
+  - src/harness/replay-record.test.ts
+  - src/harness/replay-record.ts
+  - src/harness/replay-scenarios.test.ts
+  - src/harness/replay-scenarios.ts
+  - src/harness/replay-targets.test.ts
+  - src/harness/replays.record.ts
+  - src/harness/saucer-bot.ts
+  - src/harness/scripted-game.ts
+  - src/harness/two-balls-a.gate.test.ts
+  - src/harness/two-balls-b.gate.test.ts
+  - src/harness/two-balls.test.ts
+  - src/harness/two-balls.ts
   - src/physics/hold-release.test.ts
   - src/physics/planck-world.ts
   - src/physics/types.ts
@@ -46,8 +79,8 @@ files_reviewed_list:
 findings:
   critical: 0
   warning: 0
-  info: 2
-  total: 2
+  info: 5
+  total: 5
   necessity: 0
 status: in_progress
 ---
@@ -86,9 +119,34 @@ Nothing wrong was found in how a ball is locked, fed, saved, launched, paid or l
 **Issue:** the 360 steps of the last chance stand still only while the ball is held. When the ball that is left was saved in the last moment and lies on the plunger, they run through its 12 steps of rest and its whole way to the left bat. Measured with the rig of `multiball.table.test.ts`: first ball saved at step 1,430, 1,436 or 1,439 of Double Dawn, the other one lost at 1,440, jackpot lit. At the first touch of a bat 46, 40 and 37 of the 360 steps are left. So the rays blink and `lastChance` is shown for about 2.7 s in which nobody can do anything. It is what D-23 says to the letter ("stand still while the ball that is left is held"), so this is no broken rule. It is rare: the loss has to come within about a second and a half after the end of the save.
 **Fix:** none, or let the time stand while no ball is in play: pass `ballInPlay` on to `tickLastChance()` and count only then. With one ball in the cup that is the same as today. It changes a rule of the user's decision D-23, so it has to be asked or left.
 
-### R1-IN-02: Two comments run past the width of the file
+### R1-IN-02: Texts that were not finished or lag behind
 
-**File:** `src/game/game-session.ts:654`, `src/harness/compose-game.ts:313`
+**File:** `src/game/game-session.ts:654`, `src/harness/compose-game.ts:313`, `src/harness/multiball-game.ts:19`, `src/table/spec.ts:825-831`
 **Severity:** INFO. **Read.**
-**Issue:** 133 and 111 characters where the text around them ends at 100: a sentence was put in later and not wrapped. Prettier does not wrap comments, so no check says so.
-**Fix:** wrap both.
+**Issue:** in the first three a sentence was put in later and the lines not wrapped (133, 111 and 159 characters, the text around them ends at 100). Prettier does not wrap comments, so no check says so. The fourth, at `V11_FULL_TABLE_SPEC`, says that the sets `v1.1-targets` and `v1.1-missions` play on that list. Since 11-18 `v1.1-multiball` does too, and it is the one that is still to be recorded.
+**Fix:** wrap the three, and name the third set.
+
+## Harness
+
+The switch is asked for by name in every game of the closed sets (`makeRules()`, the `game` scenario, `playFullTable()`), and `expectLockOff()` checks the option itself. The hooks of all bots and tests pass the ball on. The limits in `mission-scores.test.ts` follow from the stored numbers: 15.8% and 14.2% of the means, and 513,192 against 589,981 points at worst, which is the 0.87 of the text. The gates name what they have to have done, and `scripts/check.mjs` asks for `two-balls/a`, `/b`, `/unit`, `multiball-watchdog/a`, `/b`, `/unit` and `multiball-game`. `measure-players.mjs` and `search-multiball-seed.mjs`, which comments name, are there.
+
+### R1-IN-03: Nobody checks that two balls in play do not pass through each other
+
+**File:** `src/harness/two-balls.ts:219-244`
+**Severity:** INFO. The gap is **read**, that nothing is wrong today is **proven**.
+**Issue:** the soak judges each ball against walls, targets, bumpers, bats and the ball in the cup, but not the two balls in play against each other. D-30 says that they collide everywhere. The header lists what is judged and claims no more, but MBALL-05 rests on this soak. A throwaway test threw two balls at each other head on (1,202 cases, 36 to 60 m/s, 432,720 steps) and looked for steps in which their straight ways come nearer than 0.17 m without a contact of the two. After the first step of a case there is none; the 23 on a first step are balls that my test had put into a bumper. With `bullet: false` 459 cases have 421. So the engine does what D-30 asks for.
+**Fix:** add the check to `playTwoBallCase()`: `through: "other ball"` when the relative way of the two swaps sides nearer than `2 * radius - 0.03` and `contacts.ball` did not grow in that step. The control without continuous collision then has a case for it as well.
+
+### R1-IN-04: Why Node and Chrome play the same seed differently, and what else follows from it
+
+**File:** `src/harness/multiball-game.ts:22-23`, `src/harness/replay-record.ts:59-86`
+**Severity:** INFO. That the functions differ is **proven**, that this alone makes the games differ is **read**.
+**Issue:** 11-16 left the cause open. Bit by bit over 200,000 arguments, Node 26.15.1 (V8 14.6) and Chrome 159 give different results for `Math.sin`, `Math.cos`, `Math.tan`, `Math.atan2` and `Math.exp`, and the same for `Math.sqrt`, `Math.hypot` and `Math.pow`. The engine turns every body with `sin` and `cos`, and `src/table/resolve.ts` and `src/physics/constants.ts` use them for edges and for the slope. One last bit is enough for another game after a few bounces. Nothing is wrong with the rules, and a player notices nothing. But the same can happen between two versions of Node: an update that brings another V8 can make all closed recordings differ without any change of the code. Each stored file names its Node in the header, but no text says what the version decides, and a reader would look for the fault in the game.
+**Fix:** say it once, where the sets are described (`RECORDING_SETS`): when every set differs at once, compare `process.version` with the `node=` of the files first.
+
+### R1-IN-05: The check does not ask for the new proof of the ball search
+
+**File:** `scripts/check.mjs:198`, `src/game/ball-search.table.test.ts:415`
+**Severity:** INFO. **Read.**
+**Issue:** `ball-search/tilt-with-two` reports its activity, but the list has only `ball-search`, and any older line with that beginning satisfies it (`activityProblems()`). When the new block is skipped or lost, the check stays green. It is the proof of D-28 for the ball on the plunger.
+**Fix:** add `"ball-search/tilt-with-two"` to the list of `test`.
