@@ -171,6 +171,17 @@ describe("BallLedger: what the ball search knows of each ball (11 D-28)", () => 
     expect([1, 2, 3].map(() => ledger.takeSearchKick(3, 2))).toEqual([true, true, false]);
   });
 
+  it("tells the kicks of a ball, and forgets them and its still steps on request", () => {
+    const ledger = ledgerOf(1, 2);
+    for (const id of [1, 1, 2]) ledger.takeSearchKick(id, 2);
+    ledger.addStillStep(1);
+    expect([1, 2].map((id) => ledger.getSearchKicks(id))).toEqual([2, 1]);
+    ledger.resetSearch(1);
+    expect([1, 2].map((id) => ledger.getSearchKicks(id))).toEqual([0, 1]);
+    expect(ledger.addStillStep(1)).toBe(1);
+    expect(ledger.takeSearchKick(1, 1)).toBe(true);
+  });
+
   it("hands out once that a ball is given up, and forgets it with the ball", () => {
     const ledger = ledgerOf(1, 2);
     ledger.giveUp(1);
@@ -185,6 +196,8 @@ describe("BallLedger: what the ball search knows of each ball (11 D-28)", () => 
     const ledger = ledgerOf(1);
     ledger.giveUp(9);
     ledger.clearStillSteps(9);
+    ledger.resetSearch(9);
+    expect(ledger.getSearchKicks(9)).toBe(0);
     expect(ledger.addStillStep(9)).toBe(0);
     expect(ledger.takeSearchKick(9, 2)).toBe(false);
     expect(ledger.takeGivenUp(9)).toBe(false);

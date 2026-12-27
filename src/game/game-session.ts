@@ -75,8 +75,10 @@
  * turn (forfeit tally, next serve or game over). That is no drain (06.2 WR-01): it raises
  * `getGiveUpCount()` with the place where the ball lay, and `getDrainCount()` stays, so
  * nothing sounds or flashes at the drain. Still steps and kicks are counted for each ball
- * (11 D-28). Tilted only: a cradled ball is a still ball in play, and no live-play pocket
- * exists (one flip frees the hinge, live bumpers kick the apex). Stillness, never
+ * (11 D-28). One ball is searched on a tilted table alone: a cradled ball is a still ball in
+ * play, and no live-play pocket exists (one flip frees the hinge, live bumpers kick the apex).
+ * Two balls can wedge each other between the tips of the resting bats, so with two on the table
+ * `unjam()` looks for a still one in play as well, while both bats rest (11 D-29). Stillness, never
  * position: the parked plunger ball lies below the drain line and the plunger stays live
  * in tilt, so the zone is excluded and the drain stays bus-only (see the CR-01 paragraph
  * below). The search is not a nudge: it never feeds the tilt meter, the nudge count or the
@@ -233,6 +235,11 @@ export type GameSessionWorld = Pick<
  */
 export interface FlipperGate {
   setEnabled(enabled: boolean): void;
+  /**
+   * Whether every bat rests at its lower end, with no key down. Only then can a still ball in
+   * play not be one that the player holds on a bat. Without it nobody looks for one.
+   */
+  areAtRest?(): boolean;
 }
 
 /** The read-only plunger slice the session reads for the skill shot. */
@@ -848,6 +855,7 @@ export class GameSession implements RulesGate, RuleHooks {
       this.save.disarm();
       this.endGrace();
       this.tiltWithTwo = this.ledger.size + this.getOwedBalls() > 1;
+      for (let i = 0; i < this.ledger.size; i++) this.ledger.resetSearch(this.ledger.at(i));
       this.clearOwed();
       this.targets?.onTilt();
     }
@@ -887,6 +895,7 @@ export class GameSession implements RulesGate, RuleHooks {
     // The grace is a step number, so it stands still when its end moves on with the clock.
     if (this.isHeld(this.kickedBall)) this.graceEndsAt++;
     this.ballSearch();
+    this.unjam();
   }
 
   /**
@@ -976,6 +985,33 @@ export class GameSession implements RulesGate, RuleHooks {
       if (this.ledger.takeSearchKick(id, BALL_SEARCH_KICKS)) this.searchKick(b);
       else this.ledger.giveUp(id);
     }
+  }
+
+  /**
+   * The ball search in play (11 D-29), only with two balls on the table. Two that come down both
+   * bats at the same moment wedge each other between the tips and lie still for good: neither
+   * drains, and no rule would ever end the turn. The player frees them with a flip. When nobody
+   * does, a ball that `isStuck()` for `searchSteps` consecutive steps gets the kick of the search:
+   * one ball alone, because two kicks toward the center would only press them together, and in turns.
+   * No ball is given up in play. While a bat is up nothing counts: a still ball may lie on it.
+   */
+  private unjam(): void {
+    if (this.state !== "playing" || this.ledger.size < 2 || this.searchSteps <= 0) return;
+    const looks = this.flippers.areAtRest?.() ?? false;
+    let next: BallState | null = null;
+    for (let i = 0; i < this.ledger.size; i++) {
+      const id = this.ledger.at(i);
+      const b = this.isHeld(id) ? null : this.findBall(id);
+      if (!looks || !b || !this.isStuck(b)) this.ledger.clearStillSteps(id);
+      else if (this.ledger.addStillStep(id) >= this.searchSteps) {
+        const kicks = this.ledger.getSearchKicks(id);
+        if (!next || kicks < this.ledger.getSearchKicks(next.id)) next = b;
+      }
+    }
+    if (!next) return;
+    this.ledger.takeSearchKick(next.id, Number.POSITIVE_INFINITY);
+    this.searchKick(next);
+    for (let i = 0; i < this.ledger.size; i++) this.ledger.clearStillSteps(this.ledger.at(i));
   }
 
   /** Whether the table tilted with two balls, on it or owed, and the next one is not served yet. */

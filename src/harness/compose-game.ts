@@ -274,6 +274,9 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       if (isHeld("left")) controller.onPressEdge(leftFlipperId);
       if (isHeld("right")) controller.onPressEdge(rightFlipperId);
     },
+    areAtRest: () =>
+      controller.getPhase(leftFlipperId) === "resting" &&
+      controller.getPhase(rightFlipperId) === "resting",
   };
 
   // Phase-4 rules (GAME-01/GAME-02/ELEM-01..03): the session is the 3-ball FSM,

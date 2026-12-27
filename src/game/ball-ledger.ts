@@ -166,6 +166,19 @@ export class BallLedger {
     return true;
   }
 
+  /** How many search kicks a tracked ball has had since `add()` or `resetSearch()`. */
+  getSearchKicks(id: BallId): number {
+    return this.recordOf(id)?.searchKicks ?? 0;
+  }
+
+  /** Still steps and search kicks of a tracked ball start again from 0. */
+  resetSearch(id: BallId): void {
+    const ball = this.recordOf(id);
+    if (!ball) return;
+    ball.stillSteps = 0;
+    ball.searchKicks = 0;
+  }
+
   /** A tracked ball is given up: it leaves the table where it lies. Ignored for any other ball. */
   giveUp(id: BallId): void {
     const ball = this.recordOf(id);

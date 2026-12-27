@@ -159,6 +159,8 @@ interface Rig {
   setBallVx(vx: number): void;
   /** Set every spy ball's radius (default RADIUS). */
   setBallRadius(radius: number): void;
+  /** Say whether both bats rest (default false: then nobody looks for a still ball in play). */
+  setBatsAtRest(atRest: boolean): void;
   /** Put one spy ball at (x, y) with speed `vx`; it no longer follows the four calls above. */
   put(id: BallId, at: Vec2, vx?: number): void;
 }
@@ -209,6 +211,7 @@ function makeRig(options: GameSessionOptions = {}, extraBallIds: readonly BallId
   let ballY = 0;
   let ballVx = 0;
   let ballRadius = RADIUS;
+  let batsAtRest = false;
   const placed = new Map<BallId, BallState>();
   const world: GameSessionWorld = {
     addBall: (spec) => {
@@ -238,6 +241,7 @@ function makeRig(options: GameSessionOptions = {}, extraBallIds: readonly BallId
       setEnabled: (enabled) => {
         gate.push(enabled);
       },
+      areAtRest: () => batsAtRest,
     },
     options,
   );
@@ -271,6 +275,9 @@ function makeRig(options: GameSessionOptions = {}, extraBallIds: readonly BallId
     },
     setBallRadius: (radius) => {
       ballRadius = radius;
+    },
+    setBatsAtRest: (atRest) => {
+      batsAtRest = atRest;
     },
     put: (id, { x, y }, vx = 0) => {
       placed.set(id, spyBall(id, x, y, vx, RADIUS));
@@ -3384,5 +3391,113 @@ describe("GameSession: a tilt with two balls always ends (11 D-28)", () => {
     play(r);
     expect(r.session.getBallRole(A)).toBe("inPlay");
     expect(r.session.getGiveUpCount()).toBe(0);
+  });
+});
+
+describe("GameSession looks for a still ball in play when there are two (11 D-29)", () => {
+  const [A, B] = [FIRST_ID, FIRST_ID + 1];
+  /** Left and right of the center line. */
+  const LEFT: Vec2 = { x: 1.35, y: 5.5 };
+  const RIGHT: Vec2 = { x: 1.55, y: 5.5 };
+  /** Two still balls between the resting bats. */
+  function wedged(options: GameSessionOptions = NO_SAVE): Rig {
+    const r = multiballRig(new HandRules(), 2, options);
+    r.put(A, LEFT);
+    r.put(B, RIGHT);
+    r.setBatsAtRest(true);
+    return r;
+  }
+  /** Play `n` steps, and tell on which of them which ball got a kick, and to which side. */
+  function kicksIn(r: Rig, n: number, each: (step: number) => void = () => {}): string[] {
+    const seen: string[] = [];
+    let known = r.impulses.length;
+    for (let i = 1; i <= n; i++) {
+      each(i);
+      r.tick(1);
+      r.step();
+      for (; known < r.impulses.length; known++) {
+        const { id, ix } = r.impulses[known]!;
+        seen.push(`${i}: ${id === A ? "A" : "B"} ${ix > 0 ? "right" : "left"}`);
+      }
+    }
+    return seen;
+  }
+  const T = BALL_SEARCH_STEPS;
+
+  it("one ball at a time gets a kick toward the center, in turns, and none is given up", () => {
+    const r = wedged();
+    expect(kicksIn(r, 5 * T)).toEqual([
+      `${T}: A right`,
+      `${2 * T}: B left`,
+      `${3 * T}: A right`,
+      `${4 * T}: B left`,
+      `${5 * T}: A right`,
+    ]);
+    expect(r.session.getBallSearchCount()).toBe(5);
+    expect([r.session.getGiveUpCount(), r.session.getBallCount()]).toEqual([0, 2]);
+    expect(r.session.getState()).toBe("playing");
+    expect([r.session.getNudgeCount(), r.session.getTiltLevel()]).toEqual([0, 0]);
+  });
+
+  it("the steps count in a row: a bat that goes up or a ball that moves starts them again", () => {
+    expect(kicksIn(wedged(), T + 100, (i) => void i)).toEqual([`${T}: A right`]);
+    const flip = wedged();
+    expect(kicksIn(flip, T + 99, (i) => flip.setBatsAtRest(i !== 100))).toEqual([]);
+    expect(kicksIn(flip, 1)).toEqual(["1: A right"]);
+    const roll = wedged();
+    const seen = kicksIn(roll, T + 100, (i) => roll.put(A, LEFT, i === 100 ? 1 : 0));
+    expect(seen).toEqual([`${T}: B left`]);
+  });
+
+  it.each<[string, () => Rig]>([
+    [
+      "with a bat up",
+      () => {
+        const r = wedged();
+        r.setBatsAtRest(false);
+        return r;
+      },
+    ],
+    ["with the search off", () => wedged(NO_SEARCH)],
+    [
+      "with one ball on the table",
+      () => {
+        const r = multiballRig(new HandRules(), 1);
+        r.put(A, LEFT);
+        r.setBatsAtRest(true);
+        return r;
+      },
+    ],
+    [
+      "for a ball in the saucer and one on the plunger",
+      () => {
+        const rules = new HandRules();
+        rules.running = false;
+        const r = multiballRig(rules, 2);
+        r.put(A, LEFT);
+        r.session.onHold(A);
+        r.put(B, ON_PLUNGER);
+        r.setBatsAtRest(true);
+        return r;
+      },
+    ],
+  ])("%s there is no kick", (_, make) => {
+    expect(kicksIn(make(), 3 * T)).toEqual([]);
+  });
+
+  it("kicks in play take none from the two after a tilt", () => {
+    const r = wedged();
+    kicksIn(r, 4 * T);
+    nudgeTimes(r, 4);
+    expect(r.session.getState()).toBe("tilted");
+    const seen = kicksIn(r, SEARCH_OUT_TICKS);
+    expect(seen.map((kick) => kick.split(": ")[1])).toEqual([
+      "A right",
+      "B left",
+      "A right",
+      "B left",
+    ]);
+    expect(r.session.getGiveUpCount()).toBe(2);
+    expect(r.session.getState()).toBe("bonus");
   });
 });
