@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GameSession } from "../game/game-session";
 import { Missions } from "../game/missions";
+import { Multiball } from "../game/multiball";
 import { TableTargets } from "../game/table-targets";
 import { MISSION_GRACE_STEPS } from "../game/tuning";
 import { BALL_RADIUS_M } from "../physics/constants";
@@ -85,10 +86,15 @@ function expectMissionsOff(scenario: ReplayScenario, buildsGames: boolean): void
 /**
  * Play `scenario` and look at every game it built. The option `lockRules: false` itself is asked
  * for, and not only what came of it: the switch is off by default today, so a scenario without
- * the option would pick up the rules of the lock on the day that changes (11 D-33).
+ * the option would pick up the rules of the lock on the day that changes (11 D-33). And the rules
+ * themselves must hear neither a step nor a switch.
  */
 function expectLockOff(scenario: ReplayScenario, buildsGames: boolean): void {
+  const tick = vi.spyOn(Multiball.prototype, "tick");
+  const onSwitch = vi.spyOn(Multiball.prototype, "onSwitch");
   scenario.run(1000 / 60);
+  expect(tick).not.toHaveBeenCalled();
+  expect(onSwitch).not.toHaveBeenCalled();
   expect(built.length > 0).toBe(buildsGames);
   for (const { options, game } of built) {
     expect(options.lockRules, `${scenario.name}: the option lockRules`).toBe(false);
@@ -172,7 +178,11 @@ describe("the replay scenarios", () => {
   });
 
   it("the scripted game has the rules of the lock only when told to", () => {
+    const tick = vi.spyOn(Multiball.prototype, "tick");
+    const onSwitch = vi.spyOn(Multiball.prototype, "onSwitch");
     playScriptedGame(1000 / 60);
+    expect(tick).not.toHaveBeenCalled();
+    expect(onSwitch).not.toHaveBeenCalled();
     playScriptedGame(
       1000 / 60,
       undefined,
@@ -184,6 +194,8 @@ describe("the replay scenarios", () => {
       true,
     );
     expect(built.map(({ game }) => game.lockRules)).toEqual([false, true]);
+    expect(tick).toHaveBeenCalled();
+    expect(onSwitch).toHaveBeenCalled();
   });
 });
 

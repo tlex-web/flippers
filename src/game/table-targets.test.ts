@@ -24,7 +24,7 @@ import {
 } from "../table/spec";
 import type { GameSessionOptions, SessionTargets } from "./game-session";
 import type { SwitchKind } from "./reactive-elements";
-import { TableTargets } from "./table-targets";
+import { TableTargets, type HoldRules } from "./table-targets";
 import {
   BANK_CLEARANCE_M,
   NUDGE_COOLDOWN_STEPS,
@@ -76,7 +76,7 @@ function contact(elementKind: Touched, ballId: BallId = 0): CollisionEvent {
   };
 }
 
-function makeRig(table: TableSpec = TABLE_SPEC) {
+function makeRig(table: TableSpec = TABLE_SPEC, holds?: HoldRules) {
   const elements = resolve(table);
   const balls: Ball[] = [];
   const log: (readonly unknown[])[] = [];
@@ -141,6 +141,7 @@ function makeRig(table: TableSpec = TABLE_SPEC) {
       onOrbit: (id) => void log.push(["orbit", id]),
       onTarget: (...hit) => void struck.push({ hit, after: log.at(-1) }),
     },
+    holds,
   );
   /** The same rules, as the session calls them. */
   const session: SessionTargets = targets;
@@ -1834,6 +1835,83 @@ describe("TableTargets: the saucer holds and sends off (09-16, D-16, D-17)", () 
     rig.run(1);
     expect(seen(rig.targets)).toEqual([false, -1, 0]);
     expect(counts(rig.targets)).toEqual([1, 1, 1]);
+  });
+});
+
+describe("TableTargets: a hold without an end (11 D-08, D-11)", () => {
+  /** A rig whose rules keep a caught ball for as long as `rules.open` says, with ball 0 caught. */
+  function openHold(live = true) {
+    const rules = { open: true };
+    const rig = makeRig(TABLE_SPEC, {
+      isBallHeld: () => rig.targets.isHolding(),
+      getHoldSteps: () => 120,
+      isHoldOpen: () => rules.open,
+    });
+    rig.gate.live = live;
+    for (const above of [0.15, 0.05]) {
+      rig.place(CUP.x, CUP.y - above, 0, 1);
+      rig.run(1);
+    }
+    expect(rig.targets.isHolding()).toBe(true);
+    return { rig, rules };
+  }
+  const seen = ({ targets }: ReturnType<typeof makeRig>) => ({
+    left: targets.getHoldLeft(),
+    warns: targets.getWarnCount(),
+    ejects: targets.getEjectCount(),
+  });
+
+  it("lasts until the rules end it, warns on that very step and ejects 60 steps later", () => {
+    const { rig, rules } = openHold();
+    rig.run(1000);
+    expect(seen(rig)).toEqual({ left: 120, warns: 0, ejects: 0 });
+    rules.open = false;
+    rig.run(1);
+    expect(seen(rig)).toEqual({ left: 60, warns: 1, ejects: 0 });
+    rig.run(59);
+    expect(seen(rig)).toEqual({ left: 1, warns: 1, ejects: 0 });
+    rig.run(1);
+    expect(seen(rig)).toEqual({ left: 0, warns: 1, ejects: 1 });
+    expect(rig.log.filter(([what]) => what === "release")).toEqual([["release", 0, -0.85, 0]]);
+  });
+
+  it("a catch while the game is not live has the usual hold, whatever the rules say", () => {
+    const { rig } = openHold(false);
+    rig.run(119);
+    expect(seen(rig)).toEqual({ left: 1, warns: 1, ejects: 0 });
+    rig.run(1);
+    expect(seen(rig).ejects).toBe(1);
+  });
+
+  it("a ball that is still near the cup when the next one is sent off can be caught again (R12)", () => {
+    const { rig, rules } = openHold();
+    rules.open = false;
+    rig.run(61);
+    const paid = () => rig.log.filter(([what, points]) => what === "award" && points === 2500);
+    expect(paid()).toHaveLength(1);
+    // Ball 0 hangs at the edge of the cup and is not caught, also not over the middle.
+    rig.place(CUP.x - 0.15, CUP.y, 0, 0, 0);
+    rig.run(1);
+    rig.place(CUP.x, CUP.y, 0, 0, 0);
+    rig.run(1);
+    expect(rig.targets.isHolding()).toBe(false);
+    rig.place(CUP.x - 0.15, CUP.y, 0, 0, 0);
+    rig.run(1);
+    // Ball 1 is caught and sent off meanwhile.
+    for (const beside of [0.15, 0.05]) {
+      rig.place(CUP.x + beside, CUP.y, -5, 0, 1);
+      rig.run(1);
+    }
+    expect(rig.targets.getHeldBallId()).toBe(1);
+    rig.run(120);
+    expect(rig.targets.isHolding()).toBe(false);
+    // Now ball 0 is caught again and pays, and it is sent off like any other.
+    rig.place(CUP.x, CUP.y, 0, 0, 0);
+    rig.run(1);
+    expect([rig.targets.getHeldBallId(), paid().length]).toEqual([0, 3]);
+    rig.place(CUP.x - 0.6, CUP.y, 0, 0, 1);
+    rig.run(120);
+    expect([rig.targets.isHolding(), rig.targets.getEjectCount()]).toEqual([false, 3]);
   });
 });
 

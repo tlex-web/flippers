@@ -105,11 +105,84 @@ describe("Saucer: the hold (D-16)", () => {
     },
   );
 
+  it("releaseSoon does nothing to a hold with an end: 120 stays 120 (11 D-11)", () => {
+    const s = shipped();
+    s.releaseSoon();
+    expect([s.isHolding(), s.getHoldLeft()]).toEqual([false, 0]);
+    s.catch(7);
+    s.releaseSoon();
+    expect(s.getHoldLeft()).toBe(120);
+    expect(events(s, 30)).toEqual([]);
+    s.releaseSoon();
+    expect(s.getHoldLeft()).toBe(90);
+    // The numbers go on from tick 30.
+    expect(events(s, 400)).toEqual([
+      [30, "warn"],
+      [90, "eject"],
+    ]);
+  });
+
   it("an empty cup counts nothing", () => {
     const s = shipped();
     expect(events(s, 500)).toEqual([]);
     expect([s.isHolding(), s.getHeldBallId(), s.getHoldLeft()]).toEqual([false, -1, 0]);
     expect([s.getCatchCount(), s.getWarnCount(), s.getEjectCount()]).toEqual([0, 0, 0]);
+  });
+});
+
+describe("Saucer: a hold without an end (11 D-08, D-11)", () => {
+  function heldOpen(): Saucer {
+    const s = shipped();
+    s.catch(7);
+    s.holdOpen();
+    return s;
+  }
+
+  it("reports nothing, keeps the ball and stands at the whole hold", () => {
+    const s = heldOpen();
+    expect(events(s, 7200)).toEqual([]);
+    expect([s.getHeldBallId(), s.getHoldLeft()]).toEqual([7, 120]);
+    expect([s.canCatch(7), s.canCatch(8)]).toEqual([false, false]);
+    expect([s.getWarnCount(), s.getEjectCount()]).toEqual([0, 0]);
+  });
+
+  it.each([0, 1, 59, 60, 61, 1000])(
+    "ended after %d steps, it warns on the next tick and sends the ball off 60 later",
+    (steps) => {
+      const s = heldOpen();
+      events(s, steps);
+      s.releaseSoon();
+      expect(events(s, 400)).toEqual([
+        [1, "warn"],
+        [61, "eject"],
+      ]);
+      expect([s.getAwaitedBallId(), s.getWarnCount(), s.getEjectCount()]).toEqual([7, 1, 1]);
+    },
+  );
+
+  it("ending it again on every step changes nothing", () => {
+    const s = heldOpen();
+    const seen: number[] = [];
+    for (let i = 1; i <= 100; i++) {
+      s.releaseSoon();
+      if (s.tick() !== "none") seen.push(i);
+    }
+    expect(seen).toEqual([1, 61]);
+  });
+
+  it("lasts for one catch, and an empty cup has none", () => {
+    const s = shipped();
+    s.holdOpen();
+    s.catch(7);
+    expect(events(s, 120)).toHaveLength(2);
+    const open = heldOpen();
+    open.releaseSoon();
+    events(open, 61);
+    open.catch(8);
+    expect(events(open, 120)).toEqual([
+      [60, "warn"],
+      [120, "eject"],
+    ]);
   });
 });
 
