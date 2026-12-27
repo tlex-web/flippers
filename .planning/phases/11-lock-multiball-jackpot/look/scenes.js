@@ -11,7 +11,12 @@ import { PlanckWorld } from "/src/physics/planck-world.ts";
 import { EffectsTracker } from "/src/render/effects.ts";
 import { LAMP_COUNT, LAMP_SAUCER, LAMP_SAVE, LampTracker } from "/src/render/lamps.ts";
 import { MovingParts } from "/src/render/moving-parts.ts";
-import { TableRenderer } from "/src/render/table-renderer.ts";
+import {
+  PARTICLE_STREAK_MIN_M,
+  PARTICLE_STREAK_S,
+  PARTICLE_STREAK_WIDTH_M,
+  TableRenderer,
+} from "/src/render/table-renderer.ts";
 import { computeView, tableBounds } from "/src/render/view-transform.ts";
 import { PLUNGER_REST } from "/src/table/spec.ts";
 
@@ -271,6 +276,125 @@ function ringsStroked(scene) {
     },
   };
 }
+
+/** `scene` with `change` made to the renderer, to see what a saving would bring (11-19). */
+const saved = (scene, ...changes) => ({
+  ...scene,
+  later: true,
+  prepare: (renderer) => changes.forEach((change) => change(renderer)),
+});
+
+/** A canvas of `width` x `height` device pixels, drawn by `paint`. */
+function picture(width, height, paint) {
+  const { canvas, ctx } = layers.create(width, height);
+  paint(ctx);
+  return canvas;
+}
+
+/** Savings that were tried. None of them is in the game. */
+const SAVINGS = {
+  /** The rays are part of the picture of the cup's ring. Holds only while both have one level. */
+  rays(renderer) {
+    const { lampShapes: shapes, lampLenses: lenses, view } = renderer;
+    const [ring, rays] = [LAMP_SAUCER, RAYS].map((lamp) =>
+      shapes.findIndex((s) => s.lamp === lamp),
+    );
+    if (rays !== shapes.length - 1) throw new Error("the rays are not the last lamp");
+    const [small, wide] = [lenses[ring], lenses[rays]];
+    const px = (m) => Math.round(m * view.scale);
+    const canvas = picture(px(wide.w), px(wide.h), (ctx) => {
+      ctx.drawImage(small.canvas, px(small.x - wide.x), px(small.y - wide.y));
+      ctx.drawImage(wide.canvas, 0, 0);
+    });
+    renderer.lampLenses = lenses.map((lens, i) => (i === ring ? { ...wide, canvas } : lens));
+    renderer.lampShapes = shapes.slice(0, rays);
+  },
+  /** The glow of a sun is part of its picture, and no longer added to what lies under it. */
+  suns(renderer) {
+    const { lampLenses: lenses, view } = renderer;
+    renderer.lampShapes = renderer.lampShapes.map((s, i) => {
+      if (!SUNS.includes(s.lamp)) return s;
+      const lens = lenses[i];
+      const { scale } = view;
+      const left = Math.floor(view.offX + scale * (s.cx - s.haloRadius)) - 1;
+      const top = Math.floor(view.offY + scale * (s.haloCy - s.haloRadius)) - 1;
+      const size = Math.ceil(2 * scale * s.haloRadius) + 3;
+      const canvas = picture(size, size, (ctx) => {
+        ctx.setTransform(scale, 0, 0, scale, view.offX - left, view.offY - top);
+        ctx.drawImage(lens.canvas, lens.x, lens.y, lens.w, lens.h);
+        ctx.globalCompositeOperation = "lighter";
+        const r = s.haloRadius;
+        const halo = renderer.lampHalos[renderer.lampHaloSlot[i]].canvas;
+        ctx.drawImage(halo, s.cx - r, s.haloCy - r, 2 * r, 2 * r);
+      });
+      const at = { x: (left - view.offX) / scale, y: (top - view.offY) / scale };
+      lenses[i] = { canvas, ...at, w: size / scale, h: size / scale };
+      return { ...s, haloRadius: 0 };
+    });
+  },
+  /** Only the first ball has a shadow. */
+  shadow(renderer) {
+    const { drawBallShadows } = renderer;
+    renderer.drawBallShadows = (balls, held) =>
+      drawBallShadows.call(renderer, balls.slice(0, 1), held);
+  },
+  /** A spark is a turned rectangle and not a line with round ends, which are 1 to 2 px across. */
+  sparks(renderer) {
+    const { ctx, view } = renderer;
+    renderer.drawSparks = (p, a, kind) => {
+      let turned = false;
+      for (let i = 0; i < p.capacity; i++) {
+        if (p.kind[i] !== kind || !(p.age[i] < p.life[i])) continue;
+        const [vx, vy] = [p.vx[i], p.vy[i]];
+        const speed = Math.hypot(vx, vy);
+        if (!(speed > 0)) continue;
+        if (!turned) ctx.fillStyle = ctx.strokeStyle;
+        turned = true;
+        const f = 1 - p.age[i] / p.life[i];
+        const x = p.px[i] + (p.x[i] - p.px[i]) * a;
+        const y = p.py[i] + (p.y[i] - p.py[i]) * a;
+        const length = Math.max(PARTICLE_STREAK_MIN_M, speed * PARTICLE_STREAK_S);
+        const [c, s] = [(view.scale * vx) / speed, (view.scale * vy) / speed];
+        const { tx, ty } = renderer;
+        ctx.setTransform(c, s, -s, c, tx + view.scale * x, ty + view.scale * y);
+        ctx.globalAlpha = f * f;
+        // As much area as the round ends have.
+        const end = (Math.PI / 8) * PARTICLE_STREAK_WIDTH_M;
+        ctx.fillRect(
+          -length - end,
+          -PARTICLE_STREAK_WIDTH_M / 2,
+          length + 2 * end,
+          PARTICLE_STREAK_WIDTH_M,
+        );
+      }
+      if (turned) renderer.resetWorld();
+    };
+  },
+  /** The ball is one picture, made on resize. Between two pixels it is a little softer. */
+  ball(renderer) {
+    const { ctx, view } = renderer;
+    const half = Math.ceil(view.scale * (BALL_RADIUS_M + renderer.ballOutlineM)) + 1;
+    const { drawBalls } = renderer;
+    const canvas = picture(2 * half, 2 * half, (into) => {
+      const { tx, ty } = renderer;
+      renderer.ctx = into;
+      [renderer.tx, renderer.ty] = [half, half];
+      renderer.resetWorld();
+      const ball = { id: 0, x: 0, y: 0, radius: BALL_RADIUS_M };
+      drawBalls.call(renderer, { balls: [ball], movingParts: null, alpha: 0 }, -1);
+      renderer.ctx = ctx;
+      [renderer.tx, renderer.ty] = [tx, ty];
+    });
+    const size = (2 * half) / view.scale;
+    renderer.drawBalls = ({ balls, movingParts, alpha }, held) => {
+      for (const ball of balls) {
+        const { x, y } = ball.id === held ? renderer.cupAt : ball;
+        const side = size * (movingParts?.ballScale(ball.id, alpha) ?? 1);
+        ctx.drawImage(canvas, x - side / 2, y - side / 2, side, side);
+      }
+    };
+  },
+};
 
 /** Both rings in the middle of a fade, or as the cup's is while a ball lies in it. */
 const RINGS_DIM = {
@@ -666,6 +790,22 @@ const SCENES = {
   "together-jackpot": TOGETHER_JACKPOT,
   "together-sunrise": TOGETHER_SUNRISE,
   "multiball-busiest": BUSIEST,
+  // The same with a saving each, and with the first three together.
+  "busiest-rays-in-ring": saved(BUSIEST, SAVINGS.rays),
+  "busiest-sun-glow-in-picture": saved(BUSIEST, SAVINGS.suns),
+  "busiest-one-shadow": saved(BUSIEST, SAVINGS.shadow),
+  "busiest-three-savings": saved(BUSIEST, SAVINGS.rays, SAVINGS.suns, SAVINGS.shadow),
+  "busiest-ball-baked": saved(BUSIEST, SAVINGS.ball),
+  // What the particles and the lamps cost.
+  "busiest-no-particles": saved(BUSIEST, (renderer) => {
+    renderer.drawParticles = () => {};
+  }),
+  "busiest-no-lamps": saved(BUSIEST, (renderer) => {
+    renderer.drawLamps = () => {};
+  }),
+  "busiest-sparks-as-rectangles": saved(BUSIEST, SAVINGS.sparks),
+  "together-ball-baked": saved(TOGETHER, SAVINGS.ball),
+  "ball-baked": saved(MOMENTS["jackpot-paid-8"], SAVINGS.ball),
   // To see that the comparison finds a cost when there is one: all lamps that are dark in it.
   "together-every-lamp": togetherWith(EVERY_LAMP),
 };

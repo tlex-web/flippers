@@ -191,3 +191,107 @@ They are in this folder. The other ones can be drawn with the commands above.
 
 - "Before" is `fbcd1d5`, the last code before Phase 11. The same two hits light no lock there, and the catch starts a mission.
 - The two film strips are from 11-17, "before" is `21b12f3`, the code of session 1. The yellow +0 marks the frame in which the ball leaves. In the upper row the upper ball starts, in the lower row the one below it. The part of the table is enlarged four times.
+
+## What a frame of multiball costs (11 D-36, UI acceptance 28)
+
+Measured on 2026-12-27 from 18:50 to 20:19 in headless Chrome 159.0.8154.113 on the same computer as above: Intel Core i7-1260P, Intel Iris Xe Graphics, 32 GB, Windows 11 Pro, power plan "Balanced". The window is 1440 x 900.
+
+```
+node .planning/phases/11-lock-multiball-jackpot/look/shots.mjs --ref WORK --pairs together-rings-stroked,together-jackpot
+node .planning/phases/11-lock-multiball-jackpot/look/shots.mjs --ref WORK --pairs together-rings-stroked,together-sunrise
+node .planning/phases/11-lock-multiball-jackpot/look/shots.mjs --ref WORK --bench multiball-busiest
+node .planning/phases/11-lock-multiball-jackpot/look/shots.mjs --ref WORK --bench together
+```
+
+Paired differences at ratio 1 / 2: jackpot -0.44 / -0.43 ms, sunrise -0.22 / -0.28 ms
+Busiest moment, 99th percentile at ratio 1 / 2: 17.43 / 15.99 ms, load 53 %
+Frame limit: not measured on a quiet computer, for the user to decide
+
+**No quiet moment came.** The load was looked at every 10 seconds from 18:44 to 20:20, which is more than the hour of the plan. Its median was 50 %, the quietest minute had 24 %, and single looks went down to 18 %, with the measurements of this plan in it. From 19:05 to 19:39 a run waited for 30 seconds below 10 %, which never came. After that the runs took what they could get. Tests of another project, Docker and a phone service of Windows were seen running, and none of them belongs to this plan.
+
+- **So nothing here says that the limit of 6.9 ms is kept.** The 99th percentile of the busiest moment was far over it in every run, at both ratios. In the run of the line above it is 10.53 ms over at ratio 1 and 9.09 ms over at ratio 2. But the reading of one pixel alone took up to 12 ms at that share, so how much of it is the game cannot be told.
+- **The paired differences are the part that can be used.** Both scenes of a pair meet the same load. All of them are negative: with a paid jackpot or with the sunrise a frame costs less than the same busy moment before this phase. Still, the saving of the rings shrinks on a quiet computer (see above), so on one the differences may be closer to 0.
+- **Which run stands in the three lines:** of each comparison the one with the lowest load. The load of a run is the highest of its three values, before, during and after.
+
+### The scenes
+
+| Scene | What it is |
+|---|---|
+| `together-rings-stroked` | The busy moment of Phase 9 as it was drawn before this phase |
+| `together-jackpot` | The same with the baked rings, the rays, and the ring and 12 sparks of a jackpot, thrown at the same moment as everything else |
+| `together-sunrise` | The same with the baked rings and the lamps of a real game 101 steps after the start of Double Dawn, the step with the most light: the rays and three lamps at full level, a fourth one at 0.6 |
+| `multiball-busiest` | Both balls at the bumpers, all three bumpers hit, a jackpot just paid, all 22 lamps at full level, both bats up and 160 live particles |
+
+`multiball-busiest` is more than a game can hold. A jackpot needs a ball in the cup, and suns and rays are never lit together. **The particle pool was not that full in play either:** in 37 scripted games (seeds 1700 to 1739, three did not end in time) with 56,211 steps of Double Dawn, 99 % of the steps had at most 55 live particles, and the fullest had 111. That count has the hits and the jackpots, without the marks of saucer, orbit and skill shot.
+
+### All runs
+
+Busiest moment and `together`, 600 frames for each number, median / 99th percentile in ms:
+
+| Run | Load before / during (range) / after | Ratio 1 | Ratio 2 | Reading one pixel alone, ratio 1 | The same, ratio 2 |
+|---|---|---|---|---|---|
+| `multiball-busiest` 1, in the lines | 43.6 / 49.8 % (35 to 94) / 39.8 | 11.34 / 17.43 | 10.71 / 15.99 | 1.97 / 4.07 | 2.46 / 4.78 |
+| `multiball-busiest` 2 | 58.7 / 39.3 % (22 to 95) / 52.4 | 9.31 / 17.73 | 8.05 / 15.31 | 1.61 / 12.04 | 1.82 / 10.56 |
+| `multiball-busiest` 3 | 58.2 / 47.0 % (14 to 93) / 46.7 | 6.52 / 11.79 | 10.86 / 17.31 | 1.91 / 3.34 | 2.35 / 4.96 |
+| `multiball-busiest` 4 | 37.9 / 52.3 % (23 to 92) / 37.9 | 8.51 / 13.98 | 10.82 / 20.18 | 2.20 / 8.44 | 2.91 / 7.75 |
+| `together` | 78.2 / 53.2 % (22 to 100) / 30.6 | 6.38 / 11.15 | 6.19 / 13.19 | 2.70 / 11.40 | 2.03 / 10.33 |
+
+The number of before this phase on a quiet computer is that of Phase 9 for `together`: 3.82 / 6.37 and 5.09 / 8.04.
+
+Paid jackpot, load 49.0 % before, 43.3 % during (12 to 90), 38.7 % after, in the lines:
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `together-rings-stroked` | 8.62 | 7.01 | 7.79 | 7.23 | 6.31 | 5.94 | 5.84 | 5.19 | 5.26 | 5.61 |  |
+| 1 | `together-jackpot` | 8.02 | 6.49 | 7.14 | 6.43 | 6.11 | 5.58 | 5.70 | 4.62 | 5.28 | 6.01 |  |
+| 1 | difference | -0.60 | -0.52 | -0.65 | -0.81 | -0.20 | -0.37 | -0.14 | -0.57 | 0.02 | 0.40 | **-0.44** |
+| 2 | `together-rings-stroked` | 7.91 | 7.39 | 7.73 | 8.54 | 9.46 | 9.37 | 8.50 | 9.17 | 9.33 | 8.86 |  |
+| 2 | `together-jackpot` | 7.31 | 7.26 | 6.93 | 9.02 | 9.40 | 8.69 | 8.04 | 8.92 | 8.84 | 8.47 |  |
+| 2 | difference | -0.60 | -0.13 | -0.80 | 0.48 | -0.06 | -0.68 | -0.47 | -0.25 | -0.48 | -0.39 | **-0.43** |
+
+Paid jackpot again, load 44.8 % before, 50.7 % during (19 to 100), 77.9 % after:
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `together-rings-stroked` | 5.13 | 6.99 | 6.74 | 6.34 | 6.45 | 6.56 | 7.45 | 5.88 | 5.14 | 5.02 |  |
+| 1 | `together-jackpot` | 4.91 | 7.26 | 6.08 | 6.27 | 6.49 | 6.16 | 7.69 | 5.42 | 5.04 | 4.75 |  |
+| 1 | difference | -0.22 | 0.27 | -0.66 | -0.07 | 0.03 | -0.40 | 0.24 | -0.47 | -0.10 | -0.27 | **-0.16** |
+| 2 | `together-rings-stroked` | 6.32 | 6.09 | 5.61 | 5.15 | 4.67 | 6.34 | 5.91 | 5.94 | 6.45 | 6.70 |  |
+| 2 | `together-jackpot` | 5.96 | 5.85 | 5.32 | 5.01 | 4.58 | 5.86 | 5.77 | 5.78 | 6.16 | 6.25 |  |
+| 2 | difference | -0.36 | -0.24 | -0.29 | -0.14 | -0.09 | -0.48 | -0.14 | -0.16 | -0.29 | -0.45 | **-0.26** |
+
+Sunrise, load 36.3 % before, 45.3 % during (18 to 81), 52.8 % after, in the lines:
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `together-rings-stroked` | 6.57 | 6.38 | 6.68 | 7.32 | 8.35 | 6.76 | 6.56 | 6.45 | 7.01 | 5.42 |  |
+| 1 | `together-sunrise` | 6.62 | 6.11 | 6.31 | 6.94 | 7.77 | 6.60 | 6.58 | 6.09 | 6.84 | 5.31 |  |
+| 1 | difference | 0.05 | -0.27 | -0.37 | -0.37 | -0.58 | -0.16 | 0.02 | -0.36 | -0.17 | -0.11 | **-0.22** |
+| 2 | `together-rings-stroked` | 7.75 | 8.16 | 9.08 | 9.05 | 10.05 | 8.26 | 5.65 | 6.07 | 7.31 | 10.50 |  |
+| 2 | `together-sunrise` | 7.42 | 7.49 | 8.78 | 9.13 | 9.98 | 7.96 | 5.38 | 6.06 | 7.95 | 10.15 |  |
+| 2 | difference | -0.33 | -0.67 | -0.29 | 0.08 | -0.07 | -0.30 | -0.27 | -0.00 | 0.64 | -0.35 | **-0.28** |
+
+Sunrise again, load 49.9 % before, 68.9 % during (24 to 100), 38.7 % after:
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `together-rings-stroked` | 7.39 | 8.06 | 8.16 | 9.48 | 9.42 | 9.23 | 9.91 | 10.82 | 8.63 | 7.47 |  |
+| 1 | `together-sunrise` | 6.96 | 8.19 | 8.04 | 9.00 | 9.04 | 8.99 | 9.65 | 10.38 | 8.19 | 6.92 |  |
+| 1 | difference | -0.43 | 0.13 | -0.12 | -0.47 | -0.38 | -0.23 | -0.25 | -0.44 | -0.44 | -0.56 | **-0.41** |
+| 2 | `together-rings-stroked` | 11.17 | 10.76 | 10.77 | 10.47 | 7.13 | 5.82 | 6.04 | 7.33 | 10.89 | 7.05 |  |
+| 2 | `together-sunrise` | 10.54 | 10.26 | 10.25 | 9.82 | 6.96 | 5.82 | 6.05 | 7.19 | 10.76 | 6.29 |  |
+| 2 | difference | -0.63 | -0.50 | -0.52 | -0.65 | -0.16 | -0.00 | 0.01 | -0.14 | -0.13 | -0.76 | **-0.33** |
+
+### Savings that were tried
+
+Because no time was under the limit, the savings of the plan were tried first, as changes that a scene makes to the renderer. Each was compared with `multiball-busiest`, median of ten paired differences in ms. The load is the highest of the three values.
+
+| Saving | The picture | Ratio 1 / 2 | Load |
+|---|---|---|---|
+| Rays as part of the ring's picture, the glow of the suns in their picture, no shadow for the second ball, all three together | The first is the same byte for byte. The second changes up to 55 of 255 around the suns, the third takes the shadow away | -0.01 / -0.05, again -0.10 / -0.18 | 46 %, 56 % |
+| Sparks as turned rectangles, not as lines with round ends (not in the plan) | Up to 73 of 255 at single pixels of the sparks. Enlarged 5 times no difference was seen | -0.52 / -0.20, again -0.29 / -0.30 | 53 %, 52 % |
+| The ball as one picture | Up to 91 of 255 at the rim. Its white line is a little softer and grayer, and changes with the place between two pixels | -0.44 / -0.52, again -0.56 / -0.66 | 43 %, 66 % |
+
+- **Nothing was changed in `src`.** The three of the plan bring next to nothing even together. The other two change the picture, so they need the user's word.
+- For comparison, the whole marks: all particles together cost 0.95 / 2.00 ms (load 35 %), all lamps 1.27 / 2.17 ms (load 80 %).
+- `saving-ball-as-one-picture.png` and `saving-sparks-as-rectangles.png` show today's picture at the left and the saving at the right, enlarged 8 and 4 times.
