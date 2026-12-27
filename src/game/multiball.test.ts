@@ -47,13 +47,15 @@ type Event =
 function makeRig() {
   let clears = 0;
   let owed = 0;
-  const missions: Missions = new Missions({ award: () => {} }, new Ranks(new BestRank(null)), () =>
+  const ranks = new Ranks(new BestRank(null));
+  const missions: Missions = new Missions({ award: () => {} }, ranks, () =>
     multiball.getCatchUse(),
   );
   const multiball: Multiball = new Multiball(
     { award: () => {}, lockBall: () => void owed++ },
     { getClearCount: () => clears },
     missions,
+    ranks,
   );
   const both: readonly SessionTargets[] = [multiball, missions];
   const send = (kind: SwitchKind, id = 0): void => {
@@ -442,15 +444,16 @@ describe("Multiball: what a catch does (11 D-07)", () => {
     expect(at(situation, "target", "target").multiball.getSaucerUse()).toBe("lock");
   });
 
-  it.each<[string, Event[]]>([
-    ["with a locked ball", ["target", "target", "catch", "step"]],
-    ["in Double Dawn", ["target", "target", "catch", "step", "start"]],
-  ])("the next one is plain %s, also when a mission could start", (_, events) => {
+  it.each<[string, Event[], string]>([
+    ["with a locked ball it is plain", ["target", "target", "catch", "step"], "plain"],
+    ["in Double Dawn it is the jackpot", [...RUNNING], "jackpot"],
+    ["and plain once that is collected", [...RUNNING, "catch", "step"], "plain"],
+  ])("the next one, when a mission could start: %s", (_, events, use) => {
     const { multiball, missions, play } = at("no mission", ...events);
     expect(missions.isReady()).toBe(true);
-    expect(multiball.getSaucerUse()).toBe("plain");
+    expect(multiball.getSaucerUse()).toBe(use);
     play("catch");
-    expect(multiball.getCatchUse()).toBe("plain");
+    expect(multiball.getCatchUse()).toBe(use);
     expect(missions.getStartCount()).toBe(0);
   });
 

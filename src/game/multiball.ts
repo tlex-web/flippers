@@ -1,6 +1,6 @@
 /**
- * Multiball: the lock in the saucer, the second ball and Double Dawn with its ball save (plans
- * 11-07 and 11-09, LOCK-01, MBALL-01 to MBALL-03).
+ * Multiball: the lock in the saucer, the second ball and Double Dawn with its ball save and its
+ * jackpot (plans 11-07, 11-09 and 11-10, LOCK-01, MBALL-01 to MBALL-04, JACK-01).
  *
  * A pure module like the missions: no world, no wall clock, no random source. `composeGame`
  * attaches it to the session between the table's targets and the missions, and calls `tick()`
@@ -20,6 +20,11 @@
  *   (11 D-12, D-13). The age of the start is the only clock of that save, so a ball that comes
  *   back cannot start it afresh. The one-ball save ended with the lock and is not armed again
  *   before the next ball of the game, so the center post stays down (11 D-14, D-17).
+ * - The jackpot is lit from the first step of Double Dawn. A catch collects it, on top of the
+ *   points of every catch, and a paid orbit on either side lights it again; nothing else does
+ *   (11 D-18, D-20). An orbit is what the targets report as one: there is no second rule for it.
+ *   The first jackpot of each Double Dawn pays `JACKPOT_POINTS`, and each one after it
+ *   `JACKPOT_STEP_POINTS` more (11 D-19). The first one of a game promotes (11 D-21).
  * - It is over on the step on which one ball is left in all, on the table or owed (11 D-22). That
  *   costs nothing, and the turn goes on. The last ball ends the turn, a tilt the multiball at once.
  *
@@ -31,8 +36,8 @@
  * `"running"`. They are no states of the game: the session stays `"playing"` in all three.
  *
  * Order of a step: nudge and tilt, `session.tick()`, `tick()` here, the clock of the missions, the
- * contacts, the targets, the saucer, the drain. So a target that falls on the step of a catch
- * counts before it.
+ * contacts, the targets, the orbits, the saucer, the drain. So a target that falls and an orbit
+ * that is paid on the step of a catch count before it.
  *
  * Counters only go up, over a new game too. Ages count step ends: 0 at the end of the event's own
  * step, -1 for none.
@@ -44,10 +49,13 @@
 import type { SaveLampPhase } from "./ball-save";
 import type { GameSession, MultiballRules, SessionTargets } from "./game-session";
 import { saucerUse, type Missions, type SaucerUse } from "./missions";
+import type { Ranks } from "./ranks";
 import type { SwitchKind } from "./reactive-elements";
 import type { TableTargets } from "./table-targets";
 import {
   BALL_SAVE_BLINK_STEPS,
+  JACKPOT_POINTS,
+  JACKPOT_STEP_POINTS,
   LOCK_BANKS,
   LOCK_FIRST_TARGETS,
   MULTIBALL_SAVE_GRACE_STEPS,
@@ -64,6 +72,7 @@ export class Multiball implements SessionTargets, MultiballRules {
   private readonly table: MultiballTable;
   private readonly bank: Pick<TableTargets, "getClearCount">;
   private readonly missions: Pick<Missions, "isReady">;
+  private readonly ranks: Pick<Ranks, "onJackpot">;
 
   /** Lives for a turn, but not past a tilt. */
   private phase: MultiballPhase = "none";
@@ -78,7 +87,19 @@ export class Multiball implements SessionTargets, MultiballRules {
    * or bank that counted, or -1.
    */
   private lockAge = -1;
+  /** Lives for one Double Dawn: whether a catch collects the jackpot. */
+  private jackpotLit = false;
+  /** Lives for a turn, but not past a tilt: step ends since an orbit last lit it, or -1. */
+  private relitAge = -1;
 
+  /** Lives for a game, and from one lock to the next: the jackpots of this multiball. */
+  private jackpots = 0;
+  /** Lives for a game: what the latest jackpot paid. */
+  private lastJackpot = 0;
+  /** Lives for a game: whether the latest jackpot promoted. */
+  private promoted = false;
+  /** Lives for a game, but not past a tilt: step ends since the latest jackpot, or -1. */
+  private jackpotAge = -1;
   /** Lives for a game: whether the next catch locks its ball. */
   private lockLit = false;
   /** Lives for a game: what has fallen for the lock ahead. 0 while one is lit. */
@@ -98,15 +119,20 @@ export class Multiball implements SessionTargets, MultiballRules {
   private locks = 0;
   private starts = 0;
   private ends = 0;
+  private jackpotCount = 0;
+  private relits = 0;
 
+  /** `ranks`: those of the missions. They start afresh with a new game, so nothing here does it. */
   constructor(
     table: MultiballTable,
     bank: Pick<TableTargets, "getClearCount">,
     missions: Pick<Missions, "isReady">,
+    ranks: Pick<Ranks, "onJackpot">,
   ) {
     this.table = table;
     this.bank = bank;
     this.missions = missions;
+    this.ranks = ranks;
     this.clearsSeen = bank.getClearCount();
   }
 
@@ -119,6 +145,8 @@ export class Multiball implements SessionTargets, MultiballRules {
     if (this.startAge >= 0) this.startAge++;
     if (this.endAge >= 0) this.endAge++;
     if (this.lockAge >= 0) this.lockAge++;
+    if (this.jackpotAge >= 0) this.jackpotAge++;
+    if (this.relitAge >= 0) this.relitAge++;
     // With the first ball in the cup, one in play is the second one.
     if (this.phase === "locked" && ballHeld && ballInPlay) this.start();
   }
@@ -129,6 +157,10 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.lockLit = false;
     this.progress = 0;
     this.firstLock = true;
+    this.jackpots = 0;
+    this.lastJackpot = 0;
+    this.promoted = false;
+    this.jackpotAge = -1;
   }
 
   /** A lit lock and its progress go on to the next ball (11 D-02). */
@@ -136,6 +168,7 @@ export class Multiball implements SessionTargets, MultiballRules {
 
   onReServe(): void {}
 
+  /** The age of the latest jackpot goes on into the tally and the next ball. */
   onBallLost(): void {
     this.endTurn();
   }
@@ -143,15 +176,21 @@ export class Multiball implements SessionTargets, MultiballRules {
   /** The locked ball is lost with the others. A lit lock and its progress stay (11 D-27). */
   onTilt(): void {
     this.endTurn();
+    this.jackpotAge = -1;
   }
 
   onGameOver(): void {
     this.endTurn();
+    this.jackpotAge = -1;
   }
 
-  /** A scored switch, passed on by the session: a fallen target, then the catches of the step. */
+  /**
+   * A scored switch, passed on by the session: the fallen targets of the step, then its orbits,
+   * then its catches.
+   */
   onSwitch(kind: SwitchKind): void {
     if (kind === "target") this.countTarget();
+    else if (kind === "orbit") this.relight();
     else if (kind === "saucer") this.catchBall();
   }
 
@@ -181,25 +220,52 @@ export class Multiball implements SessionTargets, MultiballRules {
   private catchBall(): void {
     // Before anything changes: a used lock is no longer lit.
     this.catchUse = this.getSaucerUse();
-    if (this.catchUse !== "lock") return;
+    if (this.catchUse === "lock") this.lockBall();
+    else if (this.catchUse === "jackpot") this.payJackpot();
+  }
+
+  private lockBall(): void {
     this.phase = "locked";
     this.lockLit = false;
     this.firstLock = false;
     this.lockAge = -1;
+    this.jackpots = 0;
     this.locks++;
     this.table.lockBall();
+  }
+
+  /** Points through the one gate, then the promotion. */
+  private payJackpot(): void {
+    this.lastJackpot = this.getJackpotValue();
+    this.table.award(this.lastJackpot);
+    this.promoted = this.ranks.onJackpot();
+    this.jackpotLit = false;
+    this.jackpots++;
+    this.jackpotCount++;
+    this.jackpotAge = 0;
+  }
+
+  /** An orbit was paid. */
+  private relight(): void {
+    if (this.phase !== "running" || this.jackpotLit) return;
+    this.jackpotLit = true;
+    this.relits++;
+    this.relitAge = 0;
   }
 
   private start(): void {
     this.phase = "running";
     this.starts++;
     this.startAge = 0;
+    this.jackpotLit = true;
+    this.relitAge = -1;
   }
 
   /** Nothing is locked and no multiball runs any more. */
   private stop(): void {
     this.phase = "none";
     this.startAge = -1;
+    this.jackpotLit = false;
   }
 
   /** The turn is over, or the table tilted. What lives for a game stays. */
@@ -207,6 +273,7 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.stop();
     this.lockAge = -1;
     this.endAge = -1;
+    this.relitAge = -1;
   }
 
   getPhase(): MultiballPhase {
@@ -266,7 +333,7 @@ export class Multiball implements SessionTargets, MultiballRules {
    * over. The lamps read it.
    */
   getSaucerUse(): SaucerUse {
-    return saucerUse(this.lockLit, false, this.isActive(), this.missions.isReady());
+    return saucerUse(this.lockLit, this.jackpotLit, this.isActive(), this.missions.isReady());
   }
 
   /**
@@ -335,5 +402,57 @@ export class Multiball implements SessionTargets, MultiballRules {
    */
   getEndAge(): number {
     return this.endAge;
+  }
+
+  /** Whether a catch collects the jackpot. */
+  isJackpotLit(): boolean {
+    return this.jackpotLit;
+  }
+
+  /** What the next jackpot pays, lit or not. Without Double Dawn that is the first of the next one. */
+  getJackpotValue(): number {
+    const paid = this.isRunning() ? this.jackpots : 0;
+    return JACKPOT_POINTS + JACKPOT_STEP_POINTS * paid;
+  }
+
+  /** What the latest jackpot of this game paid, 0 before any. */
+  getLastJackpot(): number {
+    return this.lastJackpot;
+  }
+
+  /** Jackpots of this multiball, or of the last one until a ball is locked again or a new game starts. */
+  getJackpotNumber(): number {
+    return this.jackpots;
+  }
+
+  /** Whether the latest jackpot of this game promoted. */
+  didJackpotPromote(): boolean {
+    return this.promoted;
+  }
+
+  /** Jackpots paid since construction. */
+  getJackpotCount(): number {
+    return this.jackpotCount;
+  }
+
+  /**
+   * Step ends since the latest jackpot of this game: 0 at the end of its own step. It goes on into
+   * the tally and the next ball, and is -1 before any, after a tilt and after the game.
+   */
+  getJackpotAge(): number {
+    return this.jackpotAge;
+  }
+
+  /** Times an orbit lit the jackpot again since construction. */
+  getRelitCount(): number {
+    return this.relits;
+  }
+
+  /**
+   * Step ends since the latest of these: 0 at the end of its own step, -1 before any in this
+   * Double Dawn, and after the turn, a tilt or the game.
+   */
+  getRelitAge(): number {
+    return this.relitAge;
   }
 }

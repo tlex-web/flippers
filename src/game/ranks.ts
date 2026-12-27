@@ -121,8 +121,8 @@ export class Ranks {
   }
 
   /**
-   * A jackpot: the first one of a game promotes (D-24). Returns whether it did. Nothing in the
-   * game calls this before Phase 11, which brings the jackpot.
+   * A jackpot: the first one of a game promotes (D-24, 11 D-21). Returns whether it did. The
+   * multiball calls this for each one it pays.
    */
   onJackpot(): boolean {
     if (this.jackpot) return false;

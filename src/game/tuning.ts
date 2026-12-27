@@ -564,7 +564,7 @@ export const PLUNGER_HINT_SETTLE_STEPS = 12;
 export const SELF_START_REST_STEPS = 12;
 
 // ---------------------------------------------------------------------------
-// Lock, multiball and jackpot (LOCK-01, MBALL-01)
+// Lock, multiball and jackpot (LOCK-01, MBALL-01, JACK-01)
 // ---------------------------------------------------------------------------
 //
 // Fallen targets and cleared banks light the lock in the saucer. A catch with a lit lock keeps
@@ -592,3 +592,9 @@ export const MULTIBALL_SAVE_STEPS = 1200;
  * 120 Hz, 11 D-13).
  */
 export const MULTIBALL_SAVE_GRACE_STEPS = 240;
+
+/** Points of the first jackpot of each multiball (11 D-19, chosen by the user). */
+export const JACKPOT_POINTS = 40_000;
+
+/** Points by which each further jackpot of the same multiball pays more, without a limit (11 D-19). */
+export const JACKPOT_STEP_POINTS = 20_000;

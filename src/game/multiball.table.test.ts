@@ -37,6 +37,7 @@ const HOLD = 120;
 const WARNING = 60;
 const CATCH_POINTS = 2500;
 const EJECT_SPEED = 0.85;
+const ORBIT_POINTS = 5000;
 /** Charge of a full plunge, and of one that falls back (11-RESEARCH, question 5). */
 const FULL_PLUNGE = 100;
 const WEAK_PLUNGE = 40;
@@ -65,6 +66,12 @@ const ASIDE: Vec2 = { x: 2.3, y: 3.2 };
 const IN_CHUTE: Vec2 = { x: PLUNGER_REST.x, y: 3 };
 /** Steps after which a ball sent off is clear of the cup. */
 const CLEAR_OF_CUP = 40;
+/** The line across both orbit lanes (m), and a place in each lane right below it. */
+const ORBIT_LINE_Y = 1.75;
+const BELOW_ORBIT = {
+  left: { x: 0.35, y: ORBIT_LINE_Y + 0.06 },
+  right: { x: 2.55, y: ORBIT_LINE_Y + 0.06 },
+} as const;
 
 /** Height (m) of each drop target. */
 const TARGET_Y = { 720: 2.28, 721: 2.51, 722: 2.74 } as const;
@@ -142,6 +149,18 @@ function makeGame({ lockRules = true, ballSaveSteps = 0 }: GameOptions = {}) {
     expect(targets.getCatchCount(), "the ball is caught").toBe(catches + 1);
     expect(targets.getHeldBallId()).toBe(id);
   };
+  /**
+   * Shoot ball `id` up through an orbit lane, off a bat or not. It crosses the line on the last
+   * step, and is held still on the next one.
+   */
+  const shootOrbit = (id: BallId, side: keyof typeof BELOW_ORBIT = "left", offBat = true): void => {
+    park(id, BELOW_ORBIT[side]);
+    if (offBat) world.hits.push(madeUpHit("flipper", 0, undefined, id));
+    world.releaseBall(id, 0, -5);
+    steps(2);
+    expect(ball(id).y, "above the line").toBeLessThan(ORBIT_LINE_Y);
+    world.holdBall(id, FAR_ABOVE.x, FAR_ABOVE.y);
+  };
   /** Charge the plunger for `charge` steps and let go: the last step is that of the release. */
   const plunge = (charge: number): void => {
     step({ plunger: { press: true }, plungerHeld: true });
@@ -217,6 +236,7 @@ function makeGame({ lockRules = true, ballSaveSteps = 0 }: GameOptions = {}) {
     park,
     hitTargets,
     catchBall,
+    shootOrbit,
     plunge,
     lock,
     onPlunger,
@@ -349,6 +369,165 @@ describe("from two fallen targets to Double Dawn (LOCK-01, MBALL-01)", () => {
     expect(multiball.getCatchUse()).toBe("plain");
     expect(tick).not.toHaveBeenCalled();
     expect(onSwitch).not.toHaveBeenCalled();
+  });
+});
+
+/** What the jackpot shows a reader. */
+const jackpot = ({ multiball }: Game) => ({
+  lit: multiball.isJackpotLit(),
+  next: multiball.getJackpotValue(),
+  last: multiball.getLastJackpot(),
+  paid: multiball.getJackpotNumber(),
+  promoted: multiball.didJackpotPromote(),
+});
+
+describe("the jackpot of Double Dawn (JACK-01, 11 D-18 to D-21)", () => {
+  /** Let ball `id` fall into the cup, and tell what that paid and did. */
+  function catchOf(g: Game, id: BallId) {
+    const score = g.session.getScore();
+    g.catchBall(id);
+    return {
+      paid: g.session.getScore() - score,
+      use: g.multiball.getCatchUse(),
+      rank: g.missions.getRank(),
+      missions: g.missions.getStartCount(),
+      hold: g.targets.getHoldLeft(),
+    };
+  }
+  /** The hold of a catch from its step on: warning after 60 steps, eject after 120. */
+  function sitOut(g: Game, id: BallId): void {
+    const [warns, ejects] = [g.targets.getWarnCount(), g.targets.getEjectCount()];
+    g.steps(HOLD - WARNING - 1);
+    expect(g.targets.getWarnCount()).toBe(warns);
+    g.step();
+    expect(g.targets.getWarnCount(), "the warning").toBe(warns + 1);
+    g.steps(WARNING - 1);
+    expect([g.targets.getHeldBallId(), g.targets.getEjectCount()]).toEqual([id, ejects]);
+    g.step();
+    expect([g.targets.isHolding(), g.targets.getEjectCount()]).toEqual([false, ejects + 1]);
+    g.park(id, ASIDE);
+  }
+
+  it("tracer: lit from the start, a catch collects it, and an orbit brings it back for more", () => {
+    const start = makeGame();
+    const second = start.lock(start.first);
+    start.steps(20);
+    expect(jackpot(start)).toMatchObject({ lit: false, next: 40_000, last: 0, paid: 0 });
+    start.park(second, ASIDE);
+    start.until(() => start.multiball.isRunning(), 2, "start of Double Dawn");
+    expect(start.multiball.getStartAge()).toBe(0);
+    expect(jackpot(start)).toMatchObject({ lit: true, next: 40_000, last: 0, paid: 0 });
+    expect(start.multiball.getSaucerUse()).toBe("jackpot");
+    start.until(() => !start.targets.isHolding(), WARNING, "eject");
+    start.park(start.first);
+    const g = { ...start, second };
+    const { session, multiball, first } = g;
+
+    expect(catchOf(g, second)).toEqual({
+      paid: CATCH_POINTS + 40_000,
+      use: "jackpot",
+      rank: 2,
+      missions: 0,
+      hold: HOLD,
+    });
+    expect(jackpot(g)).toEqual({ lit: false, next: 60_000, last: 40_000, paid: 1, promoted: true });
+    expect([multiball.getJackpotCount(), multiball.getJackpotAge()]).toEqual([1, 0]);
+    expect(multiball.getSaucerUse()).toBe("plain");
+    sitOut(g, second);
+
+    expect(catchOf(g, first), "with the jackpot unlit").toEqual({
+      paid: CATCH_POINTS,
+      use: "plain",
+      rank: 2,
+      missions: 0,
+      hold: HOLD,
+    });
+    expect([multiball.getJackpotCount(), multiball.getSaucerUse()]).toEqual([1, "plain"]);
+    sitOut(g, first);
+
+    const score = session.getScore();
+    g.shootOrbit(first);
+    expect(session.getScore() - score).toBe(ORBIT_POINTS);
+    expect([multiball.getRelitCount(), multiball.getRelitAge()]).toEqual([1, 0]);
+    expect(jackpot(g)).toMatchObject({ lit: true, next: 60_000, last: 40_000, paid: 1 });
+    expect(multiball.getSaucerUse()).toBe("jackpot");
+
+    expect(catchOf(g, second)).toEqual({
+      paid: CATCH_POINTS + 60_000,
+      use: "jackpot",
+      rank: 2,
+      missions: 0,
+      hold: HOLD,
+    });
+    expect(jackpot(g)).toEqual({
+      lit: false,
+      next: 80_000,
+      last: 60_000,
+      paid: 2,
+      promoted: false,
+    });
+    expect(Number.isSafeInteger(session.getScore())).toBe(true);
+    sitOut(g, second);
+  });
+
+  it.each(["left", "right"] as const)("a paid orbit on the %s lights it again", (side) => {
+    const g = doubleDawn();
+    const { session, multiball, first, second } = g;
+    catchOf(g, second);
+    const score = session.getScore();
+    // Without a bat touch before it, the way up the lane is no orbit shot.
+    g.shootOrbit(first, side, false);
+    expect([session.getScore() - score, multiball.isJackpotLit()]).toEqual([0, false]);
+    g.shootOrbit(first, side);
+    expect([session.getScore() - score, multiball.isJackpotLit()]).toEqual([ORBIT_POINTS, true]);
+  });
+
+  it("no other shot does", () => {
+    const g = doubleDawn();
+    const { world, session, multiball, first, second } = g;
+    catchOf(g, second);
+    const score = session.getScore();
+    for (const [kind, id] of [
+      ["bumper", 200],
+      ["slingshot", 300],
+      ["rollover", 400],
+      ["lane", 500],
+    ] as const) {
+      world.hits.push(madeUpHit(kind, id, undefined, first));
+      g.step();
+    }
+    g.hitTargets(first, 722);
+    expect(session.getScore() - score).toBeGreaterThan(ROLLOVER_POINTS);
+    expect([multiball.isJackpotLit(), multiball.getRelitCount()]).toEqual([false, 0]);
+  });
+
+  it("an orbit while it is lit pays its own points and changes nothing else (empty)", () => {
+    const g = doubleDawn();
+    const before = jackpot(g);
+    const score = g.session.getScore();
+    g.shootOrbit(g.first);
+    expect(g.session.getScore() - score).toBe(ORBIT_POINTS);
+    expect(jackpot(g)).toEqual(before);
+    expect([g.multiball.getRelitCount(), g.multiball.getRelitAge()]).toEqual([0, -1]);
+  });
+
+  it("after a tilt a catch pays nothing and promotes nobody", () => {
+    const g = doubleDawn();
+    const { session, missions, multiball, second } = g;
+    g.park(second);
+    g.until(
+      () => {
+        if (session.getState() === "playing") g.step({ game: { nudgeUp: true } });
+        return session.getState() === "tilted";
+      },
+      200,
+      "tilt",
+    );
+    expect(jackpot(g)).toMatchObject({ lit: false, last: 0, paid: 0 });
+    const score = session.getScore();
+    g.catchBall(second);
+    expect([session.getScore(), missions.getRank()]).toEqual([score, 1]);
+    expect(multiball.getJackpotCount()).toBe(0);
   });
 });
 

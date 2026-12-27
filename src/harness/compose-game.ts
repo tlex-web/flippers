@@ -297,6 +297,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   // The missions score through the session (10 D-07). Without their rules they hear nothing,
   // so every hold stays as long as it was, and no best rank is known.
   const bestRank = missionRules ? options.bestRank : undefined;
+  // One ladder for missions and jackpot. The missions start it afresh with each game.
   const ranks = new Ranks(bestRank ?? new BestRank(null));
   // With the rules of the lock those decide what a catch is used for (11 D-07).
   const missions = new Missions(
@@ -322,7 +323,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       isHoldOpen: () => multiball.isHoldOpen(),
     },
   );
-  const multiball: Multiball = new Multiball(session, targets, missions);
+  const multiball: Multiball = new Multiball(session, targets, missions, ranks);
   // The missions hear of a switch behind the targets, and between the two the multiball, which
   // decides whether a catch is theirs.
   if (targetRules) {
