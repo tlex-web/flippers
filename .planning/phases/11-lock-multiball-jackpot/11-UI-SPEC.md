@@ -230,7 +230,7 @@ The first cell always says what to shoot, in lantern white, and is never empty w
 
 ### What the player sees after a tilt with a locked ball [USER D-27], [CTX D-28]
 
-1. On the step of the tilt: `TILT`, buzzer and shake as today. The suns fade out. The mission line is empty.
+1. On the step of the tilt: `TILT`, buzzer and shake as today, also when no ball is left on that step and `TILT · NO BONUS` comes at once. The suns fade out. The mission line is empty.
 2. The cup warns from this step on, as always: ring and rising tone for 60 steps, then the pop. No points and no text for it.
 3. `TILT` stays until every ball is gone. No ball is fed.
 4. A ball that is taken off the table where it lies shows the ring and the soft tone of a ball given up [CODE].
@@ -280,6 +280,7 @@ Envelopes (attack, hold, decay in s; level in dB):
 | The last ball, or both in one step | `drain`, once | 1 | as today, once | the tally |
 | After a tilt, not the last ball | none | 0.4 | none | `TILT` |
 | After a tilt, the last ball | `drain` | 1 | as today | `TILT · NO BONUS` |
+| On the very step of the tilt, the last ball or both (R1-WR-01) | the buzzer, then `drain` | 1 | that of the tilt and that of the drain | `TILT · NO BONUS` |
 
 ## Copywriting Contract
 

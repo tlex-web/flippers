@@ -105,6 +105,9 @@ class FakeSession implements ObserverSession {
   getLastGiveUpY(): number {
     return this.givenUpY;
   }
+  isBonusForfeit(): boolean {
+    return this.state === "bonus" && this.tally.forfeit;
+  }
   getBonusTally(): Readonly<BonusTally> {
     return this.tally;
   }
@@ -502,6 +505,24 @@ describe("PresentationObserver: game-event cues (05-05)", () => {
     r.session.state = "tilted";
     expect(step(r)).toEqual(["tilt"]);
     expect(step(r)).toEqual([]);
+  });
+
+  it("playing -> bonus with a forfeit is a tilt that ended the turn on its own step (R1-WR-01)", () => {
+    const r = rig("playing", 1);
+    r.session.nudges = 1;
+    r.session.drain(0, 0, 0, true);
+    expect(step(r)).toEqual(["nudge", "tilt", "drain"]);
+    expect(r.fx.calls).toEqual(["nudge:left", "tilt", "drain"]);
+    // The forfeit goes on, and the tilt is not heard again.
+    r.session.elapsed = 60;
+    expect(step(r)).toEqual([]);
+  });
+
+  it("a turn that ends without a tilt never buzzes, also with nothing to tally", () => {
+    const r = rig("playing", 1);
+    r.session.drain();
+    expect(r.session.tally.total).toBe(0);
+    expect(step(r)).toEqual(["drain"]);
   });
 
   it("warning false -> true pushes warning; true -> true and true -> false push nothing", () => {

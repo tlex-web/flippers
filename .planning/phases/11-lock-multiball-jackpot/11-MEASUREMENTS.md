@@ -196,5 +196,6 @@ What the user will notice:
 
 - A ball that starts by itself no longer shoots out of a plunger that stands still. The plunger pulls back, snaps forward, and the ball leaves with the snap. With two balls on each other it does that once for each, the upper ball first as before.
 - With Space held meanwhile the plunger snaps too, and then shows the held pull again. The charge meter shows only the player's own charge, as before.
+- A tilt that ends the turn at once now has its buzzer and its shake (R1-WR-01, 11-22). Without them the player heard two harmless tones and lost the turn. It needs a nudge about a tenth of a second after two balls were saved together, or, also with one ball, a ball that drains on the very step of the tilt.
 
-Nothing else changed: no rule, value, text, lamp or sound, and nothing in a game with one ball.
+Nothing else changed: no rule, no point value, no time and no text.

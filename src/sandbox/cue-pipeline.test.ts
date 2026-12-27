@@ -1611,6 +1611,67 @@ describe("what a drain sounds and looks like (11-15, D-22, 11-UI-SPEC, When a ba
     expect(trauma).toHaveBeenCalledTimes(shakes);
   });
 
+  /** The three nudges before the one that tilts, up to the step on which that one counts. */
+  const almostTilt = (g: Dawn): void => {
+    for (let i = 0; i < 3; i++) {
+      g.step({ game: { nudgeUp: true } });
+      g.steps(NUDGE_COOLDOWN_STEPS);
+    }
+    expect(g.session.getState()).toBe("playing");
+  };
+
+  /**
+   * Tilt on the next step, which has to end the turn. Returns the cues of that step, every tilt
+   * heard after it, and how often the tilt and everything together shook the table.
+   */
+  const tiltAndEnd = (g: Dawn): { sounds: CueKind[]; later: CueKind[]; shakes: number[] } => {
+    const trauma = vi.spyOn(g.effects.shake, "addTrauma");
+    const onTilt = vi.spyOn(g.effects, "onTilt");
+    const sounds = g.step({ game: { nudgeUp: true } });
+    expect([g.session.getState(), g.session.isBonusForfeit()]).toEqual(["bonus", true]);
+    const shakes = [onTilt.mock.calls.length, trauma.mock.calls.length];
+    // Over the forfeit, the next serve and a little more.
+    const later = Array.from({ length: 200 }, () => g.step()).flat();
+    expect(g.session.getState()).toBe("playing");
+    expect([onTilt.mock.calls.length, trauma.mock.calls.length]).toEqual(shakes);
+    return { sounds, later: later.filter((kind) => kind === "tilt"), shakes };
+  };
+
+  it.each([1, 6, 12])(
+    "a tilt that ends the turn on its own step has its buzzer and its shake: both balls saved together, tilt %i steps later (R1-WR-01)",
+    (wait) => {
+      const [g, second] = inDawn(300);
+      almostTilt(g);
+      drain(g, g.first, second);
+      expect(g.step()).toEqual(["ballSave"]);
+      g.steps(wait - 1);
+      // One lies on the plunger, the other one is owed.
+      expect([g.session.getBallCount(), g.session.getState()]).toEqual([1, "playing"]);
+      expect(tiltAndEnd(g)).toEqual({
+        sounds: ["nudge", "tilt", "ballLost"],
+        later: [],
+        shakes: [1, 1],
+      });
+    },
+  );
+
+  it("a ball that drains on the very step of the tilt: buzzer and growl, with one ball and with two (R1-WR-01)", () => {
+    const one = dawnGame();
+    one.steps(1500);
+    almostTilt(one);
+    drain(one, one.first);
+    const both = inDawn(300);
+    almostTilt(both[0]);
+    drain(both[0], both[0].first, both[1]);
+    for (const g of [one, both[0]]) {
+      expect(tiltAndEnd(g)).toEqual({
+        sounds: ["nudge", "tilt", "drain"],
+        later: [],
+        shakes: [1, 2],
+      });
+    }
+  });
+
   it("a saved ball that starts by itself is one launch at full strength, one for each ball", () => {
     const [g, second] = inDawn(300);
     drain(g, g.first, second);

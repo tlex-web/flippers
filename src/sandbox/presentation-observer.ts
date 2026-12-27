@@ -20,7 +20,8 @@
  * - `"nudge"` (element id = direction: left 0, right 1, up 2): once per
  *   accepted nudge (`getNudgeCount()` increment) at strength 1, so the cabinet
  *   thump is heard (06-09, D-17, D-25); a cooldown-rejected nudge counts nothing;
- * - `"tilt"`: the state became tilted;
+ * - `"tilt"`: the state became tilted, or the tilt ended the turn on its own step, as a forfeit:
+ *   then no ball was left, and nobody ever sees the state `"tilted"` (R1-WR-01 of Phase 11);
  * - `"warning"`: a false -> true edge of `isWarning()`;
  * - `"rankUp"` or `"missionDone"` (10-07, 10 D-22): a mission was completed on this step, with or
  *   without a promotion. Never both. A jackpot that promotes on this very step tells the rank in
@@ -133,6 +134,7 @@ export type ObserverSession = Pick<
   | "getReserveCount"
   | "getLastSaveKind"
   | "getNewBestCount"
+  | "isBonusForfeit"
   | "getBonusTally"
   | "getBonusElapsed"
 >;
@@ -356,7 +358,9 @@ export class PresentationObserver {
       }
     }
 
-    if (state === "tilted" && prev !== "tilted") {
+    // From playing straight to a forfeit: the tilt of this step has ended the turn as well.
+    const tiltedOut = prev === "playing" && state === "bonus" && this.session.isBonusForfeit();
+    if ((state === "tilted" && prev !== "tilted") || tiltedOut) {
       this.cues.push("tilt", NO_ELEMENT, 1);
       if (this.fx) this.fx.onTilt();
     }
