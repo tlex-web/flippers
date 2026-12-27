@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-07-PLAN.md
-last_updated: "2026-12-27T00:53:49.020Z"
+stopped_at: Completed 11-08-PLAN.md
+last_updated: "2026-12-27T01:53:39.992Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: c3e6c30e2006b34ab1b6c7b87e2ce69103b59f84
+state_head: 0ab3a363fd942c5bdb44ea5c7425627b37438e41
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 72
+  completed_plans: 73
   percent: 67
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 8 of 22
+Plan: 9 of 22
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 11 execution started
 
@@ -230,6 +230,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P05 | 27 min | 3 tasks | 11 files |
 | Phase 11 P06 | 77 min | 2 tasks | 6 files |
 | Phase 11 P07 | 23 min | 3 tasks | 13 files |
+| Phase 11 P08 | 60 min | 2 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -418,6 +419,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: Multiball is one pure module between targets and missions with the phases none, locked and running; the saucer asks it on every step whether its hold stays open, so no hold can be left without an end (11-07)
 - [Phase 11]: saucerUse() alone decides about a catch: getSaucerUse() answers for the next one on every step, getCatchUse() for the one of this step (11-07)
 - [Phase 11]: Double Dawn starts only when a ball is in play and one is held, both as the session sees them after its tick() (11-07)
+- [Phase 11]: The rings of the ball save and the cup are baked on resize. They save about 0.2 / 0.4 ms at pixel ratio 1 / 2 on a fairly quiet computer and more under load; the UI contract counted on 0.49 / 0.59 (11-08)
+- [Phase 11]: Lamps 19 to 21 (two suns, six rays) are baked lenses of several pieces without hot-spot and without a dark lens; no lap of light has them and no rule lights them before 11-14 (11-08)
 
 ### Pending Todos
 
@@ -471,8 +474,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T00:53:44.722Z
-Stopped at: Completed 11-07-PLAN.md
+Last session: 2026-12-27T01:53:31.219Z
+Stopped at: Completed 11-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

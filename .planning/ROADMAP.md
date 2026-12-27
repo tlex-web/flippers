@@ -385,7 +385,7 @@ Plans:
   - Check that neither doing nothing nor repeating one shot outscores simple aimed play, and that a jackpot sound is never cut off by bumpers.
   - Handed over from Phase 10: every row "Phase 11" in `10-REVIEW-LEDGER.md`, "Handed on to later phases". Before the first new element, both recording sets get an element list of their own. The user still has to say where the tilt `WARNING` stands in the status line.
 
-**Plans**: 7/22 plans executed in 19 waves
+**Plans**: 8/22 plans executed in 19 waves
 
 The first four waves are groundwork that nobody can see. Most plans run one after the other, because each ends with a full check that uses the whole computer. Where two share a wave, they touch no common file and the next plan starts with the full check. The user plays twice: in 11-16, as soon as lock, multiball and jackpot work with lamps, texts and sounds, and in 11-21 at the end. Code review has at most two rounds: 11-20 with its fixes in 11-22, and the automatic one after 11-21. 11-22 has the highest number, because it was split off from 11-20 later, but it runs before 11-21, the last plan.
 
@@ -406,7 +406,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [x] 11-07-PLAN.md — Two targets light the lock, a catch locks the ball, a second one starts Double Dawn [wave 5]
-- [ ] 11-08-PLAN.md — Frame time saved first, then the shapes of the new lamps [wave 5]
+- [x] 11-08-PLAN.md — Frame time saved first, then the shapes of the new lamps [wave 5]
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 11-09-PLAN.md — The save of 10 + 2 seconds, relaunch by itself, and one lost ball that costs nothing [wave 6]
@@ -482,5 +482,5 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 | 8. Smaller Ball & Table Refit | 18/18 | Complete    | 2026-12-24 |
 | 9. New Targets | 25/25 | Complete    | 2026-12-25 |
 | 10. Missions & Ranks | 14/14 | Complete    | 2026-12-26 |
-| 11. Lock, Multiball & Jackpot | 7/22 | In Progress | - |
+| 11. Lock, Multiball & Jackpot | 8/22 | In Progress | - |
 | 12. First Light Finale | 0/TBD | Not started | - |
