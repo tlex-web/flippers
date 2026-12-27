@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-10-PLAN.md
-last_updated: "2026-12-27T04:08:21.374Z"
+stopped_at: Completed 11-11-PLAN.md
+last_updated: "2026-12-27T05:14:40.403Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: 2a8fd501f4495691b76f06459bd5975eae324dee
+state_head: e59baac3e92374227fc5be028247798a411d0252
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 75
+  completed_plans: 76
   percent: 67
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 11 of 22
+Plan: 12 of 22
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 11 execution started
 
@@ -233,6 +233,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P08 | 60 min | 2 tasks | 12 files |
 | Phase 11 P09 | 45 min | 3 tasks | 6 files |
 | Phase 11 P10 | 38 min | 3 tasks | 10 files |
+| Phase 11 P11 | 60 min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -427,6 +428,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: 11-09: Who starts a saved ball is decided on the step of its drain and does not change while it waits
 - [Phase 11]: 11-10: getJackpotNumber() keeps the count of a multiball until the next lock or game; getJackpotValue() is 40,000 again as soon as nothing can be collected
 - [Phase 11]: 11-10: The age of a relight ends with the turn, a tilt and the next Double Dawn, not when the jackpot is collected; readers ask isJackpotLit() too
+- [Phase 11]: 11-11: With two balls on the table the ball search also looks in play: after 240 still steps with both bats at rest one ball gets its kick, in turns, and none is given up. Two balls could wedge each other between the bats for good
+- [Phase 11]: 11-11: The limit of 1,200 steps from a tilt to the next serve stays (longest case 1,076). A tilt with one ball on the plunger is not measured against it, that time is the player's
 
 ### Pending Todos
 
@@ -480,8 +483,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T04:08:13.154Z
-Stopped at: Completed 11-10-PLAN.md
+Last session: 2026-12-27T05:14:37.361Z
+Stopped at: Completed 11-11-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
