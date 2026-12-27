@@ -68,7 +68,9 @@ interface Keys {
 
 /**
  * A game that serves above the cup. The first ball stays there until `drop()`. With
- * `missionRules` false it is the game of Phase 9.
+ * `missionRules` false it is the game of Phase 9. It is about one ball in the cup, so the rules of
+ * the lock are off: the bank that falls here would light the lock, and the catch would then keep
+ * the ball instead of starting a mission. With them: multiball.table.test.ts.
  */
 function makeGame(options: GameSessionOptions = {}, missionRules = true) {
   const world = new TableWithHits();
@@ -76,6 +78,7 @@ function makeGame(options: GameSessionOptions = {}, missionRules = true) {
     spawn: ABOVE,
     session: { ballSaveSteps: 0, ...options },
     missionRules,
+    lockRules: false,
   });
   const { session, targets, missions } = game;
 

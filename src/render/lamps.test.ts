@@ -1703,10 +1703,14 @@ describe("no lamp comes on more than twice a second in a blink or in the chase (
   });
 });
 
-/** A whole game with its lamps. `step` is one fixed step in the order of main.ts. */
+/**
+ * A whole game with its lamps. `step` is one fixed step in the order of main.ts. The contracts of
+ * Phases 6 to 10 are about one ball: its orbit arrows, and a saucer that starts missions. So the
+ * rules of the lock are off, or two fallen targets would light the lock and a catch keep the ball.
+ */
 function makeGame(options: ComposeOptions = {}) {
   const world = new PlanckWorld();
-  const game = composeGame(world, options);
+  const game = composeGame(world, { lockRules: false, ...options });
   const lamps = new LampTracker(game.reactive, game.session, game.targets, game.missions);
   /** The player's setting, which may change at any time. */
   const motion = { reduced: false };

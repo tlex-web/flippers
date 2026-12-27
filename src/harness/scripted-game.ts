@@ -157,10 +157,9 @@ export interface ScriptedGameView {
  * end of every fixed step, after `session.service()`. `onSetup` runs once
  * before the first step, so a bus listener misses no event.
  *
- * It plays the table that ships, with the rules of the new targets and the missions on. The
- * `game` replay names its own table (09 D-27) and its own anchor hold, and plays without the
- * missions (10 D-34). The rules of the lock are off unless asked for, and the `game` replay
- * turns them off by name (11 D-33).
+ * It plays the table that ships, with the rules of the new targets, the missions and the lock
+ * on. The `game` replay names its own table (09 D-27) and its own anchor hold, and turns the
+ * missions (10 D-34) and the lock (11 D-33) off by name.
  */
 export function playScriptedGame(
   frameMs: number,
@@ -170,7 +169,7 @@ export function playScriptedGame(
   targetRules = true,
   anchorHoldSteps = ANCHOR_HOLD_STEPS,
   missionRules = true,
-  lockRules = false,
+  lockRules = true,
 ): Outcome {
   const anchorRelease = ANCHOR_PRESS_STEP + anchorHoldSteps;
   const script = scriptFor(anchorRelease);

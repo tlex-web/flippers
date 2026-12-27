@@ -126,7 +126,8 @@ interface Watched {
 
 function watchedGame(table: TableSpec): Watched {
   const world = new PlanckWorld({ table });
-  const game = composeGame(world, { session: { ballSaveSteps: 0 } });
+  // One ball, and one test brings rules of its own that start it: those of the lock are off.
+  const game = composeGame(world, { session: { ballSaveSteps: 0 }, lockRules: false });
   let contacts: Contact[] = [];
   let bat: number | null = null;
   let drained = false;

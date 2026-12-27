@@ -107,6 +107,7 @@ describe("composeGame: the order of one fixed step", () => {
       "session.onNudge(right)",
       "session.onNudge(up)",
       "session.tick()",
+      "multiball.tick(false,false)",
       "missions.tick(false)",
     ]);
 
@@ -136,6 +137,7 @@ describe("composeGame: the order of one fixed step", () => {
       "plunger.applyEdges(false,false,false,false,-1)",
       "plunger.update()",
       "session.tick()",
+      "multiball.tick(false,false)",
       "missions.tick(false)",
     ]);
   });
@@ -152,8 +154,8 @@ describe("composeGame: the order of one fixed step", () => {
     ]);
   });
 
-  it("with lockRules the clock of the multiball comes between the session's and the missions'", () => {
-    const game = composeGame(new PlanckWorld(), { lockRules: true });
+  it("leaves the clock of the multiball out with lockRules: false, and nothing else", () => {
+    const game = composeGame(new PlanckWorld(), { lockRules: false });
     const calls = recordCalls(game);
     game.beforeStep(NO_FLIPPER_EDGES, NO_PLUNGER_EDGES, false, NO_GAME_EDGES);
     expect(calls).toEqual([
@@ -161,7 +163,6 @@ describe("composeGame: the order of one fixed step", () => {
       "plunger.applyEdges(false,false,false,false,-1)",
       "plunger.update()",
       "session.tick()",
-      "multiball.tick(false,false)",
       "missions.tick(false)",
     ]);
   });
@@ -199,7 +200,7 @@ describe("composeGame: the switch of the mission rules (10 D-34)", () => {
 
 describe("composeGame: the switch of the lock rules (11 D-33)", () => {
   it.each([
-    ["off by default, until the players have been measured with them", {}, false],
+    ["on by default", {}, true],
     ["on when asked for", { lockRules: true }, true],
     ["off when told to", { lockRules: false }, false],
     [
@@ -224,9 +225,9 @@ describe("composeGame: the switch of the lock rules (11 D-33)", () => {
   it("the session asks the rules of the multiball only with the switch on", () => {
     const attach = vi.spyOn(GameSession.prototype, "attachMultiball");
     try {
-      composeGame(new PlanckWorld());
+      composeGame(new PlanckWorld(), { lockRules: false });
       expect(attach).not.toHaveBeenCalled();
-      const { multiball } = composeGame(new PlanckWorld(), { lockRules: true });
+      const { multiball } = composeGame(new PlanckWorld());
       expect(attach.mock.calls).toEqual([[multiball]]);
     } finally {
       attach.mockRestore();
@@ -249,9 +250,9 @@ describe("composeGame: the session tells the targets first, then the missions (1
   }
 
   it.each([
-    ["both", {}, ["targets", "missions"]],
-    // The multiball decides what a catch is used for, so it hears of it first (11 D-07).
-    ["all three with lockRules", { lockRules: true }, ["targets", "multiball", "missions"]],
+    // The multiball decides what a catch is used for, so it hears of it before them (11 D-07).
+    ["all three", {}, ["targets", "multiball", "missions"]],
+    ["the two without lockRules", { lockRules: false }, ["targets", "missions"]],
   ] as const)("passes every call on to %s, in this order", (_, options, parts) => {
     const { game, heard } = attached(options);
     // Every call of the interface, with its arguments: a new one fails tsc until it is here.
@@ -282,7 +283,7 @@ describe("composeGame: the session tells the targets first, then the missions (1
 
   it.each([
     ["", {}],
-    [" with lockRules too", { lockRules: true }],
+    [" without lockRules too", { lockRules: false }],
   ])("answers with the multiplier of the missions%s: the rank, 1 before a game", (_, options) => {
     const { game, heard } = attached(options);
     expect(game.targets.getBonusMultiplier()).toBe(1);
@@ -1004,10 +1005,17 @@ class HandRules implements MultiballRules {
 }
 
 describe("composeGame: a saved ball waits in a queue and starts by itself (11 D-15, D-16)", () => {
-  /** A started game on the real table with `rules`, its first ball at rest on the plunger. */
+  /**
+   * A started game on the real table with `rules`, its first ball at rest on the plunger. `rules`
+   * stand in for those of the lock, which are off.
+   */
   function withRules(rules: HandRules, options: ComposeOptions = {}) {
     const world = new TableWithHits();
-    const game = composeGame(world, { session: { ballSaveSteps: 0 }, ...options });
+    const game = composeGame(world, {
+      session: { ballSaveSteps: 0 },
+      lockRules: false,
+      ...options,
+    });
     game.session.attachMultiball(rules);
     /** The top of a step alone, with the launch key as given. */
     const top = (key: { press?: boolean; release?: boolean } = {}, held = false): void =>
@@ -1185,7 +1193,7 @@ describe("composeGame: a saved ball waits in a queue and starts by itself (11 D-
     rules.saved = false;
     const [alone, asked] = [false, true].map((attach) => {
       const world = new PlanckWorld();
-      const game = composeGame(world);
+      const game = composeGame(world, { lockRules: false });
       if (attach) game.session.attachMultiball(rules);
       /** Everything the two games are compared by, written over on each step. */
       const now: (string | number | boolean)[] = [];

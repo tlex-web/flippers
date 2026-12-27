@@ -39,9 +39,10 @@ function game(seed: number, over: Partial<MissionGame> = {}): MissionGame {
  * changed by hand. It CANNOT notice a change of the game: it plays nothing. That the game still
  * gives these means is what the gate checks, 100 games for each player in every soak run.
  *
- * The gate in turn misses small shifts. Its limits lie 15% from the mean of the aiming player
- * and 14% from the one of the bumpers, so at worst a run passes in which aiming pays 0.96 times
- * what the bumpers pay. The user has accepted that (10-MEASUREMENTS.md, "Scripted players").
+ * The gate in turn misses small shifts. Its limits lie 16% from the mean of the aiming player
+ * and 14% from the one of the bumpers, so at worst a run passes in which aiming pays 0.87 times
+ * what the bumpers pay. The user has accepted a gate of this form, when that was 0.96
+ * (10-MEASUREMENTS.md and 11-MEASUREMENTS.md, "Scripted players").
  */
 describe("the reference of the scripted players keeps D-37", () => {
   const { score, perMinute } = REFERENCE;
@@ -147,4 +148,13 @@ describe("the judge of the scripted players", () => {
       ]);
     },
   );
+
+  it.each([
+    ["locks", "aiming: no ball was locked"],
+    ["jackpots", "aiming: no jackpot was paid"],
+  ] as const)("wants an aiming player with %s", (what, problem) => {
+    expect(judgeGames("aiming", games("aiming", 1, { [what]: 0 })).problems).toEqual([problem]);
+    // The others may play without: only the aiming player goes for them.
+    expect(judgeGames("bumpers", games("bumpers", 1, { [what]: 0 })).problems).toEqual([]);
+  });
 });

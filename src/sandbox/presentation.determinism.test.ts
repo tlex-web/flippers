@@ -294,6 +294,8 @@ interface PlaySetup {
   readonly spawn?: Vec2;
   /** The table, in place of the one that ships. */
   readonly table?: TableSpec;
+  /** The switch of Phase 11, in place of the game's default. */
+  readonly lockRules?: boolean;
   readonly throws?: readonly Throw[];
   /** Keys beside those of the script. */
   readonly keys?: readonly ScriptedKey[];
@@ -309,6 +311,7 @@ function play(
   {
     spawn,
     table = TABLE_SPEC,
+    lockRules,
     throws = [],
     keys = [],
     steps: playSteps = EXPECTED_STEPS,
@@ -343,6 +346,7 @@ function play(
     isHeld: (side) => input.isHeld(side),
     ...(spawn && { spawn }),
     ...(cueFeedback && { feedback: cueFeedback, targetFeedback: cueFeedback }),
+    ...(lockRules !== undefined && { lockRules }),
   });
   cueFeedback?.attachMissions(missions);
   if (flash) new ContactFlash(router, flash);
@@ -984,12 +988,14 @@ describe("a ball in the saucer, with its place in the cup, ring, sparks and thre
 /**
  * Here the first ball falls into the cup, which starts the first mission, and balls thrown at the
  * lower bumper complete it (10-06, 10 D-22, D-23, T-10-17). Then three more clear the bank while
- * its fanfare rings (10-07).
+ * its fanfare rings (10-07). The game is the one of Phase 10, with one ball: three fallen targets
+ * would light the lock, and the ball would then be locked and earn a jackpot.
  */
 describe("a completed mission, with its goal lamps and its lap of light attached", () => {
   const DROPS = 14;
   const setup: PlaySetup = {
     spawn: { x: 1.45, y: 4.3 },
+    lockRules: false,
     steps: 900,
     throws: [
       ...Array.from({ length: DROPS }, (_, i) => ({

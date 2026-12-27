@@ -111,22 +111,23 @@ export interface Reference extends Measured {
 }
 
 /**
- * The long measurement: 2026-12-25, the game of commit 3d0cceb, seeds 1 to `games`. Points per
- * game, and points per 60 s in play. The score of a single game scatters by about 274,000
- * (aiming) and 193,000 (bumpers).
+ * The long measurement: 2026-12-27, the game of commit 22ee806 with the rules of lock, multiball
+ * and jackpot, seeds 1 to 400. Points per game, and points per 60 s in play. The score of a single
+ * game scatters by about 431,000 (aiming) and 328,000 (bumpers). All of it stands in
+ * .planning/phases/11-lock-multiball-jackpot/11-MEASUREMENTS.md, "Scripted players".
  *
- * To measure again after a change of the rules: `playMissionGame` on the same seeds, then
- * `summarizeGames`. Never move a number here by hand to let a gate pass.
+ * To measure again after a change of the rules: measure-players.mjs beside that file. Never move a
+ * number here by hand to let a gate pass.
  */
 export const REFERENCE = {
   score: {
-    idle: { mean: 43_507, error: 1_467, games: 100 },
-    bumpers: { mean: 313_296, error: 9_627, games: 400 },
-    aiming: { mean: 402_712, error: 13_714, games: 400 },
+    idle: { mean: 43_352, error: 702, games: 400 },
+    bumpers: { mean: 516_540, error: 16_422, games: 400 },
+    aiming: { mean: 609_616, error: 21_561, games: 400 },
   },
   perMinute: {
-    aiming: { mean: 276_486, error: 4_571, games: 400 },
-    saucer: { mean: 265_766, error: 6_526, games: 100 },
+    aiming: { mean: 364_118, error: 6_183, games: 400 },
+    saucer: { mean: 329_226, error: 4_701, games: 400 },
   },
 } as const satisfies Record<string, Partial<Record<Player, Reference>>>;
 
@@ -203,6 +204,7 @@ export function judgeGames(player: Player, played: readonly MissionGame[]): Verd
     `[activity] mission-players/${player} games=${r.games} ${mean("score")} ` +
     `${mean("perMinute")} secondsInPlay=${r.seconds.toFixed(1)} started=${r.started} ` +
     `completed=${r.completed} failed=${r.failed} ranks=${r.ranks.join("/")} ` +
+    `locks=${r.locks} multiballs=${r.multiballs} jackpots=${r.jackpots} ` +
     `longestSteps=${r.longestSteps}`;
 
   // Every seed once, or a part is missing and the mean is one of other games.
@@ -238,6 +240,8 @@ export function judgeGames(player: Player, played: readonly MissionGame[]): Verd
     for (const what of ["started", "completed", "failed"] as const) {
       if (r[what] === 0) problems.push(`aiming: no mission was ${what}`);
     }
+    if (r.locks === 0) problems.push("aiming: no ball was locked");
+    if (r.jackpots === 0) problems.push("aiming: no jackpot was paid");
   }
   return { line, problems };
 }

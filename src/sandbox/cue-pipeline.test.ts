@@ -530,6 +530,8 @@ const MISSION_CUES: readonly CueKind[] = [
 /**
  * The game of main.ts with its cues, effects, observer, lamps and audio. Every ball is served
  * above the cup and falls into it, which starts a mission. `step()` returns the cues of its step.
+ * The rules of the lock are off: the targets of Clear the Shutters would light the lock, and the
+ * next catch would then keep the ball instead of starting a mission.
  * With `attach: false` the feedback does not know of the missions, which is a control.
  */
 function missionGame({ missionRules = true, attach = true } = {}) {
@@ -544,6 +546,7 @@ function missionGame({ missionRules = true, attach = true } = {}) {
     feedback,
     targetFeedback: feedback,
     missionRules,
+    lockRules: false,
   });
   const { session, targets, missions } = game;
   const observer = new PresentationObserver(

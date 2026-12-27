@@ -32,7 +32,7 @@ export function missionPlayersGate(player: Player, part: string): void {
   it(`${player}, part ${part}: ${count} whole games from seed ${firstSeed}`, ({ task }) => {
     const games = Array.from({ length: count }, (_, i) => playMissionGame(player, firstSeed + i));
     task.meta.missionPart = { player, games };
-    const sum = (of: "steps" | "catches" | "flips" | "started"): number =>
+    const sum = (of: "steps" | "catches" | "flips" | "started" | "locks" | "jackpots"): number =>
       games.reduce((s, g) => s + g[of], 0);
     reportActivity(
       `mission-players/${player}/${part}`,
@@ -43,8 +43,17 @@ export function missionPlayersGate(player: Player, part: string): void {
         catches: sum("catches"),
         flips: sum("flips"),
         started: sum("started"),
+        locks: sum("locks"),
+        jackpots: sum("jackpots"),
       },
-      ["games", "steps", "catches", "started", ...(player === "idle" ? [] : ["flips"])],
+      [
+        "games",
+        "steps",
+        "catches",
+        "started",
+        ...(player === "idle" ? [] : ["flips"]),
+        ...(player === "aiming" ? ["locks", "jackpots"] : []),
+      ],
     );
     expect(games).toHaveLength(count);
   });
