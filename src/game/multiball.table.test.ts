@@ -1,5 +1,6 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
+import { isRestingInZone } from "../control/plunger-controller";
 import {
   composeGame,
   NO_FLIPPER_EDGES,
@@ -7,11 +8,18 @@ import {
   NO_PLUNGER_EDGES,
 } from "../harness/compose-game";
 import { madeUpHit, TableWithHits } from "../harness/table-with-hits";
+import type { InputEdges } from "../input/flipper-input";
 import type { GameEdges } from "../input/game-input";
 import type { PlungerEdges } from "../input/plunger-input";
 import { FIXED_DT } from "../physics/constants";
 import type { BallId, BallState, CollisionEvent, Vec2 } from "../physics/types";
-import { CHUTE_X, PLUNGER_REST, RESERVED_SPACE, SAUCER_RADIUS_M } from "../table/spec";
+import {
+  CHUTE_X,
+  PLUNGER_REST,
+  PLUNGER_ZONE,
+  RESERVED_SPACE,
+  SAUCER_RADIUS_M,
+} from "../table/spec";
 import { MISSIONS, NO_MISSION } from "./missions";
 import { Multiball } from "./multiball";
 import type { Ranks } from "./ranks";
@@ -79,6 +87,7 @@ const TARGET_Y = { 720: 2.28, 721: 2.51, 722: 2.74 } as const;
 type TargetId = keyof typeof TARGET_Y;
 
 interface Keys {
+  readonly flippers?: Partial<InputEdges>;
   readonly game?: Partial<GameEdges>;
   readonly plunger?: Partial<PlungerEdges>;
   readonly plungerHeld?: boolean;
@@ -97,7 +106,7 @@ function makeGame({ lockRules = true, ballSaveSteps = 0 }: GameOptions = {}) {
 
   const step = (keys: Keys = {}): void => {
     game.beforeStep(
-      NO_FLIPPER_EDGES,
+      { ...NO_FLIPPER_EDGES, ...keys.flippers },
       { ...NO_PLUNGER_EDGES, ...keys.plunger },
       keys.plungerHeld ?? false,
       { ...NO_GAME_EDGES, ...keys.game },
@@ -2269,5 +2278,756 @@ describe("a tilt sends every ball off and costs the lock (MBALL-04, 11 D-27, D-2
     expect(session.getBall()).toBe(2);
     expect([multiball.getJackpotCount(), multiball.getPhase()]).toEqual([paid, "none"]);
     expectTwoBanksForTheLock(g);
+  });
+});
+
+/**
+ * Every state of the turn against everything that can happen in it, with the balls at every place
+ * they can have (MBALL-04, 11 D-29).
+ */
+const STATES = [
+  "playing",
+  "lock lit",
+  "locked",
+  "in the save",
+  "after the save",
+  "last chance",
+  "tilted",
+  "bonus",
+  "game over",
+] as const;
+type TurnState = (typeof STATES)[number];
+
+const EVENTS = ["catch", "drain", "both drains", "tilt", "start", "give-up"] as const;
+type TurnEvent = (typeof EVENTS)[number];
+
+/** Where a ball on the table can be. */
+const SPOTS = ["held", "plunger", "chute", "play"] as const;
+type Place = (typeof SPOTS)[number] | "owed";
+/** No ball, one, and two: all pairs, and each place with a second ball that is owed. */
+const PLACES: readonly (readonly Place[])[] = [
+  [],
+  ...SPOTS.map((a) => [a]),
+  ["owed"],
+  ...SPOTS.flatMap((a, i) => SPOTS.slice(i).map((b) => [a, b])),
+  ...SPOTS.map((a) => [a, "owed" as const]),
+];
+
+interface Row {
+  readonly state: TurnState;
+  readonly places: readonly Place[];
+  readonly event: TurnEvent;
+  /** How the row is named in a report. */
+  readonly name: string;
+  /** Why it cannot occur, or null when it can. */
+  readonly whyNot: string | null;
+}
+
+const isRunning = (state: TurnState): boolean =>
+  state === "in the save" || state === "after the save";
+
+/** Why the balls cannot be at these places in this state, or null. */
+function whyNotThere(state: TurnState, places: readonly Place[]): string | null {
+  const has = (place: Place): boolean => places.includes(place);
+  const two = places.length === 2;
+  if (state === "bonus" || state === "game over") {
+    return places.length > 0 ? "no ball is left in the tally and after the game" : null;
+  }
+  if (places.length === 0) return "a turn has a ball until its last step";
+  if (state === "tilted" && has("owed")) return "a tilt empties the queue";
+  if (places.every((p) => p === "held") && two) return "the cup holds one ball";
+  if (has("owed") && !has("plunger") && !has("chute")) {
+    return "the chute is free, so an owed ball is fed on that step";
+  }
+  if (state === "locked") {
+    if (!two || !has("held")) return "one ball lies in the cup and the player has a second one";
+  } else if (isRunning(state)) {
+    if (!two) return "Double Dawn ends with one ball left";
+  } else if (state !== "tilted" && two) return "only a lock brings a second ball";
+  if (state === "lock lit" && has("held")) return "a catch with a lit lock locks its ball";
+  return null;
+}
+
+/**
+ * Whether the balls are there for one step end alone, because the rules look at them on the next
+ * step: a second ball that has just left the chute, before Double Dawn starts, and one that has just
+ * come to rest on the plunger of a table that tilted with two, before it is given up.
+ */
+const isMoment = (state: TurnState, places: readonly Place[]): boolean =>
+  (state === "locked" && places.includes("play")) ||
+  (state === "tilted" && places.length === 2 && places.includes("plunger"));
+
+/** Why the event cannot happen in it, or null. */
+function whyNot(state: TurnState, places: readonly Place[], event: TurnEvent): string | null {
+  const there = whyNotThere(state, places);
+  if (there) return there;
+  const inPlay = places.filter((p) => p === "play").length;
+  switch (event) {
+    case "catch":
+      return inPlay > 0 ? null : "only a ball in play can fall into the cup";
+    case "drain":
+      return inPlay > 0 ? null : "only a ball in play can drain";
+    case "both drains":
+      return inPlay > 1 ? null : "only two balls in play can both drain";
+    case "give-up":
+      if (state !== "tilted") return "the search gives a ball up on a tilted table alone";
+      return inPlay > 0 || places.includes("chute") || isMoment(state, places)
+        ? null
+        : "the search leaves out the cup and the plunger";
+    // Keys can be pressed at any time.
+    case "tilt":
+    case "start":
+      return null;
+  }
+}
+
+const ALL_ROWS: readonly Row[] = STATES.flatMap((state) =>
+  PLACES.flatMap((places) =>
+    EVENTS.map((event) => ({
+      state,
+      places,
+      event,
+      name: `${state} | ${places.join(" + ") || "no ball"} | ${event}`,
+      whyNot: whyNot(state, places, event),
+    })),
+  ),
+);
+const ROWS = ALL_ROWS.filter((row) => row.whyNot === null);
+
+/** What a row looks at right after the step of its event. */
+interface Outcome {
+  readonly state: string;
+  readonly phase: string;
+  /** Balls on the table, and those still to come. */
+  readonly balls: number;
+  readonly owed: number;
+  /** Points of that step. */
+  readonly points: number;
+  /** Whether the cup began to warn on that step. */
+  readonly warned: boolean;
+}
+
+/** What the rules say about it, written down from 11-CONTEXT.md. */
+function expected({ state, places, event }: Row): Outcome {
+  const count = (...of: Place[]): number => places.filter((p) => of.includes(p)).length;
+  const chuteBusy = count("plunger", "chute") > 0;
+  const balls = places.length - count("owed");
+  const session = { tilted: "tilted", bonus: "bonus", "game over": "game-over" } as const;
+  const before: Outcome = {
+    state: state in session ? session[state as keyof typeof session] : "playing",
+    phase: state === "locked" ? "locked" : isRunning(state) ? "running" : "none",
+    balls,
+    owed: count("owed"),
+    points: 0,
+    warned: false,
+  };
+  /** The turn as it goes on with `left` balls, and without a multiball. */
+  const goesOn = (left: number, as = before.state): Outcome => ({
+    ...before,
+    state: left > 0 ? as : "bonus",
+    phase: "none",
+    balls: left,
+    owed: 0,
+  });
+  if (isMoment(state, places) && state === "tilted") {
+    const rest = balls - count("plunger");
+    return goesOn(event === "drain" ? rest - 1 : rest);
+  }
+  if (isMoment(state, places) && event !== "tilt") {
+    // Double Dawn starts, so a lost ball comes back and the full cup warns.
+    return { ...before, phase: "running", warned: true };
+  }
+  switch (event) {
+    case "start":
+      return state === "game over" ? { ...before, state: "playing", balls: 1 } : before;
+    case "tilt":
+      if (before.state !== "playing") return before;
+      // Of two balls, one at rest on the plunger is given up at once.
+      return {
+        ...goesOn(places.length === 1 ? 1 : count("held", "chute", "play"), "tilted"),
+        warned: state === "locked",
+      };
+    case "catch":
+      if (count("held") > 0 || state === "tilted") return before; // the cup is full, or it pays nothing
+      if (state === "playing") return { ...before, points: 2500 };
+      if (state === "lock lit") return { ...before, points: 2500, phase: "locked", balls: 2 };
+      return { ...before, points: 42_500 };
+    case "drain":
+      if (state !== "in the save") return goesOn(balls - 1);
+      return { ...before, balls: chuteBusy ? 1 : 2, owed: chuteBusy ? 1 : 0 };
+    case "both drains":
+      return state === "in the save" ? { ...before, balls: 1, owed: 1 } : goesOn(0);
+    case "give-up":
+      return goesOn(balls - 1);
+  }
+}
+
+/** Two places in play where nothing is near, and two in the chute. */
+const PLAY_SPOTS: readonly Vec2[] = [ASIDE, { x: 0.6, y: 3.2 }];
+const CHUTE_SPOTS: readonly Vec2[] = [IN_CHUTE, { x: IN_CHUTE.x, y: 4.2 }];
+/** The upper one of two balls on the plunger lies on the other one. */
+const PLUNGER_SPOTS: readonly Vec2[] = [
+  PLUNGER_REST,
+  { x: PLUNGER_REST.x, y: PLUNGER_REST.y - 0.2 },
+];
+/** Right above a ball in the cup, a step of a falling ball away from it. */
+const ABOVE_HELD: Vec2 = { x: CUP.x, y: CUP.y - 0.21 };
+/** Longest way from an event to the next serve or game over without a tilt, nobody at the bats. */
+const PLAY_CAP = 10_000;
+
+type Wire = (g: Game) => void;
+
+/** The first three nudges of a tilt. A fourth one within a second and a half tilts. */
+function almostTilt(g: Game): void {
+  for (let i = 0; i <= NUDGING; i++) {
+    g.step({ game: { nudgeLeft: i % NUDGE_EVERY === 0 && i < NUDGING } });
+  }
+  expect(g.session.getState()).toBe("playing");
+}
+
+/** Bring a game to `row.state` on ball `ball`, with the balls at `row.places`. Ends one step before the event. */
+function arrange(row: Row, ball: number, wire: Wire) {
+  const { state, places, event } = row;
+  const start = makeGame();
+  const { session } = start;
+  while (session.getBall() < ball) {
+    const next = session.getBall() + 1;
+    start.drain(session.activeBallId);
+    start.until(() => session.getBall() === next, TILT_CAP, `ball ${next}`);
+  }
+  let g: Game = { ...start, first: session.activeBallId };
+  wire(g);
+  g.park(g.first);
+  /** The balls of the turn, in the order of `places`: a held one comes first. */
+  let ids: BallId[] = [g.first];
+  const both = (): void => {
+    const two = doubleDawn(g);
+    g = two;
+    ids = [two.first, two.second];
+  };
+  const early = (): void => {
+    if (event === "tilt") almostTilt(g);
+  };
+  /** Both balls drain in the save: one is fed, and the other one waits for the chute. */
+  const oweOne = (): void => {
+    g.drain(...ids);
+    ids = [g.onPlunger()];
+    g.steps(places.includes("chute") ? REST + 15 : 5);
+  };
+
+  switch (state) {
+    case "playing":
+      early();
+      break;
+    case "lock lit":
+      g.hitTargets(g.first, 720, 721);
+      early();
+      break;
+    case "locked":
+      ids = [g.first, g.lock(g.first)];
+      early();
+      break;
+    case "in the save":
+      both();
+      early();
+      if (places.includes("owed")) oweOne();
+      break;
+    case "after the save":
+      both();
+      g.until(() => g.multiball.getStartAge() === 1300, 1300, "step 1,300");
+      early();
+      if (places.includes("owed")) {
+        g.until(() => g.multiball.getStartAge() === 1436, 200, "step 1,436");
+        oweOne();
+      }
+      g.until(() => g.multiball.getStartAge() >= 1440, 200, "the end of the save");
+      break;
+    case "last chance": {
+      both();
+      g.until(() => g.multiball.getStartAge() === 1300, 1300, "step 1,300");
+      early();
+      g.until(() => g.multiball.getStartAge() >= 1440, 200, "the end of the save");
+      const [lost, left] = ids as [BallId, BallId];
+      if (places.includes("held")) {
+        // It collected the jackpot, and the other one lit it again.
+        g.catchBall(left);
+        g.shootOrbit(lost);
+      }
+      g.drain(lost);
+      ids = [left];
+      expect(g.multiball.isLastChance()).toBe(true);
+      break;
+    }
+    case "tilted":
+      if (places.length === 2) both();
+      tilt(g);
+      break;
+    case "bonus":
+    case "game over":
+      g.hitTargets(g.first, 720, 721);
+      g.drain(g.first);
+      ids = [];
+      if (state === "game over") g.until(() => session.getState() === "game-over", 1200, state);
+      g.steps(10);
+  }
+
+  if (sticksOne(row)) stick(g, places, ids);
+  if (!places.includes("owed")) putDown(g, row, ids);
+  expect(placesOf(g), "the places before the event").toEqual(places);
+  return { ...g, ids };
+}
+
+/**
+ * One ball lies stuck until the search gives it up on the 240th step after its second kick, and the
+ * other one never comes to rest meanwhile.
+ */
+function stick(g: Game, places: readonly Place[], ids: readonly BallId[]): void {
+  const at = stuckOne(places);
+  const spot = (i: number): Vec2 => (places[i] === "chute" ? CHUTE_SPOTS : PLAY_SPOTS)[i] ?? ASIDE;
+  const hold = (): void => {
+    for (const [i, id] of ids.entries()) {
+      g.world.holdBall(id, spot(i).x, spot(i).y);
+      if (i !== at) g.world.releaseBall(id, 0, 1);
+    }
+  };
+  const kicks = g.session.getBallSearchCount();
+  for (let i = 0; g.session.getBallSearchCount() < kicks + 2; i++) {
+    if (i > 500) throw new Error("the search does not kick");
+    hold();
+    g.step();
+  }
+  for (let i = 0; i < 240 - PUT_DOWN_STEPS - 1; i++) {
+    hold();
+    g.step();
+  }
+}
+/** Whether the search has to find a ball that lies stuck. One on the plunger is given up at once. */
+const sticksOne = ({ state, places, event }: Row): boolean =>
+  event === "give-up" && !isMoment(state, places);
+/** Which of the balls that is: the last one, unless it lies in the cup. */
+const stuckOne = (places: readonly Place[]): number =>
+  places[1] === "play" || places[1] === "chute" ? 1 : 0;
+
+/** Steps that `putDown()` takes. */
+const PUT_DOWN_STEPS = 6;
+
+/**
+ * Put each ball down at its place. One that is there for a moment alone comes after the last step,
+ * so that the event is on the next one. For a catch the ball in play hangs over the cup already.
+ */
+function putDown(g: Game, row: Row, ids: readonly BallId[]): void {
+  const { world, session, targets } = g;
+  const { state, places, event } = row;
+  const from = session.getStep();
+  const stuck = sticksOne(row) ? stuckOne(places) : -1;
+  const falls = event === "catch" ? places.lastIndexOf("play") : -1;
+  const comesLast = (place: Place): boolean =>
+    isMoment(state, places) && place === (state === "locked" ? "play" : "plunger");
+  const overCup = places.includes("held") ? ABOVE_HELD : ABOVE;
+  const spotOf = (i: number): Vec2 => {
+    const place = places[i];
+    if (place === "plunger") return PLUNGER_SPOTS[places[0] === place ? i : 0]!;
+    if (place === "chute") return CHUTE_SPOTS[i]!;
+    return i === falls ? overCup : PLAY_SPOTS[i]!;
+  };
+  const wait = (steps: number): void => {
+    while (session.getStep() < from + steps) g.step();
+  };
+
+  const cupBall = ids[places.indexOf("held")];
+  for (const [i, id] of ids.entries()) {
+    if (id === cupBall || i === stuck || state === "locked") continue;
+    world.holdBall(id, PLAY_SPOTS[i]!.x, PLAY_SPOTS[i]!.y);
+  }
+  if (cupBall !== undefined && targets.getHeldBallId() !== cupBall) g.catchBall(cupBall);
+  wait(3);
+  if (falls >= 0 && state !== "locked") world.holdBall(ids[falls]!, FAR_ABOVE.x, FAR_ABOVE.y);
+  wait(4);
+  for (const last of [false, true]) {
+    for (const [i, id] of ids.entries()) {
+      const place = places[i]!;
+      if (place === "held" || comesLast(place) !== last) continue;
+      const at = spotOf(i);
+      world.holdBall(id, at.x, at.y);
+      if (place !== "play" && i !== stuck && !last) world.releaseBall(id, 0, 0);
+    }
+    if (!last) wait(PUT_DOWN_STEPS);
+  }
+}
+
+/** Where the balls are, in the order of `SPOTS`, and an owed one last. */
+function placesOf({ world, session }: Game): Place[] {
+  const found = world.getBalls().map((b): Place => {
+    const role = session.getBallRole(b.id);
+    if (role === "held") return "held";
+    if (b.x + b.radius < CHUTE_X) return "play";
+    return isRestingInZone(b, PLUNGER_ZONE) ? "plunger" : "chute";
+  });
+  const order: readonly Place[] = SPOTS;
+  found.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  for (let i = 0; i < session.getOwedBalls(); i++) found.push("owed");
+  return found;
+}
+
+/** Play the step of the event. */
+function happen(g: ReturnType<typeof arrange>, { places, event }: Row): void {
+  const { world, ids } = g;
+  const inPlay = ids.filter((_, i) => places[i] === "play");
+  switch (event) {
+    case "catch":
+      world.releaseBall(inPlay.at(-1)!, 0, 2);
+      break;
+    case "drain":
+    case "both drains":
+      for (const id of event === "drain" ? inPlay.slice(-1) : inPlay) {
+        world.hits.push(madeUpHit("drain", 600, undefined, id));
+      }
+      break;
+    case "tilt":
+      return g.step({ game: { nudgeLeft: true } });
+    case "start":
+      return g.step({ game: { start: true } });
+    case "give-up":
+  }
+  g.step();
+}
+
+/**
+ * Nobody but the launcher acts from here on, and the balls that the test held still fall. After a
+ * tilt with two balls it does not act either: that turn ends by itself (11 D-28). `two` says that
+ * the table tilted so. Returns the steps to the next serve or to the end of the game. The two rules
+ * of 11 D-29 hold on each.
+ */
+function playOn(g: Game, cap: number, name: string, two = false): number {
+  const { world, session, plunger } = g;
+  for (const { id, x, radius } of world.getBalls()) {
+    if (x + radius < CHUTE_X && session.getBallRole(id) === "inPlay") world.releaseBall(id, 0, 0);
+  }
+  const ball = session.getBall();
+  let release = -1;
+  for (let n = 0; ; n++) {
+    const state = session.getState();
+    const balls = session.getBallCount();
+    const all = balls + session.getOwedBalls();
+    const over = state === "bonus" || state === "game-over";
+    if (world.getBalls().length !== balls || (over ? all !== 0 : all < 1 || all > 2)) {
+      throw new Error(
+        `${name}: ${world.getBalls().length} balls on the table, ${balls} in the ledger, ${all} with the owed ones, ${state}, ${n} steps after the event`,
+      );
+    }
+    if (session.getBall() !== ball || state === "game-over") return n;
+    if (n >= cap) {
+      throw new Error(
+        `${name}: neither the next ball nor game over within ${cap} steps (${state})`,
+      );
+    }
+    if (!two && release < 0 && session.isBallOnPlunger() && plunger.getPhase() === "idle") {
+      release = n + FULL_PLUNGE;
+      g.step({ plunger: { press: true }, plungerHeld: true });
+    } else if (n === release) {
+      release = -1;
+      g.step({ plunger: { release: true } });
+    } else g.step({ plungerHeld: release >= 0 });
+  }
+}
+
+/** Everything that the start key must leave alone in play. */
+const unmoved = (g: Game) => ({
+  ...kept(g),
+  tilt: 0,
+  score: g.session.getScore(),
+  places: placesOf(g),
+  lock: [g.multiball.isLockLit(), g.multiball.getLockProgress(), g.multiball.isFirstLock()],
+  jackpot: { ...jackpot(g), lastChance: g.multiball.isLastChance() },
+  mission: [g.missions.getMission(), g.missions.getStartCount(), g.missions.getRank()],
+});
+
+/** A game that starts afresh: no lock, no progress, no jackpot, no points. */
+function expectFreshGame(g: Game, name: string): void {
+  const { session, missions, multiball } = g;
+  expect(
+    {
+      state: session.getState(),
+      ball: session.getBall(),
+      score: session.getScore(),
+      lock: [multiball.isLockLit(), multiball.getLockProgress(), multiball.isFirstLock()],
+      phase: multiball.getPhase(),
+      jackpot: jackpot(g),
+      rank: missions.getRank(),
+      places: placesOf(g),
+    },
+    `${name}: the next game`,
+  ).toEqual({
+    state: "playing",
+    ball: 1,
+    score: 0,
+    lock: [false, 0, true],
+    phase: "none",
+    jackpot: { lit: false, lastChance: 0, next: 40_000, last: 0, paid: 0, promoted: false },
+    rank: 1,
+    places: ["plunger"],
+  });
+}
+
+/** Play `row` on ball `ball` of a game, and check all of it. Returns the steps to the next serve. */
+function playRow(row: Row, ball: number, wire: Wire = () => {}): number {
+  const { state, event } = row;
+  const name = `${row.name}, ball ${ball}`;
+  const g = arrange(row, ball, wire);
+  const { session, targets, multiball } = g;
+  const before = unmoved(g);
+  const warns = targets.getWarnCount();
+  happen(g, row);
+  const fresh = state === "game over" && event === "start";
+  expect(
+    {
+      state: session.getState(),
+      phase: multiball.getPhase(),
+      balls: session.getBallCount(),
+      owed: session.getOwedBalls(),
+      points: fresh ? 0 : session.getScore() - before.score,
+      warned: targets.getWarnCount() > warns,
+    },
+    `${name}: right after the step`,
+  ).toEqual(expected(row));
+  expect(session.getBall(), `${name}: the ball number`).toBe(fresh ? 1 : ball);
+  if (fresh) expectFreshGame(g, name);
+  else if (event === "start" && !isMoment(state, row.places))
+    expect(unmoved(g), `${name}: the key changes nothing`).toEqual(before);
+  if (state === "game over" && !fresh) return 0;
+
+  const tilted = event === "tilt" || state === "tilted";
+  const steps = playOn(g, tilted ? TILT_CAP : PLAY_CAP, name, tilted && row.places.length === 2);
+  if (session.getState() !== "game-over") {
+    expect(session.getState(), `${name}: the next ball`).toBe("playing");
+    expect(placesOf(g), `${name}: the next ball`).toEqual(["plunger"]);
+  } else {
+    g.step({ game: { start: true } });
+    expectFreshGame(g, name);
+  }
+  return steps;
+}
+
+describe("every state against every event, with no, one and two balls (MBALL-04, 11 D-29)", () => {
+  /** Per state: rows played, and the longest way to the next serve or game over. */
+  const ran = new Map<string, { rows: number; longest: number; name: string }>();
+  afterAll(() => {
+    const lines = [...ran].map(
+      ([state, { rows, longest, name }]) =>
+        `  ${state}: ${rows} rows, longest ${longest} (${name})`,
+    );
+    console.info(`[multiball-table] steps from the event to the next ball:\n${lines.join("\n")}`);
+  });
+  const run = (row: Row, ball: number): void => {
+    const steps = playRow(row, ball);
+    const key = row.event === "tilt" && row.state !== "tilted" ? "any, tilted" : row.state;
+    const so = ran.get(key) ?? { rows: 0, longest: -1, name: "" };
+    so.rows++;
+    if (steps > so.longest) [so.longest, so.name] = [steps, `${row.name}, ball ${ball}`];
+    ran.set(key, so);
+  };
+
+  it.each(ROWS.filter(({ state }) => state !== "game over"))("$name, on the first ball", (row) =>
+    run(row, 1),
+  );
+  it.each(ROWS)("$name, on the last ball", (row) => run(row, 3));
+
+  it("a state, a place or an event that is new shows up here", () => {
+    expect(ALL_ROWS).toHaveLength(9 * 20 * 6);
+    expect(ROWS).toHaveLength(150);
+    const left = new Map<string, Row[]>();
+    for (const row of ALL_ROWS) {
+      if (row.whyNot !== null) left.set(row.whyNot, [...(left.get(row.whyNot) ?? []), row]);
+    }
+    expect(Object.fromEntries([...left].map(([why, rows]) => [why, rows.length]))).toEqual({
+      "a turn has a ball until its last step": 42,
+      "no ball is left in the tally and after the game": 228,
+      "only a lock brings a second ball": 198,
+      "the cup holds one ball": 42,
+      "the chute is free, so an owed ball is fed on that step": 108,
+      "a catch with a lit lock locks its ball": 6,
+      "one ball lies in the cup and the player has a second one": 72,
+      "Double Dawn ends with one ball left": 48,
+      "a tilt empties the queue": 30,
+      "only a ball in play can fall into the cup": 34,
+      "only a ball in play can drain": 34,
+      "only two balls in play can both drain": 48,
+      "the search gives a ball up on a tilted table alone": 38,
+      "the search leaves out the cup and the plunger": 2,
+    });
+    const lines = [...left].map(([why, rows]) => {
+      const names = new Map<string, Set<string>>();
+      for (const { state, places, event } of rows) {
+        const at = whyNotThere(state, places) ? state : `${state}, ${event}`;
+        names.set(at, (names.get(at) ?? new Set()).add(places.join(" + ") || "no ball"));
+      }
+      return `  ${why}:\n${[...names].map(([at, of]) => `    ${at}: ${[...of].join(", ")}`).join("\n")}`;
+    });
+    console.info(`[multiball-table] cannot occur:\n${lines.join("\n")}`);
+  });
+
+  describe("control: with one rule broken its row fails, or does not end", () => {
+    const rowOf = (name: string): Row => {
+      const row = ROWS.find((other) => other.name === name);
+      if (!row) throw new Error(`no row "${name}"`);
+      return row;
+    };
+    /** The rules hear of the tilt after the targets have looked at the cup. */
+    const hearLate: Wire = ({ targets, multiball }) => {
+      const [onTilt, service] = [multiball.onTilt.bind(multiball), targets.service.bind(targets)];
+      let late = false;
+      multiball.onTilt = () => void (late = true);
+      targets.service = () => {
+        service();
+        if (late) onTilt();
+        late = false;
+      };
+    };
+    /** The cup keeps its ball for as long as the multiball did not start. */
+    const stayOpen: Wire = ({ session, targets, multiball }) => {
+      const { holds } = targets as unknown as { holds: { isHoldOpen(): boolean } };
+      const isOpen = holds.isHoldOpen.bind(holds);
+      holds.isHoldOpen = () =>
+        isOpen() || (session.getState() === "tilted" && multiball.getStartCount() === 0);
+    };
+    /** What is owed survives a tilt and is fed. */
+    const feedOn: Wire = ({ session }) => {
+      const inside = session as unknown as {
+        owedSelfStarts: number;
+        clearOwed(): void;
+        feedOwed(): void;
+        feedBall(): BallId;
+        isChuteFree(): boolean;
+      };
+      const [clearOwed, feedOwed] = [inside.clearOwed.bind(session), inside.feedOwed.bind(session)];
+      const isTilted = (): boolean => session.getState() === "tilted";
+      inside.clearOwed = () => {
+        if (!isTilted()) clearOwed();
+      };
+      inside.feedOwed = () => {
+        if (!isTilted()) return feedOwed();
+        if (inside.owedSelfStarts === 0 || !inside.isChuteFree()) return;
+        inside.owedSelfStarts--;
+        inside.feedBall();
+      };
+    };
+
+    it.each<[string, string, Wire]>([
+      ["rules that hear the tilt after the targets", "locked | held + plunger | tilt", hearLate],
+      ["the same with the second ball in the chute", "locked | held + chute | tilt", hearLate],
+      ["an open hold that ignores the tilt", "locked | held + plunger | tilt", stayOpen],
+      ["an owed ball that is fed after a tilt", "in the save | plunger + owed | tilt", feedOn],
+      ["the same with a ball in the chute", "after the save | chute + owed | tilt", feedOn],
+    ])("%s: %s", (_, name, wire) => {
+      expect(() => playRow(rowOf(name), 1, wire)).toThrow(`${name}, ball 1: right after the step`);
+    });
+
+    it("the open hold does not end within the limit either", () => {
+      const row = rowOf("locked | held + plunger | tilt");
+      const g = arrange(row, 1, stayOpen);
+      happen(g, row);
+      expect(() => playOn(g, TILT_CAP, row.name, true)).toThrow(
+        "neither the next ball nor game over",
+      );
+      expectInCup(g, g.first);
+    });
+  });
+});
+
+/**
+ * Two balls that come down both bats at the same moment wedge each other between the tips and lie
+ * still for good. A flip frees them. Found by the rows above: with nobody at the bats the game
+ * never went on.
+ */
+describe("two balls that wedge each other between the resting bats (MBALL-04, 11 D-29)", () => {
+  /** Where they lie, seen in the game, and how far (m) from there they still get stuck. */
+  const LEFT: Vec2 = { x: 1.3504, y: 5.5293 };
+  const RIGHT: Vec2 = { x: 1.5496, y: 5.5293 };
+  const OFF = [
+    { dx: 0, dy: 0 },
+    { dx: 0.002, dy: 0.001 },
+    { dx: -0.004, dy: 0 },
+    { dx: 0, dy: -0.002 },
+  ];
+  /** Steps of rest after which one of them gets a kick. */
+  const KICK = 240;
+
+  function wedge(age: number, { dx, dy } = { dx: 0, dy: 0 }, swap = false) {
+    const g = doubleDawn();
+    const { multiball, first, second } = g;
+    g.until(() => multiball.getStartAge() === age, 1500, `step ${age}`);
+    const ids = swap ? [second, first] : [first, second];
+    // Round the cup, or they would be caught on the way.
+    ids.forEach((id, i) => g.world.holdBall(id, i === 0 ? 1 : 1.9, CUP.y));
+    g.step();
+    for (const [i, at] of [LEFT, RIGHT].entries()) {
+      const id = ids[i]!;
+      g.world.holdBall(id, at.x + dx, at.y - 0.02 + (i === 0 ? dy : 0));
+      g.world.releaseBall(id, 0, 0);
+    }
+    g.steps(100);
+    for (const { x, y, vx, vy } of g.world.getBalls()) {
+      expect(Math.hypot(vx, vy), "they lie still").toBeLessThan(0.05);
+      expect(Math.min(...[LEFT, RIGHT].map((p) => Math.hypot(p.x - x, p.y - y)))).toBeLessThan(
+        0.03,
+      );
+    }
+    // The balls that the test held still before that have been kicked too.
+    const before = g.session.getBallSearchCount();
+    return { ...g, kicks: () => g.session.getBallSearchCount() - before };
+  }
+
+  it.each([
+    { when: "in the save", age: 400 },
+    { when: "after the save", age: 1500 },
+  ])("$when one kick of the ball search frees them, and the turn ends", ({ age }) => {
+    for (const off of OFF) {
+      for (const swap of [false, true]) {
+        const name = `off by ${off.dx}, ${off.dy}${swap ? ", swapped" : ""}`;
+        const g = wedge(age, off, swap);
+        const { session } = g;
+        const drains = session.getDrainCount();
+        const kicked = g.until(() => g.kicks() === 1, KICK, `${name}: kick`);
+        expect(kicked, name).toBeGreaterThan(KICK - 100);
+        g.until(() => session.getDrainCount() > drains, 200, `${name}: a ball drains`);
+        const n = playOn(g, PLAY_CAP, name);
+        expect(session.getBall(), `${name}, after ${n} steps`).toBe(2);
+        expect([g.kicks(), session.getGiveUpCount()], name).toEqual([1, 0]);
+      }
+    }
+  });
+
+  it("control: without that search they lie there after 10,000 steps", () => {
+    const g = wedge(1500);
+    const inside = g.session as unknown as { unjam(): void };
+    inside.unjam = () => {};
+    expect(() => playOn(g, PLAY_CAP, "wedged")).toThrow("neither the next ball nor game over");
+    expect(g.session.getDrainCount()).toBe(0);
+  });
+
+  it("a player who holds a bat up is left alone, and a flip frees them without a kick", () => {
+    const held = wedge(1500);
+    // A ball that lies on a raised bat is as still as a stuck one.
+    held.park(held.first, { x: 1.1, y: 5.2 });
+    held.step({ flippers: { leftPress: true } });
+    held.world.holdBall(held.second, 1.9, CUP.y);
+    held.steps(1000);
+    expect(held.kicks()).toBe(0);
+    held.step({ flippers: { leftRelease: true } });
+    held.until(() => held.kicks() > 0, KICK + 60, "a kick with the bat down");
+
+    const g = wedge(1500);
+    g.step({ flippers: { leftPress: true, rightPress: true } });
+    g.steps(20);
+    g.step({ flippers: { leftRelease: true, rightRelease: true } });
+    playOn(g, PLAY_CAP, "after a flip");
+    expect(g.kicks()).toBe(0);
+  });
+
+  it("after a tilt they are given up in time", () => {
+    const g = wedge(1500);
+    tiltIn(g, NUDGING + 1);
+    // The nudges may have freed them already. What counts is that it ends.
+    expect(playOn(g, TILT_CAP, "wedged, tilted", true)).toBeLessThanOrEqual(TILT_CAP);
   });
 });
