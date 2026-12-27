@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-17-PLAN.md
-last_updated: "2026-12-27T15:16:26.654Z"
+stopped_at: Completed 11-18-PLAN.md
+last_updated: "2026-12-27T17:26:51.515Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: a64e8502087df2a474cf9e5fb3dd978dac386c02
+state_head: ffef19b2ab0b27eb75a684337807d40e9c53e024
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 82
+  completed_plans: 83
   percent: 80
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 18 of 22
+Plan: 19 of 22
 Status: In progress
 Last activity: 2026-12-26 — Phase 11 execution started
 
@@ -240,6 +240,7 @@ Progress: [████████░░] 80%
 | Phase 11 P15 | 60 min | 3 tasks | 15 files |
 | Phase 11 P16 | 50 min | 3 tasks | 2 files |
 | Phase 11 P17 | 77 min | 2 tasks | 10 files |
+| Phase 11 P18 | 120 min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -448,6 +449,7 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: 11-16: user, play session 1: multiball in 1 of 3 games is often enough, so the rules of D-01 stay; two balls and their click are fine; all other points were not commented and are open for session 2
 - [Phase 11]: 11-17: the plunger of a ball that starts by itself moves inside the 12 steps of rest that were there already (drawing only, no start moves); whether the short pull of about 60 ms is enough is asked in session 2
 - [Phase 11]: 11-17: that plunger waits 3 steps before it pulls, because a ball that bounces in the chute counts as still for up to 3 steps; reduced motion changes nothing here, as with the player's own pull
+- [Phase 11]: The game to be recorded for v1.1-multiball is seed 1710 (12,706 steps, in Node). It must be searched again with search-multiball-seed.mjs if a rule, a value or the table changes before the recording
 
 ### Pending Todos
 
@@ -501,8 +503,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T15:16:21.422Z
-Stopped at: Completed 11-17-PLAN.md
+Last session: 2026-12-27T17:26:43.019Z
+Stopped at: Completed 11-18-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
