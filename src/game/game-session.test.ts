@@ -3283,6 +3283,26 @@ describe("GameSession: a tilt with two balls always ends (11 D-28)", () => {
     expect(r.session.getLastGiveUpX()).toBe(2.5);
   });
 
+  it("two balls given up on one step each keep their place, the lower id first (R1-IN-06)", () => {
+    const r = multiballRig(quiet(), 2);
+    const there = { x: 2.5, y: 4 };
+    tilted(r);
+    r.put(A, IN_FIELD);
+    r.put(B, there);
+    for (let i = 0; r.session.getState() === "tilted"; i++) {
+      if (i > SEARCH_OUT_TICKS) throw new Error("the turn never ended");
+      expect(r.session.getGiveUpCount()).toBe(0);
+      play(r);
+    }
+    const { session } = r;
+    expect(session.getGiveUpCount()).toBe(2);
+    expect([session.getLastGiveUpX(1), session.getLastGiveUpY(1)]).toEqual([
+      IN_FIELD.x,
+      IN_FIELD.y,
+    ]);
+    expect([session.getLastGiveUpX(), session.getLastGiveUpY()]).toEqual([there.x, there.y]);
+  });
+
   it("a ball at rest on the plunger is given up on the step of the tilt, with its place, and is no drain", () => {
     const rules = quiet();
     const r = multiballRig(rules, 2);

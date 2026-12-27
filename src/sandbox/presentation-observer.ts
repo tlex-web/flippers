@@ -92,7 +92,7 @@
  * and every save-count increment `fx.onSave(getLastSaveKind())`, each after its
  * cue (06-13, D-19: the reward glint and the kickback sparks). A grace
  * re-serve's sting calls no effect: no save was spent, so no sparks. A cleared bank calls
- * `fx.onBankClear()` after its cue, and a ball given up `fx.onGiveUp(x, y)` with its last
+ * `fx.onBankClear()` after its cue, and each ball given up `fx.onGiveUp(x, y)` with its last
  * place (09-15). A catch calls `fx.onSaucerCatch()` and an eject `fx.onSaucerEject()`, the
  * warning nothing: its light is the lamp's (09-19). A paid jackpot calls `fx.onJackpot()` once,
  * after that of its catch (11-14).
@@ -393,7 +393,10 @@ export class PresentationObserver {
 
     for (let n = this.prevGiveUps; n < giveUps; n++) {
       this.cues.push("ballLost", NO_ELEMENT, 1);
-      if (this.fx) this.fx.onGiveUp(this.session.getLastGiveUpX(), this.session.getLastGiveUpY());
+      // Each at its own place, the earlier one first.
+      const back = giveUps - 1 - n;
+      const { session, fx } = this;
+      if (fx) fx.onGiveUp(session.getLastGiveUpX(back), session.getLastGiveUpY(back));
     }
 
     // A re-serve without a new save spent none (a kickback's grace backstop): still a saved

@@ -52,6 +52,9 @@ class FakeSession implements ObserverSession {
   givenUp = 0;
   givenUpX = NaN;
   givenUpY = NaN;
+  /** The ball given up before that one. */
+  earlierX = NaN;
+  earlierY = NaN;
   elapsed = 0;
   readonly tally = new BonusTally();
   getState(): GameState {
@@ -99,11 +102,11 @@ class FakeSession implements ObserverSession {
   getGiveUpCount(): number {
     return this.givenUp;
   }
-  getLastGiveUpX(): number {
-    return this.givenUpX;
+  getLastGiveUpX(back = 0): number {
+    return back === 0 ? this.givenUpX : this.earlierX;
   }
-  getLastGiveUpY(): number {
-    return this.givenUpY;
+  getLastGiveUpY(back = 0): number {
+    return back === 0 ? this.givenUpY : this.earlierY;
   }
   isBonusForfeit(): boolean {
     return this.state === "bonus" && this.tally.forfeit;
@@ -1230,6 +1233,15 @@ describe("PresentationObserver: a ball that ball search gives up (09-15, D-33, 0
     expect(r.flash.records).toEqual([]);
     expect(step(r)).toEqual([]);
     expect(r.fx.calls).toEqual(["lost:0.75,5.25"]);
+  });
+
+  it("two on one step have a ring each at their own place (R1-IN-06)", () => {
+    const r = rig("tilted", 1);
+    Object.assign(r.session, { givenUp: 2, givenUpX: 2.5, givenUpY: 4 });
+    Object.assign(r.session, { earlierX: 0.75, earlierY: 5.25, state: "bonus" });
+    r.session.tally.markForfeit();
+    expect(step(r)).toEqual(["ballLost", "ballLost"]);
+    expect(r.fx.calls).toEqual(["lost:0.75,5.25", "lost:2.5,4"]);
   });
 
   it("a drain is no ballLost", () => {

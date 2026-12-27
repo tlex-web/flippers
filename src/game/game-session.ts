@@ -185,7 +185,7 @@ import {
 import { BALL_RADIUS_M, ballMass } from "../physics/constants";
 import type { BallId, BallSpec, BallState, CollisionEvent, PhysicsWorld } from "../physics/types";
 import { CHUTE_X, PLAYFIELD_CENTER_X, PLUNGER_ZONE } from "../table/spec";
-import { BallLedger, NO_BALL, type BallRole } from "./ball-ledger";
+import { BallLedger, LEDGER_PLACES, NO_BALL, type BallRole } from "./ball-ledger";
 import { BallSave, type SaveLampPhase } from "./ball-save";
 import { BonusCounters, BonusTally, bonusDurationSteps } from "./bonus";
 import { HighScore, type HighScoreSink } from "./high-score";
@@ -479,9 +479,12 @@ export class GameSession implements RulesGate, RuleHooks {
   /** Balls given up since construction (presentation counter). */
   private giveUpCount = 0;
 
-  /** Center (m) of the ball most recently given up, NaN before any. */
-  private lastGiveUpX = Number.NaN;
-  private lastGiveUpY = Number.NaN;
+  /**
+   * Centers (m) of the balls most recently given up, NaN before any: ball number n since
+   * construction, counted from 0, is at n % LEDGER_PLACES. No step can give up more of them.
+   */
+  private readonly giveUpX = new Float64Array(LEDGER_PLACES).fill(Number.NaN);
+  private readonly giveUpY = new Float64Array(LEDGER_PLACES).fill(Number.NaN);
 
   /** Search kicks since construction (presentation counter). */
   private searchCount = 0;
@@ -693,8 +696,8 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
-   * Take the balls off the table that `ballSearch()` gave up, and keep the place of the
-   * last one. No drain is counted: the ball never reached it (06.2 WR-01). A ball whose drain
+   * Take the balls off the table that `ballSearch()` gave up, and keep the place of
+   * each. No drain is counted: the ball never reached it (06.2 WR-01). A ball whose drain
    * came in on this very step is gone already, as a drain. Returns how many went.
    */
   private removeGivenUp(): number {
@@ -708,10 +711,8 @@ export class GameSession implements RulesGate, RuleHooks {
       }
       // The next ball moves up to this place.
       const b = this.findBall(id);
-      if (b) {
-        this.lastGiveUpX = b.x;
-        this.lastGiveUpY = b.y;
-      }
+      this.giveUpX[this.giveUpCount % LEDGER_PLACES] = b?.x ?? Number.NaN;
+      this.giveUpY[this.giveUpCount % LEDGER_PLACES] = b?.y ?? Number.NaN;
       this.giveUpCount++;
       gone++;
       this.dropBall(id);
@@ -1260,14 +1261,17 @@ export class GameSession implements RulesGate, RuleHooks {
     return this.giveUpCount;
   }
 
-  /** Center x (m) of the most recent ball given up, just before it was removed (NaN before any). */
-  getLastGiveUpX(): number {
-    return this.lastGiveUpX;
+  /**
+   * Center x (m) of the most recent ball given up, just before it was removed (NaN before any), or
+   * of the one `back` balls before it: two can go on one step.
+   */
+  getLastGiveUpX(back = 0): number {
+    return this.giveUpX[(this.giveUpCount - 1 - back) % LEDGER_PLACES] ?? Number.NaN;
   }
 
-  /** Center y (m) of the most recent ball given up, just before it was removed (NaN before any). */
-  getLastGiveUpY(): number {
-    return this.lastGiveUpY;
+  /** Center y (m) of the same ball. */
+  getLastGiveUpY(back = 0): number {
+    return this.giveUpY[(this.giveUpCount - 1 - back) % LEDGER_PLACES] ?? Number.NaN;
   }
 
   /** Fixed steps since the end of the turn that entered `"bonus"`; 0 in any other state. */

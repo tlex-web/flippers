@@ -197,6 +197,7 @@ What the user will notice:
 - A ball that starts by itself no longer shoots out of a plunger that stands still. The plunger pulls back, snaps forward, and the ball leaves with the snap. With two balls on each other it does that once for each, the upper ball first as before.
 - With Space held meanwhile the plunger snaps too, and then shows the held pull again. The charge meter shows only the player's own charge, as before.
 - A tilt that ends the turn at once now has its buzzer and its shake (R1-WR-01, 11-22). Without them the player heard two harmless tones and lost the turn. It needs a nudge about a tenth of a second after two balls were saved together, or, also with one ball, a ball that drains on the very step of the tilt.
+- When a tilt takes two balls off the table on the same step, each one's ring is where that ball lay (R1-IN-06, 11-22). Both were drawn at the second one.
 - The green arrows at the two orbits come on at most three times in a second (R1-IN-07, 11-22). In the first second and a half of Double Dawn the lap of light after a completed mission leaves them out. When a jackpot was paid while a mission runs, they begin to blink with the next flash of the mission's lamp and no longer in the middle of one, half a second later at most.
 
 Nothing else changed: no rule, no point value, no time and no text.
