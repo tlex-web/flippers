@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-15-PLAN.md
-last_updated: "2026-12-27T09:54:42.816Z"
+stopped_at: Completed 11-16-PLAN.md
+last_updated: "2026-12-27T12:19:59.258Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: 1e24e9a4556d177fc155c098eb44228fa5c68e9f
+state_head: 533ef9bd342a6deb14a632304b32684e70d69926
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 80
-  percent: 67
+  completed_plans: 81
+  percent: 79
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 16 of 22
-Status: Ready to execute
+Plan: 17 of 22
+Status: In progress
 Last activity: 2026-12-26 — Phase 11 execution started
 
-Progress: [███████░░░] 67%
+Progress: [████████░░] 79%
 
 ## Performance Metrics
 
@@ -238,6 +238,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P13 | 46 min | 3 tasks | 9 files |
 | Phase 11 P14 | 65 min | 3 tasks | 16 files |
 | Phase 11 P15 | 60 min | 3 tasks | 15 files |
+| Phase 11 P16 | 50 min | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -442,6 +443,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: The arrows of an unlit jackpot keep the pace of a mission's goal, also after that mission is done
 - [Phase 11]: 11-15: when a mission and a promoting jackpot fall on one step, the mission sounds as missionDone and jackpotUp tells the rank; beside a jackpot that does not promote, a mission's own promotion keeps rankUp
 - [Phase 11]: 11-15: lockLit takes the place of a sweep's sound too, because it begins with the same two notes
+- [Phase 11]: 11-16: user, play session 1: every ball that starts by itself shows the plunger, which pulls back and snaps forward, and the ball leaves exactly with the snap; balls still start by themselves, the upper one of two first
+- [Phase 11]: 11-16: user, play session 1: multiball in 1 of 3 games is often enough, so the rules of D-01 stay; two balls and their click are fine; all other points were not commented and are open for session 2
 
 ### Pending Todos
 
@@ -495,8 +498,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T09:54:38.507Z
-Stopped at: Completed 11-15-PLAN.md
+Last session: 2026-12-27T12:19:39.555Z
+Stopped at: Completed 11-16-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
