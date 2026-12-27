@@ -15,8 +15,8 @@ import {
 /**
  * The rules of the lock and of Double Dawn by themselves (plans 11-07, 11-09 and 11-10, LOCK-01,
  * MBALL-03, JACK-01): what lights the lock, how long that lasts, what a catch does, how long lost
- * balls come back, and what a jackpot pays and when. That hits, balls and keys of the real table reach them is in
- * multiball.table.test.ts.
+ * balls come back, and what a jackpot pays and when. That hits, balls and keys of the real table
+ * reach them is in multiball.table.test.ts.
  */
 
 /** Every kind of switch. A new one fails tsc until it is here. */

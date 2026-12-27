@@ -2485,7 +2485,10 @@ function almostTilt(g: Game): void {
   expect(g.session.getState()).toBe("playing");
 }
 
-/** Bring a game to `row.state` on ball `ball`, with the balls at `row.places`. Ends one step before the event. */
+/**
+ * Bring a game to `row.state` on ball `ball`, with the balls at `row.places`. Ends one step before
+ * the event.
+ */
 function arrange(row: Row, ball: number, wire: Wire) {
   const { state, places, event } = row;
   const start = makeGame();

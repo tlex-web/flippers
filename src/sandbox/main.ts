@@ -66,8 +66,8 @@
  *   next one), then `observer.observe()` (game-event cues), then `lamps.update()` (the
  *   insert lamp levels, PLSH-04), `movingParts.update()` (plate, targets, held ball) and
  *   `plungerMotion.update()` (the plunger of a ball that starts by itself),
- *   then `ballClack.tick()` (the wait after a click of two balls), then `effects.tick()` (the screen shake, PLSH-01), then `flash.tick()` (the flash
- *   clock, RND-03).
+ *   then `ballClack.tick()` (the wait after a click of two balls), then `effects.tick()` (the
+ *   screen shake, PLSH-01), then `flash.tick()` (the flash clock, RND-03).
  *
  * Screen shake (PLSH-01, D-17): one `EffectsTracker` receives bumper and sling
  * kicks through `CueFeedback` and nudges, tilts and drains through the observer;

@@ -16,11 +16,13 @@
  * It is the game of the recording set `v1.1-multiball`. Its hand, seed, parts and columns are
  * its own, and `full-table-game.ts` has those of the older sets. As long as the set is open they
  * may change together with the rules, and a seed has to be searched again then:
- * `node .planning/phases/11-lock-multiball-jackpot/search-multiball-seed.mjs`. Once it is recorded, never change anything here: a new part, column or habit of
- * the hand needs a game of its own.
+ * `node .planning/phases/11-lock-multiball-jackpot/search-multiball-seed.mjs`.
+ * Once it is recorded, never change anything here: a new part, column or habit of the hand needs
+ * a game of its own.
  *
  * THE SEED HOLDS FOR NODE. Chrome plays another game from the same seed, and repeats it exactly
- * too (11-16-SUMMARY.md). The recordings are made and compared in Node.
+ * too (11-16-SUMMARY.md). The recordings are made and compared in Node. Why is at
+ * `RECORDING_SETS` in replay-record.ts.
  */
 
 import { isRestingInZone } from "../control/plunger-controller";

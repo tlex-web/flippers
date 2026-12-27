@@ -651,9 +651,10 @@ export class GameSession implements RulesGate, RuleHooks {
   }
 
   /**
-   * Feed one ball that is owed, those that start by themselves first, once the chute is free: never onto another one, because of two
-   * balls on top of each other the lower one cannot get out (11 D-16). Nothing else happens: no
-   * counter, no light, no tilt, no ball number and no skill shot is reset (11 D-08, D-31).
+   * Feed one ball that is owed, those that start by themselves first, once the chute is free:
+   * never onto another one, because of two balls on top of each other the lower one cannot get
+   * out (11 D-16). Nothing else happens: no counter, no light, no tilt, no ball number and no
+   * skill shot is reset (11 D-08, D-31).
    */
   private feedOwed(): void {
     if (this.getOwedBalls() === 0 || this.state !== "playing" || !this.isChuteFree()) return;

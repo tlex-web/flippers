@@ -89,10 +89,10 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * FlashTracker, the EffectsTracker, CueFeedback (with the effects) as the feedback of the
  * composition, ContactFlash, the PresentationObserver (with the effects as its
  * fx), the LampTracker over the reactive elements, the session, the targets and the
- * missions and the multiball (11-14), the MovingParts, the PlungerMotion (11-17), an AudioEngine over a FakeAudioContext (unlocked before the
- * first frame), a TableRenderer over a recording context, and HudView (score, ball, status,
- * best, best attribute, hint attribute) and BonusView over counting text and
- * attribute sinks.
+ * missions and the multiball (11-14), the MovingParts, the PlungerMotion (11-17), an
+ * AudioEngine over a FakeAudioContext (unlocked before the first frame), a TableRenderer over a
+ * recording context, and HudView (score, ball, status, best, best attribute, hint attribute)
+ * and BonusView over counting text and attribute sinks.
  * HudView also reads the targets, for the text of an orbit (09-10), the missions, for the
  * rank line and the mission line (10-05), and the multiball, for what to do with two balls (11-13).
  * `onPostStep` runs main.ts's order (the game's `afterStep`, observer.observe,

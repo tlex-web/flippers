@@ -310,8 +310,8 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
   );
   // The targets hear the bats on the bus, and the session tells them of a serve, a lost
   // ball, a tilt and each switch in the same step (09-06). Without their rules they hear
-  // neither. They ask the session whether a ball is held and none in play (10 D-11), and the missions how long
-  // the saucer holds the ball it just caught (10 D-05).
+  // neither. They ask the session whether a ball is held and none in play (10 D-11), and the
+  // missions how long the saucer holds the ball it just caught (10 D-05).
   const targets = new TableTargets(
     rulesWorld,
     targetRules ? router : null,

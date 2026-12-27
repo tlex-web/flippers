@@ -84,7 +84,7 @@ export interface Crossing {
   /** The step after which it was seen, counted from 1. */
   readonly step: number;
   readonly ball: BallId;
-  /** A wall or a standing target, a bumper, a bat, the ball in the cup, or the other one in play. */
+  /** A wall or a standing target, a bumper, a bat, the ball in the cup, or the other in play. */
   readonly through: "wall" | "bumper" | "bat" | "held ball" | "other ball";
   /** Where the ball was after that step (m). */
   readonly x: number;
