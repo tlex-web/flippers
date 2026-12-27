@@ -598,3 +598,9 @@ export const JACKPOT_POINTS = 40_000;
 
 /** Points by which each further jackpot of the same multiball pays more, without a limit (11 D-19). */
 export const JACKPOT_STEP_POINTS = 20_000;
+
+/**
+ * Fixed steps for which a jackpot that is lit when multiball ends can still be collected (360 = 3 s
+ * at 120 Hz, 11 D-23). They stand still while the ball that is left is held.
+ */
+export const LAST_CHANCE_STEPS = 360;

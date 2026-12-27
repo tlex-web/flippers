@@ -13,9 +13,9 @@ import {
 } from "./tuning";
 
 /**
- * The rules of the lock and of Double Dawn by themselves (plans 11-07 and 11-09, LOCK-01,
- * MBALL-03): what lights the lock, how long that lasts, what a catch does, and how long lost
- * balls come back. That hits, balls and keys of the real table reach them is in
+ * The rules of the lock and of Double Dawn by themselves (plans 11-07, 11-09 and 11-10, LOCK-01,
+ * MBALL-03, JACK-01): what lights the lock, how long that lasts, what a catch does, how long lost
+ * balls come back, and what a jackpot pays and when. That hits, balls and keys of the real table reach them is in
  * multiball.table.test.ts.
  */
 
@@ -38,21 +38,35 @@ const MISSION_CLOCK = 4800;
  * What can happen to the rules. `"target"` is one fallen target. `"bank"` is three of them, the
  * last of which clears the bank. `"start"` is the step on which the second ball is in play.
  * `"one left"` is what the session says when one of two balls is lost, and `"lost"` that the last
- * one is.
+ * one is. `"step"` is one with a ball in play, and `"held step"` one with the only ball held.
  */
 type Event =
-  "target" | "bank" | "catch" | "start" | "one left" | "tilt" | "lost" | "serve" | "game" | "step";
+  | "target"
+  | "bank"
+  | "orbit"
+  | "catch"
+  | "start"
+  | "one left"
+  | "tilt"
+  | "lost"
+  | "serve"
+  | "game"
+  | "game over"
+  | "step"
+  | "held step";
 
 /** The rules beside real missions, in the order in which the session tells them. */
 function makeRig() {
   let clears = 0;
   let owed = 0;
+  /** What the multiball paid. */
+  const paid: number[] = [];
   const ranks = new Ranks(new BestRank(null));
   const missions: Missions = new Missions({ award: () => {} }, ranks, () =>
     multiball.getCatchUse(),
   );
   const multiball: Multiball = new Multiball(
-    { award: () => {}, lockBall: () => void owed++ },
+    { award: (points) => void paid.push(points), lockBall: () => void owed++ },
     { getClearCount: () => clears },
     missions,
     ranks,
@@ -66,7 +80,7 @@ function makeRig() {
     if (clearsBank) clears++;
     send("target", id);
   };
-  const tick = (inPlay = false, held = false): void => {
+  const tick = (inPlay = true, held = false): void => {
     multiball.tick(inPlay, held);
     missions.tick(true);
   };
@@ -78,6 +92,8 @@ function makeRig() {
         target(720);
         target(721);
         return target(722, true);
+      case "orbit":
+        return send("orbit", 740);
       case "catch":
         return send("saucer", 750);
       case "start":
@@ -92,8 +108,12 @@ function makeRig() {
         return both.forEach((rules) => rules.onServe());
       case "game":
         return both.forEach((rules) => rules.onGameStart());
+      case "game over":
+        return both.forEach((rules) => rules.onGameOver());
       case "step":
         return tick();
+      case "held step":
+        return tick(false, true);
     }
   };
   const play = (...events: Event[]): void => events.forEach(happen);
@@ -103,9 +123,19 @@ function makeRig() {
     progress: multiball.getLockProgress(),
     first: multiball.isFirstLock(),
   });
+  /** The jackpot as a reader sees it. */
+  const jackpot = () => ({
+    lit: multiball.isJackpotLit(),
+    last: [multiball.isLastChance(), multiball.getLastChanceLeft()],
+    next: multiball.getJackpotValue(),
+    paid: [multiball.getLastJackpot(), multiball.getJackpotNumber(), multiball.didJackpotPromote()],
+    counts: [multiball.getJackpotCount(), multiball.getRelitCount()],
+    ages: [multiball.getJackpotAge(), multiball.getRelitAge()],
+  });
   /** Everything a reader can ask. */
   const all = () => ({
     ...ahead(),
+    jackpot: jackpot(),
     phase: multiball.getPhase(),
     flags: [multiball.isActive(), multiball.isRunning(), multiball.isHoldOpen()],
     saved: multiball.isDrainSaved(),
@@ -120,12 +150,32 @@ function makeRig() {
     ],
   });
   play("game");
-  return { missions, multiball, send, target, tick, play, ahead, all, owed: () => owed };
+  return {
+    missions,
+    multiball,
+    ranks,
+    paid,
+    send,
+    target,
+    tick,
+    play,
+    ahead,
+    jackpot,
+    all,
+    owed: () => owed,
+  };
 }
 
 /** The first ball of a game locked, and then the second one in play. */
 const LOCKED: readonly Event[] = ["target", "target", "catch"];
 const RUNNING: readonly Event[] = [...LOCKED, "step", "start"];
+/** One of its two balls is lost while the jackpot is lit. */
+const LAST_CHANCE: readonly Event[] = [...RUNNING, "one left"];
+/** The same `n` steps later. */
+const after = (events: readonly Event[], n: number, step: Event = "step"): Event[] => [
+  ...events,
+  ...Array<Event>(n).fill(step),
+];
 
 /** The first lock of a game lit and used, its multiball played, and the next ball served. */
 const FIRST_LOCK_OVER: readonly Event[] = [
@@ -236,7 +286,7 @@ describe("Multiball: what lights each later lock (LOCK-01, 11 D-01, D-03)", () =
 
 describe("Multiball: two targets on one step count in ascending id (LOCK-01, ordering)", () => {
   /** The first `before` targets on steps of their own, then `ids` on one step. */
-  function after(before: number, ids: readonly number[], clearsBank = false) {
+  function targetsAfter(before: number, ids: readonly number[], clearsBank = false) {
     const rig = makeRig();
     for (let i = 0; i < before; i++) {
       rig.target();
@@ -255,14 +305,14 @@ describe("Multiball: two targets on one step count in ascending id (LOCK-01, ord
     ["from progress 0", 0],
     ["from progress 1, where the first of them lights it", 1],
   ])("%s, and the other way round it is the same", (_, before) => {
-    expect(after(before, [720, 721])).toEqual(LIT_ONCE);
-    expect(after(before, [721, 720])).toEqual(LIT_ONCE);
+    expect(targetsAfter(before, [720, 721])).toEqual(LIT_ONCE);
+    expect(targetsAfter(before, [721, 720])).toEqual(LIT_ONCE);
   });
 
   it("three on one step light it once, and that bank does not count for the next lock", () => {
-    expect(after(0, [720, 721, 722], true)).toEqual(LIT_ONCE);
-    expect(after(0, [722, 721, 720], true)).toEqual(LIT_ONCE);
-    expect(after(1, [720, 721, 722], true)).toEqual(LIT_ONCE);
+    expect(targetsAfter(0, [720, 721, 722], true)).toEqual(LIT_ONCE);
+    expect(targetsAfter(0, [722, 721, 720], true)).toEqual(LIT_ONCE);
+    expect(targetsAfter(1, [720, 721, 722], true)).toEqual(LIT_ONCE);
   });
 });
 
@@ -396,14 +446,17 @@ describe("Multiball: the phases, and what the session and the saucer hear of the
   it.each(KINDS.filter((kind) => kind !== "target" && kind !== "saucer"))(
     "a %s changes nothing in any phase",
     (kind) => {
-      const situations: readonly (readonly Event[])[] = [
+      const situations: (readonly Event[])[] = [
         [],
         ["target"],
         ["target", "target"],
         LOCKED,
         RUNNING,
+        LAST_CHANCE,
         [...FIRST_LOCK_OVER, "bank"],
       ];
+      // An orbit lights an unlit jackpot.
+      if (kind !== "orbit") situations.push([...RUNNING, "catch"]);
       for (const events of situations) {
         const { play, all, multiball } = makeRig();
         play(...events);
@@ -617,8 +670,6 @@ describe("Multiball: it is over when one ball is left in all (MBALL-02, 11 D-03,
       false,
       "off",
     ]);
-    // A catch starts missions again.
-    expect(rig.multiball.getSaucerUse()).toBe("mission");
     rig.play("step", "step", "step");
     expect(end(rig)).toEqual({ phase: "none", start: -1, ends: 1, age: 3 });
   });
@@ -683,5 +734,282 @@ describe("Multiball: it is over when one ball is left in all (MBALL-02, 11 D-03,
     expect(multiball.isDrainSaved()).toBe(false);
     play("one left");
     expect(multiball.getEndCount()).toBe(2);
+  });
+});
+
+describe("Multiball: what a jackpot pays, and whom it promotes (JACK-01, 11 D-18 to D-21)", () => {
+  /** An orbit that brings the jackpot back, and the catch that collects it. */
+  const AGAIN: readonly Event[] = ["step", "orbit", "step", "catch"];
+
+  it("40,000 to 140,000 for six in a row, and only the first one promotes", () => {
+    const { multiball, ranks, paid, play } = makeRig();
+    play(...RUNNING);
+    const promoted: boolean[] = [];
+    const next: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      next.push(multiball.getJackpotValue());
+      play(...(i === 0 ? (["catch"] as const) : AGAIN));
+      expect([multiball.getLastJackpot(), multiball.getJackpotNumber()]).toEqual([paid[i], i + 1]);
+      promoted.push(multiball.didJackpotPromote());
+    }
+    expect(paid).toEqual([40_000, 60_000, 80_000, 100_000, 120_000, 140_000]);
+    expect(next).toEqual(paid);
+    expect(promoted).toEqual([true, false, false, false, false, false]);
+    expect(ranks.getRank()).toBe(2);
+    expect(multiball.getRelitCount()).toBe(5);
+  });
+
+  it("the next multiball of the game starts at 40,000 and promotes nobody", () => {
+    const { multiball, ranks, paid, play } = makeRig();
+    play(...RUNNING, "catch", ...AGAIN, "one left");
+    // Between the two: the next one is the first of the next multiball.
+    expect(multiball.getJackpotValue()).toBe(40_000);
+    expect([multiball.getJackpotNumber(), multiball.getLastJackpot()]).toEqual([2, 60_000]);
+    play("bank", "bank", "catch");
+    expect([multiball.getJackpotNumber(), multiball.getJackpotValue()]).toEqual([0, 40_000]);
+    play("step", "start", "catch");
+    expect(paid).toEqual([40_000, 60_000, 40_000]);
+    expect([multiball.didJackpotPromote(), ranks.getRank()]).toEqual([false, 2]);
+    expect([multiball.getJackpotNumber(), multiball.getJackpotCount()]).toEqual([1, 3]);
+  });
+
+  it("a new game starts at 40,000 and promotes again", () => {
+    const { multiball, ranks, paid, play, jackpot } = makeRig();
+    const fresh = jackpot();
+    play(...RUNNING, "catch", ...AGAIN, "step", "lost", "game over", "game");
+    expect(jackpot()).toEqual({ ...fresh, counts: [2, 1] });
+    expect(ranks.getRank()).toBe(1);
+    play(...RUNNING, "catch");
+    expect(paid).toEqual([40_000, 60_000, 40_000]);
+    expect([multiball.didJackpotPromote(), ranks.getRank()]).toEqual([true, 2]);
+  });
+
+  it("at rank 5 the first one pays and promotes nobody", () => {
+    const { multiball, ranks, paid, play } = makeRig();
+    for (let i = 0; i < 4; i++) ranks.promote();
+    play(...RUNNING, "catch");
+    expect(paid).toEqual([40_000]);
+    expect([multiball.didJackpotPromote(), ranks.getRank()]).toEqual([false, 5]);
+  });
+
+  it("with an unlit one a catch is plain: no points, no promotion, no mission (empty)", () => {
+    const { multiball, missions, ranks, paid, play, jackpot } = makeRig();
+    play(...RUNNING, "catch", "step");
+    const before = jackpot();
+    play("catch");
+    expect([multiball.getCatchUse(), multiball.getSaucerUse()]).toEqual(["plain", "plain"]);
+    expect(jackpot()).toEqual(before);
+    expect([paid.length, ranks.getRank(), missions.getStartCount()]).toEqual([1, 2, 0]);
+  });
+
+  it.each<[string, Event[], number[], number, boolean]>([
+    [
+      "unlit before: the catch collects what the orbit has lit",
+      ["orbit", "catch"],
+      [60_000],
+      1,
+      false,
+    ],
+    ["two orbits light it once", ["orbit", "orbit"], [], 1, true],
+    [
+      "one that comes after the catch lights it for the next",
+      ["orbit", "catch", "orbit"],
+      [60_000],
+      2,
+      true,
+    ],
+  ])("on one step, %s (ordering)", (_, events, paidNow, relits, lit) => {
+    const { multiball, paid, play } = makeRig();
+    play(...RUNNING, "catch", "step", ...events);
+    expect(paid.slice(1)).toEqual(paidNow);
+    expect([multiball.getRelitCount(), multiball.isJackpotLit()]).toEqual([relits, lit]);
+  });
+
+  it("lit before an orbit and a catch on one step: one jackpot, and only a later orbit lights it", () => {
+    const { multiball, paid, play } = makeRig();
+    play(...RUNNING, "step", "orbit", "catch");
+    expect(paid).toEqual([40_000]);
+    expect([multiball.getRelitCount(), multiball.isJackpotLit()]).toEqual([0, false]);
+    play("step", "orbit");
+    expect([multiball.getRelitCount(), multiball.isJackpotLit()]).toEqual([1, true]);
+  });
+
+  it.each<[string, readonly Event[]]>([
+    ["without a multiball", []],
+    ["with a lit lock", ["target", "target"]],
+    ["while a ball is locked", LOCKED],
+    ["after a multiball that ended with it unlit", [...RUNNING, "catch", "one left"]],
+  ])("an orbit lights nothing %s", (_, events) => {
+    const { play, all } = makeRig();
+    play(...events);
+    const before = all();
+    expect(before.jackpot.lit).toBe(false);
+    play("orbit");
+    expect(all()).toEqual(before);
+  });
+});
+
+describe("Multiball: the last chance for a lit jackpot (JACK-01, 11 D-23)", () => {
+  it("begins with 360 steps on the step on which one ball is left, and needs a lit jackpot", () => {
+    const { multiball, play, jackpot } = makeRig();
+    play(...RUNNING, "step");
+    expect(jackpot()).toMatchObject({ lit: true, last: [false, 0] });
+    play("one left");
+    expect(jackpot()).toMatchObject({ lit: true, last: [true, 360], next: 40_000 });
+    expect([multiball.getPhase(), multiball.getSaucerUse()]).toEqual(["none", "jackpot"]);
+
+    const unlit = makeRig();
+    unlit.play(...RUNNING, "catch", "step", "one left");
+    expect(unlit.jackpot()).toMatchObject({ lit: false, last: [false, 0], next: 40_000 });
+    expect(unlit.multiball.getSaucerUse()).toBe("mission");
+  });
+
+  it("is worth what the next jackpot of that multiball was", () => {
+    const { paid, play, jackpot } = makeRig();
+    play(...RUNNING, "catch", "step", "orbit", "step", "one left");
+    expect(jackpot()).toMatchObject({ lit: true, last: [true, 360], next: 60_000 });
+    play("step", "catch");
+    expect(paid).toEqual([40_000, 60_000]);
+    expect(jackpot()).toMatchObject({ paid: [60_000, 2, false], next: 40_000 });
+  });
+
+  it("is over after 360 steps, and stays over", () => {
+    const { multiball, play, jackpot } = makeRig();
+    play(...LAST_CHANCE);
+    for (let i = 1; i < 360; i++) {
+      play("step");
+      expect(jackpot(), `step ${i}`).toMatchObject({ lit: true, last: [true, 360 - i] });
+    }
+    for (let i = 360; i < 800; i++) {
+      play("step");
+      expect(jackpot(), `step ${i}`).toMatchObject({ lit: false, last: [false, 0] });
+      expect(multiball.getSaucerUse()).toBe("mission");
+    }
+  });
+
+  it.each([
+    [1, "jackpot", [40_000], 0],
+    [359, "jackpot", [40_000], 0],
+    [360, "jackpot", [40_000], 0],
+    [361, "mission", [], 1],
+  ])("a catch on step %i of it is a %s (boundary)", (step, use, points, missionStarts) => {
+    const { multiball, missions, paid, play } = makeRig();
+    play(...after(LAST_CHANCE, step), "catch");
+    expect(multiball.getCatchUse()).toBe(use);
+    expect(paid).toEqual(points);
+    expect(missions.getStartCount()).toBe(missionStarts);
+    expect([multiball.isJackpotLit(), multiball.isLastChance()]).toEqual([false, false]);
+  });
+
+  it.each([0, 100, 359])("stands still while the ball is held, after %i steps of it", (before) => {
+    const { multiball, play, paid } = makeRig();
+    play(...after(LAST_CHANCE, before));
+    for (let i = 0; i < 120; i++) {
+      play("held step");
+      expect(multiball.getLastChanceLeft()).toBe(360 - before);
+      expect(multiball.isLastChance()).toBe(true);
+    }
+    play(...after([], 360 - before), "catch");
+    expect(paid).toEqual([40_000]);
+  });
+
+  it("an orbit changes neither light nor time, and after it lights nothing", () => {
+    const { play, jackpot, paid } = makeRig();
+    play(...after(LAST_CHANCE, 100));
+    const before = jackpot();
+    play("orbit");
+    expect(jackpot()).toEqual(before);
+    play(...after([], 260), "orbit");
+    expect(jackpot()).toMatchObject({ lit: false, last: [false, 0], counts: [0, 0] });
+    play("step", "orbit", "catch");
+    expect(paid).toEqual([]);
+
+    const collected = makeRig();
+    collected.play(...after(LAST_CHANCE, 100), "catch", "step", "orbit");
+    expect(collected.jackpot()).toMatchObject({ lit: false, last: [false, 0], counts: [1, 0] });
+  });
+
+  it("a catch that collects it starts no mission, also when one could, and the next one may", () => {
+    const { multiball, missions, ranks, play } = makeRig();
+    play(...after(LAST_CHANCE, 10));
+    expect([missions.isReady(), multiball.getSaucerUse()]).toEqual([true, "jackpot"]);
+    play("catch");
+    expect([multiball.getCatchUse(), multiball.getSaucerUse()]).toEqual(["jackpot", "mission"]);
+    expect([missions.getStartCount(), ranks.getRank()]).toEqual([0, 2]);
+    expect(missions.getHoldSteps()).toBe(120);
+    play("held step", "step", "catch");
+    expect([multiball.getCatchUse(), missions.getStartCount()]).toEqual(["mission", 1]);
+  });
+
+  it("a lock used in it ends it, and its Double Dawn starts with a jackpot of 40,000", () => {
+    const { multiball, paid, play, jackpot } = makeRig();
+    play(...RUNNING, "catch", "step", "orbit", "one left", "step", "bank", "bank");
+    expect(multiball.isLastChance()).toBe(true);
+    expect(multiball.getSaucerUse()).toBe("lock");
+    play("catch");
+    expect(multiball.getPhase()).toBe("locked");
+    expect(jackpot()).toMatchObject({ lit: false, last: [false, 0], next: 40_000 });
+    play("held step", "start");
+    expect(jackpot()).toMatchObject({ lit: true, last: [false, 0], next: 40_000 });
+    play("catch");
+    expect(paid).toEqual([40_000, 40_000]);
+  });
+
+  it.each<Event>(["tilt", "lost", "game"])("%s ends it on that step", (event) => {
+    const { multiball, paid, play, jackpot } = makeRig();
+    play(...after(LAST_CHANCE, 5), event);
+    expect(jackpot()).toMatchObject({ lit: false, last: [false, 0] });
+    expect(multiball.getSaucerUse()).not.toBe("jackpot");
+    play("step", "catch");
+    expect(paid).toEqual([]);
+  });
+});
+
+describe("Multiball: how long the ages of the jackpot live (JACK-01)", () => {
+  const ages = ({ multiball }: ReturnType<typeof makeRig>) => [
+    multiball.getJackpotAge(),
+    multiball.getRelitAge(),
+  ];
+  /** A jackpot three steps ago, and an orbit one step ago. */
+  const BOTH: readonly Event[] = [...RUNNING, "catch", "step", "step", "orbit", "step"];
+
+  it("each is 0 at the end of its own step and goes on", () => {
+    const rig = makeRig();
+    rig.play(...RUNNING);
+    expect(ages(rig)).toEqual([-1, -1]);
+    rig.play("catch");
+    expect(ages(rig)).toEqual([0, -1]);
+    rig.play("step", "step", "orbit");
+    expect(ages(rig)).toEqual([2, 0]);
+    rig.play("step", "catch");
+    expect(ages(rig)).toEqual([0, 1]);
+    // The end of the multiball stops neither.
+    rig.play("step", "one left", "step");
+    expect(ages(rig)).toEqual([2, 3]);
+  });
+
+  it("that of a jackpot goes on into the tally and the next ball, that of an orbit does not", () => {
+    const rig = makeRig();
+    rig.play(...BOTH, "lost");
+    expect(ages(rig)).toEqual([3, -1]);
+    rig.play("step", "serve", "step");
+    expect(ages(rig)).toEqual([5, -1]);
+    expect(rig.multiball.didJackpotPromote()).toBe(true);
+  });
+
+  it.each<Event>(["tilt", "game over", "game"])("both end with: %s", (event) => {
+    const rig = makeRig();
+    rig.play(...BOTH, event);
+    expect(ages(rig)).toEqual([-1, -1]);
+    rig.play("step");
+    expect(ages(rig)).toEqual([-1, -1]);
+  });
+
+  it("what the latest jackpot paid stays for the readers until the next game", () => {
+    const rig = makeRig();
+    rig.play(...BOTH, "lost", "game over");
+    expect(rig.jackpot().paid).toEqual([40_000, 1, true]);
+    rig.play("game");
+    expect(rig.jackpot().paid).toEqual([0, 0, false]);
   });
 });

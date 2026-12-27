@@ -27,6 +27,9 @@
  *   `JACKPOT_STEP_POINTS` more (11 D-19). The first one of a game promotes (11 D-21).
  * - It is over on the step on which one ball is left in all, on the table or owed (11 D-22). That
  *   costs nothing, and the turn goes on. The last ball ends the turn, a tilt the multiball at once.
+ * - A jackpot that is lit then can still be collected for `LAST_CHANCE_STEPS`, which stand still
+ *   while the ball that is left is held. No orbit lights it again (11 D-23). The turn, a tilt and a
+ *   used lock end this last chance too.
  *
  * What a catch does is decided by `saucerUse()` of the missions alone (11 D-07). Two getters give
  * its answer for two moments: `getSaucerUse()` for a catch that came now, and `getCatchUse()` for
@@ -56,6 +59,7 @@ import {
   BALL_SAVE_BLINK_STEPS,
   JACKPOT_POINTS,
   JACKPOT_STEP_POINTS,
+  LAST_CHANCE_STEPS,
   LOCK_BANKS,
   LOCK_FIRST_TARGETS,
   MULTIBALL_SAVE_GRACE_STEPS,
@@ -87,8 +91,13 @@ export class Multiball implements SessionTargets, MultiballRules {
    * or bank that counted, or -1.
    */
   private lockAge = -1;
-  /** Lives for one Double Dawn: whether a catch collects the jackpot. */
+  /**
+   * Lives for one Double Dawn and the last chance after it: whether a catch of this step collects
+   * the jackpot. Still true in the last step of the last chance, at whose end no time is left.
+   */
   private jackpotLit = false;
+  /** Lives for the last chance: the steps left of it, 0 without one. */
+  private lastChance = 0;
   /** Lives for a turn, but not past a tilt: step ends since an orbit last lit it, or -1. */
   private relitAge = -1;
 
@@ -147,8 +156,14 @@ export class Multiball implements SessionTargets, MultiballRules {
     if (this.lockAge >= 0) this.lockAge++;
     if (this.jackpotAge >= 0) this.jackpotAge++;
     if (this.relitAge >= 0) this.relitAge++;
+    if (this.phase === "none" && this.jackpotLit) this.tickLastChance(ballHeld);
     // With the first ball in the cup, one in play is the second one.
     if (this.phase === "locked" && ballHeld && ballInPlay) this.start();
+  }
+
+  private tickLastChance(ballHeld: boolean): void {
+    if (this.lastChance === 0) this.jackpotLit = false;
+    else if (!ballHeld) this.lastChance--;
   }
 
   /** A new game: no lock, no progress, and the first lock ahead (11 D-01). */
@@ -219,13 +234,14 @@ export class Multiball implements SessionTargets, MultiballRules {
 
   private catchBall(): void {
     // Before anything changes: a used lock is no longer lit.
-    this.catchUse = this.getSaucerUse();
+    this.catchUse = this.useOfCatch(this.jackpotLit);
     if (this.catchUse === "lock") this.lockBall();
     else if (this.catchUse === "jackpot") this.payJackpot();
   }
 
   private lockBall(): void {
     this.phase = "locked";
+    this.unlight();
     this.lockLit = false;
     this.firstLock = false;
     this.lockAge = -1;
@@ -236,13 +252,19 @@ export class Multiball implements SessionTargets, MultiballRules {
 
   /** Points through the one gate, then the promotion. */
   private payJackpot(): void {
-    this.lastJackpot = this.getJackpotValue();
+    this.lastJackpot = JACKPOT_POINTS + JACKPOT_STEP_POINTS * this.jackpots;
     this.table.award(this.lastJackpot);
     this.promoted = this.ranks.onJackpot();
-    this.jackpotLit = false;
+    this.unlight();
     this.jackpots++;
     this.jackpotCount++;
     this.jackpotAge = 0;
+  }
+
+  /** No jackpot to collect any more, in a last chance either. */
+  private unlight(): void {
+    this.jackpotLit = false;
+    this.lastChance = 0;
   }
 
   /** An orbit was paid. */
@@ -265,12 +287,12 @@ export class Multiball implements SessionTargets, MultiballRules {
   private stop(): void {
     this.phase = "none";
     this.startAge = -1;
-    this.jackpotLit = false;
   }
 
   /** The turn is over, or the table tilted. What lives for a game stays. */
   private endTurn(): void {
     this.stop();
+    this.unlight();
     this.lockAge = -1;
     this.endAge = -1;
     this.relitAge = -1;
@@ -313,13 +335,15 @@ export class Multiball implements SessionTargets, MultiballRules {
 
   /**
    * From the session: balls were lost for good, and `left` are still on the table or owed. With
-   * one left Double Dawn is over, wherever that one is, and it costs nothing else (11 D-22).
+   * one left Double Dawn is over, wherever that one is, and it costs nothing else (11 D-22). A lit
+   * jackpot gets its last chance.
    */
   onBallsLeft(left: number): void {
     if (this.phase !== "running" || left !== 1) return;
     this.stop();
     this.ends++;
     this.endAge = 0;
+    if (this.jackpotLit) this.lastChance = LAST_CHANCE_STEPS;
   }
 
   /** For the saucer: whether it keeps its ball without a time limit. */
@@ -333,7 +357,11 @@ export class Multiball implements SessionTargets, MultiballRules {
    * over. The lamps read it.
    */
   getSaucerUse(): SaucerUse {
-    return saucerUse(this.lockLit, this.jackpotLit, this.isActive(), this.missions.isReady());
+    return this.useOfCatch(this.isJackpotLit());
+  }
+
+  private useOfCatch(jackpotLit: boolean): SaucerUse {
+    return saucerUse(this.lockLit, jackpotLit, this.isActive(), this.missions.isReady());
   }
 
   /**
@@ -404,14 +432,30 @@ export class Multiball implements SessionTargets, MultiballRules {
     return this.endAge;
   }
 
-  /** Whether a catch collects the jackpot. */
+  /** Whether the next catch collects the jackpot, in Double Dawn or in the last chance. */
   isJackpotLit(): boolean {
-    return this.jackpotLit;
+    return this.jackpotLit && (this.isRunning() || this.isLastChance());
   }
 
-  /** What the next jackpot pays, lit or not. Without Double Dawn that is the first of the next one. */
+  /** Whether Double Dawn is over and its lit jackpot can still be collected. */
+  isLastChance(): boolean {
+    return this.lastChance > 0;
+  }
+
+  /**
+   * Fixed steps left of the last chance, 0 without one: `LAST_CHANCE_STEPS` at the end of the step
+   * on which the other ball was lost. They stand still while the ball that is left is held.
+   */
+  getLastChanceLeft(): number {
+    return this.lastChance;
+  }
+
+  /**
+   * What the next jackpot pays, lit or not. Outside of Double Dawn and the last chance that is the
+   * first one of the next multiball.
+   */
   getJackpotValue(): number {
-    const paid = this.isRunning() ? this.jackpots : 0;
+    const paid = this.isRunning() || this.isLastChance() ? this.jackpots : 0;
     return JACKPOT_POINTS + JACKPOT_STEP_POINTS * paid;
   }
 
