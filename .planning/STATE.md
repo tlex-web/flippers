@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-08-PLAN.md
-last_updated: "2026-12-27T01:53:39.992Z"
+stopped_at: Completed 11-09-PLAN.md
+last_updated: "2026-12-27T03:21:14.725Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: 0ab3a363fd942c5bdb44ea5c7425627b37438e41
+state_head: ccdbb532661b846edd187a147b839d0c326c1495
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 73
+  completed_plans: 74
   percent: 67
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 9 of 22
+Plan: 10 of 22
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 11 execution started
 
@@ -231,6 +231,7 @@ Progress: [███████░░░] 67%
 | Phase 11 P06 | 77 min | 2 tasks | 6 files |
 | Phase 11 P07 | 23 min | 3 tasks | 13 files |
 | Phase 11 P08 | 60 min | 2 tasks | 12 files |
+| Phase 11 P09 | 45 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -421,6 +422,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: Double Dawn starts only when a ball is in play and one is held, both as the session sees them after its tick() (11-07)
 - [Phase 11]: The rings of the ball save and the cup are baked on resize. They save about 0.2 / 0.4 ms at pixel ratio 1 / 2 on a fairly quiet computer and more under load; the UI contract counted on 0.49 / 0.59 (11-08)
 - [Phase 11]: Lamps 19 to 21 (two suns, six rays) are baked lenses of several pieces without hot-spot and without a dark lens; no lap of light has them and no rule lights them before 11-14 (11-08)
+- [Phase 11]: 11-09: The age of the end of Double Dawn is gone after the turn, a tilt or a new game; its count leaves out a tilt and the last ball
+- [Phase 11]: 11-09: Who starts a saved ball is decided on the step of its drain and does not change while it waits
 
 ### Pending Todos
 
@@ -474,8 +477,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T01:53:31.219Z
-Stopped at: Completed 11-08-PLAN.md
+Last session: 2026-12-27T03:21:09.808Z
+Stopped at: Completed 11-09-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
