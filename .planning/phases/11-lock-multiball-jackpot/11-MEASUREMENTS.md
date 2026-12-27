@@ -172,6 +172,8 @@ Not a decision line, but asked: the tilt with a locked ball and the silent kick 
 
 So pull and snap are there in the pictures, but the pull is short: about 60 ms. Whether that is enough in motion was not judged. Only the user can say it, in session 2. A longer pull would need a longer wait before the start. That would move the games with two balls and ask for a new measurement, so it was not done.
 
+**Measured again: nothing.** Since the players were measured in 11-12, session 1 has changed only what is drawn (`7dd8568`). No count, time or value of the rules changed, so `REFERENCE` in `mission-scores.ts` still belongs to the rules.
+
 ## Open for session 2
 
 Every point without a comment in session 1, and the one that is new:
