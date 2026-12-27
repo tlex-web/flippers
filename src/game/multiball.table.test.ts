@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   composeGame,
@@ -1914,5 +1914,360 @@ describe("after Double Dawn, in the same game (LOCK-01, MBALL-03, 11 D-03)", () 
     expect([session.getSaveCount() - saves, multiball.getEndCount()]).toEqual([1, 2]);
     expect([session.getState(), session.getBallCount()]).toEqual(["playing", 1]);
     expect(session.getBallRole(third)).toBe("inPlay");
+  });
+});
+
+/** Longest way from a tilt to the next serve or game over (steps, 10 D-05, 11 D-28). */
+const TILT_CAP = 1200;
+/** Steps of `TILT · NO BONUS`. */
+const FORFEIT_TALLY = 120;
+/** Four nudges this many steps apart tilt the table, and the first three do not. */
+const NUDGE_EVERY = 30;
+const TILT_NUDGES = 4;
+/** Steps from the first of them to the tilt. */
+const NUDGING = NUDGE_EVERY * (TILT_NUDGES - 1);
+/** Where the ball search gives a ball up: after two kicks, each time after 240 still steps. */
+const SEARCH_GIVES_UP = 720;
+
+/**
+ * Nudge as a player does, with key edges, so that the table tilts on the `steps`-th step from now.
+ * `keys` tells what else is pressed on each of these steps, counted from 1.
+ */
+function tiltIn(
+  g: Game,
+  steps: number,
+  keys: (step: number) => Keys = () => ({}),
+  nudge: "nudgeLeft" | "nudgeRight" | "nudgeUp" = "nudgeLeft",
+): void {
+  if (steps <= NUDGING) throw new Error("no time for the first three nudges");
+  for (let i = 1; i <= steps; i++) {
+    expect(g.session.getState(), `step ${i} of ${steps}`).toBe("playing");
+    const left = steps - i;
+    const nudges = left % NUDGE_EVERY === 0 && left <= NUDGING;
+    g.step({ ...keys(i), game: { [nudge]: nudges } });
+  }
+  expect(g.session.getState()).toBe("tilted");
+}
+
+/**
+ * From the step of a tilt to the next serve or game over: the steps it takes. On each of them no
+ * ball is fed, nothing scores, no rule of the multiball runs, and the balls of the table are those
+ * of the ledger. `before` comes before each step.
+ */
+function toNextServe(g: Game, before: () => void = () => {}): number {
+  const { world, session, multiball } = g;
+  const score = session.getScore();
+  let balls = session.getBallCount();
+  for (let n = 0; ; n++) {
+    const state = session.getState();
+    expect(world.getBalls().length, `balls on the table, step ${n}`).toBe(session.getBallCount());
+    if (state === "playing") return n;
+    expect(session.getBallCount(), `balls, step ${n}`).toBeLessThanOrEqual(balls);
+    balls = session.getBallCount();
+    if (state !== "tilted") expect(balls, `balls in ${state}, step ${n}`).toBe(0);
+    if (state === "game-over") return n;
+    expect([session.getScore(), session.getOwedBalls()], `step ${n}`).toEqual([score, 0]);
+    expect([multiball.getPhase(), multiball.isJackpotLit()], `step ${n}`).toEqual(["none", false]);
+    if (n >= TILT_CAP) throw new Error(`no serve within ${TILT_CAP} steps of the tilt (${state})`);
+    before();
+    g.step();
+  }
+}
+
+/** The bank is cleared twice in the ball that just began: the first one does not light the lock. */
+function expectTwoBanksForTheLock(g: Game): void {
+  const { session, multiball } = g;
+  const next = session.activeBallId;
+  g.park(next);
+  const lock = () => [multiball.isLockLit(), multiball.getLockProgress()];
+  expect([...lock(), multiball.isFirstLock()]).toEqual([false, 0, false]);
+  clearBank(g, next);
+  expect(lock()).toEqual([false, 1]);
+  clearBank(g, next);
+  expect(lock()).toEqual([true, 0]);
+  g.lockLit(next);
+}
+
+describe("a tilt sends every ball off and costs the lock (MBALL-04, 11 D-27, D-28)", () => {
+  /** Steps from the tilt to the next serve, by row. */
+  const took = new Map<string, number>();
+  afterAll(() => {
+    const longest = Math.max(...took.values());
+    console.info(
+      [
+        `[multiball-table] from a tilt to the next serve, longest ${longest} of ${TILT_CAP} steps:`,
+        ...[...took].map(([name, n]) => `  ${n} ${name}`),
+      ].join("\n"),
+    );
+  });
+
+  /** The first lock of the game, and the first ball lies in the cup. */
+  const firstLock = (): Game => {
+    const g = makeGame();
+    g.lock(g.first);
+    return g;
+  };
+  /** The second lock of the game, lit by two banks. The ball in the cup is `g.first` again. */
+  const laterLock = (): Game => {
+    const g = doubleDawn();
+    g.drainAt(1440, g.first);
+    g.hitTargets(g.second, 722);
+    g.until(() => g.targets.isTargetUp(720), 600, "the bank is up again");
+    clearBank(g, g.second);
+    if (!g.multiball.isLockLit()) clearBank(g, g.second);
+    g.lockLit(g.second);
+    return { ...g, first: g.second };
+  };
+
+  interface Second {
+    readonly name: string;
+    /** Bring the second ball there, up to the step of the tilt. */
+    readonly tilt: (g: Game) => void;
+    /** Whether it is given up on that step. */
+    readonly givenUp: boolean;
+  }
+  /** A plunge that lets go on step `charge` from now. */
+  const plunging =
+    (charge: number) =>
+    (step: number): Keys => ({
+      plunger: { press: step === 1, release: step === charge },
+      plungerHeld: step < charge,
+    });
+  const SECOND: readonly Second[] = [
+    {
+      name: "at rest on the plunger",
+      tilt: (g) => {
+        g.steps(20);
+        tiltIn(g, 100);
+      },
+      givenUp: true,
+    },
+    {
+      name: "on its way up the chute",
+      tilt: (g) => {
+        const second = g.onPlunger();
+        g.steps(20);
+        tiltIn(g, FULL_PLUNGE + 30, plunging(FULL_PLUNGE));
+        expect(g.isClear(second)).toBe(false);
+        expect(g.ball(second).vy).toBeLessThan(-1);
+      },
+      givenUp: false,
+    },
+    {
+      name: "falling back in the chute",
+      tilt: (g) => {
+        const second = g.onPlunger();
+        g.steps(20);
+        tiltIn(g, WEAK_PLUNGE + 200, plunging(WEAK_PLUNGE));
+        expect(g.ball(second).y).toBeLessThan(5.6);
+        expect(g.ball(second).vy).toBeGreaterThan(0.5);
+      },
+      givenUp: false,
+    },
+  ];
+
+  /** The first ball lies in the cup until the 60th step after the tilt, and leaves for nothing. */
+  function expectSentOff(g: Game, warns: number, ejects: number): void {
+    const { targets, first } = g;
+    expect([targets.getWarnCount(), targets.getHoldLeft()], "the warning").toEqual([
+      warns + 1,
+      WARNING,
+    ]);
+    for (let i = 1; i < WARNING; i++) {
+      g.step();
+      expect(targets.getHeldBallId(), `step ${i} after the tilt`).toBe(first);
+    }
+    g.step();
+    expect([targets.getEjectCount(), targets.isHolding()]).toEqual([ejects + 1, false]);
+    expect([g.ball(first).vx, g.ball(first).vy]).toEqual([-EJECT_SPEED, 0]);
+  }
+
+  describe.each<[string, () => Game]>([
+    ["the first lock of the game", firstLock],
+    ["a later one", laterLock],
+  ])("%s", (which, start) => {
+    it.each(SECOND)("the second ball $name", ({ name, tilt: tiltWith, givenUp }) => {
+      const g = start();
+      const { session, targets } = g;
+      const [warns, ejects] = [targets.getWarnCount(), targets.getEjectCount()];
+      const score = session.getScore();
+      tiltWith(g);
+      expect(session.getGiveUpCount()).toBe(givenUp ? 1 : 0);
+      expect(session.getBallCount()).toBe(givenUp ? 1 : 2);
+      expect([session.getOwedBalls(), session.getScore()]).toEqual([0, score]);
+      expect(g.multiball.getPhase()).toBe("none");
+      expectSentOff(g, warns, ejects);
+      const n = WARNING + toNextServe(g);
+      expect(n).toBeLessThanOrEqual(TILT_CAP);
+      took.set(`${which}, the second ball ${name}`, n);
+      expect([session.getScore(), session.getBall()]).toEqual([score, 2]);
+      expectTwoBanksForTheLock(g);
+    });
+  });
+
+  it.each(["nudgeRight", "nudgeUp"] as const)(
+    "tilted by %s, the second ball at rest on the plunger is given up on that step as well",
+    (nudge) => {
+      const g = firstLock();
+      g.steps(20);
+      tiltIn(g, 100, undefined, nudge);
+      expect([g.session.getGiveUpCount(), g.session.getBallCount()]).toEqual([1, 1]);
+      took.set(`the first lock of the game, tilted by ${nudge}`, toNextServe(g));
+    },
+  );
+
+  it("the second ball still owed, because the chute was not free", () => {
+    const g = makeGame();
+    const { session, targets, first } = g;
+    // The game never has a ball there at a lock, so the test puts one in.
+    const stray = (session as unknown as { feedBall(): BallId }).feedBall();
+    g.hitTargets(first, 720, 721);
+    g.catchBall(first);
+    g.steps(20);
+    expect([session.getBallCount(), session.getOwedBalls()]).toEqual([2, 1]);
+    const [warns, ejects] = [targets.getWarnCount(), targets.getEjectCount()];
+    tiltIn(g, 100);
+    expect([session.getBallCount(), session.getOwedBalls()]).toEqual([1, 0]);
+    expect([session.getGiveUpCount(), session.getBallRole(stray)]).toEqual([1, null]);
+    expectSentOff(g, warns, ejects);
+    took.set("the second ball still owed", WARNING + toNextServe(g));
+    expectTwoBanksForTheLock(g);
+  });
+
+  it("the locked ball gets stuck right above the drain: the longest way", () => {
+    const g = firstLock();
+    const { session, targets, first } = g;
+    g.steps(20);
+    const [warns, ejects] = [targets.getWarnCount(), targets.getEjectCount()];
+    tiltIn(g, 100);
+    expectSentOff(g, warns, ejects);
+    let stuck: Vec2 | null = null;
+    let still = 0;
+    const n = toNextServe(g, () => {
+      const b = g.world.getBalls().find(({ id }) => id === first);
+      if (!b) return;
+      if (!stuck && b.y > 5.8) stuck = { x: b.x, y: b.y };
+      // No kick of the search moves it.
+      if (!stuck) return;
+      still++;
+      g.world.holdBall(first, stuck.x, stuck.y);
+    });
+    expect(still).toBeGreaterThanOrEqual(SEARCH_GIVES_UP);
+    expect(still).toBeLessThan(SEARCH_GIVES_UP + 5);
+    expect([session.getGiveUpCount(), session.getBallSearchCount()]).toEqual([2, 2]);
+    took.set("the locked ball stuck right above the drain", WARNING + n);
+    expect(WARNING + n).toBeLessThanOrEqual(TILT_CAP);
+    expect(WARNING + n).toBeGreaterThan(WARNING + SEARCH_GIVES_UP + FORFEIT_TALLY);
+  });
+
+  it("on the last ball the game is over in time, and the next one starts with the first lock", () => {
+    const g = makeGame();
+    const { session, multiball } = g;
+    for (const ball of [2, 3]) {
+      g.drain(session.activeBallId);
+      g.until(() => session.getBall() === ball, TILT_CAP, `ball ${ball}`);
+    }
+    const third = session.activeBallId;
+    g.park(third);
+    g.lock(third);
+    tiltIn(g, 100);
+    took.set("the first lock on the last ball, to game over", toNextServe(g));
+    expect(session.getState()).toBe("game-over");
+    g.step({ game: { start: true } });
+    expect([multiball.isFirstLock(), multiball.getLockProgress()]).toEqual([true, 0]);
+    g.park(session.activeBallId);
+    g.lock(session.activeBallId);
+  });
+
+  describe("what a tilt does not cost", () => {
+    /** Tilt with the one ball in play, and go on with the next one. */
+    function nextBall(g: Game, id: BallId, what: string): BallId {
+      tiltIn(g, 100);
+      g.world.releaseBall(id, 0, 0);
+      took.set(`one ball in play, ${what}`, toNextServe(g));
+      expect(g.session.getBall()).toBe(2);
+      g.park(g.session.activeBallId);
+      return g.session.activeBallId;
+    }
+
+    it("a lit lock that was not used: the next catch locks", () => {
+      const g = makeGame();
+      g.hitTargets(g.first, 720, 721);
+      const next = nextBall(g, g.first, "a lit lock");
+      expect([g.multiball.isLockLit(), g.multiball.isFirstLock()]).toEqual([true, true]);
+      g.lockLit(next);
+    });
+
+    it("the first of two targets", () => {
+      const g = makeGame();
+      g.hitTargets(g.first, 720);
+      const next = nextBall(g, g.first, "one of two targets");
+      expect(g.multiball.getLockProgress()).toBe(1);
+      g.hitTargets(next, 721);
+      expect(g.multiball.isLockLit()).toBe(true);
+    });
+
+    it("the first of two banks", () => {
+      const g = doubleDawn();
+      const { multiball, first, second } = g;
+      g.hitTargets(first, 722);
+      g.drainAt(1440, first);
+      g.until(() => g.targets.isTargetUp(720), 600, "the bank is up again");
+      clearBank(g, second);
+      expect([multiball.isLockLit(), multiball.getLockProgress()]).toEqual([false, 1]);
+      const next = nextBall(g, second, "one of two banks");
+      expect([multiball.isLockLit(), multiball.getLockProgress()]).toEqual([false, 1]);
+      clearBank(g, next);
+      expect(multiball.isLockLit()).toBe(true);
+    });
+  });
+
+  it.each<[string, (g: ReturnType<typeof doubleDawn>) => void]>([
+    [
+      "two balls in play",
+      (g) => {
+        tiltIn(g, 100);
+        for (const id of [g.first, g.second]) g.world.releaseBall(id, 0, 0);
+      },
+    ],
+    [
+      "one ball held for a jackpot",
+      (g) => {
+        g.catchBall(g.second);
+        tiltIn(g, NUDGING + 1);
+        expect([g.targets.getHeldBallId(), g.multiball.getJackpotCount()]).toEqual([g.second, 1]);
+        g.world.releaseBall(g.first, 0, 0);
+      },
+    ],
+    [
+      "one ball that waits for the chute",
+      (g) => {
+        g.drain(g.first, g.second);
+        tiltIn(g, NUDGING + 1, () => {
+          expect([g.session.getBallCount(), g.session.getOwedBalls()]).toEqual([1, 1]);
+          return {};
+        });
+      },
+    ],
+    [
+      "one ball in the last chance",
+      (g) => {
+        g.drainAt(1440, g.first);
+        expect(g.multiball.isLastChance()).toBe(true);
+        tiltIn(g, 100);
+        g.world.releaseBall(g.second, 0, 0);
+      },
+    ],
+  ])("a tilt with %s", (name, tiltWith) => {
+    const g = doubleDawn();
+    const { session, multiball } = g;
+    tiltWith(g);
+    const paid = multiball.getJackpotCount();
+    expect(jackpot(g)).toMatchObject({ lit: false, lastChance: 0, next: 40_000 });
+    const n = toNextServe(g);
+    took.set(name, n);
+    expect(session.getBall()).toBe(2);
+    expect([multiball.getJackpotCount(), multiball.getPhase()]).toEqual([paid, "none"]);
+    expectTwoBanksForTheLock(g);
   });
 });
