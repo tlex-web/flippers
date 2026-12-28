@@ -59,8 +59,7 @@ export interface RecordingSet {
 /**
  * Every set the recorder knows (09 D-28).
  *
- * The three older ones are closed in code, so that no later run can write there by mistake
- * (T-09-38).
+ * All four are closed in code, so that no later run can write there by mistake (T-09-38).
  * A new set is added open, recorded once after the user has approved its table, and closed with
  * the commit that stores it. While it is open, no file of it may be in the repo
  * (`replay-record.test.ts`).
@@ -76,10 +75,10 @@ export interface RecordingSet {
  * 12 show with it that a game with one ball has not changed. The other scenarios would only
  * repeat `v1.1-targets`. `replay-missions.test.ts` plays it.
  *
- * `v1.1-multiball` is for the game with lock, multiball and jackpot (11 D-35): one whole game
- * with two balls that hit each other. Phase 12 will show with it that its finale changes nothing
- * there. It is open and has no file until the user has approved the game (11-21). It names a
- * frozen table and a frozen seed from the start, so nothing has to be handed on (11 D-34).
+ * `v1.1-multiball` is the game with lock, multiball and jackpot the user approved on 2026-12-28
+ * (11 D-35): one whole game with two balls that hit each other. Phase 12 will show with it that
+ * its finale changes nothing there. It had a frozen table and a frozen seed from the start, so
+ * nothing had to be handed on (11 D-34). `replay-multiball.test.ts` plays it.
  *
  * No set names the table that ships, so a new part cannot change its replays. The three
  * younger sets share one frozen list, because all of them have the same 32 elements (11 D-34).
@@ -134,7 +133,7 @@ export const RECORDING_SETS: readonly RecordingSet[] = [
   {
     name: "v1.1-multiball",
     folder: "src/harness/recordings/v1.1-multiball",
-    closed: false,
+    closed: true,
     table: V11_FULL_TABLE_SPEC,
     scenarios: ["multiball-game"],
   },
