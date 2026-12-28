@@ -203,3 +203,42 @@ What the user will notice:
 - The green arrows at the two orbits come on at most three times in a second (R1-IN-07, 11-22). In the first second and a half of Double Dawn the lap of light after a completed mission leaves them out. When a jackpot was paid while a mission runs, they begin to blink with the next flash of the mission's lamp and no longer in the middle of one, half a second later at most.
 
 Nothing else changed: no rule, no point value, no time and no text.
+
+## Session 2
+
+2026-12-28, plan 11-21. Played commit: `da78a7d` (`da78a7d8082ffed763bea6a8aaaa90dfdde6d9fe`), whose game code is that of `5ffe267`. Three production builds side by side, served by `play-session.mjs 2`: "Flippers", the commit as it is, "Flippers, quick lock", and "Flippers before", commit `2b13376`, the last code before this phase. A page showed the rate of the screen, and one the pictures of `look/LOOK.md`.
+
+Rates: 60 and 144 Hz, by the user's own words. What the rate page showed was not said.
+
+Motion: not said. The start page showed whether the browser reports reduced motion, and the message asked the user to check it first. So nobody knows whether the light climbed the table at the start of Double Dawn.
+
+The user got the list under "Changes since session 1" and the eight questions of plan 11-21, task 2. Question 7 had the points a to h, for what was left of "Open for session 2". The message said that anything skipped is noted as "not commented", and ended with: "Do you approve this build, and may I then record one game of it as the fixed reference for Phase 12 and mark Phase 11's seven requirements as complete?" The reply, word for word and complete:
+
+> approved 60 and 144, looks good
+
+"looks good" is a word on the whole. The user spoke about no single question, so none of them counts as approved one by one.
+
+| Question | Point of "Open for session 2" | Answer | What follows |
+|---|---|---|---|
+| 1. The start of Double Dawn: two sunrises, by eye and by ear? | - | Not commented | Stays |
+| 2. Both balls at full speed with all lamps: can you follow them? Did the picture ever stutter? | 7 | Not commented | Stays |
+| 3. The jackpot: heard over the bumpers, a payoff, do the rising ones work? | 4 | Not commented | 40,000 and 20,000 more each time stay |
+| 4. Losing one of two balls, the 3 seconds after it, going on with one | 5 | Not commented | Stays |
+| 5. The eight sounds, above all the click of the two balls | - | Not commented. In session 1: "click ok" | Stays |
+| 6. `BALL LOCKED · LAUNCH`, `JACKPOT LIT`, `WARNING` over everything: could you read what you had to do? | 2, and the first half of 13 | Not commented | Stays |
+| 7a. The plunger of a ball that starts by itself: are pull and snap seen? | 1 | Not commented | The pull stays about 60 ms long |
+| 7b. The length of the save, 10 seconds and 2 hidden ones | 3 | Not commented | Stays |
+| 7c. The suns | 6 | Not commented | Stay |
+| 7d. The blinking | 8 | Not commented | Stays |
+| 7e. A tilt with a ball in the cup costs the lock | 9 | Not commented | D-27 stays |
+| 7f. The silent kick after 2 s of rest | 10 | Not commented | Stays |
+| 7g. The ball that stays after a drain, or leaves the cup, neither jumps nor stands still | the second half of 13 | Not commented | Stays |
+| 7h. The rare last chance while the saved ball lies on the plunger (R1-IN-01) | 12 | Not commented | The rule stays as D-23 says |
+| 8. Bats, plunger and a single ball: still the approved game? | - | Not commented | Stays |
+| Is motion on, or reduced? (first step of "What to do") | 11 | Not said | Not known |
+
+**The time of a frame.** The user approved the game at 144 Hz by playing it, and had accepted the measured times on 2026-12-27 with "Accept it as it is". That a frame keeps the limit of 6.9 ms was not shown.
+
+Final verdict: approved at 60 and 144 Hz, "approved 60 and 144, looks good"
+
+That answers both parts of the last question: the game may be recorded once, and the seven requirements may be marked complete.
