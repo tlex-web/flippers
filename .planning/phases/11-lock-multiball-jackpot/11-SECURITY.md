@@ -12,7 +12,7 @@ created: "2026-12-28"
 
 > Per-phase security contract: threat register, accepted risks, and audit trail. Register authored at plan time (`<threat_model>` blocks in 11-01 to 11-22), checked by the security auditor.
 
-**Phase:** 11, lock-multiball-jackpot. **Closed:** 54/54, one of them (T-11-44) through a risk that the user accepted. **Inherited and still open:** T-09-32, medium, below the threshold. **ASVS level:** 1, block on high. **Audited at:** `a306f91`
+**Phase:** 11, lock-multiball-jackpot. **Closed:** 54/54, one of them (T-11-44) through a risk that the user accepted. **Inherited:** T-09-32, medium, below the threshold, accepted by the user in both halves; Phase 12 measures it. **ASVS level:** 1, block on high. **Audited at:** `a306f91`
 
 The 22 plans have 54 threats: 23 high, 26 medium, 5 low, all with the disposition mitigate. T-11-SC stands in all of them and is one row here. The auditor closed 52. T-11-48 waited for the second code review and T-11-44 for its entry under "Accepted risks", see "Notes on single rows".
 
@@ -102,13 +102,14 @@ The 22 plans have 54 threats: 23 high, 26 medium, 5 low, all with the dispositio
 | Id | Threat | What is accepted | Accepted by | Date |
 |---|---|---|---|---|
 | AR-11-01 | T-11-44, and the 144 Hz half of T-09-32 | A 144 Hz screen may drop a frame now and then in the busiest moments of multiball, and how often is not known. The limit of 6.9 ms was not shown to be kept: the only measurements were made on a computer that was 53 % busy (17.43 ms at pixel ratio 1, 15.99 ms at ratio 2, 99th percentile; other runs up to 17.73 and 20.18 ms) | The user, "Accept it as it is" (`look/LOOK.md`, "The user's decision") | 2026-12-27 |
+| AR-11-02 | the 60 Hz half of T-09-32 | The busiest moment was not shown to stay under 16.7 ms on a quiet computer. Under load the 99th percentile was 11.79 to 20.18 ms on 2026-12-27 and 22.94 to 42.25 ms on 2026-12-28 (`11-UAT.md`, test 1). Phase 12 stays responsible for measuring it | The user, "No stutter, accept it" (`11-UAT.md`) | 2026-12-28 |
 
 The user also approved the game at 60 and 144 Hz by playing it on 2026-12-28 ("approved 60 and 144, looks good"). That is no measurement.
 
 ### Notes on single rows
 
 - **T-11-48, how it was closed.** The auditor found it open: its third part is "round 2 reads the fixes", and round 2 ran at the same time as the audit. The auditor asked for an `11-REVIEW.md` that covers `abcd523..9304cfb` without an open critical finding. That page now stands (21 files, no critical finding, 1 warning, 4 notes). The orchestrator set the row to closed on that ground, not the auditor. The fixes of round 2, `9fde6bc`, are tests and comments; the built script is the same file as before, and nobody reads them in a third round (11 D-42).
-- **T-09-32 (Phase 9, medium), what stands today.** The 144 Hz half is AR-11-01. **The 60 Hz half stays open, not blocking, owner Phase 12.** One frame at 60 Hz is 16.7 ms, and the 99th percentile at ratio 1 was 17.43 ms. The message to the user had both numbers in a table, but no sentence said that the time is over the limit for 60 Hz too, and the choice itself spoke of 144 Hz only. What speaks for the game: the scene is heavier than play can be, the computer was busy, one of the runs gave 11.79 ms, and the user played at both rates.
+- **T-09-32 (Phase 9, medium), what stands today.** The 144 Hz half is AR-11-01. **The 60 Hz half was open until the user was asked about it on 2026-12-28 and answered "No stutter, accept it": AR-11-02. Phase 12 measures it.** How it stood before: One frame at 60 Hz is 16.7 ms, and the 99th percentile at ratio 1 was 17.43 ms. The message to the user had both numbers in a table, but no sentence said that the time is over the limit for 60 Hz too, and the choice itself spoke of 144 Hz only. What speaks for the game: the scene is heavier than play can be, the computer was busy, one of the runs gave 11.79 ms, and the user played at both rates.
 - **T-11-34, after round 2.** At most three times in a second holds for lap, sunrise and blinks. With the light of a bat touch an orbit arrow came on four times in 2 of 211 seeded games (11-REVIEW IN-01, Phase 12). The arrow is small, so the rule of WCAG 2.3.1 about flashing areas is not touched, and no flash of the table exists. The row stays closed.
 
 **Unregistered flags:** none. No SUMMARY has a "Threat Flags" section.
