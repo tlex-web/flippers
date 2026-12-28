@@ -467,6 +467,7 @@ Plans:
 **Research**: Not needed. It reuses multiball, jackpots and lamps.
 **Planning notes**:
   - First to cut. It has its own phase so that dropping it means removing this phase and moving FINAL-01 to Future Requirements, with no change to any other phase.
+  - Handed over from Phase 11: every row "Phase 12" in `11-REVIEW-LEDGER.md`, "Handed on to later phases". If this phase is dropped, the rows that do not belong to the finale need another owner: two lamps, three looks and the frame time.
 
 **Plans**: TBD
 **UI hint**: yes

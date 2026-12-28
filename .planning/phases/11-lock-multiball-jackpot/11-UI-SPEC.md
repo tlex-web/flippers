@@ -194,7 +194,7 @@ It begins on the step on which the second ball leaves the chute. **Two suns rise
 | Climb of the cup's ring | 60 | [CODE] | [CODE] |
 | Plunger of a ball that starts by itself | 12, then 24 | Pull, snap, settling | Same, like the player's own pull [CODE] |
 
-Points, times, messages and sounds are the same with reduced motion. Everything stops with the simulation on a hidden tab. No blink is faster than 2 Hz, and lap, sunrise and blinks together turn no lamp on more than three times in a second (WCAG 2.3.1, R1-IN-07).
+Points, times, messages and sounds are the same with reduced motion. Everything stops with the simulation on a hidden tab. No blink is faster than 2 Hz, and lap, sunrise and blinks together turn no lamp on more than three times in a second (WCAG 2.3.1, R1-IN-07). The light of a bat touch on the orbit arrows is not in that count: with it an arrow can come on four times, seen in 2 of 211 seeded games (11-REVIEW IN-01, Phase 12).
 
 ## HUD Contract
 
