@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
 status: executing
-stopped_at: Completed 11-20-PLAN.md
-last_updated: "2026-12-27T23:20:54.724Z"
+stopped_at: Completed 11-22-PLAN.md
+last_updated: "2026-12-28T00:15:38.968Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: f407cf1241b02e2e6a3343bc1987d4415fa4c499
+state_head: eaa2da80d160db5bc8bc458249e579ba1631dd3d
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 85
-  percent: 82
+  completed_plans: 86
+  percent: 83
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 21 of 22
+Plan: 22 of 22
 Status: In progress
 Last activity: 2026-12-26 — Phase 11 execution started
 
-Progress: [████████░░] 82%
+Progress: [████████░░] 83%
 
 ## Performance Metrics
 
@@ -243,6 +243,7 @@ Progress: [████████░░] 82%
 | Phase 11 P18 | 120 min | 2 tasks | 9 files |
 | Phase 11 P19 | 110min | 3 tasks | 16 files |
 | Phase 11 P20 | 50 min | 2 tasks | 2 files |
+| Phase 11 P22 | 40min | 2 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -455,6 +456,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: 11-19: user decision, 2026-12-27 (D-36): the frame time of multiball is accepted as it is ("Accept it as it is"); the limit of 6.9 ms for 144 Hz was not shown to be kept (17.43 / 15.99 ms at 53 % load, no quiet moment), so no later document may write that it is
 - [Phase 11]: 11-19: no saving is built: the three of the plan bring next to nothing together, and the ball as one picture and sparks as rectangles change the picture; both prototypes are in look/scenes.js
 - [Phase 11]: 11-20: review round 1 read all 106 files: 1 warning (R1-WR-01, a tilt that ends the turn on its own step has no buzzer and no shake) and 8 notes; no source was changed, 11-22 decides about each
+- [Phase 11]: 11-22: a turn that goes from playing straight to a forfeit is a tilt for ear and eye, so a ball that drains on the very step of the tilt has buzzer and growl, with one ball as with two (R1-WR-01)
+- [Phase 11]: 11-22: in the first 188 steps of Double Dawn the lap of light leaves the orbit arrows out, and arrows join the blink of a running mission with its next lit half, so lap, sunrise and blinks turn no lamp on more than three times in a second (R1-IN-07)
+- [Phase 11]: 11-22: the last chance runs on while a saved ball still lies on the plunger, as D-23 says (R1-IN-01); the user is asked in session 2, with the recommendation to leave it
 
 ### Pending Todos
 
@@ -508,8 +512,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T23:20:50.094Z
-Stopped at: Completed 11-20-PLAN.md
+Last session: 2026-12-28T00:15:34.218Z
+Stopped at: Completed 11-22-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

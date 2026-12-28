@@ -65,7 +65,7 @@ coverage:
         status: pass
     human_judgment: false
   - id: D2
-    description: "No lamp comes on more than three times in a second, whatever lap, sunrise, jackpot and mission do together"
+    description: "Lap, sunrise, unlit jackpot and running mission together turn no lamp on more than three times in a second"
     requirement: JACK-01
     verification:
       - kind: unit
