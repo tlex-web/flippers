@@ -35,7 +35,7 @@ The order follows what depends on what. Every shot, target and mission sits on t
 - [x] **Phase 8: Smaller Ball & Table Refit** - A smaller ball on a table refitted around it, with the feel approved by hand (completed 2026-12-24)
 - [x] **Phase 9: New Targets** - Drop-target bank, spinner, orbit shots, capture saucer and combo shots (completed 2026-12-25)
 - [x] **Phase 10: Missions & Ranks** - Four missions started at the saucer, five ranks and a rank-driven bonus (completed 2026-12-26)
-- [ ] **Phase 11: Lock, Multiball & Jackpot** - One lock starts 2-ball multiball with a ball save and a relighting jackpot
+- [x] **Phase 11: Lock, Multiball & Jackpot** - One lock starts 2-ball multiball with a ball save and a relighting jackpot (completed 2026-12-28)
 - [ ] **Phase 12: First Light Finale** - A two-ball finale for players who reach the top rank (first to cut)
 
 **Phase-close rule (all v1.1 phases).** v1.0 needed six inserted phases, mostly for geometry fixed one spot at a time, HUD layout, and review rows left open. So a phase closes only when:
@@ -385,7 +385,7 @@ Plans:
   - Check that neither doing nothing nor repeating one shot outscores simple aimed play, and that a jackpot sound is never cut off by bumpers.
   - Handed over from Phase 10: every row "Phase 11" in `10-REVIEW-LEDGER.md`, "Handed on to later phases". Before the first new element, both recording sets get an element list of their own. The user still has to say where the tilt `WARNING` stands in the status line.
 
-**Plans**: 22/22 plans executed in 19 waves
+**Plans**: 22/22 plans complete in 19 waves
 
 The first four waves are groundwork that nobody can see. Most plans run one after the other, because each ends with a full check that uses the whole computer. Where two share a wave, they touch no common file and the next plan starts with the full check. The user plays twice: in 11-16, as soon as lock, multiball and jackpot work with lamps, texts and sounds, and in 11-21 at the end. Code review has at most two rounds: 11-20 with its fixes in 11-22, and the automatic one after 11-21. 11-22 has the highest number, because it was split off from 11-20 later, but it runs before 11-21, the last plan.
 
@@ -483,5 +483,5 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 | 8. Smaller Ball & Table Refit | 18/18 | Complete    | 2026-12-24 |
 | 9. New Targets | 25/25 | Complete    | 2026-12-25 |
 | 10. Missions & Ranks | 14/14 | Complete    | 2026-12-26 |
-| 11. Lock, Multiball & Jackpot | 22/22 | In Progress | - |
+| 11. Lock, Multiball & Jackpot | 22/22 | Complete    | 2026-12-28 |
 | 12. First Light Finale | 0/TBD | Not started | - |

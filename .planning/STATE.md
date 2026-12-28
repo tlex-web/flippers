@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Rescale & Progression
-current_phase: 11
-current_phase_name: Lock, Multiball & Jackpot
-status: verifying
-stopped_at: Completed 11-21-PLAN.md
-last_updated: "2026-12-28T14:23:55.846Z"
-last_activity: 2026-12-26
-last_activity_desc: Phase 11 execution started
-state_head: d70e1f678c23cac85cfa1649a12bc6e5c06cd625
+current_phase: 12
+current_phase_name: First Light Finale
+status: planning
+stopped_at: Phase 11 complete, ready to plan Phase 12
+last_updated: "2026-12-28T17:34:09.374Z"
+last_activity: 2026-12-28
+last_activity_desc: Phase 11 complete, transitioned to Phase 12
+state_head: "0b0e2a6ba709d8ada3b6442cbe9d8b91248cd793"
 progress:
   total_phases: 6
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 87
   completed_plans: 87
   percent: 83
@@ -22,17 +22,17 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-23)
+See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpers — feels satisfying, weighty, and true to real pinball.
-**Current focus:** Phase 11 — Lock, Multiball & Jackpot
+**Current focus:** Phase 12 — First Light Finale
 
 ## Current Position
 
-Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
-Plan: 22 of 22
-Status: Phase complete — ready for verification
-Last activity: 2026-12-26 — Phase 11 execution started
+Phase: 12 — First Light Finale
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-28 — Phase 11 complete, transitioned to Phase 12
 
 Progress: [████████░░] 83%
 
@@ -40,7 +40,7 @@ Progress: [████████░░] 83%
 
 **Velocity:**
 
-- Total plans completed: 150
+- Total plans completed: 172
 - Average duration: — min
 - Total execution time: 0.0 hours
 
@@ -64,6 +64,7 @@ Progress: [████████░░] 83%
 | 8 | 18 | - | - |
 | 9 | 25 | - | - |
 | 10 | 14 | - | - |
+| 11 | 22 | - | - |
 
 **Recent Trend:**
 
@@ -472,8 +473,7 @@ Roadmap choices for v1.1 (2026-12-22):
 
 v1.1 concerns:
 
-- [Phase 8, 9, 11]: These need research when planned: refit geometry and drain rate, saucer capture and eject, and save, lock and tilt rules.
-- [Phase 10 → 11]: RANK-01's first-jackpot promotion can only be connected in Phase 11; check RANK-01 again there.
+- [Phase 12]: Before planning, read `11-REVIEW-LEDGER.md`, section "Handed on to later phases". It holds the limit for the orbit arrows (the user: "Fix in Phase 12"), the measurement of the busiest multiball moment on a quiet computer, three looks from the UI audit, and what First Light can use.
 
 Resolved v1.0 items were cleared at milestone close. Open items carried into the next milestone (details in `.planning/milestones/v1.0-MILESTONE-AUDIT.md`):
 
@@ -485,7 +485,6 @@ Resolved v1.0 items were cleared at milestone close. Open items carried into the
 - [Phase 06.4.1]: 06.4.1-REVIEW-DISPOSITION.md has 4 rows deferred under 06.4.1.1 D-09. There are also favicon-gate residuals (a `rel=manifest` data: JSON case; jsdom vs browser XML parity), and `06.4.1-02-SUMMARY.md` frontmatter is not parseable YAML.
 - [Phase 06.4.1.1]: 06.4.1.1-REVIEW-DISPOSITION.md has 6 open info rows (IN-01..IN-06). The UI review asks to measure the bar hint at 320 and 345 px, where it may clip to "…← →…".
 - [Tooling]: TypeScript is pinned to 5.9.3, not 7.0.2. (The `npm audit` advisories were cleared in 07-02.)
-- [Phase 10, 11]: Before planning, read 09-REVIEW-LEDGER.md, section 'Handed on to later phases'. It holds items that ROADMAP.md does not have: UI-08 and UI-09 (two look findings the user moved to Phase 10), a frozen element list for the set v1.1-targets before the first new element, the frame cost at pixel ratio 2, and the places that assume one ball.
 
 ### Quick Tasks Completed
 
@@ -517,9 +516,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-28T14:23:51.743Z
-Stopped at: Completed 11-21-PLAN.md
+Stopped at: Phase 11 complete, ready to plan Phase 12
 Resume file: None
 
 ## Operator Next Steps
 
-- Start Phase 8 with /gsd-discuss-phase 8
+- Start Phase 12 with /gsd-discuss-phase 12
