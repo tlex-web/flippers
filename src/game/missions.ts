@@ -38,11 +38,11 @@
  *
  * Counters only go up, over a new game too, so that a reader can keep the last value and
  * compare. Ages count step ends: 0 at the end of the event's own step, and they go on while the
- * clock stands. Those of a start and a time-out end with the ball. That of a completion goes on
+ * clock stands. Those of a start and a time-out end with the turn. That of a completion goes on
  * into the tally and the next ball. A tilt and game over end all three.
  *
- * Each field names how long it lives (D-14): ball, game or page. Allocation-free after
- * construction.
+ * Each field names how long it lives (D-14): turn, game or page. A turn is over with its last
+ * ball: one lost of two ends nothing here (11 D-22). Allocation-free after construction.
  */
 
 import { FIXED_DT } from "../physics/constants";
@@ -114,11 +114,11 @@ export class Missions implements SessionTargets {
   private readonly ranks: Ranks;
   private readonly getCatchUse: () => SaucerUse;
 
-  /** Lives for a ball: whether a mission runs. It is the one at the head of the queue. */
+  /** Lives for a turn: whether a mission runs. It is the one at the head of the queue. */
   private running = false;
-  /** Lives for a ball: how many of the running mission's switches were hit. */
+  /** Lives for a turn: how many of the running mission's switches were hit. */
   private progress = 0;
-  /** Lives for a ball: counted steps until the time is out, the grace included. 0 without one. */
+  /** Lives for a turn: counted steps until the time is out, the grace included. 0 without one. */
   private countdown = 0;
 
   /**
@@ -139,9 +139,9 @@ export class Missions implements SessionTargets {
   private lastAward = 0;
   /** Lives for a game: whether the latest completion promoted. */
   private promoted = false;
-  /** Lives for a ball: step ends since the latest start, or -1. */
+  /** Lives for a turn: step ends since the latest start, or -1. */
   private startAge = -1;
-  /** Lives for a ball: step ends since the latest time-out, or -1. */
+  /** Lives for a turn: step ends since the latest time-out, or -1. */
   private timeOutAge = -1;
   /** Lives for a game, but not past a tilt: step ends since the latest completion, or -1. */
   private completionAge = -1;
