@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: Rescale & Progression
 current_phase: 11
 current_phase_name: Lock, Multiball & Jackpot
-status: executing
-stopped_at: Completed 11-22-PLAN.md
-last_updated: "2026-12-28T00:15:38.968Z"
+status: verifying
+stopped_at: Completed 11-21-PLAN.md
+last_updated: "2026-12-28T14:23:55.846Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 11 execution started
-state_head: eaa2da80d160db5bc8bc458249e579ba1631dd3d
+state_head: d70e1f678c23cac85cfa1649a12bc6e5c06cd625
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 87
-  completed_plans: 86
+  completed_plans: 87
   percent: 83
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-23)
 
 Phase: 11 (Lock, Multiball & Jackpot) — EXECUTING
 Plan: 22 of 22
-Status: In progress
+Status: Phase complete — ready for verification
 Last activity: 2026-12-26 — Phase 11 execution started
 
 Progress: [████████░░] 83%
@@ -244,6 +244,7 @@ Progress: [████████░░] 83%
 | Phase 11 P19 | 110min | 3 tasks | 16 files |
 | Phase 11 P20 | 50 min | 2 tasks | 2 files |
 | Phase 11 P22 | 40min | 2 tasks | 22 files |
+| Phase 11 P21 | 35min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -459,6 +460,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: 11-22: a turn that goes from playing straight to a forfeit is a tilt for ear and eye, so a ball that drains on the very step of the tilt has buzzer and growl, with one ball as with two (R1-WR-01)
 - [Phase 11]: 11-22: in the first 188 steps of Double Dawn the lap of light leaves the orbit arrows out, and arrows join the blink of a running mission with its next lit half, so lap, sunrise and blinks turn no lamp on more than three times in a second (R1-IN-07)
 - [Phase 11]: 11-22: the last chance runs on while a saved ball still lies on the plunger, as D-23 says (R1-IN-01); the user is asked in session 2, with the recommendation to leave it
+- [Phase 11]: 11-21: user decision, session 2, 2026-12-28: the game with lock, Double Dawn and jackpot is approved at 60 and 144 Hz ("approved 60 and 144, looks good"); no single question was commented, and whether motion was on was not said
+- [Phase 11]: 11-21: v1.1-multiball is recorded on ac02a28 and closed (9304cfb); no recording set is open any more
+- [Phase 11]: 11-21: the last chance runs on while a saved ball still lies on the plunger (D-23, R1-IN-01): asked in session 2, not commented, so it stays
 
 ### Pending Todos
 
@@ -512,8 +516,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-28T00:15:34.218Z
-Stopped at: Completed 11-22-PLAN.md
+Last session: 2026-12-28T14:23:51.743Z
+Stopped at: Completed 11-21-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
