@@ -51,13 +51,13 @@ Points, timers and counts marked "about" are starting values to tune by playing.
 
 ### Multiball
 
-- [ ] **LOCK-01**: Player can light the lock with fallen drop targets (two of them, counted over the game, for the first lock of a game; two cleared banks for each later one), then lock a ball in the saucer; a lit lock carries over to the next ball
-- [ ] **MBALL-01**: Player can start 2-ball multiball ("Double Dawn") by launching a second ball while the first is held; the saucer releases the first once the second leaves the chute
-- [ ] **MBALL-02**: Draining one of two balls costs nothing; multiball ends at one ball, and the turn ends only when the last ball drains
-- [ ] **MBALL-03**: Player gets a ball save of about 10 s at the start of multiball, and saved balls relaunch by themselves
-- [ ] **MBALL-04**: A running mission continues through multiball with its timer frozen and none can start; tilt, drain, game over and restart with a held or second ball never hang the game
-- [ ] **MBALL-05**: Two balls collide believably and never escape, at a stable 60 fps, and a replay containing a lock, a ball-to-ball hit and a jackpot is bit-identical at 60, 120 and 144 Hz
-- [ ] **JACK-01**: Player can score a jackpot at the saucer as soon as multiball starts, relight it with an orbit shot, and earn more for each one
+- [x] **LOCK-01**: Player can light the lock with fallen drop targets (two of them, counted over the game, for the first lock of a game; two cleared banks for each later one), then lock a ball in the saucer; a lit lock carries over to the next ball
+- [x] **MBALL-01**: Player can start 2-ball multiball ("Double Dawn") by launching a second ball while the first is held; the saucer releases the first once the second leaves the chute
+- [x] **MBALL-02**: Draining one of two balls costs nothing; multiball ends at one ball, and the turn ends only when the last ball drains
+- [x] **MBALL-03**: Player gets a ball save of about 10 s at the start of multiball, and saved balls relaunch by themselves
+- [x] **MBALL-04**: A running mission continues through multiball with its timer frozen and none can start; tilt, drain, game over and restart with a held or second ball never hang the game
+- [x] **MBALL-05**: Two balls collide believably and never escape, at a stable 60 fps, and a replay containing a lock, a ball-to-ball hit and a jackpot is bit-identical at 60, 120 and 144 Hz
+- [x] **JACK-01**: Player can score a jackpot at the saucer as soon as multiball starts, relight it with an orbit shot, and earn more for each one
 
 ### Extras
 
@@ -129,13 +129,13 @@ Each requirement maps to exactly one phase of `ROADMAP.md`.
 | RANK-02 | Phase 10 | Complete |
 | RANK-03 | Phase 10 | Complete |
 | BONUS-01 | Phase 10 | Complete |
-| LOCK-01 | Phase 11 | Pending |
-| MBALL-01 | Phase 11 | Pending |
-| MBALL-02 | Phase 11 | Pending |
-| MBALL-03 | Phase 11 | Pending |
-| MBALL-04 | Phase 11 | Pending |
-| MBALL-05 | Phase 11 | Pending |
-| JACK-01 | Phase 11 | Pending |
+| LOCK-01 | Phase 11 | Complete |
+| MBALL-01 | Phase 11 | Complete |
+| MBALL-02 | Phase 11 | Complete |
+| MBALL-03 | Phase 11 | Complete |
+| MBALL-04 | Phase 11 | Complete |
+| MBALL-05 | Phase 11 | Complete |
+| JACK-01 | Phase 11 | Complete |
 | COMBO-01 | Phase 9 | Complete |
 | COMBO-02 | Phase 9 | Complete |
 | FINAL-01 | Phase 12 | Pending |

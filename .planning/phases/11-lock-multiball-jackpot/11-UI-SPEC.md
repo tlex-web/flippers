@@ -269,7 +269,7 @@ Envelopes (attack, hold, decay in s; level in dB):
 - **Always heard, also in it:** `jackpot`, `jackpotUp`, `jackpotLit`, `doubleDawn`, `ballLocked`, `missionDone`, `rankUp`, `multiballEnd`, and all that Phase 10 names. When both balls earn a fanfare at once, both are heard. The first jackpot of a multiball shares the notes 523, 659 and 784 Hz with them.
 - **`ballClack`** [USER] only for a hit that changes a ball's speed by at least 1 m/s, and at most once in 12 steps, or two balls that lie together would rattle. Strength as for a bumper. A hit on the ball in the cup clicks too. No spark, flash or shake.
 - Lighting progress "one of two" keeps `bankClear`, or for the first lock the sound of the target. The end of the last chance and the end of the save are silent.
-- **The kick that frees two wedged balls is silent** (11-11), and so nothing tells why a ball jumps. It comes once and rarely, when nobody touches the keys for 2 s. The user is asked in session 2.
+- **The kick that frees two wedged balls is silent** (11-11), and so nothing tells why a ball jumps. It comes once and rarely, when nobody touches the keys for 2 s. The user was asked in session 2 and did not comment, so it stays.
 
 ### When a ball drains
 

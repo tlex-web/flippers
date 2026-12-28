@@ -145,7 +145,7 @@ node .planning/phases/11-lock-multiball-jackpot/look/shots.mjs --ref fbcd1d5 --t
 
 Each scene plays a game with the real rules, lamps and effects up to the named moment, and stops there. The balls are hung in their places by the scene. In some scenes one or two more balls are drawn beside a sun or a ray for comparison, which the rules do not know of, so such a picture can show more than two balls.
 
-All 60 pictures were opened by the executor of 11-19: 11 moments at 1440x900, 812x375 and 345x700, three of them with three kinds of color blindness, and the area around the cup enlarged 3 to 9 times. The closest pair was enlarged 24 times. Of the "before" pictures the two at 1440x900 were opened. The user judges the look at session 2.
+All 60 pictures were opened by the executor of 11-19: 11 moments at 1440x900, 812x375 and 345x700, three of them with three kinds of color blindness, and the area around the cup enlarged 3 to 9 times. The closest pair was enlarged 24 times. Of the "before" pictures the two at 1440x900 were opened. At session 2 the user said "looks good" on the whole and commented on no picture.
 
 ### Questions of the UI contract
 
