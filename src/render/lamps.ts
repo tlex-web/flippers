@@ -75,9 +75,11 @@
  *   left side of the table and then the right one (SUNRISE_ORDER). Like the lap it only adds light,
  *   and it runs beside one. The multiball's own clock drives it, so a tilt ends it on its step.
  *   With reduced motion nothing climbs: both suns are steady for LAMP_DAWN_STEPS.
- *   The arrows are in the climb, in the lap and in the blink of an unlit jackpot. So that they
- *   never come on more than three times in a second (WCAG 2.3.1), the lap goes without them from
- *   the start of Double Dawn on for ARROW_REST_STEPS.
+ *   The arrows are in the climb, in the lap and in the blink of an unlit jackpot. So that these
+ *   three never turn one on more than three times in a second (WCAG 2.3.1), the lap goes without
+ *   them from the start of Double Dawn on for ARROW_REST_STEPS. The light of a bat touch
+ *   (`isOrbitLit()`) is not counted: with it an arrow can come on four times, which was seen in 2
+ *   of 211 games (11-REVIEW IN-01, handed to Phase 12).
  *
  * Post flourish (06-10, D-07): a `getSaveCount()` increment whose
  * `getLastSaveKind()` is "kickback" starts the flourish clock on the update

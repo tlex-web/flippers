@@ -33,7 +33,8 @@ vi.setConfig({ testTimeout: 30_000 });
  *
  * The set has a frozen list of its own, `V11_FULL_TABLE_SPEC`, as `V11_TABLE_SPEC` is for v1.1
  * (10 D-35, 11 D-34). A part that is added to the table that ships does not reach this replay.
- * The test "the replays play just the approved elements" fails when the frozen list changes.
+ * When the frozen list changes, "the replays play just the approved elements" fails for an id, and
+ * "every approved element and rule value is still there" for a place or a size.
  *
  * Not covered:
  * - A completion on the step of a drain, a catch in the grace, the best rank in the browser, and
@@ -168,6 +169,9 @@ describe.skipIf(otherRadius)(
     it("every approved element and rule value is still there, unchanged", () => {
       expect(APPROVED.ballRadius).toBe(RECORDED_RADIUS_M);
       expect(changedParts(APPROVED.parts, tableParts(TABLE_SPEC))).toEqual([]);
+      // And in the frozen list that the replays play: above only its ids are compared.
+      const elements = new Map([...APPROVED.parts].filter(([name]) => name.startsWith("element ")));
+      expect(changedParts(elements, tableParts(SET.table))).toEqual([]);
       const count = (kind: string): number =>
         [...APPROVED.parts.keys()].filter((name) => name.startsWith(`${kind} `)).length;
       reportActivity(

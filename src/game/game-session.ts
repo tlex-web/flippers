@@ -1263,7 +1263,8 @@ export class GameSession implements RulesGate, RuleHooks {
 
   /**
    * Center x (m) of the most recent ball given up, just before it was removed (NaN before any), or
-   * of the one `back` balls before it: two can go on one step.
+   * of the one `back` balls before it: two can go on one step. `back` has to be below
+   * `LEDGER_PLACES`, because no older place is kept.
    */
   getLastGiveUpX(back = 0): number {
     return this.giveUpX[(this.giveUpCount - 1 - back) % LEDGER_PLACES] ?? Number.NaN;

@@ -4174,7 +4174,8 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
   /**
    * A sunrise with a lap that begins on step `lapAt` of it and a jackpot paid on step `paidAt`,
    * Infinity for none of it: how often any lamp comes on within a second. A mission that began on
-   * step `missionAt` runs until the lap, and the arrows then blink on the clock of its goal.
+   * step `missionAt` runs until the lap, and the arrows then blink on the clock of its goal. No bat
+   * touches a ball here: that light is a fourth one on the arrows, and not counted (11-REVIEW IN-01).
    */
   function mostRises(lapAt: number, paidAt: number, missionAt = Infinity): number {
     const { missions, multiball, lamps, at } = dawnRig();

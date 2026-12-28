@@ -32,8 +32,9 @@ vi.setConfig({ testTimeout: 30_000 });
  * allowed; one that is changed or missing fails and is named.
  *
  * The set plays the frozen list `V11_FULL_TABLE_SPEC` (11 D-34). A part that is added to the table
- * that ships does not reach this replay. The test "the replay plays just the approved elements"
- * fails when the frozen list changes.
+ * that ships does not reach this replay. When the frozen list changes, "the replay plays just the
+ * approved elements" fails for an id, and "every approved element and rule value is still there"
+ * for a place or a size.
  *
  * Not covered:
  * - A tilt in multiball or with a locked ball, a second lock, which two cleared banks light, and
@@ -171,6 +172,9 @@ describe.skipIf(otherRadius)(
     it("every approved element and rule value is still there, unchanged", () => {
       expect(APPROVED.ballRadius).toBe(RECORDED_RADIUS_M);
       expect(changedParts(APPROVED.parts, tableParts(TABLE_SPEC))).toEqual([]);
+      // And in the frozen list that the replays play: above only its ids are compared.
+      const elements = new Map([...APPROVED.parts].filter(([name]) => name.startsWith("element ")));
+      expect(changedParts(elements, tableParts(SET.table))).toEqual([]);
       const count = (kind: string): number =>
         [...APPROVED.parts.keys()].filter((name) => name.startsWith(`${kind} `)).length;
       reportActivity(
