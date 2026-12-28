@@ -176,7 +176,7 @@ So pull and snap are there in the pictures, but the pull is short: about 60 ms. 
 
 ## Open for session 2
 
-Every point without a comment in session 1, and the one that is new:
+Every point without a comment in session 1, and what is new since then:
 
 1. **New:** the plunger of a ball that starts by itself. Can the pull and the snap be seen, above all with two balls on each other? Is the pull long enough?
 2. Is it clear what lights the lock, that the second ball waits for a launch, and that an orbit brings the jackpot back?
@@ -190,6 +190,7 @@ Every point without a comment in session 1, and the one that is new:
 10. The silent kick after 2 s of rest: does it ever look wrong?
 11. Is motion on in the user's browser, or reduced? Only with motion does light climb the table at the start of Double Dawn.
 12. **New, from the review (R1-IN-01):** when one of two balls is lost with the jackpot lit, there are 3 more seconds to collect it. They run whenever the ball that is left is not in the cup (D-23). In one rare case that ball was saved at the last moment and still lies on the plunger. Then the 3 s run while it starts by itself and flies around the table, and about 0.3 s are left when a bat first touches it (37 to 46 of 360 steps in three tries). `JACKPOT · LAST CHANCE` stands there for about 2.7 s in which nobody can do anything. It takes the loss of the other ball within about a second and a half after the save has ended. **Recommendation: leave it.** The game does what D-23 says, and the case is rare. The other way would be to let the 3 s wait until that ball is in play. That is a small change, but it is a new rule: the scripted players would have to be measured again, and a new seed looked for, before the recording.
+13. Two looks that earlier phases had asked for: the tilt `WARNING` stands over every message but `TILT` and `NEW HIGH SCORE`, and the ball that stays after a drain, or that leaves the cup, neither jumps nor stands still for a frame.
 
 ## Changes since session 1
 
