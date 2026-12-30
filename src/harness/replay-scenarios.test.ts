@@ -86,10 +86,21 @@ function expectMissionsOff(scenario: ReplayScenario, buildsGames: boolean): void
 }
 
 /**
+ * Every game that `scenario` just built was told `finaleRules: false` (12 D-31). The option itself
+ * is asked for: while the switch is off by default, a game that says nothing plays the same.
+ */
+function expectFinaleOff(scenario: ReplayScenario): void {
+  for (const { options, game } of built) {
+    expect(options.finaleRules, `${scenario.name}: the option finaleRules`).toBe(false);
+    expect(game.finaleRules).toBe(false);
+  }
+}
+
+/**
  * Play `scenario` and look at every game it built. The option `lockRules: false` itself is asked
  * for, and not only what came of it: the switch is on by default, but on the table of `v1.1`,
  * which has no saucer, it is off without being told (11 D-33). And the rules themselves must hear
- * neither a step nor a switch.
+ * neither a step nor a switch. The rules of the finale are asked for along the way.
  */
 function expectLockOff(scenario: ReplayScenario, buildsGames: boolean): void {
   const tick = vi.spyOn(Multiball.prototype, "tick");
@@ -102,6 +113,7 @@ function expectLockOff(scenario: ReplayScenario, buildsGames: boolean): void {
     expect(options.lockRules, `${scenario.name}: the option lockRules`).toBe(false);
     expect(game.lockRules).toBe(false);
   }
+  expectFinaleOff(scenario);
 }
 
 describe("the replay scenarios", () => {
@@ -157,9 +169,12 @@ describe("the replay scenarios", () => {
     expectMissionsOff(scenario, WHOLE_GAME.includes(scenario.name));
   });
 
-  it.each(REPLAY_SCENARIOS)("$name plays without the rules of the lock (11 D-33)", (scenario) => {
-    expectLockOff(scenario, WHOLE_GAME.includes(scenario.name));
-  });
+  it.each(REPLAY_SCENARIOS)(
+    "$name plays without the rules of the lock (11 D-33) and of the finale (12 D-31)",
+    (scenario) => {
+      expectLockOff(scenario, WHOLE_GAME.includes(scenario.name));
+    },
+  );
 
   // The replay tests play whatever rates a scenario names. With 60 Hz alone in the list all of
   // them still passed (10-REVIEW, IN-03), so the rates of every set are named here.
@@ -204,6 +219,23 @@ describe("the replay scenarios", () => {
     expect(tick).toHaveBeenCalled();
     expect(onSwitch).toHaveBeenCalled();
   });
+
+  it("the scripted game has the rules of the finale only when told to (12 D-31)", () => {
+    playScriptedGame(1000 / 60);
+    playScriptedGame(
+      1000 / 60,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    expect(built.map(({ options }) => options.finaleRules)).toEqual([false, true]);
+    expect(built.map(({ game }) => game.finaleRules)).toEqual([false, true]);
+  });
 });
 
 // A seed holds for one ball radius only, so another ball need not do all twelve things.
@@ -228,7 +260,7 @@ describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
     });
 
     it.each([...TARGET_SCENARIOS, ...MISSION_SCENARIOS])(
-      "$name plays without the rules of the lock (11 D-33)",
+      "$name plays without the rules of the lock (11 D-33) and of the finale (12 D-31)",
       (scenario) => {
         expectLockOff(scenario, true);
         const missionRules = MISSION_SCENARIOS.includes(scenario);
@@ -366,9 +398,10 @@ describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
         expect(others.map((s) => s.name)).not.toContain("multiball-game");
       });
 
-      // Both switches are on by default today. The recorded game must not hang on that.
+      // The first two switches are on by default today, and that of the finale is off (12 D-31).
+      // The recorded game must not hang on that.
       it.each(MULTIBALL_SCENARIOS)(
-        "$name plays with the rules of the lock and of the missions, both asked for by name",
+        "$name plays with the rules of the lock and of the missions and without the finale, all by name",
         (scenario) => {
           const tick = vi.spyOn(Multiball.prototype, "tick");
           const rows = scenario.run(1000 / 60);
@@ -378,6 +411,7 @@ describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
           expect(built.map(({ game }) => [game.lockRules, game.missionRules])).toEqual([
             [true, true],
           ]);
+          expectFinaleOff(scenario);
           expect(tick).toHaveBeenCalledTimes(rows.length);
           expect(scenario.balls).toEqual([BALL_RADIUS_M]);
         },

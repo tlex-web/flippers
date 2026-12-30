@@ -16,6 +16,9 @@
  * It is the game of the recording set `v1.1-multiball`. Its hand, seed, parts and columns are
  * its own, and `full-table-game.ts` has those of the older sets. The set is closed since 11-21, so
  * never change anything here: a new part, column or habit of the hand needs a game of its own.
+ * The one exception is the line `finaleRules: false` (12-04, 12 D-31). It names a switch that did
+ * not exist when the game was recorded, and `replay-multiball.test.ts` proves that nothing else
+ * has changed.
  * `.planning/phases/11-lock-multiball-jackpot/search-multiball-seed.mjs` found the seed.
  *
  * THE SEED HOLDS FOR NODE. Chrome plays another game from the same seed, and repeats it exactly
@@ -183,6 +186,7 @@ export function playMultiballGame(
     isHeld: (side) => batKeys.isHeld(side),
     missionRules: true,
     lockRules,
+    finaleRules: false,
   });
   const { plunger, session, targets, missions, multiball } = game;
 

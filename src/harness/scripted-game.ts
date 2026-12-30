@@ -159,7 +159,8 @@ export interface ScriptedGameView {
  *
  * It plays the table that ships, with the rules of the new targets, the missions and the lock
  * on. The `game` replay names its own table (09 D-27) and its own anchor hold, and turns the
- * missions (10 D-34) and the lock (11 D-33) off by name.
+ * missions (10 D-34), the lock (11 D-33) and the finale (12 D-31) off by name. The finale is also
+ * off here unless asked for.
  */
 export function playScriptedGame(
   frameMs: number,
@@ -170,6 +171,7 @@ export function playScriptedGame(
   anchorHoldSteps = ANCHOR_HOLD_STEPS,
   missionRules = true,
   lockRules = true,
+  finaleRules = false,
 ): Outcome {
   const anchorRelease = ANCHOR_PRESS_STEP + anchorHoldSteps;
   const script = scriptFor(anchorRelease);
@@ -193,6 +195,7 @@ export function playScriptedGame(
     targetRules,
     missionRules,
     lockRules,
+    finaleRules,
   });
 
   const loop = new FixedStepLoop(world);

@@ -27,6 +27,9 @@
  *
  * `MULTIBALL_SCENARIOS` is the fourth list: the one game with two balls, and with `lockRules: true`
  * (11 D-35).
+ *
+ * No game of the four lists knows the finale, so every one is built with `finaleRules: false`
+ * (12 D-31): here, in `playFullTable()` and in `playMultiballGame()`.
  */
 
 import { CollisionRouter } from "../app/collision-router";
@@ -167,6 +170,7 @@ function makeRules(
     targetRules,
     missionRules: false,
     lockRules: false,
+    finaleRules: false,
     rulesWorld: watchImpulses(world, onImpulse),
   });
   return {
@@ -248,6 +252,7 @@ const game: ReplayScenario = {
       RECORDED_ANCHOR_HOLD_STEPS,
       false, // missionRules (10 D-34)
       false, // lockRules (11 D-33)
+      false, // finaleRules (12 D-31)
     );
     requireActivity("game", "collision events", events);
     requireActivity("game", "contact flashes", flashes);
