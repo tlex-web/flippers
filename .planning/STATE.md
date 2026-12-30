@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: executing
-stopped_at: Completed 12-05-PLAN.md
-last_updated: "2026-12-30T22:51:45.933Z"
+stopped_at: Completed 12-06-PLAN.md
+last_updated: "2026-12-30T23:58:09.957Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: d7b48e443429135584246363cc57070082cca757
+state_head: 645aee078e658b182cbba886651c3d8ea1398dab
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 92
-  percent: 88
+  completed_plans: 93
+  percent: 89
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 12 (First Light Finale) — EXECUTING
-Plan: 6 of 19
+Plan: 7 of 19
 Status: In progress
 Last activity: 2026-12-30 — Phase 12 execution started
 
-Progress: [█████████░] 88%
+Progress: [█████████░] 89%
 
 ## Performance Metrics
 
@@ -251,6 +251,7 @@ Progress: [█████████░] 88%
 | Phase 12 P03 | 27min | 3 tasks | 27 files |
 | Phase 12 P04 | 12min | 2 tasks | 7 files |
 | Phase 12 P05 | 83min | 3 tasks | 8 files |
+| Phase 12 P06 | 62min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -480,6 +481,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 12]: FirstLight.tick() answers true from the end step on until end() or lose() is called, so a missed answer cannot leave a First Light without an end (12-05)
 - [Phase 12]: The next catch puts out the age of the last end of First Light, because the total that its text shows is set to 0 there (12-05)
 - [Phase 12]: promoteToTop() throws when the first promotion does nothing, so a call before the start step fails out loud (12-05)
+- [Phase 12]: 12-06: First Light is a mode of the one Multiball: it shares the phases locked and running with Double Dawn, and firstLight.isOn() tells them apart; everybody reads it through Multiball.firstLight
+- [Phase 12]: 12-06: A First Light that is on is lost in endTurn(), so any end of a turn takes it along and not only a tilt; the age of its end is ended by a tilt, game over and a new game
 
 ### Pending Todos
 
@@ -531,8 +534,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-30T22:51:28.321Z
-Stopped at: Completed 12-05-PLAN.md
+Last session: 2026-12-30T23:57:57.594Z
+Stopped at: Completed 12-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
