@@ -225,6 +225,17 @@ class FakeMissions implements LampMissions {
     this.mission = NO_MISSION;
     this.last = mission;
     this.completions++;
+    this.age = 0;
+  }
+  /** Only whether it is below 0 counts for the lamps, so it stands. */
+  age = -1;
+  getCompletionAge(): number {
+    return this.age;
+  }
+  /** What a tilt does: it ends the mission and takes the age of the completion back. */
+  tilt(): void {
+    this.mission = NO_MISSION;
+    this.age = -1;
   }
 }
 
@@ -3255,6 +3266,7 @@ describe("the saucer's goal after a completion, in a real game (10-UI-SPEC accep
     missions.complete(0);
     run(lamps, 20);
     rules.state = "tilted";
+    missions.tilt();
     run(lamps, 20);
     rules.state = "playing";
     lamps.update();
@@ -4394,12 +4406,13 @@ function madeUpRises(steps: number, limited: boolean): number[][] {
         rules.state = next;
         stateLeft = 60;
         if (next !== "playing") multiball.endTurn();
+        if (next === "tilted") missions.tilt();
       }
     }
     // Bat touch, and the shot or the bumper that takes its light back.
     if (chance(30)) targets.orbitLit = !targets.orbitLit;
     if (chance(100)) targets.pay(pick([740, 741]));
-    if (chance(80)) targets.spinner = pick(PHASES);
+    if (chance(50)) targets.spinner = pick(PHASES);
     if (chance(120)) rules.saveLamp = pick(PHASES);
     if (chance(120)) multiball.saveLamp = pick(PHASES);
     if (chance(60)) toggle(lights.lit, pick([400, 401, 402]));
@@ -4528,9 +4541,9 @@ describe("no lamp comes on more than three times in a second, whatever comes tog
 
   it("control: without the limit the same made-up game breaks it", () => {
     const fourths = fourthRises(madeUpRises(MADE_UP_STEPS, false));
-    expect(fourths).toContainEqual([LAMP_ORBIT_740, [201, 282, 291, 320]]);
-    expect(fourths).toContainEqual([LAMP_SPINNER, [81590, 81615, 81640, 81708]]);
-    // 234 times in all, on 11 lamps.
+    expect(fourths).toContainEqual([LAMP_ORBIT_740, [4143, 4168, 4197, 4228]]);
+    expect(fourths).toContainEqual([LAMP_SPINNER, [15402, 15445, 15496, 15518]]);
+    // 384 times in all, on 11 lamps.
     expect(new Set(fourths.map(([lamp]) => lamp)).size).toBeGreaterThan(5);
   }, 30_000);
 

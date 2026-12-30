@@ -1672,6 +1672,80 @@ describe("what a drain sounds and looks like (11-15, D-22, 11-UI-SPEC, When a ba
     }
   });
 
+  /** The last hit of the mission that runs, on the next step. The lap of light begins with it. */
+  const completeOnNextStep = (g: Dawn): void => {
+    const mission = MISSIONS[g.missions.getMission()];
+    if (mission?.counts !== "bumper") throw new Error("not the mission with the bumpers");
+    for (let i = g.missions.getProgress(); i < mission.goal - 1; i++) {
+      g.session.onSwitch("bumper", 200);
+    }
+    g.world.hit("bumper", 200, 1, g.first);
+  };
+  /** The game with a mission that began at its first catch. The first ball is out of the cup. */
+  const missionStarted = (): Dawn => {
+    const g = dawnGame();
+    expect(g.catchBall(g.first)).toContain("missionStart");
+    g.takeOut(g.first);
+    return g;
+  };
+  /** The levels of the lamps of the lap, in its order. */
+  const lapLevels = (g: Dawn): number[] => LAMP_SWEEP_ORDER.map((lamp) => g.lamps.level(lamp, 1));
+
+  it.each<[string, () => Dawn]>([
+    [
+      "both balls saved together, tilt 1 step later",
+      () => {
+        const g = missionStarted();
+        const second = g.dawn();
+        toAge(g, 300);
+        almostTilt(g);
+        completeOnNextStep(g);
+        expect(g.step()).toContain("rankUp");
+        drain(g, g.first, second);
+        expect(g.step()).toContain("ballSave");
+        expect(g.session.getBallCount()).toBe(1);
+        return g;
+      },
+    ],
+    [
+      "the only ball, drained on the very step of the tilt",
+      () => {
+        const g = missionStarted();
+        g.steps(1500);
+        almostTilt(g);
+        completeOnNextStep(g);
+        expect(g.step()).toContain("rankUp");
+        g.step();
+        drain(g, g.first);
+        return g;
+      },
+    ],
+  ])(
+    "a tilt that ends the turn on its own step ends the lap of light too: %s (12 D-27, 11-REVIEW WR-01)",
+    (_, play) => {
+      const g = play();
+      expect(g.missions.getCompletionCount()).toBe(1);
+      expect([lapLevels(g)[0], g.session.getState()]).toEqual([0.5, "playing"]);
+      let before = lapLevels(g);
+      g.step({ game: { nudgeUp: true } });
+      expect([g.session.getState(), g.session.isBonusForfeit()]).toEqual(["bonus", true]);
+      // No lamp of the lap has a target from that step on: none gets brighter, and all go out.
+      const brighter: string[] = [];
+      for (let n = 1; n <= 120 && g.session.getState() === "bonus"; n++) {
+        const now = lapLevels(g);
+        now.forEach((level, k) => {
+          const dark = n >= 15 && level > 0;
+          if (level > (before[k] ?? 0) || dark) {
+            brighter.push(`lamp ${LAMP_SWEEP_ORDER[k] ?? -1}, step ${n}: ${level}`);
+          }
+        });
+        before = now;
+        g.step();
+      }
+      expect(brighter).toEqual([]);
+    },
+  );
+
   it("a saved ball that starts by itself is one launch at full strength, one for each ball", () => {
     const [g, second] = inDawn(300);
     drain(g, g.first, second);

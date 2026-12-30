@@ -168,7 +168,12 @@ export type LampTargets = Pick<
 /** What the lamps read from the missions (10-06). */
 export type LampMissions = Pick<
   Missions,
-  "getRank" | "getMission" | "getStartCount" | "getCompletionCount" | "getLastCompleted"
+  | "getRank"
+  | "getMission"
+  | "getStartCount"
+  | "getCompletionCount"
+  | "getCompletionAge"
+  | "getLastCompleted"
 >;
 
 /** What the lamps read from the lock and Double Dawn (11-14). */
@@ -1400,14 +1405,21 @@ export class LampTracker {
 
   /**
    * Steps since the latest completion, 0 on its own step, or Infinity without a sweep: a new
-   * mission, a tilt and game over end it for good.
+   * mission, a tilt and game over end it for good. A tilt that leaves no ball goes from "playing"
+   * to "bonus" within its step, so the state alone would miss it (12 D-27): the missions take the
+   * age of the completion back on the step of every tilt.
    */
   private sweepAge(missions: LampMissions): number {
     const completions = missions.getCompletionCount();
     if (completions > this.completions) this.sweepStart = this.lampStep;
     this.completions = completions;
     const state = this.rules.getState();
-    if (missions.getMission() !== NO_MISSION || state === "tilted" || state === "game-over") {
+    if (
+      missions.getMission() !== NO_MISSION ||
+      missions.getCompletionAge() < 0 ||
+      state === "tilted" ||
+      state === "game-over"
+    ) {
       this.sweepStart = -1;
     }
     return this.sweepStart < 0 ? Infinity : this.lampStep - this.sweepStart;

@@ -2971,6 +2971,7 @@ describe("TableRenderer with all new parts", () => {
         getMission: () => 0,
         getStartCount: () => 1,
         getCompletionCount: () => 0,
+        getCompletionAge: () => -1,
         getLastCompleted: () => -1,
       },
     );
