@@ -5,11 +5,11 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: planning
-stopped_at: Phase 12 context gathered
-last_updated: "2026-12-30T14:50:47.095Z"
+stopped_at: Phase 12 UI-SPEC approved
+last_updated: "2026-12-30T17:13:44.147Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 11 complete, transitioned to Phase 12
-state_head: f42b681fa2702cd22e40cedee69ec9974b0c1660
+state_head: ed34a658c04360f0ecf40b8e1600dd8dc5c828eb
 progress:
   total_phases: 6
   completed_phases: 5
@@ -515,9 +515,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-30T14:50:36.852Z
-Stopped at: Phase 12 context gathered
-Resume file: .planning/phases/12-first-light-finale/12-CONTEXT.md
+Last session: 2026-12-30T17:12:47.008Z
+Stopped at: Phase 12 UI-SPEC approved
+Resume file: .planning/phases/12-first-light-finale/12-UI-SPEC.md
 
 ## Operator Next Steps
 
