@@ -83,36 +83,77 @@ function makeGame() {
   return rig;
 }
 
-describe("saucerUse: what a catch does (10 D-01, 11 D-07)", () => {
-  /** Lock lit, jackpot lit, in multiball, mission ready: all 16 cases. */
-  const CASES: [boolean, boolean, boolean, boolean, SaucerUse][] = [
-    [false, false, false, false, "plain"],
-    [false, false, false, true, "mission"],
-    [false, false, true, false, "plain"],
-    [false, false, true, true, "plain"],
-    [false, true, false, false, "jackpot"],
-    [false, true, false, true, "jackpot"],
-    [false, true, true, false, "jackpot"],
-    [false, true, true, true, "jackpot"],
-    [true, false, false, false, "lock"],
-    [true, false, false, true, "lock"],
-    [true, false, true, false, "lock"],
-    [true, false, true, true, "lock"],
-    [true, true, false, false, "lock"],
-    [true, true, false, true, "lock"],
-    [true, true, true, false, "lock"],
-    [true, true, true, true, "lock"],
+describe("saucerUse: what a catch does (10 D-01, 11 D-07, 12 D-02)", () => {
+  /** Lock lit, jackpot lit, in multiball, mission ready, First Light lit: all 32 cases. */
+  const CASES: [boolean, boolean, boolean, boolean, boolean, SaucerUse][] = [
+    [false, false, false, false, false, "plain"],
+    [false, false, false, true, false, "mission"],
+    [false, false, true, false, false, "plain"],
+    [false, false, true, true, false, "plain"],
+    [false, true, false, false, false, "jackpot"],
+    [false, true, false, true, false, "jackpot"],
+    [false, true, true, false, false, "jackpot"],
+    [false, true, true, true, false, "jackpot"],
+    [true, false, false, false, false, "lock"],
+    [true, false, false, true, false, "lock"],
+    // A lit lock in a multiball: another locked ball would bring a third one, so it waits.
+    [true, false, true, false, false, "plain"],
+    [true, false, true, true, false, "plain"],
+    [true, true, false, false, false, "lock"],
+    [true, true, false, true, false, "lock"],
+    [true, true, true, false, false, "jackpot"],
+    [true, true, true, true, false, "jackpot"],
+
+    // First Light is lit, and nothing with two balls runs: it comes first.
+    [false, false, false, false, true, "firstLight"],
+    [false, false, false, true, true, "firstLight"],
+    [true, false, false, false, true, "firstLight"],
+    [true, false, false, true, true, "firstLight"],
+    // In the last chance of a jackpot it waits, so that the jackpot can still be collected.
+    [false, true, false, false, true, "jackpot"],
+    [false, true, false, true, true, "jackpot"],
+    // First Light, lock and last chance all lit: the lock wins, and that is meant. While First Light
+    // waits, the order of 11 D-07 holds (12 D-02), and there the lock comes before the jackpot. So
+    // First Light waits through that Double Dawn too. Do not "repair" it.
+    [true, true, false, false, true, "lock"],
+    [true, true, false, true, true, "lock"],
+    // In a multiball it waits as well.
+    [false, false, true, false, true, "plain"],
+    [false, false, true, true, true, "plain"],
+    [false, true, true, false, true, "jackpot"],
+    [false, true, true, true, true, "jackpot"],
+    [true, false, true, false, true, "plain"],
+    [true, false, true, true, true, "plain"],
+    [true, true, true, false, true, "jackpot"],
+    [true, true, true, true, true, "jackpot"],
   ];
 
   it.each(CASES)(
-    "lock lit %s, jackpot lit %s, multiball %s, mission ready %s: %s",
-    (lockLit, jackpotLit, inMultiball, missionReady, use) => {
-      expect(saucerUse(lockLit, jackpotLit, inMultiball, missionReady)).toBe(use);
+    "lock lit %s, jackpot lit %s, multiball %s, mission ready %s, First Light lit %s: %s",
+    (lockLit, jackpotLit, inMultiball, missionReady, firstLightLit, use) => {
+      expect(saucerUse(lockLit, jackpotLit, inMultiball, missionReady, firstLightLit)).toBe(use);
     },
   );
 
   it("the table names each case once", () => {
-    expect(new Set(CASES.map((row) => row.slice(0, 4).join())).size).toBe(16);
+    expect(CASES).toHaveLength(32);
+    expect(new Set(CASES.map((row) => row.slice(0, 5).join())).size).toBe(32);
+  });
+
+  it("without First Light only a lit lock in a multiball does something else than in Phase 11", () => {
+    /** The order of 11 D-07 as Phase 11 had it. */
+    const before = (lock: boolean, jackpot: boolean, multiball: boolean, mission: boolean) =>
+      lock ? "lock" : jackpot ? "jackpot" : mission && !multiball ? "mission" : "plain";
+    const changed = CASES.filter(
+      ([lock, jackpot, multiball, mission, firstLight, use]) =>
+        !firstLight && use !== before(lock, jackpot, multiball, mission),
+    );
+    expect(changed.map((row) => row.slice(0, 4))).toEqual([
+      [true, false, true, false],
+      [true, false, true, true],
+      [true, true, true, false],
+      [true, true, true, true],
+    ]);
   });
 });
 

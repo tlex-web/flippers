@@ -256,7 +256,7 @@ class FakeMultiball implements LampMultiball {
     return this.phase !== "none";
   }
   getSaucerUse(): SaucerUse {
-    return saucerUse(this.lockLit, this.jackpotLit, this.isActive(), this.missionReady);
+    return saucerUse(this.lockLit, this.jackpotLit, this.isActive(), this.missionReady, false);
   }
   getLockProgress(): number {
     return this.progress;
@@ -4541,9 +4541,9 @@ describe("no lamp comes on more than three times in a second, whatever comes tog
 
   it("control: without the limit the same made-up game breaks it", () => {
     const fourths = fourthRises(madeUpRises(MADE_UP_STEPS, false));
-    expect(fourths).toContainEqual([LAMP_ORBIT_740, [4143, 4168, 4197, 4228]]);
+    expect(fourths).toContainEqual([LAMP_ORBIT_740, [4079, 4143, 4168, 4197]]);
     expect(fourths).toContainEqual([LAMP_SPINNER, [15402, 15445, 15496, 15518]]);
-    // 384 times in all, on 11 lamps.
+    // 394 times in all, on 12 lamps.
     expect(new Set(fourths.map(([lamp]) => lamp)).size).toBeGreaterThan(5);
   }, 30_000);
 

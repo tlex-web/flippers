@@ -369,7 +369,8 @@ export class Multiball implements SessionTargets, MultiballRules {
   }
 
   private useOfCatch(jackpotLit: boolean): SaucerUse {
-    return saucerUse(this.lockLit, jackpotLit, this.isActive(), this.missions.isReady());
+    // First Light comes in here with 12-06.
+    return saucerUse(this.lockLit, jackpotLit, this.isActive(), this.missions.isReady(), false);
   }
 
   /**

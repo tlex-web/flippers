@@ -91,20 +91,30 @@ export const NO_MISSION = -1;
 const STEPS_PER_SECOND = Math.round(1 / FIXED_DT);
 
 /** What a catch in the saucer is used for. */
-export type SaucerUse = "lock" | "jackpot" | "mission" | "plain";
+export type SaucerUse = "firstLight" | "lock" | "jackpot" | "mission" | "plain";
 
 /**
- * What a catch does, in this order (D-01, 11 D-07): lock, then jackpot, then mission, then a
- * plain catch. In multiball, which begins with the lock, it never starts a mission. It pays its
- * points in every case. Phase 12 adds an entry of its own.
+ * What a catch does, in this order (D-01, 11 D-07, 12 D-02): First Light, then lock, then jackpot,
+ * then mission, then a plain catch. It pays its points in every case.
+ *
+ * - First Light waits while a ball is locked, a multiball runs or a jackpot is lit, which it still
+ *   is in its last chance. Until then the order of the others holds.
+ * - A lit lock locks only without a multiball. It stays lit through First Light and the two balls
+ *   after it, and a ball locked then would bring a third one.
+ * - In multiball, which begins with the catch that keeps the ball, no mission starts.
+ *
+ * `jackpotLit` is the raw flag of the catch (`Multiball.catchBall()`): on the last step of the last
+ * chance no time is left, and the catch still collects.
  */
 export function saucerUse(
   lockLit: boolean,
   jackpotLit: boolean,
   inMultiball: boolean,
   missionReady: boolean,
+  firstLightLit: boolean,
 ): SaucerUse {
-  if (lockLit) return "lock";
+  if (firstLightLit && !inMultiball && !jackpotLit) return "firstLight";
+  if (lockLit && !inMultiball) return "lock";
   if (jackpotLit) return "jackpot";
   return missionReady && !inMultiball ? "mission" : "plain";
 }
@@ -154,12 +164,13 @@ export class Missions implements SessionTargets {
 
   /**
    * `getCatchUse`: what the catch of this step does, asked in the step of each catch
-   * (`Multiball.getCatchUse()`). Default: `saucerUse()` with no lock and no jackpot.
+   * (`Multiball.getCatchUse()`). Default: `saucerUse()` with no lock, no jackpot and
+   * no First Light.
    */
   constructor(gate: Pick<RulesGate, "award">, ranks: Ranks, getCatchUse?: () => SaucerUse) {
     this.gate = gate;
     this.ranks = ranks;
-    this.getCatchUse = getCatchUse ?? (() => saucerUse(false, false, false, this.isReady()));
+    this.getCatchUse = getCatchUse ?? (() => saucerUse(false, false, false, this.isReady(), false));
   }
 
   /**
