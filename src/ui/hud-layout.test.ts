@@ -83,6 +83,7 @@ const WORST: Record<StatusCode, number> = {
   lastChance: 0,
   doubleDawn: 0,
   oneBall: 0,
+  shootOrbit: 0,
   jackpot: 1_000_000,
   jackpotLit: 1_000_000,
   lock: 1 + longest([1, 2, 3].map((which) => statusText("lock", which))),

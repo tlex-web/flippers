@@ -333,6 +333,7 @@ describe("statusText (GAME-02/03, 06-UI-SPEC status line)", () => {
     ["jackpot", 1_000_000, "JACKPOT 1,000,000"],
     ["jackpotLit", 60_000, "JACKPOT LIT 60,000"],
     ["jackpotLit", 1_000_000, "JACKPOT LIT 1,000,000"],
+    ["shootOrbit", 0, "SHOOT AN ORBIT"],
     ["lastChance", 0, "JACKPOT · LAST CHANCE"],
     ["oneBall", 0, "BACK TO ONE BALL"],
     // A number that is no state of the lock never becomes an "undefined" on the page.
@@ -1637,7 +1638,8 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
   };
 
   /**
-   * Every message of the status line, highest first (11-UI-SPEC, "Status line, highest first").
+   * Every message of the status line, highest first (11-UI-SPEC, "Status line, highest first",
+   * and 12-UI-SPEC for the lasting texts of Double Dawn).
    * Two in one rank stand in the order in which they win. BALL SAVED and SKILL SHOT share a rank:
    * the newer one. MISSION DONE and RANK UP are two ages of one completion here; a jackpot that
    * promotes has a test of its own.
@@ -1827,19 +1829,39 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
         m.multiball.endAge = age;
       },
     },
+    // A text about a state, below every text about an event (12 D-28). They exclude each other.
     {
       rank: 18,
+      text: "JACKPOT LIT 60,000",
+      lasts: 0,
+      put: (m) => {
+        playing(m);
+        Object.assign(m.multiball, { phase: "running", jackpotLit: true, jackpotValue: 60_000 });
+      },
+    },
+    {
+      rank: 18,
+      text: "SHOOT AN ORBIT",
+      lasts: 0,
+      put: (m) => {
+        playing(m);
+        Object.assign(m.multiball, { phase: "running", jackpotLit: false });
+        m.missions.mission = 1;
+      },
+    },
+    {
+      rank: 19,
       text: "GAME OVER · PRESS ENTER",
       lasts: 0,
       put: ({ src }) => Object.assign(src, { state: "game-over", played: true }),
     },
     {
-      rank: 18,
+      rank: 19,
       text: "PRESS ENTER TO START",
       lasts: 0,
       put: ({ src }) => Object.assign(src, { state: "game-over", played: false }),
     },
-    { rank: 19, text: "", lasts: 0, put: playing },
+    { rank: 20, text: "", lasts: 0, put: playing },
   ];
 
   /** Every message with every one below it. */
@@ -1847,9 +1869,9 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
     MESSAGES.slice(i + 1).map((lower) => [upper, lower]),
   );
 
-  it("has the 19 ranks of the contract, and no text is longer than 23 characters (11 D-39)", () => {
+  it("has the 20 ranks of the contract, and no text is longer than 23 characters (11 D-39)", () => {
     expect([...new Set(MESSAGES.map(({ rank }) => rank))]).toEqual(
-      Array.from({ length: 19 }, (_, i) => i + 1),
+      Array.from({ length: 20 }, (_, i) => i + 1),
     );
     for (const { text } of MESSAGES) expect(text.length, text).toBeLessThanOrEqual(23);
     expect(statusText("bankCleared", BANK_CLEAR_POINTS)).toHaveLength(19);
@@ -1873,7 +1895,7 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
   });
 
   it("UI acceptance 14: of every two messages the higher one shows, whichever is newer", () => {
-    expect(PAIRS).toHaveLength(325);
+    expect(PAIRS).toHaveLength(378);
     for (const [upper, lower] of PAIRS) {
       if (!upper || !lower) continue;
       const last = ({ lasts }: Message): number => Math.max(lasts - 1, 0);
@@ -1939,9 +1961,9 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
   });
 
   it("a tilt, a tally and game over hide every text of the multiball but a paid jackpot", () => {
-    const ends = [4, 6, 8, 13, 14, 17];
+    const ends = [4, 6, 8, 13, 14, 17, 18];
     const hidden = MESSAGES.filter(({ rank }) => ends.includes(rank));
-    expect(hidden).toHaveLength(8);
+    expect(hidden).toHaveLength(10);
     const states = [
       [{ state: "tilted" }, "TILT"],
       [{ state: "bonus", bonusForfeit: true }, "TILT · NO BONUS"],
@@ -2072,6 +2094,120 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
     expect(read()).toBe("JACKPOT LIT 40,000");
     m.multiball.jackpotLit = false;
     expect(read()).toBe("");
+  });
+
+  /** Double Dawn with nothing new, with mission 1 or without one. */
+  function dawn(jackpotLit: boolean, mission = 1): Moment {
+    const m = moment();
+    Object.assign(m.multiball, { phase: "running", startAge: 1000, jackpotLit });
+    Object.assign(m.multiball, { jackpotValue: 60_000 });
+    Object.assign(m.missions, { mission, seconds: 40 });
+    return m;
+  }
+
+  it.each([
+    ["lit, a mission runs", true, 1, "JACKPOT LIT 60,000"],
+    ["lit, no mission", true, NO_MISSION, "JACKPOT LIT 60,000"],
+    ["unlit, a mission runs", false, 1, "SHOOT AN ORBIT"],
+    ["unlit, no mission: the mission line says it", false, NO_MISSION, ""],
+  ])(
+    "Double Dawn says what to shoot for as long as it is so: %s (12 D-28)",
+    (_, lit, mission, text) => {
+      const m = dawn(lit, mission);
+      const { read, status } = watch(m);
+      for (let age = 1000; age < 3000; age++) {
+        m.multiball.startAge = age;
+        m.src.step++;
+        expect(read(), `age ${age}`).toBe(text);
+      }
+      expect(status.writes).toBe(1);
+    },
+  );
+
+  it("without a mission SHOOT AN ORBIT stands in the mission line, and in no state in both", () => {
+    for (const lit of [true, false]) {
+      for (const mission of [NO_MISSION, 0, 1, 2, 3]) {
+        const m = dawn(lit, mission);
+        const cell = new CountingSink();
+        const [other, status] = [new CountingSink(), new CountingSink()];
+        const lines = { ...linesOf(m.missions), mission: cell };
+        const view = new HudView(other, other, status, null, null, null, null, lines, m.multiball);
+        view.update(m.src);
+        const orbit = [status, cell].map(({ textContent }) => textContent === "SHOOT AN ORBIT");
+        expect(orbit, `lit ${lit}, mission ${mission}`).toEqual(
+          lit ? [false, false] : [mission !== NO_MISSION, mission === NO_MISSION],
+        );
+      }
+    }
+  });
+
+  it("UI acceptance 21: every message with a clock covers the lasting text for its own time, and then it is back", () => {
+    const covered: string[] = [];
+    for (const { rank, text: over, lasts, put } of MESSAGES) {
+      // Rank 2 belongs to game over. An orbit that lights the jackpot has a test of its own.
+      if (lasts === 0 || rank === 2 || rank === 13) continue;
+      for (const lit of [true, false]) {
+        const m = dawn(lit);
+        const { read, status } = watch(m);
+        const text = lit ? "JACKPOT LIT 60,000" : "SHOOT AN ORBIT";
+        expect(read()).toBe(text);
+        for (let age = 0; age < lasts + 200; age++) {
+          put(m, age);
+          expect(read(), `${over} over ${text}, step ${age}`).toBe(age < lasts ? over : text);
+        }
+        expect(status.writes, over).toBe(3);
+      }
+      covered.push(over);
+    }
+    expect(covered).toHaveLength(16);
+    expect(covered).toEqual(
+      expect.arrayContaining([
+        "BANK CLEARED 12,000",
+        "SWEEP 5,000",
+        "ORBIT 5,000",
+        "TIME UP",
+        "BACK TO ONE BALL",
+      ]),
+    );
+  });
+
+  it("after a relight JACKPOT LIT covers the ranks below 13 for 180 steps, and then stays without a second write (T-12-04)", () => {
+    const m = dawn(false);
+    const { read, status } = watch(m);
+    expect(read()).toBe("SHOOT AN ORBIT");
+    m.multiball.jackpotLit = true;
+    for (let age = 0; age < 1000; age++) {
+      m.multiball.relitAge = age;
+      // The orbit that lit it, and a bank on the same step.
+      m.targets.orbitAge = age;
+      m.targets.clearAge = age < 180 ? age : -1;
+      expect(read(), `step ${age}`).toBe("JACKPOT LIT 60,000");
+      expect(status.writes, `step ${age}`).toBe(2);
+    }
+    // Behind those 180 steps an event is above it again.
+    m.targets.clearAge = 0;
+    expect(read()).toBe("BANK CLEARED 12,000");
+  });
+
+  it.each<[string, (m: Moment) => void, string]>([
+    ["a ball is locked", (m) => void (m.multiball.phase = "locked"), "BALL LOCKED · LAUNCH"],
+    [
+      "the last chance",
+      (m) => void Object.assign(m.multiball, { phase: "none", lastChance: true }),
+      "JACKPOT · LAST CHANCE",
+    ],
+    ["one ball", (m) => void (m.multiball.phase = "none"), ""],
+    ["a tilt", (m) => void (m.src.state = "tilted"), "TILT"],
+    ["the tally", (m) => void Object.assign(m.src, { state: "bonus", bonusTotal: 8 }), "BONUS 8"],
+    ["game over", (m) => void (m.src.state = "game-over"), "GAME OVER · PRESS ENTER"],
+  ])("neither of the two lasting texts shows with %s (12 D-28)", (_, change, text) => {
+    for (const lit of [true, false]) {
+      for (const mission of [NO_MISSION, 1]) {
+        const m = dawn(lit, mission);
+        change(m);
+        expect(shown(m), `lit ${lit}, mission ${mission}`).toBe(text);
+      }
+    }
   });
 
   it("a warning on the step of a mission start shows for its 120 steps, then the start for its last 60 (11 D-38)", () => {

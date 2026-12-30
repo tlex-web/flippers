@@ -1429,20 +1429,24 @@ describe("two balls on the HUD (LOCK-01, MBALL-01, MBALL-02, JACK-01, 11 D-38, D
     until(() => g.multiball.getStartAge() === 180, 180, "first 180 steps");
     expect(reads()).toEqual(["JACKPOT LIT 40,000", "SHOOT THE SAUCER"]);
     step(200);
-    expect(reads()).toEqual(["", "SHOOT THE SAUCER"]);
+    // It stays for as long as the jackpot is lit (12 D-28).
+    expect(reads()).toEqual(["JACKPOT LIT 40,000", "SHOOT THE SAUCER"]);
 
     catchBall(first);
+    const collected = g.session.getStep();
     expect(reads()).toEqual(["JACKPOT 40,000", "SHOOT AN ORBIT"]);
     expect(g.missions.getRank()).toBe(2);
     takeOut();
     step(300);
     expect(reads()).toEqual(["", "SHOOT AN ORBIT"]);
     w.shootOrbit();
+    const relit = g.session.getStep();
     expect(reads()).toEqual(["JACKPOT LIT 60,000", "SHOOT THE SAUCER"]);
 
     // The save is over: one of the two is lost while the jackpot is lit.
     until(() => g.multiball.getStartAge() === SAVED, SAVED, "end of the save");
     w.drain(second);
+    const lost = g.session.getStep();
     expect(g.multiball.getEndCount()).toBe(1);
     expect(reads()).toEqual(["JACKPOT · LAST CHANCE", "SHOOT THE SAUCER"]);
     step(500);
@@ -1452,12 +1456,59 @@ describe("two balls on the HUD (LOCK-01, MBALL-01, MBALL-02, JACK-01, 11 D-38, D
     const texts = lengths(said.slice(dawn), g.session.getStep());
     expect(texts.filter(([text]) => text !== "")).toEqual([
       ["DOUBLE DAWN MULTIBALL", 180],
-      ["JACKPOT LIT 40,000", 180],
+      ["JACKPOT LIT 40,000", collected - (said[dawn]?.[1] ?? 0) - 180],
       ["JACKPOT 40,000", 180],
       [`RANK UP ${RANK_NAMES[1]}`, 180],
-      ["JACKPOT LIT 60,000", 180],
+      ["JACKPOT LIT 60,000", lost - relit],
       ["JACKPOT · LAST CHANCE", 360],
     ]);
+    expect(Math.min(collected - (said[dawn]?.[1] ?? 0) - 180, lost - relit)).toBeGreaterThan(190);
+  });
+
+  it("UI acceptance 21: with a mission running, Double Dawn says what to shoot on every step without a message (12 D-28)", () => {
+    const w = start();
+    const { g, said, status, mission, step, first } = w;
+    w.catchBall(first);
+    w.takeOut();
+    expect(mission.textContent).toBe("STOKE THE COILS");
+    const second = w.lock();
+    w.launch(second);
+    const dawn = said.length - 1;
+    const writes = status.writes;
+    w.takeOut();
+    w.untilAge(600); // the jackpot is lit
+    expect(said.at(-1)?.[0]).toBe("JACKPOT LIT 40,000");
+    w.nudge(3); // a warning
+    expect(said.at(-1)?.[0]).toBe("WARNING");
+    step(200);
+    expect(said.at(-1)?.[0]).toBe("JACKPOT LIT 40,000");
+    w.catchBall(first);
+    w.takeOut();
+    step(400); // it is not
+    expect(said.at(-1)?.[0]).toBe("SHOOT AN ORBIT");
+    w.hitTarget(722); // the last target of the bank
+    expect(said.at(-1)?.[0]).toBe("BANK CLEARED 12,000");
+    step(200);
+    expect(said.at(-1)?.[0]).toBe("SHOOT AN ORBIT");
+    w.shootOrbit();
+    w.untilAge(SAVED + 600);
+    expect([mission.textContent, g.multiball.getPhase()]).toEqual(["STOKE THE COILS", "running"]);
+
+    // No step of all these is empty, and each text is written once when it comes.
+    const texts = said.slice(dawn).map(([text]) => text);
+    expect(texts).toEqual([
+      "DOUBLE DAWN MULTIBALL",
+      "JACKPOT LIT 40,000",
+      "WARNING",
+      "JACKPOT LIT 40,000",
+      "JACKPOT 40,000",
+      `RANK UP ${RANK_NAMES[1]}`,
+      "SHOOT AN ORBIT",
+      "BANK CLEARED 12,000",
+      "SHOOT AN ORBIT",
+      "JACKPOT LIT 60,000",
+    ]);
+    expect(status.writes - writes).toBe(texts.length - 1);
   });
 
   it("UI acceptance 16: BALL LOCKED · LAUNCH stands for the minute that a ball waits, but for a warning", () => {
@@ -1560,6 +1611,9 @@ describe("two balls on the HUD (LOCK-01, MBALL-01, MBALL-02, JACK-01, 11 D-38, D
     step(300);
     expect(g.session.isBallOnPlunger()).toBe(true);
     w.launch(second);
+    w.takeOut();
+    // Collected, and no mission: from here on the status line of Double Dawn is empty.
+    w.catchBall(first);
     w.takeOut();
     // A saved ball.
     w.untilAge(400);

@@ -216,8 +216,8 @@ export function ballText(state: GameState, ball: number): string {
 }
 
 /**
- * What the status line shows, highest first (11-UI-SPEC, "Status line, highest first"). Each
- * lasts `STATUS_TRANSIENT_STEPS` where nothing else is said.
+ * What the status line shows, highest first (11-UI-SPEC, "Status line, highest first", and
+ * 12-UI-SPEC for 18). Each lasts `STATUS_TRANSIENT_STEPS` where nothing else is said.
  *
  *  1. `tilt`, then `tiltNoBonus` for the forfeit hold;
  *  2. `newHighScore`, `NEW_BEST_STATUS_STEPS` after a game over that set a new best;
@@ -240,15 +240,19 @@ export function ballText(state: GameState, ball: number): string {
  * 15. `missionTimeUp`;
  * 16. `bankCleared`, then `sweep`, then `orbit`;
  * 17. `oneBall`, the end of the multiball;
- * 18. `attract` and `gameOver`, the prompts;
- * 19. `none`: empty, and the bar hint when the ball is on the plunger.
+ * 18. `jackpotLit` again, or `shootOrbit`: what to shoot in Double Dawn, for as long as it is so
+ *     (12 D-28). The first with and without a mission, the second only while one runs, because
+ *     else the mission line says it already;
+ * 19. `attract` and `gameOver`, the prompts;
+ * 20. `none`: empty, and the bar hint when the ball is on the plunger.
  *
  * The rule behind it: what stops the game, what the player must do now (3 to 6), what just began
- * or happened (7 to 12), what comes next (13 and 14), the rest.
+ * or happened (7 to 12), what comes next (13 and 14), the rest. A text about a state (18) stands
+ * below every text about an event, and is there again when the event is over.
  *
  * A covered message shows for what is left of its own time, or not at all: nothing queues. 7, 9
- * and 10 go on when the ball is lost. All others from 3 to 17 but 11 end with it, and a tilt and
- * game over end every one from 3 to 17.
+ * and 10 go on when the ball is lost. All others from 3 to 18 but 11 end with it, and a tilt and
+ * game over end every one from 3 to 18.
  */
 export type StatusCode =
   | "none"
@@ -273,6 +277,7 @@ export type StatusCode =
   | "sweep"
   | "orbit"
   | "oneBall"
+  | "shootOrbit"
   | "attract"
   | "gameOver";
 
@@ -341,6 +346,8 @@ export function statusText(code: StatusCode, value: number): string {
       return LOCK_TEXTS[value] ?? "";
     case "oneBall":
       return "BACK TO ONE BALL";
+    case "shootOrbit":
+      return NEXT_SHOTS.orbit;
     case "missionStarted":
       return MISSION_ORDERS[value] ?? "";
     case "missionDone":
@@ -654,6 +661,7 @@ export class HudView {
       multiball !== null &&
       multiball.isJackpotLit() &&
       (isFresh(multiball.getRelitAge()) || isFresh(startAge - STATUS_TRANSIENT_STEPS));
+    const dawn = multiball?.getPhase() === "running" ? multiball : null;
     let code: StatusCode;
     let value = 0;
     if (state === "tilted") {
@@ -717,6 +725,13 @@ export class HudView {
       value = ORBIT_POINTS;
     } else if (isFresh(multiball?.getEndAge() ?? -1)) {
       code = "oneBall";
+    } else if (dawn?.isJackpotLit()) {
+      // The code of the event: when that turns into the lasting text, nothing is written, and a
+      // screen reader does not say it twice.
+      code = "jackpotLit";
+      value = dawn.getJackpotValue();
+    } else if (dawn !== null && mission !== NO_MISSION) {
+      code = "shootOrbit";
     } else if (state === "game-over") {
       code = src.hasPlayed() ? "gameOver" : "attract";
     } else {
