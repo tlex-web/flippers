@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { promoteToTop } from "../harness/top-rank";
 import type { SessionTargets } from "./game-session";
 import { Missions } from "./missions";
 import { Multiball } from "./multiball";
@@ -13,10 +14,10 @@ import {
 } from "./tuning";
 
 /**
- * The rules of the lock and of Double Dawn by themselves (plans 11-07, 11-09 and 11-10, LOCK-01,
- * MBALL-03, JACK-01): what lights the lock, how long that lasts, what a catch does, how long lost
- * balls come back, and what a jackpot pays and when. That hits, balls and keys of the real table
- * reach them is in multiball.table.test.ts.
+ * The rules of the lock, of Double Dawn and of First Light by themselves (plans 11-07, 11-09,
+ * 11-10 and 12-06, LOCK-01, MBALL-03, JACK-01, FINAL-01): what lights the lock, how long that
+ * lasts, what a catch does, how long lost balls come back, and what a jackpot pays and when. That
+ * hits, balls and keys of the real table reach them is in multiball.table.test.ts.
  */
 
 /** Every kind of switch. A new one fails tsc until it is here. */
@@ -39,6 +40,7 @@ const MISSION_CLOCK = 4800;
  * last of which clears the bank. `"start"` is the step on which the second ball is in play.
  * `"one left"` is what the session says when one of two balls is lost, and `"lost"` that the last
  * one is. `"step"` is one with a ball in play, and `"held step"` one with the only ball held.
+ * `"top"` is the promotion to the top rank, which lights First Light with its rules on.
  */
 type Event =
   | "target"
@@ -53,10 +55,11 @@ type Event =
   | "game"
   | "game over"
   | "step"
-  | "held step";
+  | "held step"
+  | "top";
 
 /** The rules beside real missions, in the order in which the session tells them. */
-function makeRig() {
+function makeRig(finaleRules = false) {
   let clears = 0;
   let owed = 0;
   /** What the multiball paid. */
@@ -70,6 +73,7 @@ function makeRig() {
     { getClearCount: () => clears },
     missions,
     ranks,
+    finaleRules,
   );
   const both: readonly SessionTargets[] = [multiball, missions];
   const send = (kind: SwitchKind, id = 0): void => {
@@ -114,6 +118,8 @@ function makeRig() {
         return tick();
       case "held step":
         return tick(false, true);
+      case "top":
+        return promoteToTop(ranks);
     }
   };
   const play = (...events: Event[]): void => events.forEach(happen);
@@ -132,6 +138,17 @@ function makeRig() {
     counts: [multiball.getJackpotCount(), multiball.getRelitCount()],
     ages: [multiball.getJackpotAge(), multiball.getRelitAge()],
   });
+  /** First Light as a reader sees it. */
+  const finale = () => {
+    const { firstLight } = multiball;
+    return {
+      flags: [firstLight.isLit(), firstLight.isOn(), firstLight.isRunning()],
+      left: firstLight.getStepsLeft(),
+      paid: [firstLight.getJackpots(), firstLight.getTotal(), firstLight.getJackpotCount()],
+      ages: [firstLight.getStartAge(), firstLight.getEndAge()],
+      counts: [firstLight.getCatchCount(), firstLight.getStartCount(), firstLight.getEndCount()],
+    };
+  };
   /** Everything a reader can ask. */
   const all = () => ({
     ...ahead(),
@@ -142,6 +159,7 @@ function makeRig() {
     lamp: multiball.getSaveLampPhase(),
     uses: [multiball.getSaucerUse(), multiball.getCatchUse()],
     ages: [multiball.getLockAge(), multiball.getStartAge(), multiball.getEndAge()],
+    finale: finale(),
     counts: [
       multiball.getLockLitCount(),
       multiball.getLockCount(),
@@ -161,6 +179,7 @@ function makeRig() {
     play,
     ahead,
     jackpot,
+    finale,
     all,
     owed: () => owed,
   };
@@ -171,6 +190,9 @@ const LOCKED: readonly Event[] = ["target", "target", "catch"];
 const RUNNING: readonly Event[] = [...LOCKED, "step", "start"];
 /** One of its two balls is lost while the jackpot is lit. */
 const LAST_CHANCE: readonly Event[] = [...RUNNING, "one left"];
+/** At the top rank: caught for First Light, then its clock on the first of 5,640 steps. */
+const CAUGHT: readonly Event[] = ["top", "catch"];
+const FIRST_LIGHT: readonly Event[] = [...CAUGHT, "held step", "start"];
 /** The same `n` steps later. */
 const after = (events: readonly Event[], n: number, step: Event = "step"): Event[] => [
   ...events,
@@ -1076,5 +1098,142 @@ describe("Multiball: how long the ages of the jackpot live (JACK-01)", () => {
     expect(rig.jackpot().paid).toEqual([40_000, 1, true]);
     rig.play("game");
     expect(rig.jackpot().paid).toEqual([0, 0, false]);
+  });
+});
+
+describe("Multiball: First Light is a mode of it (FINAL-01, 12 D-02 to D-15)", () => {
+  /** First Light, `age` steps after its start. */
+  function running(age = 0) {
+    const rig = makeRig(true);
+    rig.play(...after(FIRST_LIGHT, age));
+    expect(rig.multiball.firstLight.getStartAge()).toBe(age);
+    return rig;
+  }
+
+  it("is a multiball for everybody who asks, and never a Double Dawn", () => {
+    const { multiball, play, owed } = makeRig(true);
+    play("top");
+    expect(multiball.getSaucerUse()).toBe("firstLight");
+    play("catch");
+    const read = () => ({
+      phase: multiball.getPhase(),
+      flags: [multiball.isActive(), multiball.isRunning(), multiball.isHoldOpen()],
+      jackpot: [multiball.isJackpotLit(), multiball.getJackpotValue(), multiball.getSaucerUse()],
+      age: multiball.getStartAge(),
+    });
+    expect(read()).toEqual({
+      phase: "locked",
+      flags: [true, false, true],
+      jackpot: [false, 75_000, "plain"],
+      age: -1,
+    });
+    expect(owed()).toBe(1);
+    play("held step", "start");
+    const going = {
+      phase: "running",
+      flags: [true, true, false],
+      jackpot: [true, 75_000, "jackpot"],
+      age: -1,
+    };
+    expect(read()).toEqual(going);
+    play(...after([], 5639));
+    expect(read(), "on its last step").toEqual(going);
+    play("step");
+    expect(read()).toEqual({ ...going, jackpot: [false, 40_000, "plain"], age: 1440 });
+    expect([multiball.getLockCount(), multiball.getStartCount(), owed()]).toEqual([0, 0, 1]);
+  });
+
+  it("saves every ball from the catch to its last step, and none from the step of its end on", () => {
+    const { multiball, play } = makeRig(true);
+    play(...CAUGHT);
+    expect(multiball.isDrainSaved()).toBe(true);
+    play("held step", "start");
+    const lost: number[] = [];
+    const lamps: [number, string][] = [];
+    for (let age = 0; age < 8000; age++) {
+      if (!multiball.isDrainSaved()) lost.push(age);
+      const lamp = multiball.getSaveLampPhase();
+      if (lamps.at(-1)?.[1] !== lamp) lamps.push([age, lamp]);
+      play("step");
+    }
+    expect([lost[0], lost.length]).toEqual([5640, 8000 - 5640]);
+    expect(lamps).toEqual([
+      [0, "steady"],
+      [5160, "blink"],
+      [5400, "off"],
+    ]);
+  });
+
+  it("the lamp and the save wait with the clock while no ball is in play", () => {
+    const { multiball, play, tick } = running(5399);
+    expect(multiball.getSaveLampPhase()).toBe("blink");
+    for (let i = 0; i < 2000; i++) tick(false, false);
+    expect([multiball.getSaveLampPhase(), multiball.isDrainSaved()]).toEqual(["blink", true]);
+    play("step");
+    expect([multiball.getSaveLampPhase(), multiball.isDrainSaved()]).toEqual(["off", true]);
+  });
+
+  it.each(KINDS)("a %s pays 75,000 exactly when it is a main shot", (kind) => {
+    const { multiball, paid, send, all } = running(100);
+    const before = all();
+    send(kind, 7);
+    if (kind === "orbit" || kind === "target" || kind === "saucer") {
+      expect(paid).toEqual([75_000]);
+      expect(multiball.getJackpotShot()).toBe(7);
+    } else {
+      expect(paid).toEqual([]);
+      expect(all()).toEqual(before);
+    }
+  });
+
+  it("each shot of a step pays, what they paid together is kept, and the next step starts anew", () => {
+    const { multiball, paid, target, send, play } = running();
+    target(720);
+    target(721);
+    send("orbit", 740);
+    send("orbit", 741);
+    send("saucer", 750);
+    expect(paid).toEqual([75_000, 75_000, 75_000, 75_000, 75_000]);
+    expect(multiball.getLastJackpot()).toBe(375_000);
+    const shots = [0, 1, 2, 3, 4, 5].map((back) => multiball.getJackpotShot(back));
+    expect(shots).toEqual([750, 741, 740, 721, 720, -1]);
+    play("step", "orbit");
+    expect(multiball.getLastJackpot()).toBe(75_000);
+    expect([multiball.getJackpotCount(), multiball.firstLight.getTotal()]).toEqual([6, 450_000]);
+  });
+
+  it("a bank cleared in it counts for no lock, also not for the first target after it", () => {
+    const rig = makeRig(true);
+    rig.play(...FIRST_LOCK_OVER, "bank");
+    expect(rig.ahead()).toEqual({ lit: false, progress: 1, first: false });
+    rig.play(...FIRST_LIGHT, "bank", "bank", ...after([], 5640));
+    expect(rig.multiball.firstLight.getEndCount()).toBe(1);
+    expect(rig.ahead()).toEqual({ lit: false, progress: 1, first: false });
+    rig.play("one left", "target");
+    expect(rig.ahead(), "one more target").toEqual({ lit: false, progress: 1, first: false });
+    rig.play("bank");
+    expect(rig.ahead().lit).toBe(true);
+  });
+
+  it("it waits while a ball is locked, in Double Dawn and in the last chance", () => {
+    const { multiball, play } = makeRig(true);
+    play(...LOCKED, "top");
+    const use = () => [multiball.firstLight.isLit(), multiball.getSaucerUse()];
+    expect(use()).toEqual([true, "plain"]);
+    play("held step", "start");
+    expect(use()).toEqual([true, "jackpot"]);
+    play("one left");
+    expect([multiball.isLastChance(), ...use()]).toEqual([true, true, "jackpot"]);
+    play(...after([], 361));
+    expect(use()).toEqual([true, "firstLight"]);
+  });
+
+  it("with the switch off the top rank changes nothing", () => {
+    const { multiball, finale, play } = makeRig();
+    play("top");
+    const before = finale();
+    expect([multiball.getSaucerUse(), before.flags]).toEqual(["mission", [false, false, false]]);
+    play("catch", ...after([], 6000));
+    expect(finale()).toEqual(before);
   });
 });

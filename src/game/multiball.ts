@@ -58,6 +58,7 @@ import type { SwitchKind } from "./reactive-elements";
 import type { TableTargets } from "./table-targets";
 import {
   BALL_SAVE_BLINK_STEPS,
+  FIRST_LIGHT_JACKPOT_POINTS,
   JACKPOT_POINTS,
   JACKPOT_STEP_POINTS,
   LAST_CHANCE_STEPS,
@@ -115,9 +116,12 @@ export class Multiball implements SessionTargets, MultiballRules {
   /** Lives for a turn, but not past a tilt: step ends since an orbit last lit it, or -1. */
   private relitAge = -1;
 
-  /** Lives for a game, and from one lock to the next: the jackpots of this multiball. */
+  /**
+   * Lives for a game, and from one ball kept in the saucer to the next: the jackpots of this Double
+   * Dawn. Those of First Light count there alone.
+   */
   private jackpots = 0;
-  /** Lives for a game: what the latest jackpot paid. */
+  /** Lives for a game: what the latest jackpot paid, in First Light all of its step together. */
   private lastJackpot = 0;
   /** Lives for a game: whether the latest jackpot promoted. */
   private promoted = false;
@@ -229,7 +233,7 @@ export class Multiball implements SessionTargets, MultiballRules {
    */
   onSwitch(kind: SwitchKind, elementId: number): void {
     if (kind === "target") this.countTarget(elementId);
-    else if (kind === "orbit") this.relight();
+    else if (kind === "orbit") this.hearOrbit(elementId);
     else if (kind === "saucer") this.catchBall(elementId);
   }
 
@@ -240,7 +244,7 @@ export class Multiball implements SessionTargets, MultiballRules {
 
   /**
    * A target has fallen. The bank counts its clear before anybody hears of the target, so the last
-   * target of a bank is known by the count.
+   * target of a bank is known by the count. In First Light it pays a jackpot and counts for no lock.
    */
   private countTarget(elementId: number): void {
     const clears = this.bank.getClearCount();
@@ -262,6 +266,7 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.catchUse = this.useOfCatch(this.jackpotLit);
     if (this.catchUse === "firstLight") this.keepForFirstLight();
     else if (this.catchUse === "lock") this.lockBall();
+    else if (this.catchUse === "jackpot" && this.finale.isRunning()) this.payFirstLight(elementId);
     else if (this.catchUse === "jackpot") this.payJackpot(elementId);
   }
 
@@ -305,10 +310,17 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.jackpotAge = 0;
   }
 
-  /** A main shot in First Light: points through the one gate. `elementId`: the shot that pays it. */
+  /**
+   * A main shot in First Light: points through the one gate, and `lastJackpot` adds up what this
+   * step paid. It promotes nobody, which has to be said: the readers ask for the latest jackpot, and
+   * one before it may have promoted. The light stays on, and the value of Double Dawn's jackpot does
+   * not move (12 D-10, D-11). `elementId`: the shot that pays it.
+   */
   private payFirstLight(elementId: number): void {
-    this.lastJackpot = this.finale.pay();
-    this.table.award(this.lastJackpot);
+    const points = this.finale.pay();
+    this.table.award(points);
+    this.lastJackpot = points + (this.jackpotAge === 0 ? this.lastJackpot : 0);
+    this.promoted = false;
     this.jackpotShots[this.jackpotCount % JACKPOT_SHOT_PLACES] = elementId;
     this.jackpotCount++;
     this.jackpotAge = 0;
@@ -320,7 +332,13 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.lastChance = 0;
   }
 
-  /** An orbit was paid. */
+  /** An orbit was paid: a jackpot in First Light, and the light of one in Double Dawn. */
+  private hearOrbit(elementId: number): void {
+    if (this.finale.isRunning()) this.payFirstLight(elementId);
+    else this.relight();
+  }
+
+  /** An orbit was paid in Double Dawn or outside of any multiball. */
   private relight(): void {
     if (this.phase !== "running" || this.jackpotLit) return;
     this.jackpotLit = true;
@@ -385,21 +403,30 @@ export class Multiball implements SessionTargets, MultiballRules {
 
   /**
    * For the session: whether a drained ball comes back. While one is locked it does, or the ball
-   * in the cup would wait for a partner that never comes (11 D-08). In Double Dawn it does for
-   * the time of the save and its grace, any number of times (11 D-12, D-13).
+   * in the cup would wait for a partner that never comes (11 D-08). In First Light it does from
+   * the catch to the end (12 D-07), which no number says but the mode: so nothing can end between
+   * two balls of one step. In Double Dawn it does for the time of the save and its grace, any
+   * number of times (11 D-12, D-13).
    */
   isDrainSaved(): boolean {
+    if (this.finale.isOn()) return true;
     if (this.phase !== "running") return this.phase === "locked";
     return this.startAge < MULTIBALL_SAVE_STEPS + MULTIBALL_SAVE_GRACE_STEPS;
   }
 
   /**
    * The save lamp: steady while a ball is locked and in Double Dawn, blinking in the last
-   * `BALL_SAVE_BLINK_STEPS` of the save, then off. Nothing shows the grace (11 D-13). Always off
-   * without a multiball: then the session's own save has the lamp.
+   * `BALL_SAVE_BLINK_STEPS` of the save, then off. Nothing shows the grace (11 D-13). In First Light
+   * the same by its clock, which can stand (12 D-08). Always off without a multiball: then the
+   * session's own save has the lamp.
    */
   getSaveLampPhase(): SaveLampPhase {
     if (this.phase === "locked") return "steady";
+    if (this.finale.isRunning()) {
+      const left = this.finale.getStepsLeft();
+      if (left === 0) return "off";
+      return left > BALL_SAVE_BLINK_STEPS ? "steady" : "blink";
+    }
     if (this.phase === "none" || this.startAge >= MULTIBALL_SAVE_STEPS) return "off";
     return this.startAge < MULTIBALL_SAVE_STEPS - BALL_SAVE_BLINK_STEPS ? "steady" : "blink";
   }
@@ -490,7 +517,8 @@ export class Multiball implements SessionTargets, MultiballRules {
 
   /**
    * Step ends since Double Dawn started: 0 at the end of the step on which the second ball was
-   * clear of the chute, -1 when none runs.
+   * clear of the chute, -1 when none runs. In First Light it is -1. The Double Dawn after First
+   * Light has no start of its own and begins at 1,440, where the save is over.
    */
   getStartAge(): number {
     return this.startAge;
@@ -509,7 +537,10 @@ export class Multiball implements SessionTargets, MultiballRules {
     return this.endAge;
   }
 
-  /** Whether the next catch collects the jackpot, in Double Dawn or in the last chance. */
+  /**
+   * Whether the next catch collects the jackpot, in Double Dawn or in the last chance. In First Light
+   * always, from its start to its end.
+   */
   isJackpotLit(): boolean {
     return this.jackpotLit && (this.isRunning() || this.isLastChance());
   }
@@ -528,30 +559,37 @@ export class Multiball implements SessionTargets, MultiballRules {
   }
 
   /**
-   * What the next jackpot pays, lit or not. Outside of Double Dawn and the last chance that is the
-   * first one of the next multiball.
+   * What the next jackpot pays, lit or not. From the catch for First Light to its end that is always
+   * the same. Outside of Double Dawn and the last chance it is the first one of the next multiball.
    */
   getJackpotValue(): number {
+    if (this.finale.isOn()) return FIRST_LIGHT_JACKPOT_POINTS;
     const paid = this.isRunning() || this.isLastChance() ? this.jackpots : 0;
     return JACKPOT_POINTS + JACKPOT_STEP_POINTS * paid;
   }
 
-  /** What the latest jackpot of this game paid, 0 before any. */
+  /**
+   * What the latest jackpot of this game paid, 0 before any. In First Light several can fall on one
+   * step: then it is what those of the step paid together.
+   */
   getLastJackpot(): number {
     return this.lastJackpot;
   }
 
-  /** Jackpots of this multiball, or of the last one until a ball is locked again or a new game starts. */
+  /**
+   * Jackpots of this Double Dawn, or of the last one until a ball is kept in the saucer again or a new
+   * game starts. Those of First Light do not count: `firstLight.getJackpots()`.
+   */
   getJackpotNumber(): number {
     return this.jackpots;
   }
 
-  /** Whether the latest jackpot of this game promoted. */
+  /** Whether the latest jackpot of this game promoted. One of First Light never does. */
   didJackpotPromote(): boolean {
     return this.promoted;
   }
 
-  /** Jackpots paid since construction. */
+  /** Jackpots paid since construction, in Double Dawn and First Light: one for each shot. */
   getJackpotCount(): number {
     return this.jackpotCount;
   }
