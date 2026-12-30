@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: executing
-stopped_at: Phase 12 UI-SPEC approved
-last_updated: "2026-12-30T18:09:51.151Z"
+stopped_at: Completed 12-01-PLAN.md
+last_updated: "2026-12-30T18:39:23.556Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: b292e07e4b74230a5f0ccea4a0299d21ee1112d9
+state_head: fd5f93b78a996ee6d4e00bbd6d02040c0319322f
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 87
-  percent: 83
+  completed_plans: 88
+  percent: 84
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 12 (First Light Finale) — EXECUTING
-Plan: 1 of 19
-Status: Executing Phase 12
+Plan: 2 of 19
+Status: In progress
 Last activity: 2026-12-30 — Phase 12 execution started
 
-Progress: [████████░░] 83%
+Progress: [████████░░] 84%
 
 ## Performance Metrics
 
@@ -246,6 +246,7 @@ Progress: [████████░░] 83%
 | Phase 11 P20 | 50 min | 2 tasks | 2 files |
 | Phase 11 P22 | 40min | 2 tasks | 22 files |
 | Phase 11 P21 | 35min | 3 tasks | 14 files |
+| Phase 12 P01 | 22min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -464,6 +465,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: 11-21: user decision, session 2, 2026-12-28: the game with lock, Double Dawn and jackpot is approved at 60 and 144 Hz ("approved 60 and 144, looks good"); no single question was commented, and whether motion was on was not said
 - [Phase 11]: 11-21: v1.1-multiball is recorded on ac02a28 and closed (9304cfb); no recording set is open any more
 - [Phase 11]: 11-21: the last chance runs on while a saved ball still lies on the plunger (D-23, R1-IN-01): asked in session 2, not commented, so it stays
+- [Phase 12]: The limit of three rises in a second is set for all 22 lamps in LampTracker.limited(), and it counts a level that begins to rise, because the right sun goes from its shadow to full light
+- [Phase 12]: The lap of light asks the age of the completion and not the state alone, so every tilt ends it on its own step
 
 ### Pending Todos
 
@@ -515,9 +518,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-30T17:12:47.008Z
-Stopped at: Phase 12 UI-SPEC approved
-Resume file: .planning/phases/12-first-light-finale/12-UI-SPEC.md
+Last session: 2026-12-30T18:39:12.048Z
+Stopped at: Completed 12-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
