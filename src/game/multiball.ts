@@ -50,6 +50,7 @@
  */
 
 import type { SaveLampPhase } from "./ball-save";
+import { FirstLight, type FirstLightView } from "./first-light";
 import type { GameSession, MultiballRules, SessionTargets } from "./game-session";
 import { saucerUse, type Missions, type SaucerUse } from "./missions";
 import type { Ranks } from "./ranks";
@@ -75,11 +76,21 @@ export type MultiballPhase = "none" | "locked" | "running";
 /** What the rules ask of the session. */
 export type MultiballTable = Pick<GameSession, "award" | "lockBall">;
 
+/** What the rules ask of the missions, and tell them. */
+export type MultiballMissions = Pick<
+  Missions,
+  "isReady" | "freezeForLock" | "getDoneCount" | "endForFirstLight" | "startAfresh"
+>;
+
 export class Multiball implements SessionTargets, MultiballRules {
   private readonly table: MultiballTable;
   private readonly bank: Pick<TableTargets, "getClearCount">;
-  private readonly missions: Pick<Missions, "isReady" | "freezeForLock">;
-  private readonly ranks: Pick<Ranks, "onJackpot">;
+  private readonly missions: MultiballMissions;
+  private readonly ranks: Pick<Ranks, "onJackpot" | "getRank">;
+  /** The one object behind `firstLight`. Nothing outside of this class writes to it. */
+  private readonly finale: FirstLight;
+  /** First Light as everybody else reads it. Without the rules of the finale it is never lit. */
+  readonly firstLight: FirstLightView;
 
   /** Lives for a turn, but not past a tilt. */
   private phase: MultiballPhase = "none";
@@ -136,17 +147,23 @@ export class Multiball implements SessionTargets, MultiballRules {
   /** The element that paid each of the latest jackpots: the one with count n is at n % places. */
   private readonly jackpotShots = new Int32Array(JACKPOT_SHOT_PLACES).fill(-1);
 
-  /** `ranks`: those of the missions. They start afresh with a new game, so nothing here does it. */
+  /**
+   * `ranks`: those of the missions. They start afresh with a new game, so nothing here does it.
+   * `finaleRules`: whether First Light can be lit (12 D-31).
+   */
   constructor(
     table: MultiballTable,
     bank: Pick<TableTargets, "getClearCount">,
-    missions: Pick<Missions, "isReady" | "freezeForLock">,
-    ranks: Pick<Ranks, "onJackpot">,
+    missions: MultiballMissions,
+    ranks: Pick<Ranks, "onJackpot" | "getRank">,
+    finaleRules = false,
   ) {
     this.table = table;
     this.bank = bank;
     this.missions = missions;
     this.ranks = ranks;
+    this.finale = new FirstLight(ranks, missions, finaleRules);
+    this.firstLight = this.finale;
     this.clearsSeen = bank.getClearCount();
   }
 
@@ -162,6 +179,8 @@ export class Multiball implements SessionTargets, MultiballRules {
     if (this.jackpotAge >= 0) this.jackpotAge++;
     if (this.relitAge >= 0) this.relitAge++;
     if (this.phase === "none" && this.jackpotLit) this.tickLastChance(ballHeld);
+    // Before the look for a start, so that the start step is the first one on its clock.
+    if (this.finale.tick(ballInPlay)) this.endFirstLight();
     // With the first ball in the cup, one in play is the second one.
     if (this.phase === "locked" && ballHeld && ballInPlay) this.start();
   }
@@ -209,7 +228,7 @@ export class Multiball implements SessionTargets, MultiballRules {
    * then its catches.
    */
   onSwitch(kind: SwitchKind, elementId: number): void {
-    if (kind === "target") this.countTarget();
+    if (kind === "target") this.countTarget(elementId);
     else if (kind === "orbit") this.relight();
     else if (kind === "saucer") this.catchBall(elementId);
   }
@@ -223,10 +242,11 @@ export class Multiball implements SessionTargets, MultiballRules {
    * A target has fallen. The bank counts its clear before anybody hears of the target, so the last
    * target of a bank is known by the count.
    */
-  private countTarget(): void {
+  private countTarget(elementId: number): void {
     const clears = this.bank.getClearCount();
     const cleared = clears !== this.clearsSeen;
     this.clearsSeen = clears;
+    if (this.finale.isRunning()) this.payFirstLight(elementId);
     if (this.isActive() || this.lockLit) return;
     if (!this.firstLock && !cleared) return;
     this.lockAge = 0;
@@ -240,7 +260,8 @@ export class Multiball implements SessionTargets, MultiballRules {
   private catchBall(elementId: number): void {
     // Before anything changes: a used lock is no longer lit.
     this.catchUse = this.useOfCatch(this.jackpotLit);
-    if (this.catchUse === "lock") this.lockBall();
+    if (this.catchUse === "firstLight") this.keepForFirstLight();
+    else if (this.catchUse === "lock") this.lockBall();
     else if (this.catchUse === "jackpot") this.payJackpot(elementId);
   }
 
@@ -257,6 +278,21 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.table.lockBall();
   }
 
+  /**
+   * The catch starts First Light: its ball is kept like a locked one. The lock ahead stays as it
+   * is, lit or not (12 D-02), and a mission that still runs is over (12 D-04).
+   */
+  private keepForFirstLight(): void {
+    this.phase = "locked";
+    this.unlight();
+    this.lockAge = -1;
+    this.jackpots = 0;
+    // Before the missions hear of this catch.
+    this.missions.endForFirstLight();
+    this.table.lockBall();
+    this.finale.onCatch();
+  }
+
   /** Points through the one gate, then the promotion. `elementId`: the shot that pays it. */
   private payJackpot(elementId: number): void {
     this.lastJackpot = JACKPOT_POINTS + JACKPOT_STEP_POINTS * this.jackpots;
@@ -264,6 +300,15 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.promoted = this.ranks.onJackpot();
     this.unlight();
     this.jackpots++;
+    this.jackpotShots[this.jackpotCount % JACKPOT_SHOT_PLACES] = elementId;
+    this.jackpotCount++;
+    this.jackpotAge = 0;
+  }
+
+  /** A main shot in First Light: points through the one gate. `elementId`: the shot that pays it. */
+  private payFirstLight(elementId: number): void {
+    this.lastJackpot = this.finale.pay();
+    this.table.award(this.lastJackpot);
     this.jackpotShots[this.jackpotCount % JACKPOT_SHOT_PLACES] = elementId;
     this.jackpotCount++;
     this.jackpotAge = 0;
@@ -283,12 +328,30 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.relitAge = 0;
   }
 
+  /** The second ball is in play. A jackpot is lit from now on, in First Light until its end. */
   private start(): void {
     this.phase = "running";
-    this.starts++;
-    this.startAge = 0;
     this.jackpotLit = true;
     this.relitAge = -1;
+    if (this.finale.isOn()) {
+      this.finale.start();
+      return;
+    }
+    this.starts++;
+    this.startAge = 0;
+  }
+
+  /**
+   * The time of First Light is out, and its two balls play on as a Double Dawn whose jackpot an
+   * orbit has to light first (12 D-14, D-15). It is as old as one whose save is over: no ball comes
+   * back any more, and nothing shows a start. With an age of -1 every ball would come back for good.
+   */
+  private endFirstLight(): void {
+    this.unlight();
+    this.jackpots = 0;
+    this.relitAge = -1;
+    this.startAge = MULTIBALL_SAVE_STEPS + MULTIBALL_SAVE_GRACE_STEPS;
+    this.finale.end(this.missions.startAfresh());
   }
 
   /** Nothing is locked and no multiball runs any more. */
@@ -369,8 +432,13 @@ export class Multiball implements SessionTargets, MultiballRules {
   }
 
   private useOfCatch(jackpotLit: boolean): SaucerUse {
-    // First Light comes in here with 12-06.
-    return saucerUse(this.lockLit, jackpotLit, this.isActive(), this.missions.isReady(), false);
+    return saucerUse(
+      this.lockLit,
+      jackpotLit,
+      this.isActive(),
+      this.missions.isReady(),
+      this.finale.isLit(),
+    );
   }
 
   /**

@@ -131,8 +131,9 @@ export interface ComposedGame {
   /** The missions and the rank. Without the mission rules they stay idle: no mission, rank 0. */
   readonly missions: Missions;
   /**
-   * The rules of the lock and of Double Dawn. Without `lockRules` they stay idle and hear nothing.
-   * `getSaucerUse()` answers all the same.
+   * The rules of the lock, of Double Dawn and of First Light. Without `lockRules` they stay idle
+   * and hear nothing. `getSaucerUse()` answers all the same. Without `finaleRules` First Light is
+   * never lit.
    */
   readonly multiball: Multiball;
   /**
@@ -344,7 +345,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
       isHoldOpen: () => multiball.isHoldOpen(),
     },
   );
-  const multiball: Multiball = new Multiball(session, targets, missions, ranks);
+  const multiball: Multiball = new Multiball(session, targets, missions, ranks, finaleRules);
   // The missions hear of a switch behind the targets, and between the two the multiball, which
   // decides whether a catch is theirs.
   if (targetRules) {

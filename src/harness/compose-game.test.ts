@@ -37,6 +37,7 @@ import {
   type RulesWorld,
 } from "./compose-game";
 import { madeUpHit, TableWithHits } from "./table-with-hits";
+import { promoteToTop } from "./top-rank";
 
 /**
  * The shared composition (09 D-34): the order of one fixed step, the held-key
@@ -263,6 +264,20 @@ describe("composeGame: the switch of the rules of the finale (12 D-31)", () => {
     const world = new PlanckWorld({ table: V11_TABLE_SPEC });
     const asked = { missionRules: true, lockRules: true, finaleRules: true };
     expect(composeGame(world, asked).finaleRules).toBe(false);
+  });
+
+  it.each([
+    ["with the switch on", { finaleRules: true }, "firstLight"],
+    ["never with the switch off", { finaleRules: false }, "mission"],
+    ["never without the rules of the lock", { lockRules: false, finaleRules: true }, "mission"],
+  ])("Dawnwarden lights First Light %s (12-06)", (_, options: ComposeOptions, use) => {
+    const game = composeGame(new PlanckWorld(), options);
+    start(game);
+    const { firstLight } = game.multiball;
+    expect(firstLight.isLit(), "at rank 1").toBe(false);
+    promoteToTop(game.ranks);
+    expect(firstLight.isLit()).toBe(use === "firstLight");
+    expect(game.multiball.getSaucerUse()).toBe(use);
   });
 
   it("the session asks one object, the rules of the multiball, with the switch on too", () => {
