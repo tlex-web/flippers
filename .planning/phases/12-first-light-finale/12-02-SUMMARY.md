@@ -98,9 +98,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** about 12 min
+- **Duration:** about 12 min with the reading, counted from the last commit of 12-01
 - **Started:** 2026-12-30T18:42:20Z (first change; the reading came before)
-- **Completed:** 2026-12-30T18:54:00Z
+- **Completed:** 2026-12-30T18:50:11Z
 - **Tasks:** 2
 - **Files modified:** 5, one of them new
 

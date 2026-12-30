@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: executing
-stopped_at: Completed 12-01-PLAN.md
-last_updated: "2026-12-30T18:39:23.556Z"
+stopped_at: Completed 12-02-PLAN.md
+last_updated: "2026-12-30T18:51:31.502Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: fd5f93b78a996ee6d4e00bbd6d02040c0319322f
+state_head: 80756545a226b67fea52fea5f2f33d26b8bffeaf
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 88
-  percent: 84
+  completed_plans: 89
+  percent: 85
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 12 (First Light Finale) — EXECUTING
-Plan: 2 of 19
+Plan: 3 of 19
 Status: In progress
 Last activity: 2026-12-30 — Phase 12 execution started
 
-Progress: [████████░░] 84%
+Progress: [█████████░] 85%
 
 ## Performance Metrics
 
@@ -247,6 +247,7 @@ Progress: [████████░░] 84%
 | Phase 11 P22 | 40min | 2 tasks | 22 files |
 | Phase 11 P21 | 35min | 3 tasks | 14 files |
 | Phase 12 P01 | 22min | 2 tasks | 4 files |
+| Phase 12 P02 | 12min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -467,6 +468,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 11]: 11-21: the last chance runs on while a saved ball still lies on the plunger (D-23, R1-IN-01): asked in session 2, not commented, so it stays
 - [Phase 12]: The limit of three rises in a second is set for all 22 lamps in LampTracker.limited(), and it counts a level that begins to rise, because the right sun goes from its shadow to full light
 - [Phase 12]: The lap of light asks the age of the completion and not the state alone, so every tilt ends it on its own step
+- [Phase 12]: 12-02: The lasting JACKPOT LIT n of Double Dawn uses the status code jackpotLit again, so the event text turns into it without a second write
+- [Phase 12]: 12-02: A text about a state stands below every text about an event; both lasting texts share rank 18 of 20 until 12-08 splits it
 
 ### Pending Todos
 
@@ -518,8 +521,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-30T18:39:12.048Z
-Stopped at: Completed 12-01-PLAN.md
+Last session: 2026-12-30T18:51:19.679Z
+Stopped at: Completed 12-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
