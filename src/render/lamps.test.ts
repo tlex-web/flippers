@@ -20,6 +20,7 @@ import {
   NO_PLUNGER_EDGES,
   type ComposeOptions,
 } from "../harness/compose-game";
+import { playMultiballGame } from "../harness/multiball-game";
 import { mulberry32 } from "../harness/prng";
 import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
@@ -58,6 +59,7 @@ import {
   LAMP_JACKPOT,
   LAMP_LOCK_LEFT,
   LAMP_LOCK_RIGHT,
+  LAMP_LOCK_SHADOW_LEVEL,
   LAMP_ORBIT_740,
   LAMP_ORBIT_741,
   LAMP_ROLLOVER_400,
@@ -293,6 +295,40 @@ function levels(lamps: LampTracker): number[] {
   const out: number[] = [];
   for (let i = 0; i < LAMP_COUNT; i++) out.push(lamps.level(i, 1));
   return out;
+}
+
+/**
+ * How often each lamp comes on, as 11-REVIEW counts it: the steps on which its level begins to
+ * rise. Call `look(step)` after every update.
+ */
+function watchRises(lamps: LampTracker) {
+  const rises = Array.from({ length: LAMP_COUNT }, (): number[] => []);
+  const before = levels(lamps);
+  const rising = before.map(() => false);
+  const look = (step: number): void => {
+    for (let lamp = 0; lamp < LAMP_COUNT; lamp++) {
+      const now = lamps.level(lamp, 1);
+      const up = now > (before[lamp] ?? 0);
+      if (up && !rising[lamp]) rises[lamp]?.push(step);
+      before[lamp] = now;
+      rising[lamp] = up;
+    }
+  };
+  return { rises, look };
+}
+
+/** Every time a lamp came on four times within 120 steps: the lamp and the four steps. */
+function fourthRises(rises: readonly (readonly number[])[]): [lamp: number, steps: number[]][] {
+  return rises.flatMap((all, lamp) =>
+    all.flatMap((step, i): [number, number[]][] =>
+      i >= 3 && step - (all[i - 3] ?? 0) < 120 ? [[lamp, all.slice(i - 3, i + 1)]] : [],
+    ),
+  );
+}
+
+/** The control of every test of the limit: the same lamps with the limit taken out. */
+function withoutLimit(lamps: LampTracker): LampTracker {
+  return Object.assign(lamps, { limited: (_lamp: number, target: number) => target });
 }
 
 describe("LampTracker fade (D-21)", () => {
@@ -2917,12 +2953,13 @@ describe("the lap of light after a completion (10 D-22, D-23)", () => {
     expect(most).toBeLessThanOrEqual(5);
   });
 
-  it("only adds light: on every step a lamp is at least as bright as without the lap, whatever else it shows", () => {
+  it("only adds light, but for a light that the limit holds back: on every step a lamp is at least as bright as without the lap, whatever else it shows", () => {
     const random = mulberry32(1006);
     const swept = goalRig();
     const plain = goalRig();
     const both = [swept, plain];
-    let [added, held] = [0, 0];
+    const { rises, look } = watchRises(swept.lamps);
+    let [added, held, heldBack] = [0, 0, 0];
     // Collected and not expected one by one: 78,000 expects took over 5 s on a busy computer.
     const darker: string[] = [];
     for (let n = 0; n < 6000; n++) {
@@ -2950,15 +2987,23 @@ describe("the lap of light after a completion (10 D-22, D-23)", () => {
       for (const { targets } of both) if (targets.holdLeft > 0) targets.holdLeft--;
       if (n % 150 === 20) swept.missions.complete(0);
       for (const { lamps } of both) lamps.update();
+      look(n);
       for (const lamp of SWEEP) {
         if (GOAL_LAMPS.includes(lamp)) continue; // the lap holds the saucer's goal back
         const [a, b] = [swept.lamps.level(lamp, 1), plain.lamps.level(lamp, 1)];
-        if (!(a >= b)) darker.push(`lamp ${lamp}, step ${n}`);
+        // The lap can use up the third time that a later light of the lamp wanted (12 D-26). That
+        // light is missing until the second is over, and its fade after that.
+        const thirdLast = rises[lamp]?.at(-3) ?? -Infinity;
+        if (a < b && n - thirdLast < 120 + LAMP_FADE_OUT_STEPS) heldBack++;
+        else if (!(a >= b)) darker.push(`lamp ${lamp}, step ${n}`);
         if (a > b) added++;
         if (a > b && lamp === LAMP_SAUCER && swept.targets.isHolding()) held++;
       }
     }
     expect(darker).toEqual([]);
+    // 1,080 of the 78,000 levels, in a game that switches its lights once in 20 steps.
+    expect(heldBack).toBeGreaterThan(500);
+    expect(heldBack).toBeLessThan(2000);
     expect(added).toBeGreaterThan(2000);
     expect(held, "in the ring of a held ball too").toBeGreaterThan(20);
   });
@@ -4171,23 +4216,33 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
     }
   });
 
-  /**
-   * A sunrise with a lap that begins on step `lapAt` of it and a jackpot paid on step `paidAt`,
-   * Infinity for none of it: how often any lamp comes on within a second. A mission that began on
-   * step `missionAt` runs until the lap, and the arrows then blink on the clock of its goal. No bat
-   * touches a ball here: that light is a fourth one on the arrows, and not counted (11-REVIEW IN-01).
-   */
-  function mostRises(lapAt: number, paidAt: number, missionAt = Infinity): number {
-    const { missions, multiball, lamps, at } = dawnRig();
-    const rises = Array.from({ length: LAMP_COUNT }, (): number[] => []);
-    let [before, rising] = [levels(lamps), levels(lamps).map(() => true)];
+  /** What comes on top of a sunrise, on which of its steps. Without a step it does not come. */
+  interface OnTop {
+    /** A mission begins here, and the arrows then blink on the clock of its goal until the lap. */
+    readonly missionAt?: number;
+    /** It is completed, and its lap begins. */
+    readonly lapAt?: number;
+    readonly paidAt?: number;
+    /** A bat touches a ball, and a bumper takes that light back 3 steps later. */
+    readonly touchedAt?: number;
+  }
+
+  /** The steps on which each lamp comes on from 120 steps before that sunrise on. */
+  function dawnRises(
+    { missionAt, lapAt = Infinity, paidAt, touchedAt = Infinity }: OnTop,
+    limited = true,
+  ): number[][] {
+    const { targets, missions, multiball, lamps, at } = dawnRig();
+    if (!limited) withoutLimit(lamps);
+    const { rises, look } = watchRises(lamps);
     for (let t = -120; t < 400; t++) {
       if (t === missionAt) missions.start(0);
       if (t === lapAt) missions.complete(0);
       if (t === paidAt) multiball.jackpotLit = false;
+      targets.orbitLit = t >= touchedAt && t < touchedAt + 3;
       if (t < 0) lamps.update();
       else at(t);
-      const now = levels(lamps);
+      look(t);
       for (const [turn, lamp] of SUNRISE_TURNS) {
         const lap = SWEEP.indexOf(lamp);
         const lapTurn = lapAt + 6 * lap;
@@ -4195,25 +4250,29 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
         const without =
           lap < 0 || (ORBIT_ARROWS.includes(lamp) && lapTurn >= 0 && lapTurn < 68 + 120);
         const want = Math.max(sunriseLevel(turn, t), without ? 0 : sweepLevel(lap, t - lapAt));
-        const is = now[lamp] ?? 0;
-        if (is < want - 1e-5) {
+        const is = lamps.level(lamp, 1);
+        // Only a bat touch can use up the third time that the climb or the lap wanted (12 D-26).
+        const heldBack = touchedAt < Infinity && t - (rises[lamp]?.at(-3) ?? -Infinity) < 120;
+        if (is < want - 1e-5 && !heldBack) {
           throw new Error(`lamp ${lamp}, step ${t}, lap at ${lapAt}: ${is}, not ${want}`);
         }
       }
-      const up = now.map((level, lamp) => level > (before[lamp] ?? 0));
-      up.forEach((is, lamp) => {
-        if (is && !rising[lamp]) rises[lamp]?.push(t);
-      });
-      [before, rising] = [now, up];
     }
+    return rises;
+  }
+
+  /** How often any lamp comes on within a second, the light of a bat touch included. */
+  function mostRises(onTop: OnTop, limited = true): number {
     return Math.max(
-      ...rises.flatMap((all) => all.map((t) => all.filter((u) => u >= t && u < t + 120).length)),
+      ...dawnRises(onTop, limited).flatMap((all) =>
+        all.map((t) => all.filter((u) => u >= t && u < t + 120).length),
+      ),
     );
   }
 
   it("beside a lap of a completed mission both run, and each lamp comes on at most once for each", () => {
     let most = 0;
-    for (let lapAt = -120; lapAt <= 130; lapAt++) most = Math.max(most, mostRises(lapAt, Infinity));
+    for (let lapAt = -120; lapAt <= 130; lapAt++) most = Math.max(most, mostRises({ lapAt }));
     expect(most).toBe(2);
   });
 
@@ -4221,8 +4280,7 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
     // The blink is at most twice a second and the climb adds one: the limit of WCAG 2.3.1.
     let most = 0;
     // The first ball leaves the cup on step 60, so nothing can be paid before.
-    for (let paidAt = 61; paidAt <= 180; paidAt++)
-      most = Math.max(most, mostRises(Infinity, paidAt));
+    for (let paidAt = 61; paidAt <= 180; paidAt++) most = Math.max(most, mostRises({ paidAt }));
     expect(most).toBe(3);
   });
 
@@ -4230,7 +4288,7 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
     let most = 0;
     for (let lapAt = -120; lapAt <= 190; lapAt += 9)
       for (let paidAt = 61; paidAt <= 190; paidAt += 7)
-        most = Math.max(most, mostRises(lapAt, paidAt));
+        most = Math.max(most, mostRises({ lapAt, paidAt }));
     expect(most).toBe(3);
   });
 
@@ -4238,7 +4296,7 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
     let most = 0;
     for (let missionAt = -60; missionAt < 0; missionAt += 3)
       for (let paidAt = 61; paidAt <= 121; paidAt += 3)
-        most = Math.max(most, mostRises(Infinity, paidAt, missionAt));
+        most = Math.max(most, mostRises({ paidAt, missionAt }));
     expect(most).toBe(3);
   });
 
@@ -4247,8 +4305,34 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
     for (let missionAt = -60; missionAt < 0; missionAt += 12)
       for (let paidAt = 61; paidAt <= 190; paidAt += 13)
         for (let lapAt = 0; lapAt <= 190; lapAt += 11)
-          most = Math.max(most, mostRises(lapAt, paidAt, missionAt));
+          most = Math.max(most, mostRises({ lapAt, paidAt, missionAt }));
     expect(most).toBe(3);
+  });
+
+  /** The made-up case of 11-REVIEW IN-01: four lights of an arrow in 113 steps. */
+  const IN_01: OnTop = { missionAt: -48, touchedAt: 40, paidAt: 61 };
+
+  it("with the light of a bat touch on top an arrow comes on three times, and the fourth waits until the second is over (12 D-26, 11-REVIEW IN-01)", () => {
+    // On 132 the blink wants it a fourth time. Its first time was on 20, so it comes on 140.
+    expect(dawnRises(IN_01)[LAMP_ORBIT_740]?.slice(0, 4)).toEqual([20, 40, 72, 140]);
+  });
+
+  it("control: without the limit it comes on a fourth time on step 132", () => {
+    const rises = dawnRises(IN_01, false);
+    expect(rises[LAMP_ORBIT_740]?.slice(0, 4)).toEqual([20, 40, 72, 132]);
+    expect(fourthRises(rises)).toContainEqual([LAMP_ORBIT_740, [20, 40, 72, 132]]);
+  });
+
+  it("nor with a bat touch at any time beside mission, lap and unlit jackpot (12 D-26)", () => {
+    let [most, without] = [0, 0];
+    for (let touchedAt = -30; touchedAt <= 190; touchedAt += 20)
+      for (let paidAt = 61; paidAt <= 190; paidAt += 43)
+        for (const lapAt of [Infinity, 60]) {
+          const onTop = { missionAt: -48, touchedAt, paidAt, lapAt };
+          most = Math.max(most, mostRises(onTop));
+          without = Math.max(without, mostRises(onTop, false));
+        }
+    expect([most, without]).toEqual([3, 4]);
   });
 
   it("an arrow turns with the lap again once a second has passed since its turn in the sunrise", () => {
@@ -4276,4 +4360,213 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
       });
     }
   });
+});
+
+/** Seed and length of the made-up game below. */
+const MADE_UP_SEED = 1201;
+const MADE_UP_STEPS = 100_000;
+
+/**
+ * Everything that lights a lamp, switched on and off by a seeded source: far more often than in a
+ * game, but in the order of the rules. A hold has its 120 steps and only a tilt comes into it, and
+ * no state is left again within half a second. Returns the steps on which each lamp came on.
+ */
+function madeUpRises(steps: number, limited: boolean): number[][] {
+  const random = mulberry32(MADE_UP_SEED);
+  const chance = (every: number): boolean => random() * every < 1;
+  const pick = <T>(of: readonly [T, ...T[]]): T => of[Math.floor(random() * of.length)] ?? of[0];
+  const PHASES = ["off", "steady", "blink"] as const;
+  const { rules, lights, targets, missions } = goalRig();
+  const multiball = new FakeMultiball();
+  const lamps = new LampTracker(lights, rules, targets, missions, multiball);
+  if (!limited) withoutLimit(lamps);
+  const { rises, look } = watchRises(lamps);
+  const toggle = (set: Set<number>, id: number): void => void (set.delete(id) || set.add(id));
+  let [reduced, stateLeft] = [false, 0];
+
+  for (let n = 0; n < steps; n++) {
+    multiball.tick();
+    if (targets.holdLeft > 0) targets.holdLeft--;
+    if (stateLeft > 0) stateLeft--;
+    else if (chance(200)) {
+      const next = pick<GameState>(["playing", "playing", "bonus", "tilted", "game-over"]);
+      if (targets.holdLeft === 0 || next === "tilted") {
+        rules.state = next;
+        stateLeft = 60;
+        if (next !== "playing") multiball.endTurn();
+      }
+    }
+    // Bat touch, and the shot or the bumper that takes its light back.
+    if (chance(30)) targets.orbitLit = !targets.orbitLit;
+    if (chance(100)) targets.pay(pick([740, 741]));
+    if (chance(80)) targets.spinner = pick(PHASES);
+    if (chance(120)) rules.saveLamp = pick(PHASES);
+    if (chance(120)) multiball.saveLamp = pick(PHASES);
+    if (chance(60)) toggle(lights.lit, pick([400, 401, 402]));
+    if (chance(60)) toggle(rules.inlanes, pick([500, 501]));
+    if (chance(100)) {
+      rules.phase = pick(["off", "rotating", "frozen"]);
+      rules.litLane = rules.phase === "off" ? -1 : pick([400, 401, 402]);
+    }
+    if (chance(300)) {
+      rules.shots++;
+      rules.lastLane = pick([400, 401, 402]);
+    }
+    if (chance(100)) {
+      if (missions.mission === NO_MISSION) missions.start(pick([0, 1, 2, 3]));
+      else if (chance(3)) missions.mission = NO_MISSION;
+      else missions.complete(missions.mission);
+    }
+    if (rules.state === "playing") {
+      if (targets.holdLeft === 0 && chance(300)) targets.holdLeft = SAUCER_HOLD_STEPS;
+      if (chance(200)) {
+        const was = multiball.phase;
+        multiball.phase = pick(["none", "locked", "running"]);
+        if (multiball.phase !== "running") multiball.startAge = -1;
+        else if (was !== "running") Object.assign(multiball, { startAge: 0, jackpotLit: true });
+      }
+      if (chance(60)) {
+        // A jackpot is paid, or an orbit lights it again.
+        if (multiball.jackpotLit) multiball.jackpotAge = 0;
+        multiball.jackpotLit = !multiball.jackpotLit;
+      }
+    }
+    if (chance(60)) {
+      multiball.lockLit = chance(2);
+      multiball.progress = multiball.lockLit ? 0 : pick([0, 1]);
+      multiball.missionReady = chance(2);
+    }
+    if (chance(5000)) reduced = !reduced;
+    lamps.update(reduced);
+    look(n);
+  }
+  return rises;
+}
+
+describe("no lamp comes on more than three times in a second, whatever comes together (12 D-26, WCAG 2.3.1)", () => {
+  it.each([1, 60, 119])(
+    "a lamp that is lit for the first time on update %i after the page loads is at full light 4 updates on: the limit does not count rises that never were",
+    (first) => {
+      const { lights, lamps } = makeRig();
+      run(lamps, first - 1);
+      lights.lit.add(400);
+      for (let k = 1; k <= LAMP_FADE_IN_STEPS; k++) {
+        lamps.update();
+        expect(lamps.level(LAMP_ROLLOVER_400, 1)).toBeCloseTo(k / LAMP_FADE_IN_STEPS, 6);
+      }
+    },
+  );
+
+  /** The level of rollover 400 on steps 0 to 129: it comes on at 0, 40 and 80 and is wanted from 100 on. */
+  function wantedAgain(limited: boolean): number[] {
+    const { lights, lamps } = makeRig();
+    if (!limited) withoutLimit(lamps);
+    return Array.from({ length: 130 }, (_, n) => {
+      if (n >= 100 || (n < 90 && n % 40 < 5)) lights.lit.add(400);
+      else lights.lit.clear();
+      lamps.update();
+      return lamps.level(LAMP_ROLLOVER_400, 1);
+    });
+  }
+
+  it("a lamp that came on at 0, 40 and 80 and is wanted again at 100 is dark until 119 and comes on at 120", () => {
+    const level = wantedAgain(true);
+    expect(level.slice(100, 120)).toEqual(Array(20).fill(0));
+    expect(level.slice(120, 125)).toEqual([0.25, 0.5, 0.75, 1, 1]);
+    expect(wantedAgain(false).slice(100, 104), "control").toEqual([0.25, 0.5, 0.75, 1]);
+  });
+
+  it("the shadow of the right sun counts as well: from it to full light the lamp comes on again", () => {
+    /** The levels of the right sun, which goes from shadow to full light every 30 steps. */
+    const suns = (limited: boolean) => {
+      const { rules, lights, targets, missions } = goalRig();
+      const multiball = new FakeMultiball();
+      const lamps = new LampTracker(lights, rules, targets, missions, multiball);
+      if (!limited) withoutLimit(lamps);
+      const { rises, look } = watchRises(lamps);
+      // No mission, whose goal lamp would blink beside them.
+      Object.assign(multiball, { progress: 1, missionReady: false });
+      let least = 1;
+      for (let n = 0; n < 240; n++) {
+        multiball.lockLit = n % 30 >= 20;
+        lamps.update();
+        look(n);
+        if (n > 10) least = Math.min(least, lamps.level(LAMP_LOCK_RIGHT, 1));
+      }
+      return { fourths: fourthRises(rises), least };
+    };
+    // Held back it keeps the light it was allowed last, so the shadow stays.
+    expect(suns(true)).toEqual({ fourths: [], least: LAMP_LOCK_SHADOW_LEVEL });
+    expect(suns(false).fourths).toContainEqual([LAMP_LOCK_RIGHT, [0, 20, 50, 80]]);
+  });
+
+  it("the ring of the cup climbs before an eject all the same: the warning comes after the limit", () => {
+    const { rules, targets, lamps } = makeRig();
+    // It comes on at 0, 20 and 40, so the limit holds it back until 120.
+    for (let n = 0; n < 60; n++) {
+      rules.state = n % 20 < 4 ? "playing" : "bonus";
+      lamps.update();
+    }
+    rules.state = "playing";
+    run(lamps, 5);
+    expect(lamps.level(LAMP_SAUCER, 1)).toBe(0);
+    for (targets.holdLeft = SAUCER_WARN_STEPS; targets.holdLeft > 0; targets.holdLeft--) {
+      lamps.update();
+      const climb = 0.3 + 0.7 * (1 - targets.holdLeft / SAUCER_WARN_STEPS);
+      expect(lamps.level(LAMP_SAUCER, 1), `${targets.holdLeft} left`).toBeCloseTo(climb, 5);
+    }
+    lamps.update();
+    expect(lamps.level(LAMP_SAUCER, 1)).toBe(1);
+  });
+
+  it("100,000 steps of a made-up game that switches every light on and off: none of the 22 lamps does", () => {
+    const rises = madeUpRises(MADE_UP_STEPS, true);
+    expect(fourthRises(rises)).toEqual([]);
+    // Each of them has something to say in it.
+    expect(Math.min(...rises.map((all) => all.length))).toBeGreaterThan(20);
+  }, 30_000);
+
+  it("control: without the limit the same made-up game breaks it", () => {
+    const fourths = fourthRises(madeUpRises(MADE_UP_STEPS, false));
+    expect(fourths).toContainEqual([LAMP_ORBIT_740, [201, 282, 291, 320]]);
+    expect(fourths).toContainEqual([LAMP_SPINNER, [81590, 81615, 81640, 81708]]);
+    // 234 times in all, on 11 lamps.
+    expect(new Set(fourths.map(([lamp]) => lamp)).size).toBeGreaterThan(5);
+  }, 30_000);
+
+  // The two of 211 seeded games in which 11-REVIEW IN-01 saw it, played once for both lamps.
+  it.each([
+    [109, [[LAMP_ORBIT_740, [2423, 2452, 2487, 2532]]]],
+    [
+      127,
+      [
+        [LAMP_ORBIT_740, [13451, 13511, 13546, 13553]],
+        [LAMP_ORBIT_741, [13451, 13511, 13546, 13553]],
+      ],
+    ],
+  ])(
+    "nor in the game of seed %i with the real rules, and without the limit it does",
+    (seed, expected) => {
+      const seen: { lamps: LampTracker; watch: ReturnType<typeof watchRises> }[] = [];
+      playMultiballGame(1000 / 60, seed, {
+        onStep: (step, _counts, { reactive, session, targets, missions, multiball }) => {
+          if (step === 0) {
+            for (const limited of [true, false]) {
+              const lamps = new LampTracker(reactive, session, targets, missions, multiball);
+              if (!limited) withoutLimit(lamps);
+              seen.push({ lamps, watch: watchRises(lamps) });
+            }
+          }
+          for (const { lamps, watch } of seen) {
+            lamps.update();
+            watch.look(step);
+          }
+        },
+      });
+      const [limited, control] = seen.map(({ watch }) => fourthRises(watch.rises));
+      expect(limited).toEqual([]);
+      expect(control).toEqual(expected);
+    },
+    30_000,
+  );
 });

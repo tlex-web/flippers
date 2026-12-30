@@ -76,10 +76,12 @@
  *   and it runs beside one. The multiball's own clock drives it, so a tilt ends it on its step.
  *   With reduced motion nothing climbs: both suns are steady for LAMP_DAWN_STEPS.
  *   The arrows are in the climb, in the lap and in the blink of an unlit jackpot. So that these
- *   three never turn one on more than three times in a second (WCAG 2.3.1), the lap goes without
- *   them from the start of Double Dawn on for ARROW_REST_STEPS. The light of a bat touch
- *   (`isOrbitLit()`) is not counted: with it an arrow can come on four times, which was seen in 2
- *   of 211 games (11-REVIEW IN-01, handed to Phase 12).
+ *   three never turn one on more than three times in a second, the lap goes without them from the
+ *   start of Double Dawn on for ARROW_REST_STEPS.
+ * - The limit of three (12 D-26, WCAG 2.3.1): no lamp comes on more than three times in a second,
+ *   whatever comes together. The rules above keep the arrows to it by themselves in most games. What
+ *   is left, a bat touch on top of them or the bolt's blink beside a lap, is caught by `limited()`,
+ *   for every lamp and in one place: a light that would be the fourth waits until the second is over.
  *
  * Post flourish (06-10, D-07): a `getSaveCount()` increment whose
  * `getLastSaveKind()` is "kickback" starts the flourish clock on the update
@@ -542,6 +544,13 @@ export const SUNRISE_ORDER: readonly (readonly [number, number])[] = [
 
 /** Steps of Double Dawn without the arrows in a lap: until 1 s after the last one's turn above. */
 const ARROW_REST_STEPS = 68 + 120;
+
+/**
+ * No lamp comes on more than RISES_IN_WINDOW times within RISE_WINDOW_STEPS (12 D-26): WCAG 2.3.1
+ * allows three flashes in any one second, which is 120 steps.
+ */
+const RISE_WINDOW_STEPS = 120;
+const RISES_IN_WINDOW = 3;
 
 /** Step of the lap on which its last lamp, the saucer's goal, has its turn. */
 const SWEEP_LAST_TURN = (LAMP_SWEEP_ORDER.length - 1) * LAMP_SWEEP_STEP_STEPS;
@@ -1110,6 +1119,15 @@ export class LampTracker {
   private readonly prev = new Float32Array(LAMP_COUNT);
   private readonly cur = new Float32Array(LAMP_COUNT);
   private readonly target = new Float32Array(LAMP_COUNT);
+  /** The target that `limited()` let through last, for each lamp. */
+  private readonly allowed = new Float32Array(LAMP_COUNT);
+  /**
+   * `lampStep` of the last RISES_IN_WINDOW times each lamp came on, and the place of the oldest.
+   * They begin a second before the first update: from 0 every lamp would be dark for the first
+   * second after the page loads.
+   */
+  private readonly cameOn = new Int32Array(RISES_IN_WINDOW * LAMP_COUNT).fill(-RISE_WINDOW_STEPS);
+  private readonly oldest = new Uint8Array(LAMP_COUNT);
   /** Updates so far. */
   private lampStep = 0;
   /** `lampStep` when the skill shot last froze (the blink phase origin). */
@@ -1247,7 +1265,7 @@ export class LampTracker {
 
     for (let i = 0; i < LAMP_COUNT; i++) {
       const c = cur[i] ?? 0;
-      const t = target[i] ?? 0;
+      const t = this.limited(i, target[i] ?? 0);
       if (t > c) {
         const n = c + UP;
         cur[i] = n >= t - SNAP_EPS ? t : n;
@@ -1256,8 +1274,29 @@ export class LampTracker {
         cur[i] = n <= t + SNAP_EPS ? t : n;
       }
     }
-    // Last, because the warning is no fade: it sets its level.
+    // Last, because the warning is no fade: it sets its level. The limit is not asked, because the
+    // climb is one rise per hold.
     if (this.targets) this.updateWarning(cur, this.targets);
+  }
+
+  /**
+   * The target that `lamp` may fade to on this step (12 D-26). One that would make its level begin
+   * to rise a fourth time within a second is refused: the lamp keeps to the target it had, which is
+   * dark for all but the right sun with its shadow and the ring of a held ball. Asked again on every
+   * step, it comes on as soon as the second is over. Call it once per lamp and step, before the fade.
+   */
+  private limited(lamp: number, target: number): number {
+    const level = this.cur[lamp] ?? 0;
+    const allowed = this.allowed[lamp] ?? 0;
+    if (target > level && allowed <= level) {
+      const oldest = this.oldest[lamp] ?? 0;
+      const place = RISES_IN_WINDOW * lamp + oldest;
+      if (this.lampStep - (this.cameOn[place] ?? 0) < RISE_WINDOW_STEPS) return allowed;
+      this.cameOn[place] = this.lampStep;
+      this.oldest[lamp] = (oldest + 1) % RISES_IN_WINDOW;
+    }
+    this.allowed[lamp] = target;
+    return target;
   }
 
   /**
