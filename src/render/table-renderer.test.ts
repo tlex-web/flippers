@@ -52,7 +52,13 @@ import {
   type LampReader,
   type LampShape,
 } from "./lamps";
-import { EffectsTracker, SAUCER_CATCH_RING_M, type EffectsReader } from "./effects";
+import {
+  EffectsTracker,
+  JACKPOT_RING_LIFE_S,
+  RING_LIFE_S,
+  SAUCER_CATCH_RING_M,
+  type EffectsReader,
+} from "./effects";
 import {
   GLINT_INLANE,
   GLINT_ORBIT,
@@ -68,6 +74,7 @@ import {
   ParticlePool,
   RING,
   RING_BALL,
+  RING_JACKPOT,
   RING_SAUCER,
   SPARK_BUMPER,
   SPARK_SAUCER,
@@ -2600,12 +2607,13 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
   });
 
   it.each([false, true])(
-    "the ring of a jackpot grows from 0.30 to 0.60 m in 48 steps in DAWN_LIT, and its 12 sparks fly in it, with reduced motion %s (11-14)",
+    "the ring of a jackpot grows from 0.30 to 0.60 m in 48 steps in DAWN_LIT with a white core, and its 12 sparks fly in DAWN_LIT, with reduced motion %s (11-14, 12-03)",
     (reducedMotion) => {
       const rig = makeRig();
       const effects = new EffectsTracker(rig.world.getElements());
       effects.onJackpot(750);
       const radii: number[] = [];
+      const cores: number[] = [];
       let sparks = 0;
       for (let t = 0; t < 56; t++) {
         rig.rec.clear();
@@ -2613,12 +2621,14 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
         const { start } = particlePass(rig.rec);
         rig.rec.log.forEach((e, i) => {
           if (i <= start || e.kind !== "call" || e.name !== "stroke") return;
-          expect(stateAt(rig.rec, i, "strokeStyle", "none")).toBe(DAWN_LIT);
+          const color = stateAt(rig.rec, i, "strokeStyle", "none");
           const [arc] = rig.rec.log
             .slice(lastCallIndexBefore(rig.rec, i, "beginPath"), i)
             .filter((p) => p.name === "arc");
-          if (arc?.kind === "call") radii.push(arc.args[2] as number);
-          else if (t === 0) sparks++;
+          if (color === LAMP_HOTSPOT && arc?.kind === "call") cores.push(arc.args[2] as number);
+          else expect(color).toBe(DAWN_LIT);
+          if (color === DAWN_LIT && arc?.kind === "call") radii.push(arc.args[2] as number);
+          else if (color === DAWN_LIT && t === 0) sparks++;
         });
         expectCleanPass(rig);
         effects.tick();
@@ -2627,8 +2637,94 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
       expect(radii).toHaveLength(48);
       expect(radii[0]).toBeCloseTo(0.3, 6);
       expect(radii[47]).toBeCloseTo(0.3 * (1 + 47 / 48), 5);
+      expect(cores).toEqual(radii);
     },
   );
+
+  it("12-UI-SPEC acceptance 15: a jackpot's ring is 0.050 to 0.020 m wide at 0.9 x (1 - age/life), its core 0.35 of that, and every other ring is as before", () => {
+    /** The rings of `kind` at each of their steps: color, width, alpha and the radius's growth. */
+    const rings = (kind: number, lifeS: number) => {
+      const rig = makeRig();
+      const pool = new ParticlePool();
+      pool.emitRing(kind, 1.2, 4, 0.3, lifeS);
+      return Array.from({ length: 49 }, () => {
+        rig.rec.clear();
+        rig.renderer.draw(frameOf(rig.world, { effects: particleEffects(pool), alpha: 1 }));
+        const { start } = particlePass(rig.rec);
+        const drawn = rig.rec.log.flatMap((e, i) => {
+          if (i <= start || e.kind !== "call" || e.name !== "stroke") return [];
+          const arc = rig.rec.log[lastCallIndexBefore(rig.rec, i, "arc")];
+          const [x, y, radius] = arc?.kind === "call" ? (arc.args as number[]) : [];
+          expect([x, y]).toEqual([expect.closeTo(1.2, 6), 4]);
+          const at = (name: string) => stateAt(rig.rec, i, name, NaN);
+          return [[at("strokeStyle"), at("lineWidth"), at("globalAlpha"), (radius ?? NaN) / 0.3]];
+        });
+        expectCleanPass(rig);
+        pool.tick();
+        return drawn;
+      });
+    };
+    const near = (color: string, width: number, alpha: number, growth: number) => [
+      color,
+      expect.closeTo(width, 5),
+      expect.closeTo(alpha, 4),
+      expect.closeTo(growth, 4),
+    ];
+    const jackpot = rings(RING_JACKPOT, JACKPOT_RING_LIFE_S);
+    for (const [age, width, alpha, growth] of [
+      [0, 0.05, 0.9, 1],
+      [24, 0.035, 0.45, 1.5],
+      [47, 0.020625, 0.01875, 1.97917],
+    ] as const) {
+      expect(jackpot[age], `age ${age}`).toEqual([
+        near(DAWN_LIT, width, alpha, growth),
+        near(LAMP_HOTSPOT, 0.35 * width, alpha, growth),
+      ]);
+    }
+    expect(jackpot.map((drawn) => drawn.length)).toEqual([...Array<number>(48).fill(2), 0]);
+
+    for (const [kind, color] of [
+      [RING, FLASH_BUMPER],
+      [RING_BALL, BALL_EDGE],
+      [RING_SAUCER, SAUCER_WAVE],
+    ] as const) {
+      const other = rings(kind, RING_LIFE_S);
+      expect(other[0]).toEqual([near(color, 0.02, 0.9, 1)]);
+      expect(other[12]).toEqual([near(color, 0.013, 0.225, 1.5)]);
+      expect(other[23]).toEqual([near(color, 0.0065833, 0.0015625, 1.95833)]);
+      expect(other.map((drawn) => drawn.length)).toEqual([
+        ...Array<number>(24).fill(1),
+        ...Array<number>(25).fill(0),
+      ]);
+    }
+  });
+
+  it("the payoffs of six jackpots at once set each color once, and nothing is made (12-03, T-12-06)", () => {
+    const rig = makeRig();
+    const effects = new EffectsTracker(rig.world.getElements());
+    const frame = frameOf(rig.world, { effects, alpha: 0.5 });
+    rig.renderer.draw(frame);
+    const layers = rig.layers.createCount;
+    for (const id of [740, 741, 720, 721, 722, 750]) effects.onJackpot(id);
+    for (let t = 0; t < 56; t++) {
+      rig.rec.clear();
+      rig.renderer.draw(frame);
+      expectCleanPass(rig);
+      const { start, calls } = particlePass(rig.rec);
+      const colors = rig.rec.log
+        .slice(start)
+        .flatMap((e) => (e.kind === "set" && e.name === "strokeStyle" ? [e.value] : []));
+      for (const color of [DAWN_LIT, LAMP_HOTSPOT])
+        expect(colors.filter((c) => c === color)).toHaveLength(1);
+      expect(calls.filter((c) => c.name === "arc")).toHaveLength(t < 48 ? 12 : 0);
+      if (t === 0) expect(calls.filter((c) => c.name === "stroke")).toHaveLength(12 + 72);
+      for (const banned of ["createPattern", "createConicGradient", "save", "drawImage"])
+        expect(calls.filter((c) => c.name === banned)).toHaveLength(0);
+      expect(rig.rec.sets("filter")).toHaveLength(0);
+      expect(rig.layers.createCount).toBe(layers);
+      effects.tick();
+    }
+  });
 
   it("the particle pass still draws under reducedMotion (D-18)", () => {
     const rig = makeRig();

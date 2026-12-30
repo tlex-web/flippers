@@ -108,7 +108,7 @@ describe("the colors of the new targets (09 D-21)", () => {
     const renderer = SOURCES["/src/render/table-renderer.ts"] ?? "";
     expect(renderer.match(/\bDAWN_LIT\b/g)).toHaveLength(2);
     expect(renderer).toMatch(
-      /strokeStyle = DAWN_LIT;\s+this\.drawRings\(\w+, a, RING_JACKPOT\);\s+this\.drawSparks\(\w+, a, SPARK_JACKPOT\);\s+this\.drawGlints/,
+      /strokeStyle = DAWN_LIT;\s+this\.drawJackpotRings\(\w+, a, 1\);\s+this\.drawSparks\(\w+, a, SPARK_JACKPOT\);\s+ctx\.strokeStyle = LAMP_HOTSPOT;\s+this\.drawJackpotRings\(\w+, a, JACKPOT_RING_CORE\);\s+this\.drawGlints/,
     );
     // Dark, a sun or a ray is not drawn, so there is no color for it.
     expect(Object.keys(palette).filter((name) => name.startsWith("DAWN_"))).toEqual(["DAWN_LIT"]);

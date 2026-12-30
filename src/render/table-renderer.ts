@@ -57,12 +57,15 @@
  * "lighter" from `frame.effects.particles` at `frame.alpha`. One index loop per
  * particle kind with its color assigned once (bumper rings and sparks
  * FLASH_BUMPER, the ring of a ball given up BALL_EDGE, sling sparks SLING_RUBBER, the ring of a
- * catch SAUCER_WAVE, the sparks of an eject SAUCER_LIT); dead slots are skipped. A spark is a
+ * catch SAUCER_WAVE, the sparks of an eject SAUCER_LIT, ring and sparks of a jackpot the color of
+ * the dawn); dead slots are skipped. A spark is a
  * streak of length max(PARTICLE_STREAK_MIN_M, speed * PARTICLE_STREAK_S) back
  * along its velocity from its interpolated position, PARTICLE_STREAK_WIDTH_M
  * wide, at globalAlpha (1 - age/life)^2; a ring is an arc of radius
  * size * (1 + age/life) (1.0R to 2.0R, under HALO_SCALE) whose width goes
- * RING_WIDTH_START_M to RING_WIDTH_END_M at 0.9 * (1 - age/life)^2. Save sparks
+ * RING_WIDTH_START_M to RING_WIDTH_END_M at 0.9 * (1 - age/life)^2. The ring of a jackpot goes
+ * from JACKPOT_RING_WIDTH_START_M to JACKPOT_RING_WIDTH_END_M at 0.9 * (1 - age/life), and over it
+ * lies a white core of JACKPOT_RING_CORE of its width at the same alpha (12 D-29). Save sparks
  * (06-13) are SAVE_LIT streaks on the same model, target sparks (09-14) TARGET_FACE ones.
  * Reward particles (06-13,
  * D-19): a glint stamps its color's baked star (`bakeStar`, one per glint color
@@ -337,6 +340,10 @@ export const PARTICLE_STREAK_WIDTH_M = 0.012;
 export const RING_WIDTH_START_M = 0.02;
 export const RING_WIDTH_END_M = 0.006;
 export const RING_ALPHA = 0.9;
+/** The same of a jackpot's ring, and the share of its width that is white (12-UI-SPEC). */
+export const JACKPOT_RING_WIDTH_START_M = 0.05;
+export const JACKPOT_RING_WIDTH_END_M = 0.02;
+export const JACKPOT_RING_CORE = 0.35;
 /** A reward glint's star starts at this fraction of STAR_GLINT_M and grows to 1 (UI-SPEC). */
 export const GLINT_SCALE_START = 0.6;
 
@@ -1299,8 +1306,8 @@ export class TableRenderer {
 
   /**
    * The particle pass (D-19): under "lighter", rings then bumper, sling, save,
-   * target, saucer and jackpot sparks, then the reward glints and motes, each kind's color assigned
-   * once. Index loops over the pool's typed arrays; no allocation, gradient,
+   * target, saucer and jackpot sparks, the white cores of the jackpots' rings, then the reward
+   * glints and motes, each kind's color assigned once. Index loops over the pool's typed arrays; no allocation, gradient,
    * blur or text. Ends source-over at alpha 1.
    */
   private drawParticles(particles: ParticlePool, alpha: number): void {
@@ -1323,8 +1330,10 @@ export class TableRenderer {
     ctx.strokeStyle = SAUCER_LIT;
     this.drawSparks(particles, a, SPARK_SAUCER);
     ctx.strokeStyle = DAWN_LIT;
-    this.drawRings(particles, a, RING_JACKPOT);
+    this.drawJackpotRings(particles, a, 1);
     this.drawSparks(particles, a, SPARK_JACKPOT);
+    ctx.strokeStyle = LAMP_HOTSPOT;
+    this.drawJackpotRings(particles, a, JACKPOT_RING_CORE);
     this.drawGlints(particles, a, GLINT_ROLLOVER, this.starRollover);
     this.drawGlints(particles, a, GLINT_INLANE, this.starInlane);
     this.drawGlints(particles, a, GLINT_SKILL, this.starSkill);
@@ -1390,8 +1399,25 @@ export class TableRenderer {
     }
   }
 
-  /** Every live ring of `kind`: an arc growing 1.0R to 2.0R, thinning and fading. */
-  private drawRings(p: ParticlePool, a: number, kind: number): void {
+  /** Every live ring of a jackpot, `share` of its width: 1 for the ring, less for its core. */
+  private drawJackpotRings(p: ParticlePool, a: number, share: number): void {
+    const from = share * JACKPOT_RING_WIDTH_START_M;
+    const to = share * JACKPOT_RING_WIDTH_END_M;
+    this.drawRings(p, a, RING_JACKPOT, from, to, true);
+  }
+
+  /**
+   * Every live ring of `kind`: an arc growing 1.0R to 2.0R, thinning from `widthStart` to
+   * `widthEnd` (m) and fading, with the square of what is left of its life unless `linear`.
+   */
+  private drawRings(
+    p: ParticlePool,
+    a: number,
+    kind: number,
+    widthStart = RING_WIDTH_START_M,
+    widthEnd = RING_WIDTH_END_M,
+    linear = false,
+  ): void {
     const ctx = this.ctx;
     const n = p.capacity;
     for (let i = 0; i < n; i++) {
@@ -1405,8 +1431,8 @@ export class TableRenderer {
       const y0 = p.py[i] ?? 0;
       const x = x0 + ((p.x[i] ?? 0) - x0) * a;
       const y = y0 + ((p.y[i] ?? 0) - y0) * a;
-      ctx.globalAlpha = RING_ALPHA * f * f;
-      ctx.lineWidth = RING_WIDTH_START_M + (RING_WIDTH_END_M - RING_WIDTH_START_M) * t;
+      ctx.globalAlpha = linear ? RING_ALPHA * f : RING_ALPHA * f * f;
+      ctx.lineWidth = widthStart + (widthEnd - widthStart) * t;
       ctx.beginPath();
       ctx.arc(x, y, (p.size[i] ?? 0) * (1 + t), 0, TAU);
       ctx.stroke();
