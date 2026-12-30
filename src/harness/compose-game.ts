@@ -91,6 +91,16 @@ export interface ComposeOptions {
    */
   readonly lockRules?: boolean;
   /**
+   * Whether the rules of the finale, First Light, run (12 D-31). Off means a game as in Phase 11.
+   * Every replay of the closed sets sets it to false by name.
+   * It is also off without the rules of the lock (see `lockRules`), because First Light starts at
+   * the saucer and plays with two balls.
+   *
+   * Default: false, until the scripted players have been measured with these rules (12-12). A test
+   * of the finale asks for them by name.
+   */
+  readonly finaleRules?: boolean;
+  /**
    * The best rank (RANK-03, 10 D-25). It is offered each rank on the step of the promotion.
    * Default: one that knows of no earlier rank and forgets its own with the page. With the
    * mission rules off nothing is offered to it, and `Missions.getBestRank()` stays 0.
@@ -125,10 +135,17 @@ export interface ComposedGame {
    * `getSaucerUse()` answers all the same.
    */
   readonly multiball: Multiball;
+  /**
+   * The one ladder that missions and multiball share. For a harness that starts at the top rank:
+   * four promotions after the start step, because a start sets the rank back to 1.
+   */
+  readonly ranks: Ranks;
   /** Whether the mission rules run: `ComposeOptions.missionRules` after its two conditions. */
   readonly missionRules: boolean;
   /** Whether the rules of the lock run: `ComposeOptions.lockRules` after its conditions. */
   readonly lockRules: boolean;
+  /** Whether the rules of the finale run: `ComposeOptions.finaleRules` after its conditions. */
+  readonly finaleRules: boolean;
   readonly leftFlipperId: number;
   readonly rightFlipperId: number;
   /**
@@ -236,6 +253,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     world.getElements().some((el) => el.kind === "saucer");
   // The mission rules already ask for the rules of the targets and for a saucer.
   const lockRules = missionRules && (options.lockRules ?? true);
+  const finaleRules = lockRules && (options.finaleRules ?? false);
 
   // ORDER (idle-symmetry fix): build the controller, whose constructor commands
   // motor 0 on every flipper, BEFORE the first ball, so the controller's
@@ -344,8 +362,10 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     targets,
     missions,
     multiball,
+    ranks,
     missionRules,
     lockRules,
+    finaleRules,
     leftFlipperId,
     rightFlipperId,
 

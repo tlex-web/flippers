@@ -4,7 +4,7 @@ import { isRestingInZone } from "../control/plunger-controller";
 import { NO_BALL } from "../game/ball-ledger";
 import { BallPaths } from "../game/ball-paths";
 import { GameSession, type MultiballRules, type SessionTargets } from "../game/game-session";
-import { BestRank, BESTRANK_KEY } from "../game/ranks";
+import { BestRank, BESTRANK_KEY, MAX_RANK } from "../game/ranks";
 import { deriveKickFace, type SwitchKind } from "../game/reactive-elements";
 import {
   BUMPER_POINTS,
@@ -235,6 +235,66 @@ describe("composeGame: the switch of the lock rules (11 D-33)", () => {
   });
 });
 
+describe("composeGame: the switch of the rules of the finale (12 D-31)", () => {
+  it.each([
+    ["off by default", {}, false],
+    ["on when asked for", { finaleRules: true }, true],
+    ["off when told to", { finaleRules: false }, false],
+    [
+      "off without the rules of the lock, even when asked for",
+      { lockRules: false, finaleRules: true },
+      false,
+    ],
+    [
+      "off without the mission rules, even when asked for",
+      { missionRules: false, finaleRules: true },
+      false,
+    ],
+    [
+      "off without the rules of the targets, even when asked for",
+      { targetRules: false, finaleRules: true },
+      false,
+    ],
+  ])("%s", (_, options: ComposeOptions, on) => {
+    expect(composeGame(new PlanckWorld(), options).finaleRules).toBe(on);
+  });
+
+  it("off on a table without a saucer, even when asked for", () => {
+    const world = new PlanckWorld({ table: V11_TABLE_SPEC });
+    const asked = { missionRules: true, lockRules: true, finaleRules: true };
+    expect(composeGame(world, asked).finaleRules).toBe(false);
+  });
+
+  it("the session asks one object, the rules of the multiball, with the switch on too", () => {
+    const attach = vi.spyOn(GameSession.prototype, "attachMultiball");
+    try {
+      const { multiball } = composeGame(new PlanckWorld(), { finaleRules: true });
+      expect(attach.mock.calls).toEqual([[multiball]]);
+    } finally {
+      attach.mockRestore();
+    }
+  });
+});
+
+describe("composeGame: the ranks of the game (12-04)", () => {
+  it("are the one ladder that the missions show and the first jackpot climbs", () => {
+    const { ranks, missions, multiball } = composeGame(new PlanckWorld());
+    missions.onGameStart();
+    expect([ranks.getRank(), missions.getRank()]).toEqual([1, 1]);
+    expect(ranks.promote()).toBe(true);
+    expect(missions.getRank()).toBe(2);
+    expect((multiball as unknown as { ranks: unknown }).ranks).toBe(ranks);
+  });
+
+  it("bring a harness to the top rank after the start step, which sets them back", () => {
+    const game = composeGame(new PlanckWorld());
+    start(game);
+    for (let i = 0; i < 4; i++) expect(game.ranks.promote()).toBe(true);
+    expect(game.missions.getRank()).toBe(MAX_RANK);
+    expect(game.ranks.promote()).toBe(false);
+  });
+});
+
 describe("composeGame: the session tells the targets first, then the missions (10 D-07)", () => {
   /** What the session of a game is told to call. */
   function attached(options: ComposeOptions) {
@@ -252,6 +312,7 @@ describe("composeGame: the session tells the targets first, then the missions (1
   it.each([
     // The multiball decides what a catch is used for, so it hears of it before them (11 D-07).
     ["all three", {}, ["targets", "multiball", "missions"]],
+    ["all three with finaleRules", { finaleRules: true }, ["targets", "multiball", "missions"]],
     ["the two without lockRules", { lockRules: false }, ["targets", "missions"]],
   ] as const)("passes every call on to %s, in this order", (_, options, parts) => {
     const { game, heard } = attached(options);
