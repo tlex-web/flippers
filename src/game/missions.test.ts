@@ -3,13 +3,20 @@ import { describe, expect, it } from "vitest";
 import { MISSIONS, Missions, NO_MISSION, saucerUse, type SaucerUse } from "./missions";
 import { BestRank, Ranks } from "./ranks";
 import type { SwitchKind } from "./reactive-elements";
-import { MISSION_CLOCK_STEPS, MISSION_GRACE_STEPS, MISSION_LAST_SECONDS } from "./tuning";
+import {
+  MISSION_CLOCK_STEPS,
+  MISSION_GRACE_STEPS,
+  MISSION_LAST_SECONDS,
+  MISSION_RAISED_POINTS,
+  MISSION_RAISED_STEP_POINTS,
+} from "./tuning";
 
 /**
  * The rules of the four missions by themselves (plans 10-02 and 10-03, MISS-01, MISS-02,
  * MISS-04, MISS-05): what counts, the queue, the points, the clock, and what ends a mission for
- * good. That a hit on the table reaches them is in game-e2e.test.ts, and every ending in the
- * real game in missions.table.test.ts.
+ * good. And the second round of them, which First Light brings (plan 12-05, 12 D-04, D-16, D-17).
+ * That a hit on the table reaches them is in game-e2e.test.ts, and every ending in the real game in
+ * missions.table.test.ts.
  */
 
 /** Every kind of switch. A new one fails tsc until it is here. */
@@ -691,6 +698,166 @@ describe("Missions: how long the ages live (10 UI contract, status line)", () =>
   });
 });
 
+describe("Missions: the end of one for First Light (12 D-04)", () => {
+  it("goes to the back of the queue without points, a time-out or a change of the ages", () => {
+    const { missions, awards, hit, catchBall, startMission, finish, queue, run } = makeGame();
+    startMission(1);
+    finish();
+    catchBall();
+    hit("target");
+    run(7);
+    const read = () => ({
+      ages: [missions.getStartAge(), missions.getTimeOutAge(), missions.getCompletionAge()],
+      timeOuts: missions.getTimeOutCount(),
+      awards: [...awards],
+      last: [missions.getLastCompleted(), missions.getLastAward(), missions.wasPromoted()],
+      done: [missions.getDoneCount(), missions.getCompletionCount(), missions.getRank()],
+    });
+    const before = read();
+    expect(before.ages).toEqual([7, -1, 7]);
+    const fails = missions.getFailCount();
+    expect(missions.getMission()).toBe(2);
+
+    missions.endForFirstLight();
+    expect(read()).toEqual(before);
+    expect([missions.getMission(), missions.getProgress()]).toEqual([NO_MISSION, 0]);
+    expect([missions.getStepsLeft(), missions.isInGrace()]).toEqual([0, false]);
+    expect(missions.getFailCount()).toBe(fails + 1);
+    // Its clock is gone too: nothing runs out later.
+    run(2 * CLOCK);
+    expect(missions.getTimeOutCount()).toBe(0);
+    expect(queue()).toEqual([3, 0, 2]);
+  });
+
+  it("changes nothing without a mission", () => {
+    const { missions, awards, queue } = makeGame();
+    missions.endForFirstLight();
+    expect([missions.getFailCount(), missions.getTimeOutCount(), awards]).toEqual([0, 0, []]);
+    expect(queue()).toEqual(ALL);
+  });
+});
+
+describe("Missions: a second round with higher values (12 D-16, D-17)", () => {
+  type Rig = ReturnType<typeof makeRig>;
+
+  /** Every mission done once in the order offered, and what each of them paid. */
+  function playRound({ missions, awards, catchBall, finish }: Rig): number[] {
+    const from = awards.length;
+    for (let i = 0; i < MISSIONS.length; i++) {
+      catchBall();
+      finish();
+      expect(missions.getLastAward()).toBe(awards.at(-1));
+    }
+    return awards.slice(from);
+  }
+
+  it("the raised values are 100,000 and 50,000", () => {
+    expect([MISSION_RAISED_POINTS, MISSION_RAISED_STEP_POINTS]).toEqual([100_000, 50_000]);
+  });
+
+  it("counts how many different missions are done, 4 at most until it starts afresh", () => {
+    const rig = makeGame();
+    const { missions, startMission, finish } = rig;
+    expect(missions.getDoneCount()).toBe(0);
+    [2, 0, 3, 1].forEach((mission, i) => {
+      startMission(mission);
+      expect(missions.getDoneCount()).toBe(i);
+      finish();
+      expect(missions.getDoneCount()).toBe(i + 1);
+    });
+    playRound(rig);
+    expect(missions.getDoneCount()).toBe(4);
+  });
+
+  it("starts afresh: none is done, the first order, and nothing that a player sees changes", () => {
+    const { missions, awards, queue, startMission, finish, run } = makeGame();
+    startMission(2);
+    finish();
+    startMission(1);
+    finish();
+    run(9);
+    const read = () => ({
+      rank: missions.getRank(),
+      last: [missions.getLastCompleted(), missions.getLastAward(), missions.wasPromoted()],
+      ages: [missions.getStartAge(), missions.getTimeOutAge(), missions.getCompletionAge()],
+      counts: [missions.getStartCount(), missions.getCompletionCount(), missions.getFailCount()],
+      awards: [...awards],
+    });
+    const before = read();
+    expect(before).toMatchObject({ rank: 3, last: [1, 75_000, true], ages: [9, -1, 9] });
+
+    expect(missions.startAfresh()).toBe(true);
+    expect(missions.getDoneCount()).toBe(0);
+    expect(read()).toEqual(before);
+    expect(queue()).toEqual(ALL);
+  });
+
+  it("pays 100,000 to 250,000 for four different ones, and a second time not more", () => {
+    const rig = makeGame();
+    const { missions } = rig;
+    expect(playRound(rig)).toEqual([50_000, 75_000, 100_000, 125_000]);
+    expect(missions.startAfresh()).toBe(true);
+    expect(playRound(rig)).toEqual([100_000, 150_000, 200_000, 250_000]);
+    // Four promotions of the first round reached the top rank, and nothing goes above it.
+    expect([missions.getRank(), missions.getPromotionCount()]).toEqual([5, 4]);
+    expect(missions.wasPromoted()).toBe(false);
+
+    for (let again = 0; again < 2; again++) {
+      expect(missions.startAfresh()).toBe(false);
+      expect(missions.getDoneCount()).toBe(0);
+      expect(playRound(rig)).toEqual([100_000, 150_000, 200_000, 250_000]);
+    }
+  });
+
+  it("below the top rank each of them promotes as before", () => {
+    const { missions, catchBall, finish } = makeGame();
+    missions.startAfresh();
+    for (let rank = 2; rank <= 5; rank++) {
+      catchBall();
+      finish();
+      expect([missions.getRank(), missions.wasPromoted()]).toEqual([rank, true]);
+    }
+  });
+
+  // No game can reach this: a repeat needs all four done, and then First Light is lit again and
+  // takes the catch that would start a fifth mission (12 D-02, D-05). So only the module is asked.
+  it("a repeat pays 100,000", () => {
+    const rig = makeGame();
+    rig.missions.startAfresh();
+    playRound(rig);
+    expect(playRound(rig)).toEqual([100_000, 100_000, 100_000, 100_000]);
+  });
+
+  it("a mission that still runs fails first, so the first one offered starts without its hits", () => {
+    const { missions, hit, catchBall, startMission } = makeGame();
+    startMission(3);
+    hit("orbit", 2);
+    const fails = missions.getFailCount();
+    missions.startAfresh();
+    expect([missions.getMission(), missions.getFailCount()]).toEqual([NO_MISSION, fails + 1]);
+    catchBall();
+    expect([missions.getMission(), missions.getProgress()]).toEqual([0, 0]);
+  });
+
+  it("a new game has the first values again, whatever was raised before", () => {
+    const rig = makeGame();
+    const { missions, catchBall } = rig;
+    playRound(rig);
+    missions.startAfresh();
+    playRound(rig);
+    missions.startAfresh();
+    catchBall();
+    missions.endForFirstLight();
+
+    missions.onGameStart();
+    expect(missions.getDoneCount()).toBe(0);
+    expect(playRound(rig)).toEqual([50_000, 75_000, 100_000, 125_000]);
+    // And its own First Light raises them again.
+    expect(missions.startAfresh()).toBe(true);
+    expect(playRound(rig)).toEqual([100_000, 150_000, 200_000, 250_000]);
+  });
+});
+
 describe("Missions: a second game (10 D-14)", () => {
   type Rig = ReturnType<typeof makeRig>;
 
@@ -711,6 +878,7 @@ describe("Missions: a second game (10 D-14)", () => {
       progress: missions.getProgress(),
       clock: [missions.getStepsLeft(), missions.isInGrace()],
       rank: missions.getRank(),
+      doneCount: missions.getDoneCount(),
       lastCompleted: missions.getLastCompleted(),
       lastAward: missions.getLastAward(),
       promoted: missions.wasPromoted(),

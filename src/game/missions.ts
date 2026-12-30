@@ -30,6 +30,12 @@
  *   D-04). A ball save changes nothing.
  * - The first completion of a mission in a game promotes and pays more for each other one done
  *   before it. A repeat pays `MISSION_POINTS` and promotes nobody (D-21, D-24).
+ * - First Light (Phase 12) uses three calls, and the multiball makes them. `endForFirstLight()`
+ *   ends a mission that still runs at the catch, without points and without a time-out (12 D-04).
+ *   `startAfresh()` begins a second round: none is done, the first order, and
+ *   `MISSION_RAISED_POINTS` and `MISSION_RAISED_STEP_POINTS` instead of the two values above, for
+ *   the rest of the game and only once (12 D-16, D-17). `getDoneCount()` says when all four are
+ *   done, which lights the next First Light (12 D-05). None of the three touches the ranks.
  *
  * Order of a step: nudge and tilt, `session.tick()`, `tick()` here, the contacts, the targets,
  * the drain. So a time-out comes before the hits of its step, and a hit on the last counted
@@ -56,6 +62,8 @@ import {
   MISSION_DYNAMO_SPINS,
   MISSION_GRACE_STEPS,
   MISSION_POINTS,
+  MISSION_RAISED_POINTS,
+  MISSION_RAISED_STEP_POINTS,
   MISSION_RESUME_STEPS,
   MISSION_SHUTTERS_TARGETS,
   MISSION_START_HOLD_STEPS,
@@ -88,7 +96,7 @@ export const MISSIONS: readonly Mission[] = [
 export const NO_MISSION = -1;
 
 /** Fixed steps in a second, a whole number. */
-const STEPS_PER_SECOND = Math.round(1 / FIXED_DT);
+export const STEPS_PER_SECOND = Math.round(1 / FIXED_DT);
 
 /** What a catch in the saucer is used for. */
 export type SaucerUse = "firstLight" | "lock" | "jackpot" | "mission" | "plain";
@@ -138,10 +146,12 @@ export class Missions implements SessionTargets {
   private readonly queue: number[] = MISSIONS.map((_, mission) => mission);
   /** Lives for a game: how many places of `queue` count. */
   private queued = MISSIONS.length;
-  /** Lives for a game: per mission, whether it was completed. */
+  /** Lives for a game, or until First Light is over: per mission, whether it was completed. */
   private readonly done: boolean[] = MISSIONS.map(() => false);
-  /** Lives for a game: how many different missions were completed. */
+  /** Lives as long as `done`: how many different missions were completed. */
   private doneCount = 0;
+  /** Lives for a game: whether missions pay the raised values. */
+  private raised = false;
 
   /** Lives for a game: the mission completed last, or `NO_MISSION`. */
   private lastCompleted = NO_MISSION;
@@ -200,12 +210,34 @@ export class Missions implements SessionTargets {
     this.countdown = Math.max(this.countdown, MISSION_RESUME_STEPS + MISSION_GRACE_STEPS);
   }
 
+  /**
+   * The catch of this step starts First Light: a mission that still runs has failed, without points
+   * and without a time-out, on whose count the sound and the text hang (12 D-04).
+   */
+  endForFirstLight(): void {
+    this.fail();
+  }
+
+  /**
+   * First Light is over or lost: no mission is done any more, the queue is in its first order, and
+   * from now on missions pay the raised values until the game ends (12 D-16, D-17). Rank, last
+   * completion and ages stay. Returns whether this call raised the values: a second one in a game
+   * does not. No mission runs in First Light. One that did would fail here, because it would lose
+   * its place at the head of the queue.
+   */
+  startAfresh(): boolean {
+    this.fail();
+    this.clearDone();
+    const raises = !this.raised;
+    this.raised = true;
+    return raises;
+  }
+
   /** A new game: everything that lives for a game or a ball starts afresh. */
   onGameStart(): void {
     this.stop();
-    this.fillQueue();
-    this.done.fill(false);
-    this.doneCount = 0;
+    this.clearDone();
+    this.raised = false;
     this.lastCompleted = NO_MISSION;
     this.lastAward = 0;
     this.promoted = false;
@@ -266,7 +298,9 @@ export class Missions implements SessionTargets {
     this.stop();
 
     const first = this.done[mission] === false;
-    this.lastAward = MISSION_POINTS + (first ? MISSION_STEP_POINTS * this.doneCount : 0);
+    const points = this.raised ? MISSION_RAISED_POINTS : MISSION_POINTS;
+    const step = this.raised ? MISSION_RAISED_STEP_POINTS : MISSION_STEP_POINTS;
+    this.lastAward = points + (first ? step * this.doneCount : 0);
     this.gate.award(this.lastAward);
     if (first) {
       this.done[mission] = true;
@@ -307,6 +341,13 @@ export class Missions implements SessionTargets {
     this.queued--;
     for (let i = 0; i < this.queued; i++) this.queue[i] = this.queue[i + 1] ?? NO_MISSION;
     return head;
+  }
+
+  /** No mission is done, and all are offered in the first order. */
+  private clearDone(): void {
+    this.fillQueue();
+    this.done.fill(false);
+    this.doneCount = 0;
   }
 
   /** All missions in the order of `MISSIONS`. */
@@ -379,6 +420,14 @@ export class Missions implements SessionTargets {
   /** Missions completed since construction, repeats included. */
   getCompletionCount(): number {
     return this.completions;
+  }
+
+  /**
+   * How many different missions are done: 0 to 4, counted from the start of the game or from the
+   * latest First Light. The next First Light is lit by it (12 D-05).
+   */
+  getDoneCount(): number {
+    return this.doneCount;
   }
 
   /** Missions failed since construction, those whose time ran out included. */

@@ -610,3 +610,32 @@ export const LAST_CHANCE_STEPS = 360;
  * 120 Hz, 11 D-26). Its clock stands then until multiball is over.
  */
 export const MISSION_RESUME_STEPS = 1200;
+
+// ---------------------------------------------------------------------------
+// First Light (Phase 12, FINAL-01)
+// ---------------------------------------------------------------------------
+//
+// The finale at the top rank: two balls, a ball save for the whole time, and a jackpot for every
+// main shot. Afterwards the missions start afresh and pay more. The numbers stand without `_`,
+// because the play-session tool finds a value only in that form.
+
+/**
+ * Fixed steps on the clock of First Light, from the step on which the second ball leaves the chute
+ * (5,400 = 45 s at 120 Hz, 12 D-06). It counts only while a ball is in play.
+ */
+export const FIRST_LIGHT_STEPS = 5400;
+
+/**
+ * Fixed steps after that in which balls are still saved and main shots still pay, while the display
+ * shows 0 (240 = 2 s at 120 Hz, 12 D-08).
+ */
+export const FIRST_LIGHT_GRACE_STEPS = 240;
+
+/** Points of each jackpot of First Light, on top of what its shot pays. They do not rise (12 D-10). */
+export const FIRST_LIGHT_JACKPOT_POINTS = 75000;
+
+/** `MISSION_POINTS` for the rest of a game that has had its First Light (12 D-17). */
+export const MISSION_RAISED_POINTS = 100000;
+
+/** `MISSION_STEP_POINTS` for the rest of such a game, for each mission done since (12 D-17). */
+export const MISSION_RAISED_STEP_POINTS = 50000;
