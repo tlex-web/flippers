@@ -66,6 +66,9 @@ import {
   MULTIBALL_SAVE_STEPS,
 } from "./tuning";
 
+/** How many of the latest jackpots keep their shot. More are never paid on one step. */
+const JACKPOT_SHOT_PLACES = 8;
+
 /** Where the multiball stands. */
 export type MultiballPhase = "none" | "locked" | "running";
 
@@ -130,6 +133,8 @@ export class Multiball implements SessionTargets, MultiballRules {
   private ends = 0;
   private jackpotCount = 0;
   private relits = 0;
+  /** The element that paid each of the latest jackpots: the one with count n is at n % places. */
+  private readonly jackpotShots = new Int32Array(JACKPOT_SHOT_PLACES).fill(-1);
 
   /** `ranks`: those of the missions. They start afresh with a new game, so nothing here does it. */
   constructor(
@@ -203,10 +208,10 @@ export class Multiball implements SessionTargets, MultiballRules {
    * A scored switch, passed on by the session: the fallen targets of the step, then its orbits,
    * then its catches.
    */
-  onSwitch(kind: SwitchKind): void {
+  onSwitch(kind: SwitchKind, elementId: number): void {
     if (kind === "target") this.countTarget();
     else if (kind === "orbit") this.relight();
-    else if (kind === "saucer") this.catchBall();
+    else if (kind === "saucer") this.catchBall(elementId);
   }
 
   /** The rank multiplies the bonus, not the multiball. `composeGame` asks the missions. */
@@ -232,11 +237,11 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.lockLits++;
   }
 
-  private catchBall(): void {
+  private catchBall(elementId: number): void {
     // Before anything changes: a used lock is no longer lit.
     this.catchUse = this.useOfCatch(this.jackpotLit);
     if (this.catchUse === "lock") this.lockBall();
-    else if (this.catchUse === "jackpot") this.payJackpot();
+    else if (this.catchUse === "jackpot") this.payJackpot(elementId);
   }
 
   private lockBall(): void {
@@ -252,13 +257,14 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.table.lockBall();
   }
 
-  /** Points through the one gate, then the promotion. */
-  private payJackpot(): void {
+  /** Points through the one gate, then the promotion. `elementId`: the shot that pays it. */
+  private payJackpot(elementId: number): void {
     this.lastJackpot = JACKPOT_POINTS + JACKPOT_STEP_POINTS * this.jackpots;
     this.table.award(this.lastJackpot);
     this.promoted = this.ranks.onJackpot();
     this.unlight();
     this.jackpots++;
+    this.jackpotShots[this.jackpotCount % JACKPOT_SHOT_PLACES] = elementId;
     this.jackpotCount++;
     this.jackpotAge = 0;
   }
@@ -479,6 +485,16 @@ export class Multiball implements SessionTargets, MultiballRules {
   /** Jackpots paid since construction. */
   getJackpotCount(): number {
     return this.jackpotCount;
+  }
+
+  /**
+   * Element id of the shot that paid the latest jackpot, or the one `back` jackpots before it:
+   * several can fall on one step. -1 where none was paid, and for a `back` below 0 or above 7,
+   * because no older shot is kept.
+   */
+  getJackpotShot(back = 0): number {
+    if (!(back >= 0 && back < JACKPOT_SHOT_PLACES)) return -1;
+    return this.jackpotShots[(this.jackpotCount - 1 - back) % JACKPOT_SHOT_PLACES] ?? -1;
   }
 
   /**

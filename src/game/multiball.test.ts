@@ -461,7 +461,7 @@ describe("Multiball: the phases, and what the session and the saucer hear of the
         const { play, all, multiball } = makeRig();
         play(...events);
         const before = all();
-        for (let i = 0; i < 20; i++) multiball.onSwitch(kind);
+        for (let i = 0; i < 20; i++) multiball.onSwitch(kind, 0);
         expect(all(), `after ${events.join(", ") || "nothing"}`).toEqual(before);
       }
     },
@@ -801,6 +801,27 @@ describe("Multiball: what a jackpot pays, and whom it promotes (JACK-01, 11 D-18
     expect(promoted).toEqual([true, false, false, false, false, false]);
     expect(ranks.getRank()).toBe(2);
     expect(multiball.getRelitCount()).toBe(5);
+  });
+
+  it("names the shots that paid the latest eight, the newest first, and -1 for any other (12-03, 12 D-29)", () => {
+    const { multiball, play } = makeRig();
+    const shots = (...backs: number[]) => backs.map((back) => multiball.getJackpotShot(back));
+    play(...RUNNING);
+    expect([multiball.getJackpotShot(), ...shots(0, 1, 7)]).toEqual([-1, -1, -1, -1]);
+    play("catch");
+    expect([multiball.getJackpotShot(), ...shots(0, 1, 7)]).toEqual([750, 750, -1, -1]);
+    // Cups that the table does not have, to tell one jackpot from the next.
+    for (let id = 751; id < 760; id++) {
+      play("step", "orbit", "step");
+      multiball.onSwitch("saucer", id);
+      expect(shots(0, 1)).toEqual([id, id - 1]);
+    }
+    expect(multiball.getJackpotCount()).toBe(10);
+    expect(shots(0, 1, 2, 3, 4, 5, 6, 7)).toEqual([759, 758, 757, 756, 755, 754, 753, 752]);
+    expect(shots(-1, 8, 9, 0.5, NaN, Infinity)).toEqual([-1, -1, -1, -1, -1, -1]);
+    // A catch that pays nothing is no shot of a jackpot.
+    play("step", "catch", "lost", "game over", "game");
+    expect(shots(0)).toEqual([759]);
   });
 
   it("the next multiball of the game starts at 40,000 and promotes nobody", () => {

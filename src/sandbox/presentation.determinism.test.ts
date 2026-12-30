@@ -258,6 +258,8 @@ interface DrawnParts {
   readonly glowRadii: Set<number>;
   /** Frames with the ring or the sparks of a jackpot (11-14). */
   jackpotFrames: number;
+  /** Middles (x,y in mm) of the rings of a jackpot (12-03). */
+  jackpotRings: Set<string>;
   /** Frames in which the plunger was drawn elsewhere than at the charge (11-17). */
   ownPlungerFrames: number;
 }
@@ -662,6 +664,7 @@ function play(
     plateHalfHeights: new Set(),
     glowRadii: new Set(),
     jackpotFrames: 0,
+    jackpotRings: new Set(),
     ownPlungerFrames: 0,
   };
   const targetIds = world.getElements().flatMap((el) => (el.kind === "target" ? [el.id] : []));
@@ -679,9 +682,22 @@ function play(
     // Suns and rays are pictures, so nothing else is stroked in this color.
     let color: unknown;
     let dawn = false;
+    let arc: number[] | null = null;
     for (const e of r.log) {
       if (e.kind === "set" && e.name === "strokeStyle") color = e.value;
-      else if (e.kind === "call" && e.name === "stroke") dawn ||= color === DAWN_LIT;
+      if (e.kind !== "call") continue;
+      if (e.name === "beginPath") arc = null;
+      else if (e.name === "arc") arc = e.args as number[];
+      else if (e.name === "stroke" && color === DAWN_LIT) {
+        dawn = true;
+        if (arc)
+          drawn.jackpotRings.add(
+            arc
+              .slice(0, 2)
+              .map((v) => Math.round(v * 1000))
+              .join(),
+          );
+      }
     }
     if (dawn) drawn.jackpotFrames++;
     // Nothing but the glow of the saucer's ring is a picture around the middle of the cup.
@@ -1175,8 +1191,12 @@ describe("a lock, Double Dawn and a jackpot, with their texts, the frozen time a
     expect(climbs(reduced)).toBeGreaterThan(0);
     // The light of the jackpot, the same with reduced motion.
     const [thrown = 0, , still] = runs.map((run) => run.presentation?.drawn.jackpotFrames);
-    expect(thrown).toBeGreaterThan(24);
+    expect(thrown).toBeGreaterThan(48);
     expect(still).toBe(thrown);
+    // Its ring stands around the cup, the shot that paid (12-UI-SPEC acceptance 14).
+    for (const { presentation } of runs) {
+      expect([...(presentation?.drawn.jackpotRings ?? [])]).toEqual(["1450,4600"]);
+    }
     // No ball of this game is fed onto the plunger, so it never moves by itself. It does in
     // plunger-motion.test.ts.
     for (const run of runs) expect(run.presentation?.drawn.ownPlungerFrames).toBe(0);
@@ -1556,6 +1576,7 @@ describe("the whole new presentation at once", () => {
       slidingFrames: 0,
       unlikeRules: 0,
       jackpotFrames: 0,
+      jackpotRings: new Set(),
       ownPlungerFrames: 0,
       plateHalfHeights: new Set([0.07]),
       glowRadii: new Set([rounded(2.2 * BALL_RADIUS_M)]),
@@ -1577,6 +1598,7 @@ describe("the whole new presentation at once", () => {
       slidingFrames: 0,
       unlikeRules: 0,
       jackpotFrames: 0,
+      jackpotRings: new Set(),
       ownPlungerFrames: 0,
       plateHalfHeights: new Set(),
       glowRadii: new Set(),

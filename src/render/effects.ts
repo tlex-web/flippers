@@ -26,8 +26,8 @@
  *   leaves one ring where it was, and no shake: it did not drain (D-33). A ball caught in the
  *   saucer adds TRAUMA_SAUCER and one ring around the cup, and its eject throws
  *   SAUCER_SPARK_COUNT sparks to the left, without a shake (09-19). A paid jackpot throws a
- *   second ring and two sparks off the end of each ray of its lamp, without a shake of its
- *   own (11-14).
+ *   ring and two sparks in each of six directions at the shot that paid it, saucer, orbit or
+ *   drop target, without a shake of its own (11-14, 12-03, 12 D-29).
  * `tick()` runs once per fixed step in `onPostStep` (after `lamps.update()`,
  * before `flash.tick()`) and advances every effect clock.
  *
@@ -46,7 +46,7 @@ import type { Vec2 } from "../physics/types";
 import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import type { Bar } from "../table/spec";
 import { maxElementId } from "./flash";
-import { orbitGlowCenter, RAY_ANGLES_DEG, SAUCER_HOLE_M } from "./lamps";
+import { orbitGlowCenter, SAUCER_HOLE_M } from "./lamps";
 import {
   GLINT_INLANE,
   GLINT_ORBIT,
@@ -82,8 +82,14 @@ import {
 
 const DEG = Math.PI / 180;
 
-/** Shockwave ring life, of a bumper, a ball given up, a catch and a jackpot: 24 fixed steps (UI-SPEC). */
+/** Shockwave ring life, of a bumper, a ball given up and a catch: 24 fixed steps (UI-SPEC). */
 export const RING_LIFE_S = 24 * FIXED_DT;
+/**
+ * The ring of a jackpot lives twice as long, so that it is told from the rays (12 D-29): 48 fixed
+ * steps. The ages of the pool are 32-bit sums, and 48 steps add up to a hair less than 0.4 s. So
+ * the life ends that much earlier, or the ring would be drawn a 49th time.
+ */
+export const JACKPOT_RING_LIFE_S = (48 - 1e-4) * FIXED_DT;
 /** Bumper sparks: count round(BASE + PER_STRENGTH * s), spread, speed and life (D-19). */
 export const BUMPER_SPARK_BASE = 12;
 export const BUMPER_SPARK_PER_STRENGTH = 4;
@@ -135,15 +141,40 @@ export const SAUCER_CATCH_RING_M = 1.8 * BALL_RADIUS_M;
 export const SAUCER_SPARK_COUNT = 6;
 
 /**
- * A paid jackpot (11-UI-SPEC, "Payoff of a jackpot"). Its ring starts this far from the middle of
- * the cup (m) and grows to twice that. The sparks leave the outer end of each ray of the lamp,
- * this far out, straight outward within the spread, with the speed and life of the sling's. None
- * starts over the cup, or it would cover the ball that lies there.
+ * A paid jackpot, by the kind of shot that paid it (12-UI-SPEC, "Payoff of a Jackpot"). Its ring
+ * starts `ringM` from the middle (m) and grows to twice that. In each direction, in degrees from
+ * straight up and clockwise like the rays of the lamp, `JACKPOT_SPARKS_PER_ANGLE` sparks start
+ * `sparksFromM` from the middle and fly outward within the spread, with the speed and life of a
+ * bumper's.
  */
-export const JACKPOT_RING_M = 0.3;
-export const JACKPOT_SPARK_FROM_M = 0.47;
-export const JACKPOT_SPARKS_PER_RAY = 2;
+interface PayoffShape {
+  readonly ringM: number;
+  readonly sparksFromM: number;
+  readonly anglesDeg: readonly number[];
+}
+export const JACKPOT_SPARKS_PER_ANGLE = 2;
 export const JACKPOT_SPARK_SPREAD_RAD = 20 * DEG;
+/** Between the rays of the lamp. No spark starts over the cup, or it would cover the ball there. */
+const PAYOFF_SAUCER: PayoffShape = {
+  ringM: 0.3,
+  sparksFromM: 0.4,
+  anglesDeg: [0, 60, 120, 180, 240, 300],
+};
+const PAYOFF_ORBIT: PayoffShape = { ...PAYOFF_SAUCER, ringM: 0.18, sparksFromM: 0.22 };
+/** All into the table. */
+const PAYOFF_TARGET: PayoffShape = {
+  ringM: 0.18,
+  sparksFromM: 0.1,
+  anglesDeg: [15, 45, 75, 105, 135, 165],
+};
+/** The payoff of a drop target stands this far (m) from the wall, at the middle of its slot. */
+const PAYOFF_FROM_WALL_M = 0.2;
+
+/** Where one shot pays off, and how. */
+interface Payoff extends PayoffShape {
+  readonly x: number;
+  readonly y: number;
+}
 
 /** Which award shows at an element, as the codes in `rewardAt`. 0 is none. */
 const AT_ROLLOVER = 1;
@@ -185,6 +216,8 @@ export class EffectsTracker implements FxSink, ObserverFx {
   private postBar: Bar | null = null;
   /** The center of the saucer (null when the table has none). */
   private cupAt: Vec2 | null = null;
+  /** By element id: the payoff of every shot that can pay a jackpot. */
+  private readonly payoffs = new Map<number, Payoff>();
   private readonly maxId: number;
 
   constructor(elements: readonly ResolvedElement[]) {
@@ -224,14 +257,20 @@ export class EffectsTracker implements FxSink, ObserverFx {
         this.rewardX[el.id] = glow.x;
         this.rewardY[el.id] = glow.y;
         this.rewardAt[el.id] = AT_ORBIT;
+        this.payoffs.set(el.id, { ...PAYOFF_ORBIT, x: glow.x, y: glow.y });
       } else if (el.kind === "target") {
         this.isTarget[el.id] = 1;
         const ys = el.vertices.map((v) => v.y);
-        this.slotY.push((Math.min(...ys) + Math.max(...ys)) / 2);
+        const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+        this.slotY.push(y);
+        const wallX = Math.min(...el.vertices.map((v) => v.x));
+        this.payoffs.set(el.id, { ...PAYOFF_TARGET, x: wallX + PAYOFF_FROM_WALL_M, y });
       } else if (el.kind === "post") {
         this.postBar = el.bar;
       } else if (el.kind === "saucer") {
-        this.cupAt = el.circle?.center ?? null;
+        const at = el.circle?.center ?? null;
+        this.cupAt = at;
+        if (at) this.payoffs.set(el.id, { ...PAYOFF_SAUCER, x: at.x, y: at.y });
       }
     }
   }
@@ -301,18 +340,9 @@ export class EffectsTracker implements FxSink, ObserverFx {
 
   /**
    * `n` sparks of `kind` from the contact point (px, py) around the direction (nx, ny), with
-   * the speed and life of the sling's, and its spread if none is given. None from a point that is
-   * no number.
+   * the spread, speed and life of the sling's. None from a point that is no number.
    */
-  private burstFrom(
-    kind: number,
-    n: number,
-    px: number,
-    py: number,
-    nx: number,
-    ny: number,
-    spreadRad: number = SLING_SPARK_SPREAD_RAD,
-  ): void {
+  private burstFrom(kind: number, n: number, px: number, py: number, nx: number, ny: number): void {
     if (!Number.isFinite(px) || !Number.isFinite(py)) return;
     const pool = this.particles;
     for (let k = 0; k < n; k++) {
@@ -322,7 +352,7 @@ export class EffectsTracker implements FxSink, ObserverFx {
         py,
         nx,
         ny,
-        spreadRad,
+        SLING_SPARK_SPREAD_RAD,
         SLING_SPARK_SPEED_MIN,
         SLING_SPARK_SPEED_MAX,
         SLING_SPARK_LIFE_MIN,
@@ -401,24 +431,33 @@ export class EffectsTracker implements FxSink, ObserverFx {
     if (at) this.burstFrom(SPARK_SAUCER, SAUCER_SPARK_COUNT, at.x - SAUCER_HOLE_M, at.y, -1, 0);
   }
 
-  /** A jackpot was paid (11-14, D-20): a ring around the cup, and sparks off the rays of its lamp. */
-  onJackpot(): void {
-    const at = this.cupAt;
+  /**
+   * A jackpot was paid by the shot at `elementId`: a ring there and sparks away from it (12 D-29).
+   * An id that is no saucer, orbit or drop target of this table throws nothing.
+   */
+  onJackpot(elementId: number): void {
+    const at = this.payoffs.get(elementId);
     if (!at) return;
-    this.particles.emitRing(RING_JACKPOT, at.x, at.y, JACKPOT_RING_M, RING_LIFE_S);
-    for (let i = 0; i < RAY_ANGLES_DEG.length; i++) {
-      const t = (RAY_ANGLES_DEG[i] ?? 0) * DEG;
+    const pool = this.particles;
+    pool.emitRing(RING_JACKPOT, at.x, at.y, at.ringM, JACKPOT_RING_LIFE_S);
+    for (let i = 0; i < at.anglesDeg.length; i++) {
+      const t = (at.anglesDeg[i] ?? 0) * DEG;
       const nx = Math.sin(t);
       const ny = -Math.cos(t);
-      this.burstFrom(
-        SPARK_JACKPOT,
-        JACKPOT_SPARKS_PER_RAY,
-        at.x + JACKPOT_SPARK_FROM_M * nx,
-        at.y + JACKPOT_SPARK_FROM_M * ny,
-        nx,
-        ny,
-        JACKPOT_SPARK_SPREAD_RAD,
-      );
+      for (let k = 0; k < JACKPOT_SPARKS_PER_ANGLE; k++) {
+        pool.emitSpark(
+          SPARK_JACKPOT,
+          at.x + at.sparksFromM * nx,
+          at.y + at.sparksFromM * ny,
+          nx,
+          ny,
+          JACKPOT_SPARK_SPREAD_RAD,
+          BUMPER_SPARK_SPEED_MIN,
+          BUMPER_SPARK_SPEED_MAX,
+          BUMPER_SPARK_LIFE_MIN,
+          BUMPER_SPARK_LIFE_MAX,
+        );
+      }
     }
   }
 

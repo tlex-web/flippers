@@ -247,8 +247,8 @@ export interface ObserverFx {
   onSaucerCatch(): void;
   /** The saucer sent its ball off (09-19). */
   onSaucerEject(): void;
-  /** A jackpot was paid at the saucer (11-14). */
-  onJackpot(): void;
+  /** A jackpot was paid by the shot at `elementId` (11-14, 12 D-29). */
+  onJackpot(elementId: number): void;
 }
 
 /** A pooled, mutable cue record. */

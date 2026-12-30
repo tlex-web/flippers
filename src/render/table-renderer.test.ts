@@ -2600,14 +2600,14 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
   });
 
   it.each([false, true])(
-    "the ring of a jackpot grows from 0.30 to 0.60 m in 24 steps in DAWN_LIT, and its 12 sparks fly in it, with reduced motion %s (11-14)",
+    "the ring of a jackpot grows from 0.30 to 0.60 m in 48 steps in DAWN_LIT, and its 12 sparks fly in it, with reduced motion %s (11-14)",
     (reducedMotion) => {
       const rig = makeRig();
       const effects = new EffectsTracker(rig.world.getElements());
-      effects.onJackpot();
+      effects.onJackpot(750);
       const radii: number[] = [];
       let sparks = 0;
-      for (let t = 0; t < 40; t++) {
+      for (let t = 0; t < 56; t++) {
         rig.rec.clear();
         rig.renderer.draw(frameOf(rig.world, { effects, alpha: 1, reducedMotion }));
         const { start } = particlePass(rig.rec);
@@ -2624,9 +2624,9 @@ describe("TableRenderer particle pass (PLSH-02, D-19, D-24)", () => {
         effects.tick();
       }
       expect(sparks).toBe(12);
-      expect(radii).toHaveLength(24);
+      expect(radii).toHaveLength(48);
       expect(radii[0]).toBeCloseTo(0.3, 6);
-      expect(radii[23]).toBeCloseTo(0.3 * (1 + 23 / 24), 6);
+      expect(radii[47]).toBeCloseTo(0.3 * (1 + 47 / 48), 5);
     },
   );
 
@@ -3127,7 +3127,7 @@ describe("TableRenderer with all new parts", () => {
     for (; age < 131; age++) {
       climbing.update();
       step();
-      while (effects.particles.aliveCount() < effects.particles.capacity) effects.onJackpot();
+      while (effects.particles.aliveCount() < effects.particles.capacity) effects.onJackpot(750);
       for (const lamps of [climbing, everyLamp]) {
         rig.rec.clear();
         rig.renderer.draw(frameOf(rig.world, { ...readers, lamps, balls, alpha: 0.5 }));
@@ -3378,7 +3378,7 @@ describe("TableRenderer with all new parts", () => {
     effects.onBankClear();
     effects.onSaucerCatch();
     effects.onSaucerEject();
-    effects.onJackpot();
+    for (const id of [750, 740, 741, 720, 721, 722]) effects.onJackpot(id);
     expect([effects.particles.aliveCount(), effects.shake.getTrauma()]).toEqual([0, 0]);
   });
 

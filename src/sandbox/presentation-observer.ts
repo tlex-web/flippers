@@ -94,8 +94,8 @@
  * re-serve's sting calls no effect: no save was spent, so no sparks. A cleared bank calls
  * `fx.onBankClear()` after its cue, and each ball given up `fx.onGiveUp(x, y)` with its last
  * place (09-15). A catch calls `fx.onSaucerCatch()` and an eject `fx.onSaucerEject()`, the
- * warning nothing: its light is the lamp's (09-19). A paid jackpot calls `fx.onJackpot()` once,
- * after that of its catch (11-14).
+ * warning nothing: its light is the lamp's (09-19). Each paid jackpot calls `fx.onJackpot()` once
+ * with the shot that paid it, after that of its catch (11-14, 12 D-29).
  *
  * Read-only by construction (T-05-16): it holds only `Pick<>` getter slices of
  * the session, the plunger, the flipper controller, the targets, the missions and the multiball, never a
@@ -184,6 +184,7 @@ export type ObserverMultiball = Pick<
   | "getJackpotCount"
   | "getJackpotAge"
   | "getJackpotNumber"
+  | "getJackpotShot"
   | "didJackpotPromote"
 >;
 
@@ -495,7 +496,8 @@ export class PresentationObserver {
 
   /**
    * Lock, start and relight, then the fanfare and the light of a paid jackpot, beside the clonk
-   * and the ring of its catch. A lit lock is heard with the bank, the end with the drains.
+   * and the ring of its catch. Several on one step have one fanfare, and each its light at its own
+   * shot. A lit lock is heard with the bank, the end with the drains.
    */
   private observeMultiball(multiball: ObserverMultiball): void {
     if (multiball.getLockCount() > this.prevLocks) this.cues.push("ballLocked", NO_ELEMENT, 1);
@@ -504,11 +506,14 @@ export class PresentationObserver {
       this.withdrawOrbits();
       this.cues.push("jackpotLit", NO_ELEMENT, 1);
     }
-    if (multiball.getJackpotCount() > this.prevJackpots) {
+    const jackpots = multiball.getJackpotCount();
+    if (jackpots > this.prevJackpots) {
       this.withdrawOrbits();
       const place = (multiball.getJackpotNumber() - 1) / JACKPOT_PITCH_STEPS;
       this.cues.push(multiball.didJackpotPromote() ? "jackpotUp" : "jackpot", NO_ELEMENT, place);
-      if (this.fx) this.fx.onJackpot();
+    }
+    for (let n = this.prevJackpots; n < jackpots; n++) {
+      if (this.fx) this.fx.onJackpot(multiball.getJackpotShot(jackpots - 1 - n));
     }
   }
 

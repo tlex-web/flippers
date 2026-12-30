@@ -74,7 +74,7 @@ export const RING_BALL = 16;
 /** The ring of a catch in the saucer (SAUCER_WAVE) and the sparks of its eject (SAUCER_LIT, 09-19). */
 export const RING_SAUCER = 17;
 export const SPARK_SAUCER = 18;
-/** The sparks off the rays of a paid jackpot and its ring, in the color of the dawn (11-14). */
+/** The sparks of a paid jackpot and its ring, in the color of the dawn (11-14). */
 export const SPARK_JACKPOT = 19;
 export const RING_JACKPOT = 20;
 

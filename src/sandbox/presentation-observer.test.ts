@@ -246,6 +246,11 @@ class FakeMultiball implements ObserverMultiball {
   didJackpotPromote(): boolean {
     return this.promoted;
   }
+  /** The shots that paid, the latest one last. */
+  readonly shots: number[] = [];
+  getJackpotShot(back = 0): number {
+    return this.shots[this.shots.length - 1 - back] ?? -1;
+  }
   lockLits = 0;
   locks = 0;
   starts = 0;
@@ -270,9 +275,10 @@ class FakeMultiball implements ObserverMultiball {
   isActive(): boolean {
     return this.active;
   }
-  /** Pay jackpot `number` of the multiball, as the rules do on the step of a catch. */
-  pay(number: number, promoted = false): void {
+  /** Pay jackpot `number` of the multiball at element `shot`, as the rules do on the step of a catch. */
+  pay(number: number, promoted = false, shot = 750): void {
     this.jackpots++;
+    this.shots.push(shot);
     this.jackpotNumber = number;
     this.promoted = promoted;
     this.jackpotAge = 0;
@@ -292,7 +298,7 @@ class SpyFlash implements FlashSink {
 /**
  * Records every effects call as "nudge:<dir>", "tilt" or "drain" (06-09), and
  * "skill:<lane>" or "save:<kind>" (06-13), and "clear" or
- * "lost:<x>,<y>" (09-15), "catch" or "eject" (09-19), and "jackpot" (11-14).
+ * "lost:<x>,<y>" (09-15), "catch" or "eject" (09-19), and "jackpot:<shot>" (11-14, 12-03).
  */
 class SpyFx implements ObserverFx {
   readonly calls: string[] = [];
@@ -323,8 +329,8 @@ class SpyFx implements ObserverFx {
   onSaucerEject(): void {
     this.calls.push("eject");
   }
-  onJackpot(): void {
-    this.calls.push("jackpot");
+  onJackpot(elementId: number): void {
+    this.calls.push(`jackpot:${elementId}`);
   }
 }
 
@@ -1570,16 +1576,31 @@ describe("PresentationObserver: a paid jackpot (11-14, JACK-01, 11-UI-SPEC, Payo
     const r = rig("playing", 1);
     step(r);
     r.targets.catches++;
-    r.multiball.jackpots++;
+    r.multiball.pay(1);
     step(r);
-    expect(r.fx.calls).toEqual(["catch", "jackpot"]);
+    expect(r.fx.calls).toEqual(["catch", "jackpot:750"]);
     for (let n = 0; n < 60; n++) step(r);
-    expect(r.fx.calls).toEqual(["catch", "jackpot"]);
-    r.multiball.jackpots++;
+    expect(r.fx.calls).toEqual(["catch", "jackpot:750"]);
+    r.multiball.pay(2);
     step(r);
-    expect(r.fx.calls).toEqual(["catch", "jackpot", "jackpot"]);
+    expect(r.fx.calls).toEqual(["catch", "jackpot:750", "jackpot:750"]);
     // No part of the table flashes.
     expect(r.flash.records).toEqual([]);
+  });
+
+  it("several paid on one step throw their light each at its own shot, the earlier one first, with one sound (12-03, 12 D-29)", () => {
+    const r = rig("playing", 1);
+    r.multiball.pay(1, false, 722);
+    step(r);
+    r.fx.calls.length = 0;
+    r.multiball.pay(2, false, 741);
+    r.multiball.pay(3, false, 720);
+    r.multiball.pay(4, false, 750);
+    expect(step(r)).toEqual(["jackpot"]);
+    expect(r.cues.at(0)).toEqual({ kind: "jackpot", elementId: -1, strength: 3 / 5 });
+    expect(r.fx.calls).toEqual(["jackpot:741", "jackpot:720", "jackpot:750"]);
+    expect(step(r)).toEqual([]);
+    expect(r.fx.calls).toHaveLength(3);
   });
 
   it("is one fanfare on its own step, after the sound of its catch, higher with each one of a multiball", () => {
@@ -1677,7 +1698,7 @@ describe("PresentationObserver: a paid jackpot (11-14, JACK-01, 11-UI-SPEC, Payo
     build(fx).observe();
     expect(cues.size).toBe(0);
     const blind = build(null, paid);
-    paid.jackpots++;
+    paid.pay(4);
     blind.observe();
     expect(fx.calls).toEqual([]);
   });
