@@ -469,7 +469,56 @@ Plans:
   - First to cut. It has its own phase so that dropping it means removing this phase and moving FINAL-01 to Future Requirements, with no change to any other phase.
   - Handed over from Phase 11: every row "Phase 12" in `11-REVIEW-LEDGER.md`, "Handed on to later phases". If this phase is dropped, the rows that do not belong to the finale need another owner: two lamps, three looks and the frame time.
 
-**Plans**: TBD
+**Plans**: 0/19 plans complete in 13 waves
+
+Wave 1 holds the inherited fixes and stands without the finale: if the phase is cut after it, the game is complete. Where several plans share a wave, they touch no common file, and the next wave with a single plan starts with the full check on the joined tree. The new rules stay switched off until 12-12 has measured the scripted players. The user is needed at the end only: in 12-17 if the frame time is over a limit or no quiet moment comes, and in 12-18 to play and approve. Code review has at most two rounds: 12-15 with its fixes in 12-16, before the user plays, and the automatic one after 12-19.
+
+Plans:
+**Wave 1**
+- [ ] 12-01-PLAN.md — No lamp flashes more than three times in a second, and the lap of light ends with every tilt [wave 1]
+- [ ] 12-02-PLAN.md — What to shoot in Double Dawn stays readable while a mission runs [wave 1]
+- [ ] 12-03-PLAN.md — A bigger payoff for a jackpot, at the shot that paid it [wave 1]
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 12-04-PLAN.md — The switch for the finale, off by name in every recorded game [wave 2]
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 12-05-PLAN.md — The order at the saucer, missions that start afresh at double value, clock and numbers of First Light [wave 3]
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 12-06-PLAN.md — First Light in the rules: start, 45 seconds, jackpots, save, end, tilt [wave 4]
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 12-07-PLAN.md — Every state against every event, a watchdog from Dawnwarden, games below it unchanged [wave 5]
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 12-08-PLAN.md — Texts, ranks of the status line and mission line of First Light [wave 6]
+- [ ] 12-09-PLAN.md — Four stars and the light of the whole table [wave 6]
+- [ ] 12-10-PLAN.md — Two sounds, a pitch for each shot, ticks [wave 6]
+- [ ] 12-11-PLAN.md — A probe from Dawnwarden in the soak, and the script for the long measurement [wave 6]
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 12-12-PLAN.md — 1,600 games measured, new references, the finale switched on [wave 7]
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 12-13-PLAN.md — The game to record, an open set for it, the recorder tried elsewhere [wave 8]
+- [ ] 12-14-PLAN.md — Pictures at three sizes and with color blindness, what the light costs [wave 8]
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 12-15-PLAN.md — Code review round 1: every changed file read, all controls once more [wave 9]
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 12-16-PLAN.md — An end for every finding and every row that Phase 11 handed over [wave 10]
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 12-17-PLAN.md — Frame time on a quiet computer (the user decides if a limit is missed or no quiet moment comes) [wave 11]
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 12-18-PLAN.md — Play session at 60 and 144 Hz with a build that starts at Dawnwarden (the user approves) [wave 12]
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 12-19-PLAN.md — The approved game recorded once, and the phase closed [wave 13]
+
 **UI hint**: yes
 
 ## Progress
@@ -484,4 +533,4 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 | 9. New Targets | 25/25 | Complete    | 2026-12-25 |
 | 10. Missions & Ranks | 14/14 | Complete    | 2026-12-26 |
 | 11. Lock, Multiball & Jackpot | 22/22 | Complete    | 2026-12-28 |
-| 12. First Light Finale | 0/TBD | Not started | - |
+| 12. First Light Finale | 0/19 | Not started | - |
