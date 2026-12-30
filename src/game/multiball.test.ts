@@ -1237,3 +1237,102 @@ describe("Multiball: First Light is a mode of it (FINAL-01, 12 D-02 to D-15)", (
     expect(finale()).toEqual(before);
   });
 });
+
+describe("Multiball: how First Light ends (FINAL-01, 12 D-14 to D-19)", () => {
+  /** Complete the next mission with made-up hits. Returns what it paid. */
+  function nextMission({ missions, send }: ReturnType<typeof makeRig>): number {
+    send("saucer", 750);
+    const completions = missions.getCompletionCount();
+    for (let i = 0; missions.getCompletionCount() === completions; i++) {
+      if (i > 100) throw new Error("the mission did not end");
+      for (const kind of KINDS) if (kind !== "saucer" && kind !== "target") send(kind);
+    }
+    return missions.getLastAward();
+  }
+
+  it("on time: counted once, with its total, and the missions start afresh at higher values", () => {
+    const rig = makeRig(true);
+    const { missions, multiball, play } = rig;
+    play(...FIRST_LIGHT, "orbit", "step", "orbit", ...after([], 5638));
+    expect(multiball.firstLight.getEndCount()).toBe(0);
+    play("step");
+    expect(rig.finale()).toEqual({
+      flags: [false, false, false],
+      left: 0,
+      paid: [2, 150_000, 2],
+      ages: [-1, 0],
+      counts: [1, 1, 1],
+    });
+    expect(multiball.firstLight.didRaise()).toBe(true);
+    // Its two balls are a Double Dawn that ends like every other.
+    expect([multiball.getStartCount(), multiball.getEndCount()]).toEqual([0, 0]);
+    play("one left");
+    expect([multiball.getPhase(), multiball.getEndCount()]).toEqual(["none", 1]);
+    expect(nextMission(rig)).toBe(100_000);
+    expect(missions.getRank()).toBe(5);
+  });
+
+  it.each<[string, readonly Event[]]>([
+    ["right after the catch", CAUGHT],
+    ["on its first step", FIRST_LIGHT],
+    ["in the middle", after(FIRST_LIGHT, 3000)],
+    ["in its grace", after(FIRST_LIGHT, 5500)],
+    ["before the step on which its time is out", after(FIRST_LIGHT, 5639)],
+  ])("a tilt %s loses it, and has the missions start afresh all the same", (_, events) => {
+    const rig = makeRig(true);
+    const { missions, multiball, play } = rig;
+    play(...events);
+    const starts = events === CAUGHT ? 0 : 1;
+    play("tilt");
+    const lost = {
+      flags: [false, false, false],
+      left: 0,
+      paid: [0, 0, 0],
+      ages: [-1, -1],
+      counts: [1, starts, 0],
+    };
+    expect(rig.finale()).toEqual(lost);
+    expect([multiball.getPhase(), multiball.isDrainSaved()]).toEqual(["none", false]);
+    play("step", "lost", "serve", ...after([], 6000));
+    expect(rig.finale(), "nothing of it goes on").toEqual(lost);
+    expect([nextMission(rig), missions.getRank()]).toEqual([100_000, 5]);
+  });
+
+  it("a tilt before the catch leaves it lit, and the missions as they are", () => {
+    const rig = makeRig(true);
+    expect(nextMission(rig)).toBe(50_000);
+    rig.play("top", "tilt", "lost", "serve");
+    expect(rig.finale().flags).toEqual([true, false, false]);
+    expect(rig.missions.getDoneCount()).toBe(1);
+  });
+
+  it.each<Event>(["lost", "game over"])("%s while it is on ends it too", (event) => {
+    // The session saves every ball, so this is only to be safe: a mode that outlives its turn
+    // would save balls for good.
+    const { multiball, missions, play, finale } = makeRig(true);
+    play(...FIRST_LIGHT, event);
+    expect(finale()).toMatchObject({ flags: [false, false, false], ages: [-1, -1] });
+    expect([multiball.isDrainSaved(), missions.getDoneCount()]).toEqual([false, 0]);
+  });
+
+  it("one ball left ends nothing while it runs", () => {
+    const { play, all } = makeRig(true);
+    play(...FIRST_LIGHT, "orbit");
+    const before = all();
+    play("one left");
+    expect(all()).toEqual(before);
+  });
+
+  it.each<[Event, number]>([
+    ["lost", 0],
+    ["tilt", -1],
+    ["game over", -1],
+    ["game", -1],
+  ])("after %s the age of its end is %i", (event, age) => {
+    const { play, finale } = makeRig(true);
+    play(...after(FIRST_LIGHT, 5640));
+    expect(finale().ages).toEqual([-1, 0]);
+    play(event);
+    expect(finale().ages).toEqual([-1, age]);
+  });
+});

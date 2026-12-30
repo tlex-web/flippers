@@ -1,6 +1,8 @@
 /**
- * Multiball: the lock in the saucer, the second ball and Double Dawn with its ball save and its
- * jackpot (plans 11-07, 11-09 and 11-10, LOCK-01, MBALL-01 to MBALL-04, JACK-01).
+ * Multiball: the lock in the saucer, the second ball, Double Dawn with its ball save and its
+ * jackpot, and First Light (plans 11-07, 11-09, 11-10 and 12-06, LOCK-01, MBALL-01 to MBALL-04,
+ * JACK-01, FINAL-01). There are two kinds of multiball, Double Dawn and First Light, and one
+ * object for both: who asks whether there are two balls gets one answer.
  *
  * A pure module like the missions: no world, no wall clock, no random source. `composeGame`
  * attaches it to the session between the table's targets and the missions, and calls `tick()`
@@ -31,16 +33,34 @@
  *   while the ball that is left is held. No orbit lights it again (11 D-23). The turn, a tilt and a
  *   used lock end this last chance too.
  *
+ * First Light, only with the rules of the finale. When it is lit, its clock and its numbers are in
+ * `first-light.ts`, which is written here alone and read by all others through `firstLight`:
+ *
+ * - The catch with it lit keeps its ball like a lock, and the player launches the second one by hand
+ *   (12 D-03). The lock ahead stays as it is, lit or not, and a mission that still runs is over.
+ * - From the start on, the step on which the second ball is clear of the chute, each main shot pays
+ *   `FIRST_LIGHT_JACKPOT_POINTS`: a paid orbit, a target that falls and a catch, always, and several
+ *   on one step each (12 D-09, D-10). They promote nobody, do not count for the value of Double
+ *   Dawn's jackpot, and what falls counts for no lock (12 D-11, D-12).
+ * - From the catch to the end every ball that drains comes back (12 D-07).
+ * - It ends on time and in no other way but a tilt. Then its two balls play on as a Double Dawn
+ *   without a save and with an unlit jackpot. That one is no start: no count and no sign of one
+ *   (12 D-14, D-15). The missions start afresh on that step, at higher values (12 D-16, D-17).
+ * - A tilt between the catch and the end loses it. The missions start afresh all the same (12 D-18).
+ *
  * What a catch does is decided by `saucerUse()` of the missions alone (11 D-07). Two getters give
  * its answer for two moments: `getSaucerUse()` for a catch that came now, and `getCatchUse()` for
  * the catch of this step.
  *
  * Phases: `"none"`, `"locked"` from the catch until the second ball is clear of the chute, and
- * `"running"`. They are no states of the game: the session stays `"playing"` in all three.
+ * `"running"`. Both kinds share the last two, and `firstLight.isOn()` tells them apart. They are no
+ * states of the game: the session stays `"playing"` in all three.
  *
  * Order of a step: nudge and tilt, `session.tick()`, `tick()` here, the clock of the missions, the
  * contacts, the targets, the orbits, the saucer, the drain. So a target that falls and an orbit
- * that is paid on the step of a catch count before it.
+ * that is paid on the step of a catch count before it. First Light ends in `tick()`: a shot of that
+ * step pays its usual points alone, an orbit lights the jackpot already, and a ball that drains is
+ * lost. A tilt of that step comes first and loses it.
  *
  * Counters only go up, over a new game too. Ages count step ends: 0 at the end of the event's own
  * step, -1 for none.
@@ -204,6 +224,7 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.lastJackpot = 0;
     this.promoted = false;
     this.jackpotAge = -1;
+    this.finale.onGameStart();
   }
 
   /** A lit lock and its progress go on to the next ball (11 D-02). */
@@ -211,20 +232,26 @@ export class Multiball implements SessionTargets, MultiballRules {
 
   onReServe(): void {}
 
-  /** The age of the latest jackpot goes on into the tally and the next ball. */
+  /** The ages of the latest jackpot and of First Light's end go on into tally and next ball. */
   onBallLost(): void {
     this.endTurn();
   }
 
-  /** The locked ball is lost with the others. A lit lock and its progress stay (11 D-27). */
+  /**
+   * The locked ball is lost with the others, and First Light with its balls. A lit lock and its
+   * progress stay (11 D-27), and so does a First Light that is only lit (12 D-01). The missions hear
+   * of the tilt after this and have none to fail then.
+   */
   onTilt(): void {
     this.endTurn();
     this.jackpotAge = -1;
+    this.finale.endAges();
   }
 
   onGameOver(): void {
     this.endTurn();
     this.jackpotAge = -1;
+    this.finale.endAges();
   }
 
   /**
@@ -378,8 +405,17 @@ export class Multiball implements SessionTargets, MultiballRules {
     this.startAge = -1;
   }
 
-  /** The turn is over, or the table tilted. What lives for a game stays. */
+  /**
+   * The turn is over, or the table tilted. What lives for a game stays. A First Light that is on is
+   * lost, and the missions start afresh as after an end (12 D-18). Only a tilt can do that, because
+   * every ball that drains in it comes back. It is asked for any end of a turn all the same: one
+   * that stayed on would save balls for good.
+   */
   private endTurn(): void {
+    if (this.finale.isOn()) {
+      this.missions.startAfresh();
+      this.finale.lose();
+    }
     this.stop();
     this.unlight();
     this.lockAge = -1;
@@ -391,7 +427,10 @@ export class Multiball implements SessionTargets, MultiballRules {
     return this.phase;
   }
 
-  /** Whether a ball is locked or Double Dawn runs. The clock of a mission stands meanwhile (11 D-25). */
+  /**
+   * Whether a ball is locked or a multiball of either kind runs. The clock of a mission stands
+   * meanwhile (11 D-25).
+   */
   isActive(): boolean {
     return this.phase !== "none";
   }
@@ -434,10 +473,10 @@ export class Multiball implements SessionTargets, MultiballRules {
   /**
    * From the session: balls were lost for good, and `left` are still on the table or owed. With
    * one left Double Dawn is over, wherever that one is, and it costs nothing else (11 D-22). A lit
-   * jackpot gets its last chance.
+   * jackpot gets its last chance. First Light ends on time alone.
    */
   onBallsLeft(left: number): void {
-    if (this.phase !== "running" || left !== 1) return;
+    if (this.phase !== "running" || left !== 1 || this.finale.isOn()) return;
     this.stop();
     this.ends++;
     this.endAge = 0;

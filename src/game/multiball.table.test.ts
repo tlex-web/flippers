@@ -2672,6 +2672,57 @@ function expectTwoBanksForTheLock(g: Game): void {
   g.lockLit(next);
 }
 
+/** Start the next mission with ball `id` and complete it: its number, and what it paid. */
+function completeNext(g: Game, id: BallId): [number, number] {
+  const { session, targets, missions } = g;
+  expect(catchOf(g, id).use).toBe("mission");
+  const number = missions.getMission();
+  const mission = MISSIONS[number];
+  if (!mission) throw new Error("no mission runs");
+  g.until(() => !targets.isHolding(), 180, "eject");
+  g.steps(CLEAR_OF_CUP);
+  g.park(id);
+  const score = session.getScore();
+  // What the parts report, without their points.
+  for (let i = 0; i < mission.goal; i++) session.onSwitch(mission.counts, 720);
+  expect([missions.getMission(), missions.getLastCompleted()]).toEqual([NO_MISSION, number]);
+  return [number, session.getScore() - score];
+}
+
+/**
+ * With one ball `id` in play, no mission done and the first lock ahead: complete all four at the
+ * raised values. The targets of the third light the lock, so its Double Dawn and a jackpot come
+ * before the fourth. First Light is lit by the last one alone (12 D-05). Returns the ball that is
+ * left.
+ */
+function earnAgain(g: Game, id: BallId): BallId {
+  const { missions, multiball, targets } = g;
+  const { firstLight } = multiball;
+  for (const next of [
+    [0, 100_000],
+    [1, 150_000],
+    [2, 200_000],
+  ]) {
+    expect(completeNext(g, id)).toEqual(next);
+    expect(firstLight.isLit()).toBe(false);
+  }
+  const second = g.lockLit(id);
+  g.steps(20);
+  g.park(second, ASIDE);
+  g.until(() => !targets.isHolding(), WARNING + 2, "eject");
+  g.park(id);
+  const count = multiball.getJackpotCount();
+  expect(catchOf(g, second)).toMatchObject({ use: "jackpot", rank: 5 });
+  expect([multiball.getJackpotCount() - count, missions.getDoneCount()]).toEqual([1, 3]);
+  expect(firstLight.isLit(), "three missions and a jackpot").toBe(false);
+  sitOut(g, second);
+  g.drainAt(1440, second);
+  expect(multiball.getPhase()).toBe("none");
+  expect(completeNext(g, id)).toEqual([3, 250_000]);
+  expect([firstLight.isLit(), multiball.getSaucerUse()]).toEqual([true, "firstLight"]);
+  return id;
+}
+
 describe("a tilt sends every ball off and costs the lock (MBALL-04, 11 D-27, D-28)", () => {
   /** Steps from the tilt to the next serve, by row. */
   const took = new Map<string, number>();
@@ -2863,6 +2914,190 @@ describe("a tilt sends every ball off and costs the lock (MBALL-04, 11 D-27, D-2
     g.lock(session.activeBallId);
   });
 
+  describe("First Light is lost with its balls (FINAL-01, 12 D-18)", () => {
+    /** Caught at the top rank: the first ball lies in the cup, and the second one waits. */
+    const caught = (): Game => {
+      const g = atTheTop();
+      g.catchForFirstLight(g.first);
+      return g;
+    };
+    /** On the step of the tilt: nothing of it is left, and the missions start afresh. */
+    function expectLost({ missions, multiball }: Game): void {
+      const { firstLight } = multiball;
+      expect([firstLight.isOn(), firstLight.isRunning(), firstLight.isLit()]).toEqual([
+        false,
+        false,
+        false,
+      ]);
+      expect([firstLight.getStartAge(), firstLight.getEndAge()]).toEqual([-1, -1]);
+      expect([firstLight.getEndCount(), firstLight.didRaise()]).toEqual([0, false]);
+      expect([multiball.getPhase(), multiball.getStartAge()]).toEqual(["none", -1]);
+      expect([multiball.isDrainSaved(), multiball.getSaveLampPhase()]).toEqual([false, "off"]);
+      expect([missions.getDoneCount(), missions.getRank()]).toEqual([0, 5]);
+    }
+    /** To the next ball in time, on which the first mission pays the raised value. */
+    function expectNextBall(g: Game, name: string, passed = 0): void {
+      const { session, multiball } = g;
+      const n = passed + toNextServe(g);
+      took.set(`First Light, ${name}`, n);
+      expect(n).toBeLessThanOrEqual(TILT_CAP);
+      expect(session.getBall()).toBe(2);
+      const next = session.activeBallId;
+      g.park(next);
+      expect(completeNext(g, next)).toEqual([0, 100_000]);
+      expect([multiball.firstLight.isLit(), multiball.isFirstLock()]).toEqual([false, true]);
+    }
+
+    it.each(SECOND)("caught, the second ball $name", ({ name, tilt: tiltWith, givenUp }) => {
+      const g = caught();
+      const { session, targets } = g;
+      const [warns, ejects] = [targets.getWarnCount(), targets.getEjectCount()];
+      tiltWith(g);
+      expectLost(g);
+      expect(session.getGiveUpCount()).toBe(givenUp ? 1 : 0);
+      expectSentOff(g, warns, ejects);
+      expectNextBall(g, `the second ball ${name}`, WARNING);
+    });
+
+    it("caught, the second ball still owed", () => {
+      const g = atTheTop();
+      const { session, targets, first } = g;
+      // As with the lock, the test puts a ball in the chute that the game never has there.
+      (session as unknown as { feedBall(): BallId }).feedBall();
+      g.catchBall(first);
+      g.steps(20);
+      expect([session.getBallCount(), session.getOwedBalls()]).toEqual([2, 1]);
+      const [warns, ejects] = [targets.getWarnCount(), targets.getEjectCount()];
+      tiltIn(g, 100);
+      expectLost(g);
+      expect([session.getBallCount(), session.getOwedBalls()]).toEqual([1, 0]);
+      expectSentOff(g, warns, ejects);
+      expectNextBall(g, "the second ball still owed", WARNING);
+    });
+
+    /**
+     * The second ball is out of the chute on step `at` of a nudged table, which starts First Light.
+     * Once the first one has left the cup it hangs still.
+     */
+    const startingOn =
+      (g: Game, at: number) =>
+      (step: number): Keys => {
+        const { world, targets, first } = g;
+        if (step === at) world.holdBall(g.onPlunger(), ASIDE.x, ASIDE.y);
+        if (step > at && !targets.isHolding()) world.holdBall(first, FAR_ABOVE.x, FAR_ABOVE.y);
+        return {};
+      };
+    /** Let every ball fall that hangs in play. */
+    const letFall = ({ world, session }: Game): void => {
+      for (const { id } of world.getBalls()) {
+        if (session.getBallRole(id) === "inPlay") world.releaseBall(id, 0, 0);
+      }
+    };
+
+    it.each<[string, () => Game, (g: Game) => void]>([
+      [
+        "30 steps after the start, the first ball still held",
+        caught,
+        (g) => {
+          g.steps(20);
+          tiltIn(g, 121, startingOn(g, 91));
+          expectInCup(g, g.first);
+        },
+      ],
+      [
+        "100 steps after the start, both in play",
+        caught,
+        (g) => {
+          g.steps(20);
+          tiltIn(g, 101, startingOn(g, 1));
+          expect(g.targets.isHolding()).toBe(false);
+        },
+      ],
+      [
+        "with a jackpot paid and its ball held",
+        firstLight,
+        (g) => {
+          g.catchBall(g.world.getBalls().find(({ id }) => id !== g.first)?.id ?? -1);
+          tiltIn(g, NUDGING + 1);
+          expect(g.targets.isHolding()).toBe(true);
+          expect(g.multiball.firstLight.getTotal(), "for the readers").toBe(75_000);
+        },
+      ],
+      [
+        "with one ball that waits for the chute",
+        firstLight,
+        (g) => {
+          g.drain(...g.world.getBalls().map(({ id }) => id));
+          tiltIn(g, NUDGING + 1, () => {
+            expect(g.session.getOwedBalls()).toBe(1);
+            return {};
+          });
+        },
+      ],
+      [
+        "in the grace",
+        firstLight,
+        (g) => {
+          const { firstLight: finale } = g.multiball;
+          g.until(() => finale.getStartAge() === 5400, 5400, "the grace");
+          tiltIn(g, 100, () => {
+            expect(finale.isInGrace()).toBe(true);
+            return {};
+          });
+        },
+      ],
+      [
+        "on the step on which the time would be out",
+        firstLight,
+        (g) => {
+          g.until(() => g.multiball.firstLight.getStartAge() === 5540, 5540, "step 5,540");
+          tiltIn(g, 100);
+        },
+      ],
+    ])("%s", (name, start, tiltWith) => {
+      const g = start();
+      const { firstLight: finale } = g.multiball;
+      tiltWith(g);
+      expect(finale.getStartCount()).toBe(1);
+      expectLost(g);
+      letFall(g);
+      expectNextBall(g, name);
+    });
+
+    it("after it all four missions light the next one, at 100,000 to 250,000 (12 D-05)", () => {
+      const g = firstLight();
+      const { session, multiball } = g;
+      tiltIn(g, 100);
+      expectLost(g);
+      letFall(g);
+      took.set("First Light, both in play", toNextServe(g));
+      const next = session.activeBallId;
+      g.park(next);
+      earnAgain(g, next);
+      const { first } = firstLight({ ...g, first: next });
+      expect(multiball.firstLight.getCatchCount()).toBe(2);
+      g.hitTargets(first, 722);
+      expect(multiball.firstLight.getTotal()).toBe(75_000);
+      // The tilt has raised the values already.
+      toItsEnd(g);
+      expect(multiball.firstLight.didRaise()).toBe(false);
+    });
+
+    it("one that is only lit stays lit, and the missions keep their values (12 D-01)", () => {
+      const g = atTheTop();
+      const { session, missions, multiball, first } = g;
+      tiltIn(g, 100);
+      expect(multiball.firstLight.isLit()).toBe(true);
+      g.world.releaseBall(first, 0, 0);
+      took.set("one ball in play, First Light lit", toNextServe(g));
+      g.park(session.activeBallId);
+      expect(multiball.getSaucerUse()).toBe("firstLight");
+      const { first: kept } = firstLight({ ...g, first: session.activeBallId });
+      expect(g.ball(kept).id).toBe(kept);
+      expect(missions.getRank()).toBe(5);
+    });
+  });
+
   describe("what a tilt does not cost", () => {
     /** Tilt with the one ball in play, and go on with the next one. */
     function nextBall(g: Game, id: BallId, what: string): BallId {
@@ -2953,6 +3188,167 @@ describe("a tilt sends every ball off and costs the lock (MBALL-04, 11 D-27, D-2
     expect(session.getBall()).toBe(2);
     expect([multiball.getJackpotCount(), multiball.getPhase()]).toEqual([paid, "none"]);
     expectTwoBanksForTheLock(g);
+  });
+});
+
+describe("the end of First Light, and what comes after it (FINAL-01, 12 D-05, D-14 to D-19)", () => {
+  it("the missions start afresh on that step, and the next one pays 100,000", () => {
+    const g = makeGame({ finaleRules: true });
+    const { session, missions, multiball, ranks, first } = g;
+    // One mission is done before it, so that something can start afresh.
+    expect(completeNext(g, first)).toEqual([0, 50_000]);
+    promoteToTop(ranks);
+    const { second } = firstLight(g);
+    const { firstLight: finale } = multiball;
+    g.shootOrbit(first, "left");
+    g.shootOrbit(first, "right");
+    expect(catchOf(g, second).use).toBe("jackpot");
+    sitOut(g, second);
+    expect(missions.getDoneCount()).toBe(1);
+    toItsEnd(g);
+    expect([finale.getTotal(), finale.getJackpots(), finale.didRaise()]).toEqual([
+      225_000,
+      3,
+      true,
+    ]);
+    expect([missions.getDoneCount(), missions.getRank(), finale.isLit()]).toEqual([0, 5, false]);
+
+    // Two balls play on, and no mission starts. Then the last chance, and then one does.
+    g.shootOrbit(first);
+    g.drain(first);
+    expect([multiball.isLastChance(), multiball.getSaucerUse()]).toEqual([true, "jackpot"]);
+    g.until(() => !multiball.isLastChance(), 360, "end of the last chance");
+    g.step();
+    expect(session.getBallCount()).toBe(1);
+    expect(completeNext(g, second)).toEqual([0, 100_000]);
+    expect(missions.getRank()).toBe(5);
+  });
+
+  it("one in which nothing was hit ends the same way, with a total of 0 (empty)", () => {
+    const g = firstLight();
+    const { missions, multiball } = g;
+    toItsEnd(g);
+    const { firstLight: finale } = multiball;
+    expect([finale.getTotal(), finale.getJackpots(), finale.didRaise()]).toEqual([0, 0, true]);
+    expect([multiball.getPhase(), multiball.getStartAge()]).toEqual(["running", 1440]);
+    expect([missions.getDoneCount(), missions.getRank()]).toEqual([0, 5]);
+  });
+
+  it("its age goes on over lost balls, the tally and the next ball, and ends with a tilt", () => {
+    const g = firstLight();
+    const { session, multiball, first, second } = g;
+    const { firstLight: finale } = multiball;
+    toItsEnd(g);
+    let age = 0;
+    const goesOn = (): void => expect(finale.getEndAge()).toBe(++age);
+    g.drain(first);
+    goesOn();
+    g.drain(second);
+    goesOn();
+    expect(session.getState()).toBe("bonus");
+    while (session.getState() === "bonus") {
+      g.step();
+      goesOn();
+    }
+    expect([session.getState(), session.getBall()]).toEqual(["playing", 2]);
+    g.park(session.activeBallId);
+    goesOn();
+    tiltIn(g, 100);
+    expect(finale.getEndAge()).toBe(-1);
+    expect([finale.getEndCount(), finale.isLit()]).toEqual([1, false]);
+  });
+
+  it("a second one in the same game is as long, starts at 0, and raises nothing (12 D-17)", () => {
+    const g = firstLight();
+    const { missions, multiball, first, second } = g;
+    const { firstLight: finale } = multiball;
+    g.shootOrbit(first);
+    toItsEnd(g);
+    expect(finale.didRaise()).toBe(true);
+    g.drain(second);
+    earnAgain(g, first);
+
+    const again = firstLight(g);
+    expect([finale.getJackpots(), finale.getTotal(), finale.getEndAge()]).toEqual([0, 0, -1]);
+    expect(finale.getStepsLeft()).toBe(5400 - FIRST_LIGHT_STARTED);
+    expect([finale.getStartCount(), finale.getJackpotCount()]).toEqual([2, 1]);
+    toItsEnd(g);
+    expect([finale.didRaise(), missions.getDoneCount(), finale.isLit()]).toEqual([false, 0, false]);
+    g.drain(again.second);
+    expect(completeNext(g, first)).toEqual([0, 100_000]);
+  });
+
+  describe("a new game is clean (12 D-19)", () => {
+    /** The last ball of a game at the top rank, still and in play. */
+    function lastBall(): Game {
+      const g = atTheTop();
+      const { session } = g;
+      for (const ball of [2, 3]) {
+        g.drain(session.activeBallId);
+        g.until(() => session.getBall() === ball, TILT_CAP, `ball ${ball}`);
+      }
+      g.park(session.activeBallId);
+      return { ...g, first: session.activeBallId };
+    }
+    /** Tilt, let the balls fall that hang in play, and go on to game over. */
+    function tiltToTheEnd(g: Game): void {
+      tiltIn(g, 100);
+      for (const { id } of g.world.getBalls()) {
+        if (g.session.getBallRole(id) === "inPlay") g.world.releaseBall(id, 0, 0);
+      }
+      toNextServe(g);
+    }
+    it.each<[string, (g: Game) => void, boolean]>([
+      ["lit and never caught", (g) => g.drain(g.first), true],
+      [
+        "caught",
+        (g) => {
+          g.catchForFirstLight(g.first);
+          g.steps(20);
+          tiltToTheEnd(g);
+        },
+        false,
+      ],
+      ["running", (g) => tiltToTheEnd(firstLight(g)), false],
+      [
+        "in its grace",
+        (g) => {
+          const running = firstLight(g);
+          g.until(() => g.multiball.firstLight.isInGrace(), 5400, "the grace");
+          tiltToTheEnd(running);
+        },
+        false,
+      ],
+      [
+        "over, with two balls",
+        (g) => {
+          const { first, second } = firstLight(g);
+          g.shootOrbit(first);
+          toItsEnd(g);
+          g.steps(50);
+          g.drain(first, second);
+        },
+        false,
+      ],
+    ])("after one that was %s", (_, play, litAfter) => {
+      const g = lastBall();
+      const { session, missions, multiball } = g;
+      const { firstLight: finale } = multiball;
+      play(g);
+      g.until(() => session.getState() === "game-over", TILT_CAP, "game over");
+      expect([finale.getStartAge(), finale.getEndAge(), finale.isOn()]).toEqual([-1, -1, false]);
+      expect(finale.isLit(), "the rank stays until the next start").toBe(litAfter);
+
+      g.step({ game: { start: true } });
+      expectFreshGame(g, "a new game");
+      expect([finale.isLit(), finale.isOn(), finale.didRaise()]).toEqual([false, false, false]);
+      expect([finale.getStartAge(), finale.getEndAge()]).toEqual([-1, -1]);
+      expect([finale.getJackpots(), finale.getTotal(), finale.getStepsLeft()]).toEqual([0, 0, 0]);
+      expect(missions.getDoneCount()).toBe(0);
+      const next = session.activeBallId;
+      g.park(next);
+      expect(completeNext(g, next)).toEqual([0, 50_000]);
+    });
   });
 });
 
