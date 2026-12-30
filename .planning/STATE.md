@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: executing
-stopped_at: Completed 12-04-PLAN.md
-last_updated: "2026-12-30T20:46:55.497Z"
+stopped_at: Completed 12-05-PLAN.md
+last_updated: "2026-12-30T22:51:45.933Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: a8a48c9dfed874c2ef586dbfa876840a70913784
+state_head: d7b48e443429135584246363cc57070082cca757
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 91
-  percent: 87
+  completed_plans: 92
+  percent: 88
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 12 (First Light Finale) — EXECUTING
-Plan: 5 of 19
+Plan: 6 of 19
 Status: In progress
 Last activity: 2026-12-30 — Phase 12 execution started
 
-Progress: [█████████░] 87%
+Progress: [█████████░] 88%
 
 ## Performance Metrics
 
@@ -250,6 +250,7 @@ Progress: [█████████░] 87%
 | Phase 12 P02 | 12min | 2 tasks | 5 files |
 | Phase 12 P03 | 27min | 3 tasks | 27 files |
 | Phase 12 P04 | 12min | 2 tasks | 7 files |
+| Phase 12 P05 | 83min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -476,6 +477,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 12]: 12-03: The ring of a jackpot lives a ten-thousandth of a step less than 48 steps, because the 32-bit ages of the particle pool fall short of 0.4 s
 - [Phase 12]: 12-04: finaleRules of composeGame() needs lockRules and is off by default until the scripted players are measured (12-12); every test of the finale asks for it by name
 - [Phase 12]: 12-04: Every game of the four closed recording sets is built with finaleRules: false by name, and a test reads the option itself; multiball-game.ts got that one line and nothing else
+- [Phase 12]: FirstLight.tick() answers true from the end step on until end() or lose() is called, so a missed answer cannot leave a First Light without an end (12-05)
+- [Phase 12]: The next catch puts out the age of the last end of First Light, because the total that its text shows is set to 0 there (12-05)
+- [Phase 12]: promoteToTop() throws when the first promotion does nothing, so a call before the start step fails out loud (12-05)
 
 ### Pending Todos
 
@@ -527,8 +531,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-30T20:46:28.726Z
-Stopped at: Completed 12-04-PLAN.md
+Last session: 2026-12-30T22:51:28.321Z
+Stopped at: Completed 12-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
