@@ -973,34 +973,6 @@ describe("what First Light pays (FINAL-01, 12 D-09 to D-12)", () => {
     expect(multiball.getLastJackpot()).toBe(75_000);
   });
 
-  it.each([
-    ["on the last step 75,000 too", FIRST_LIGHT_LENGTH - 1, 1500 + 75_000, 1],
-    ["on the step of the end its usual points alone", FIRST_LIGHT_LENGTH, 1500, 0],
-  ])("a target pays %s (adjacency)", (_, age, points, jackpots) => {
-    const g = firstLight();
-    const { session, multiball, first } = g;
-    g.until(() => multiball.firstLight.getStartAge() === age - 1, age, `step ${age - 1}`);
-    const score = session.getScore();
-    g.hitTargets(first, 720);
-    expect(session.getScore() - score).toBe(points);
-    g.step();
-    expect(multiball.firstLight.isOn()).toBe(false);
-    expect(multiball.firstLight.getTotal()).toBe(75_000 * jackpots);
-  });
-
-  it("an orbit on the step of the end lights the jackpot of the Double Dawn after it", () => {
-    const g = firstLight();
-    const { session, multiball, first } = g;
-    // The shot crosses the line on the third step.
-    g.until(() => multiball.firstLight.getStartAge() === FIRST_LIGHT_LENGTH - 3, 6000, "3 left");
-    const score = session.getScore();
-    g.shootOrbit(first);
-    expect([multiball.firstLight.getEndAge(), multiball.firstLight.getTotal()]).toEqual([0, 0]);
-    expect(session.getScore() - score).toBe(ORBIT_POINTS);
-    expect(jackpot(g)).toMatchObject({ lit: true, next: 40_000 });
-    expect(multiball.getRelitCount()).toBe(1);
-  });
-
   it("the jackpot that promoted in an earlier Double Dawn does not make these promote (trap)", () => {
     const g = doubleDawn(makeGame({ finaleRules: true }));
     const { missions, multiball, ranks, first, second } = g;
@@ -2658,6 +2630,13 @@ function toNextServe(g: Game, before: () => void = () => {}): number {
   }
 }
 
+/** Let every ball fall that hangs in play. */
+function letFall({ world, session }: Game): void {
+  for (const { id } of world.getBalls()) {
+    if (session.getBallRole(id) === "inPlay") world.releaseBall(id, 0, 0);
+  }
+}
+
 /** The bank is cleared twice in the ball that just began: the first one does not light the lock. */
 function expectTwoBanksForTheLock(g: Game): void {
   const { session, multiball } = g;
@@ -2987,13 +2966,6 @@ describe("a tilt sends every ball off and costs the lock (MBALL-04, 11 D-27, D-2
         if (step > at && !targets.isHolding()) world.holdBall(first, FAR_ABOVE.x, FAR_ABOVE.y);
         return {};
       };
-    /** Let every ball fall that hangs in play. */
-    const letFall = ({ world, session }: Game): void => {
-      for (const { id } of world.getBalls()) {
-        if (session.getBallRole(id) === "inPlay") world.releaseBall(id, 0, 0);
-      }
-    };
-
     it.each<[string, () => Game, (g: Game) => void]>([
       [
         "30 steps after the start, the first ball still held",
@@ -3293,9 +3265,7 @@ describe("the end of First Light, and what comes after it (FINAL-01, 12 D-05, D-
     /** Tilt, let the balls fall that hang in play, and go on to game over. */
     function tiltToTheEnd(g: Game): void {
       tiltIn(g, 100);
-      for (const { id } of g.world.getBalls()) {
-        if (g.session.getBallRole(id) === "inPlay") g.world.releaseBall(id, 0, 0);
-      }
+      letFall(g);
       toNextServe(g);
     }
     it.each<[string, (g: Game) => void, boolean]>([
@@ -3332,7 +3302,7 @@ describe("the end of First Light, and what comes after it (FINAL-01, 12 D-05, D-
       ],
     ])("after one that was %s", (_, play, litAfter) => {
       const g = lastBall();
-      const { session, missions, multiball } = g;
+      const { session, multiball } = g;
       const { firstLight: finale } = multiball;
       play(g);
       g.until(() => session.getState() === "game-over", TILT_CAP, "game over");
@@ -3340,21 +3310,253 @@ describe("the end of First Light, and what comes after it (FINAL-01, 12 D-05, D-
       expect(finale.isLit(), "the rank stays until the next start").toBe(litAfter);
 
       g.step({ game: { start: true } });
-      expectFreshGame(g, "a new game");
       expect([finale.isLit(), finale.isOn(), finale.didRaise()]).toEqual([false, false, false]);
       expect([finale.getStartAge(), finale.getEndAge()]).toEqual([-1, -1]);
       expect([finale.getJackpots(), finale.getTotal(), finale.getStepsLeft()]).toEqual([0, 0, 0]);
-      expect(missions.getDoneCount()).toBe(0);
-      const next = session.activeBallId;
-      g.park(next);
-      expect(completeNext(g, next)).toEqual([0, 50_000]);
+      expectFreshGame(g, "a new game");
     });
   });
 });
 
 /**
+ * What comes first when two things fall on one step. Nudge and tilt, then the clock of First Light
+ * and its end, then the contacts, the targets, the orbits, the saucer, and last the drains.
+ */
+describe("First Light: the order of events in one step (FINAL-01, ordering)", () => {
+  /** Go on until the clock has counted `clock` steps. Both balls hang still in play. */
+  function toClock(g: Game, clock: number): void {
+    const { firstLight: finale } = g.multiball;
+    g.until(() => finale.getStartAge() === clock, clock, `step ${clock}`);
+  }
+  /** A game at the top rank in which one mission is done, so that something can start afresh. */
+  function withOneDone(): Game {
+    const g = makeGame({ finaleRules: true });
+    expect(completeNext(g, g.first)).toEqual([0, 50_000]);
+    promoteToTop(g.ranks);
+    return g;
+  }
+  /** Each main shot, the steps that it takes up to the one on which it counts, and its points. */
+  const SHOTS: readonly [string, number, number, (g: ReturnType<typeof firstLight>) => void][] = [
+    ["a target", 1, TARGET_POINTS, (g) => g.hitTargets(g.first, 720)],
+    ["an orbit", 3, ORBIT_POINTS, (g) => g.shootOrbit(g.first)],
+    ["a catch", 3, CATCH_POINTS, (g) => g.catchBall(g.second)],
+  ];
+
+  it("(1) the mission that brings Dawnwarden is completed on the step of a catch: it starts First Light", () => {
+    const g = makeGame({ finaleRules: true });
+    const { world, session, targets, missions, multiball, ranks, first } = g;
+    for (let i = 0; i < 3; i++) ranks.promote();
+    expect(catchOf(g, first)).toMatchObject({ use: "mission", rank: 4 });
+    g.until(() => !targets.isHolding(), 180, "eject");
+    g.steps(CLEAR_OF_CUP);
+    g.park(first);
+    // Ten hits on the bumpers complete it.
+    for (let i = 0; i < 9; i++) {
+      world.hits.push(madeUpHit("bumper", 200));
+      g.steps(40);
+    }
+    g.park(first);
+    g.park(first, ABOVE);
+    expect([missions.getProgress(), missions.getRank()]).toEqual([9, 4]);
+    expect([multiball.firstLight.isLit(), multiball.getSaucerUse()]).toEqual([false, "plain"]);
+    const score = session.getScore();
+    world.releaseBall(first, 0, 2);
+    world.hits.push(madeUpHit("bumper", 200));
+    g.step();
+    expect([missions.getCompletionCount(), missions.getRank()]).toEqual([1, 5]);
+    expect(targets.getHeldBallId()).toBe(first);
+    expect([multiball.getCatchUse(), multiball.getPhase()]).toEqual(["firstLight", "locked"]);
+    expect(session.getScore() - score).toBe(1000 + 50_000 + CATCH_POINTS);
+    expect([missions.getMission(), missions.getStartCount()]).toEqual([NO_MISSION, 1]);
+    withBothInPlay(g, g.onPlunger());
+    expect(multiball.firstLight.isRunning()).toBe(true);
+  });
+
+  it("(2) a jackpot brings Dawnwarden: lit from that step, but it waits for Double Dawn and its last chance", () => {
+    const g = doubleDawn(makeGame({ finaleRules: true }));
+    const { multiball, ranks, first, second } = g;
+    for (let i = 0; i < 3; i++) ranks.promote();
+    const now = () => [
+      multiball.firstLight.isLit(),
+      multiball.getSaucerUse(),
+      multiball.isLastChance(),
+    ];
+    expect(now()).toEqual([false, "jackpot", false]);
+    // The catch itself was used for the jackpot.
+    expect(catchOf(g, second)).toMatchObject({ paid: 42_500, use: "jackpot", rank: 5 });
+    expect(multiball.firstLight.getCatchCount()).toBe(0);
+    expect(now()).toEqual([true, "plain", false]);
+    sitOut(g, second);
+    g.shootOrbit(first);
+    expect(now()).toEqual([true, "jackpot", false]);
+    g.drainAt(1440, second);
+    expect(now()).toEqual([true, "jackpot", true]);
+    g.until(() => !multiball.isLastChance(), 360, "end of the last chance");
+    expect(now()).toEqual([true, "firstLight", false]);
+    firstLight(g);
+    expect(multiball.firstLight.getStartCount()).toBe(1);
+  });
+
+  it.each([
+    ["on the last step of that chance collects the jackpot, and First Light waits", 3, 62_500],
+    ["on the step after it starts First Light", 2, 2500],
+  ])("(2) a catch %s", (_, left, points) => {
+    const g = doubleDawn(makeGame({ finaleRules: true }));
+    const { multiball, ranks, first, second } = g;
+    for (let i = 0; i < 3; i++) ranks.promote();
+    expect(catchOf(g, second).rank).toBe(5);
+    sitOut(g, second);
+    g.shootOrbit(first);
+    g.drainAt(1440, second);
+    // A catch takes three steps.
+    g.until(() => multiball.getLastChanceLeft() === left, 360, `${left} steps left`);
+    const starts = points === 2500;
+    expect(catchOf(g, first)).toMatchObject({
+      paid: points,
+      use: starts ? "firstLight" : "jackpot",
+    });
+    expect([multiball.isLastChance(), multiball.firstLight.isLit()]).toEqual([false, !starts]);
+    expect(multiball.firstLight.getCatchCount()).toBe(starts ? 1 : 0);
+  });
+
+  it.each(SHOTS)("(3) %s on the last step pays 75,000 too", (_, takes, points, shoot) => {
+    const g = firstLight();
+    const { session, multiball } = g;
+    toClock(g, FIRST_LIGHT_LENGTH - 1 - takes);
+    const score = session.getScore();
+    shoot(g);
+    expect(multiball.firstLight.getStartAge()).toBe(FIRST_LIGHT_LENGTH - 1);
+    expect(session.getScore() - score).toBe(points + 75_000);
+    g.step();
+    expect([multiball.firstLight.getEndAge(), multiball.firstLight.getTotal()]).toEqual([
+      0, 75_000,
+    ]);
+  });
+
+  it.each(SHOTS)(
+    "(4) %s on the step of the end pays its usual points alone, and belongs to the Double Dawn after it",
+    (name, takes, points, shoot) => {
+      const g = firstLight();
+      const { session, multiball } = g;
+      toClock(g, FIRST_LIGHT_LENGTH - takes);
+      const score = session.getScore();
+      shoot(g);
+      expect([multiball.firstLight.getEndAge(), multiball.firstLight.getTotal()]).toEqual([0, 0]);
+      expect(session.getScore() - score).toBe(points);
+      // An orbit lights its jackpot, a target counts for no lock, and a catch starts nothing.
+      const orbit = name === "an orbit";
+      expect(jackpot(g)).toMatchObject({ lit: orbit, next: 40_000, paid: 0 });
+      expect(multiball.getRelitCount()).toBe(orbit ? 1 : 0);
+      expect([multiball.getLockProgress(), multiball.getLockAge()]).toEqual([0, -1]);
+      expect(multiball.getCatchUse()).toBe("plain");
+      expect([multiball.getPhase(), session.getBallCount()]).toEqual(["running", 2]);
+    },
+  );
+
+  it("(5) a tilt on the step on which the time would run out wins: no end, and the next ball in time", () => {
+    const g = firstLight(withOneDone());
+    const { session, missions, multiball } = g;
+    const { firstLight: finale } = multiball;
+    toClock(g, FIRST_LIGHT_LENGTH - 100);
+    tiltIn(g, 99 + 1, () => {
+      expect([finale.isOn(), finale.getEndCount(), missions.getDoneCount()]).toEqual([true, 0, 1]);
+      return {};
+    });
+    expect([finale.isOn(), finale.getEndCount(), finale.getEndAge()]).toEqual([false, 0, -1]);
+    expect([multiball.getPhase(), missions.getDoneCount()]).toEqual(["none", 0]);
+    letFall(g);
+    const n = toNextServe(g);
+    console.info(`[multiball-table] tilted on the step of the end: the next ball after ${n} steps`);
+    expect(n).toBeLessThanOrEqual(TILT_CAP);
+    expect([session.getBall(), finale.isLit(), finale.getEndCount()]).toEqual([2, false, 0]);
+  });
+
+  it("(6) both drain on the last saved step: both come back, and it ends when the first one is out", () => {
+    const g = firstLight();
+    const { session, multiball, plunger, first, second } = g;
+    const { firstLight: finale } = multiball;
+    /** What is left of the clock, which shows 0 to everybody else. */
+    const countdown = () => (finale as unknown as { countdown: number }).countdown;
+    toClock(g, FIRST_LIGHT_LENGTH - 2);
+    g.drain(first, second);
+    expect([session.getSaveCount(), session.getBallCount(), session.getOwedBalls()]).toEqual([
+      2, 1, 1,
+    ]);
+    expect(countdown()).toBe(1);
+    const one = g.onPlunger();
+    const waited = g.until(
+      () => {
+        if (g.isClear(one)) return true;
+        expect([finale.isOn(), countdown()]).toEqual([true, 1]);
+        return false;
+      },
+      REST + OUT_OF_CHUTE_CAP,
+      "the first one is out",
+    );
+    const launches = plunger.getSelfLaunchCount();
+    g.step();
+    console.info(`[multiball-table] both drained on the last step: it ended ${waited + 1} later`);
+    expect([finale.isOn(), finale.getEndCount(), multiball.getStartAge()]).toEqual([
+      false,
+      1,
+      1440,
+    ]);
+    // The second one was fed on the step on which the chute was free, and starts by itself.
+    expect([session.getOwedBalls(), session.getBallCount()]).toEqual([0, 2]);
+    const other = g.onPlunger();
+    g.until(() => g.isClear(other), REST + OUT_OF_CHUTE_CAP, "the second one is out");
+    expect(plunger.getSelfLaunchCount()).toBe(launches + 1);
+    expect([session.getState(), session.getBall(), multiball.isRunning()]).toEqual([
+      "playing",
+      1,
+      true,
+    ]);
+  });
+
+  it("(7) both drain on the step of the end: it ends, and so does the turn", () => {
+    const g = firstLight();
+    const { session, missions, multiball, first, second } = g;
+    const { firstLight: finale } = multiball;
+    toClock(g, FIRST_LIGHT_LENGTH - 1);
+    g.drain(first, second);
+    expect([finale.getEndCount(), finale.getEndAge(), finale.didRaise()]).toEqual([1, 0, true]);
+    expect([session.getState(), session.getSaveCount()]).toEqual(["bonus", 0]);
+    expect([session.getBallCount(), session.getOwedBalls()]).toEqual([0, 0]);
+    // No Double Dawn is left to end.
+    expect([multiball.getPhase(), multiball.getEndCount()]).toEqual(["none", 0]);
+    g.until(() => session.getState() === "playing", TILT_CAP, "the next ball");
+    expect([session.getBall(), missions.getRank(), finale.isLit()]).toEqual([2, 5, false]);
+  });
+
+  it("(8) a tilt on the step after the catch: the held ball leaves for nothing, the second one is given up", () => {
+    const g = withOneDone();
+    const { session, targets, missions, multiball, first } = g;
+    almostTilt(g);
+    const second = g.catchForFirstLight(first);
+    const [score, ejects] = [session.getScore(), targets.getEjectCount()];
+    g.step({ game: { nudgeLeft: true } });
+    expect(session.getState()).toBe("tilted");
+    expect([multiball.firstLight.isOn(), multiball.firstLight.isLit()]).toEqual([false, false]);
+    expect([multiball.getPhase(), missions.getDoneCount()]).toEqual(["none", 0]);
+    expectInCup(g, first);
+    expect(targets.getHoldLeft()).toBe(WARNING);
+    const n = toNextServe(g);
+    console.info(`[multiball-table] tilted on the step after the catch: the next ball after ${n}`);
+    expect(n).toBeLessThanOrEqual(TILT_CAP);
+    expect(targets.getEjectCount()).toBe(ejects + 1);
+    expect(session.getBallRole(second)).toBe(null);
+    expect([session.getScore(), session.getBall()]).toEqual([score, 2]);
+  });
+});
+
+/**
  * Every state of the turn against everything that can happen in it, with the balls at every place
- * they can have (MBALL-04, 11 D-29).
+ * they can have (MBALL-04, 11 D-29, 12 D-34).
+ *
+ * The five states of First Light: lit with one ball on, so that a catch starts it now; its ball
+ * held and the second one not yet in play; running; in its hidden grace; and the two balls after
+ * its end. One that is lit but waits for the end of a Double Dawn is that Double Dawn's state, and
+ * stands in "the order of events in one step".
  */
 const STATES = [
   "playing",
@@ -3363,6 +3565,11 @@ const STATES = [
   "in the save",
   "after the save",
   "last chance",
+  "first light lit",
+  "held for first light",
+  "first light",
+  "first light, grace",
+  "after first light",
   "tilted",
   "bonus",
   "game over",
@@ -3394,8 +3601,20 @@ interface Row {
   readonly whyNot: string | null;
 }
 
+/** The states of the finale. Their games have its rules on, and one mission done before it. */
+const isFinale = (state: TurnState): boolean => state.includes("first light");
+/** The first ball lies in the cup for as long as the second one is not in play. */
+const isKept = (state: TurnState): boolean =>
+  state === "locked" || state === "held for first light";
+/** First Light runs. */
+const isShining = (state: TurnState): boolean =>
+  state === "first light" || state === "first light, grace";
+/** A multiball of either kind runs. */
 const isRunning = (state: TurnState): boolean =>
-  state === "in the save" || state === "after the save";
+  isShining(state) ||
+  state === "in the save" ||
+  state === "after the save" ||
+  state === "after first light";
 
 /** Why the balls cannot be at these places in this state, or null. */
 function whyNotThere(state: TurnState, places: readonly Place[]): string | null {
@@ -3410,22 +3629,24 @@ function whyNotThere(state: TurnState, places: readonly Place[]): string | null 
   if (has("owed") && !has("plunger") && !has("chute")) {
     return "the chute is free, so an owed ball is fed on that step";
   }
-  if (state === "locked") {
+  if (isKept(state)) {
     if (!two || !has("held")) return "one ball lies in the cup and the player has a second one";
+  } else if (isShining(state)) {
+    if (!two) return "in First Light every ball that drains comes back";
   } else if (isRunning(state)) {
     if (!two) return "Double Dawn ends with one ball left";
-  } else if (state !== "tilted" && two) return "only a lock brings a second ball";
+  } else if (state !== "tilted" && two) return "only a ball kept in the cup brings a second one";
   if (state === "lock lit" && has("held")) return "a catch with a lit lock locks its ball";
   return null;
 }
 
 /**
  * Whether the balls are there for one step end alone, because the rules look at them on the next
- * step: a second ball that has just left the chute, before Double Dawn starts, and one that has just
+ * step: a second ball that has just left the chute, before the multiball starts, and one that has just
  * come to rest on the plunger of a table that tilted with two, before it is given up.
  */
 const isMoment = (state: TurnState, places: readonly Place[]): boolean =>
-  (state === "locked" && places.includes("play")) ||
+  (isKept(state) && places.includes("play")) ||
   (state === "tilted" && places.length === 2 && places.includes("plunger"));
 
 /** Why the event cannot happen in it, or null. */
@@ -3476,21 +3697,44 @@ interface Outcome {
   readonly points: number;
   /** Whether the cup began to warn on that step. */
   readonly warned: boolean;
+  /** Where First Light stands. */
+  readonly light: Light;
+  /** Missions that are done. One was before a First Light, and none when they start afresh. */
+  readonly done: number;
 }
 
-/** What the rules say about it, written down from 11-CONTEXT.md. */
+type Light = "none" | "lit" | "held" | "running" | "grace";
+/** First Light as its readers see it. */
+function lightOf({ multiball: { firstLight } }: Game): Light {
+  if (firstLight.isInGrace()) return "grace";
+  if (firstLight.isRunning()) return "running";
+  if (firstLight.isOn()) return "held";
+  return firstLight.isLit() ? "lit" : "none";
+}
+const LIGHTS: Partial<Record<TurnState, Light>> = {
+  "first light lit": "lit",
+  "held for first light": "held",
+  "first light": "running",
+  "first light, grace": "grace",
+};
+
+/** What the rules say about it, written down from 11-CONTEXT.md and 12-CONTEXT.md. */
 function expected({ state, places, event }: Row): Outcome {
   const count = (...of: Place[]): number => places.filter((p) => of.includes(p)).length;
   const chuteBusy = count("plunger", "chute") > 0;
+  const comesBack = state === "in the save" || isShining(state);
   const balls = places.length - count("owed");
   const session = { tilted: "tilted", bonus: "bonus", "game over": "game-over" } as const;
   const before: Outcome = {
     state: state in session ? session[state as keyof typeof session] : "playing",
-    phase: state === "locked" ? "locked" : isRunning(state) ? "running" : "none",
+    phase: isKept(state) ? "locked" : isRunning(state) ? "running" : "none",
     balls,
     owed: count("owed"),
     points: 0,
     warned: false,
+    light: LIGHTS[state] ?? "none",
+    // The end of First Light has started the missions afresh.
+    done: isFinale(state) && state !== "after first light" ? 1 : 0,
   };
   /** The turn as it goes on with `left` balls, and without a multiball. */
   const goesOn = (left: number, as = before.state): Outcome => ({
@@ -3505,29 +3749,42 @@ function expected({ state, places, event }: Row): Outcome {
     return goesOn(event === "drain" ? rest - 1 : rest);
   }
   if (isMoment(state, places) && event !== "tilt") {
-    // Double Dawn starts, so a lost ball comes back and the full cup warns.
-    return { ...before, phase: "running", warned: true };
+    // The multiball starts, so a lost ball comes back and the full cup warns.
+    const light = state === "locked" ? "none" : "running";
+    return { ...before, phase: "running", warned: true, light };
   }
   switch (event) {
     case "start":
       return state === "game over" ? { ...before, state: "playing", balls: 1 } : before;
-    case "tilt":
+    case "tilt": {
       if (before.state !== "playing") return before;
+      // It costs a First Light from the catch on, and starts the missions afresh (12 D-18). One
+      // that is only lit stays lit (12 D-01).
+      const keeps = before.light === "lit";
       // Of two balls, one at rest on the plunger is given up at once.
       return {
         ...goesOn(places.length === 1 ? 1 : count("held", "chute", "play"), "tilted"),
-        warned: state === "locked",
+        warned: isKept(state),
+        light: keeps ? "lit" : "none",
+        done: keeps ? 1 : 0,
       };
+    }
     case "catch":
       if (count("held") > 0 || state === "tilted") return before; // the cup is full, or it pays nothing
       if (state === "playing") return { ...before, points: 2500 };
       if (state === "lock lit") return { ...before, points: 2500, phase: "locked", balls: 2 };
+      if (state === "first light lit") {
+        return { ...before, points: 2500, phase: "locked", balls: 2, light: "held" };
+      }
+      if (isShining(state)) return { ...before, points: 77_500 };
+      // The jackpot is dark until an orbit lights it (12 D-15).
+      if (state === "after first light") return { ...before, points: 2500 };
       return { ...before, points: 42_500 };
     case "drain":
-      if (state !== "in the save") return goesOn(balls - 1);
+      if (!comesBack) return goesOn(balls - 1);
       return { ...before, balls: chuteBusy ? 1 : 2, owed: chuteBusy ? 1 : 0 };
     case "both drains":
-      return state === "in the save" ? { ...before, balls: 1, owed: 1 } : goesOn(0);
+      return comesBack ? { ...before, balls: 1, owed: 1 } : goesOn(0);
     case "give-up":
       return goesOn(balls - 1);
   }
@@ -3562,8 +3819,8 @@ function almostTilt(g: Game): void {
  */
 function arrange(row: Row, ball: number, wire: Wire) {
   const { state, places, event } = row;
-  const start = makeGame();
-  const { session } = start;
+  const start = makeGame({ finaleRules: isFinale(state) });
+  const { session, ranks } = start;
   while (session.getBall() < ball) {
     const next = session.getBall() + 1;
     start.drain(session.activeBallId);
@@ -3572,12 +3829,22 @@ function arrange(row: Row, ball: number, wire: Wire) {
   let g: Game = { ...start, first: session.activeBallId };
   wire(g);
   g.park(g.first);
+  // So that something can start afresh, and rank 2.
+  if (isFinale(state)) expect(completeNext(g, g.first)).toEqual([0, 50_000]);
   /** The balls of the turn, in the order of `places`: a held one comes first. */
   let ids: BallId[] = [g.first];
   const both = (): void => {
     const two = doubleDawn(g);
     g = two;
     ids = [two.first, two.second];
+  };
+  /** The same in First Light, which counts to `clock`. */
+  const shine = (clock = FIRST_LIGHT_STARTED): void => {
+    promoteToTop(ranks);
+    const two = firstLight(g);
+    g = two;
+    ids = [two.first, two.second];
+    g.until(() => g.multiball.firstLight.getStartAge() === clock, clock, `step ${clock}`);
   };
   const early = (): void => {
     if (event === "tilt") almostTilt(g);
@@ -3630,6 +3897,60 @@ function arrange(row: Row, ball: number, wire: Wire) {
       g.drain(lost);
       ids = [left];
       expect(g.multiball.isLastChance()).toBe(true);
+      break;
+    }
+    case "first light lit":
+      if (places.includes("held")) {
+        // The jackpot of a last chance brought the rank, so its ball lies there for a second.
+        for (let i = 0; i < 2; i++) ranks.promote();
+        both();
+        g.until(() => g.multiball.getStartAge() >= 1440, 1440, "the end of the save");
+        g.drain(ids[0]!);
+        ids = [ids[1]!];
+        early();
+        expect(catchOf(g, ids[0]!)).toMatchObject({ use: "jackpot", paid: 42_500, rank: 5 });
+        break;
+      }
+      promoteToTop(ranks);
+      early();
+      break;
+    case "held for first light":
+      promoteToTop(ranks);
+      ids = [g.first, g.catchForFirstLight(g.first)];
+      early();
+      break;
+    case "first light":
+      shine();
+      early();
+      if (places.includes("owed")) oweOne();
+      break;
+    case "first light, grace":
+      shine(5400);
+      early();
+      if (places.includes("owed")) oweOne();
+      break;
+    case "after first light": {
+      if (!places.includes("owed")) {
+        shine();
+        toItsEnd(g);
+        early();
+        break;
+      }
+      // A ball in play that drops back into the chute counts as in play until it rests on the
+      // plunger, so the clock runs out while the other one waits for the chute.
+      shine(5500);
+      early();
+      const [saved, back] = ids as [BallId, BallId];
+      g.park(back, IN_CHUTE);
+      g.until(() => g.multiball.firstLight.getStartAge() === 5638, 200, "step 5,638");
+      g.drain(saved);
+      expect(session.getOwedBalls()).toBe(1);
+      g.step();
+      if (places.includes("plunger")) g.fallBack(back);
+      else g.world.releaseBall(back, 0, 0);
+      g.steps(5);
+      ids = [back];
+      expect([lightOf(g), g.multiball.firstLight.getEndCount()]).toEqual(["none", 1]);
       break;
     }
     case "tilted":
@@ -3696,7 +4017,7 @@ function putDown(g: Game, row: Row, ids: readonly BallId[]): void {
   const stuck = sticksOne(row) ? stuckOne(places) : -1;
   const falls = event === "catch" ? places.lastIndexOf("play") : -1;
   const comesLast = (place: Place): boolean =>
-    isMoment(state, places) && place === (state === "locked" ? "play" : "plunger");
+    isMoment(state, places) && place === (isKept(state) ? "play" : "plunger");
   const overCup = places.includes("held") ? ABOVE_HELD : ABOVE;
   const spotOf = (i: number): Vec2 => {
     const place = places[i];
@@ -3710,12 +4031,12 @@ function putDown(g: Game, row: Row, ids: readonly BallId[]): void {
 
   const cupBall = ids[places.indexOf("held")];
   for (const [i, id] of ids.entries()) {
-    if (id === cupBall || i === stuck || state === "locked") continue;
+    if (id === cupBall || i === stuck || isKept(state)) continue;
     world.holdBall(id, PLAY_SPOTS[i]!.x, PLAY_SPOTS[i]!.y);
   }
   if (cupBall !== undefined && targets.getHeldBallId() !== cupBall) g.catchBall(cupBall);
   wait(3);
-  if (falls >= 0 && state !== "locked") world.holdBall(ids[falls]!, FAR_ABOVE.x, FAR_ABOVE.y);
+  if (falls >= 0 && !isKept(state)) world.holdBall(ids[falls]!, FAR_ABOVE.x, FAR_ABOVE.y);
   wait(4);
   for (const last of [false, true]) {
     for (const [i, id] of ids.entries()) {
@@ -3814,9 +4135,13 @@ const unmoved = (g: Game) => ({
   lock: [g.multiball.isLockLit(), g.multiball.getLockProgress(), g.multiball.isFirstLock()],
   jackpot: { ...jackpot(g), lastChance: g.multiball.isLastChance() },
   mission: [g.missions.getMission(), g.missions.getStartCount(), g.missions.getRank()],
+  finale: [lightOf(g), g.multiball.firstLight.getTotal(), g.missions.getDoneCount()],
 });
 
-/** A game that starts afresh: no lock, no progress, no jackpot, no points. */
+/**
+ * A game that starts afresh: no lock, no progress, no jackpot, no points and no First Light. With
+ * the rules of the finale its first mission pays the first value again (12 D-19).
+ */
 function expectFreshGame(g: Game, name: string): void {
   const { session, missions, multiball } = g;
   expect(
@@ -3828,6 +4153,8 @@ function expectFreshGame(g: Game, name: string): void {
       phase: multiball.getPhase(),
       jackpot: jackpot(g),
       rank: missions.getRank(),
+      light: lightOf(g),
+      done: missions.getDoneCount(),
       places: placesOf(g),
     },
     `${name}: the next game`,
@@ -3839,8 +4166,13 @@ function expectFreshGame(g: Game, name: string): void {
     phase: "none",
     jackpot: { lit: false, lastChance: 0, next: 40_000, last: 0, paid: 0, promoted: false },
     rank: 1,
+    light: "none",
+    done: 0,
     places: ["plunger"],
   });
+  if (!g.game.finaleRules) return;
+  g.park(session.activeBallId);
+  expect(completeNext(g, session.activeBallId), `${name}: its first mission`).toEqual([0, 50_000]);
 }
 
 /** Play `row` on ball `ball` of a game, and check all of it. Returns the steps to the next serve. */
@@ -3848,7 +4180,7 @@ function playRow(row: Row, ball: number, wire: Wire = () => {}): number {
   const { state, event } = row;
   const name = `${row.name}, ball ${ball}`;
   const g = arrange(row, ball, wire);
-  const { session, targets, multiball } = g;
+  const { session, targets, missions, multiball } = g;
   const before = unmoved(g);
   const warns = targets.getWarnCount();
   happen(g, row);
@@ -3861,6 +4193,8 @@ function playRow(row: Row, ball: number, wire: Wire = () => {}): number {
       owed: session.getOwedBalls(),
       points: fresh ? 0 : session.getScore() - before.score,
       warned: targets.getWarnCount() > warns,
+      light: lightOf(g),
+      done: missions.getDoneCount(),
     },
     `${name}: right after the step`,
   ).toEqual(expected(row));
@@ -3875,6 +4209,14 @@ function playRow(row: Row, ball: number, wire: Wire = () => {}): number {
   if (session.getState() !== "game-over") {
     expect(session.getState(), `${name}: the next ball`).toBe("playing");
     expect(placesOf(g), `${name}: the next ball`).toEqual(["plunger"]);
+    // Nothing brings First Light back, and nothing else puts it out.
+    if (event === "tilt") {
+      const { light, done } = expected(row);
+      expect([lightOf(g), missions.getDoneCount()], `${name}: the next ball`).toEqual([
+        light,
+        done,
+      ]);
+    }
   } else {
     g.step({ game: { start: true } });
     expectFreshGame(g, name);
@@ -3882,7 +4224,7 @@ function playRow(row: Row, ball: number, wire: Wire = () => {}): number {
   return steps;
 }
 
-describe("every state against every event, with no, one and two balls (MBALL-04, 11 D-29)", () => {
+describe("every state against every event, with no, one and two balls (MBALL-04, FINAL-01, 11 D-29, 12 D-34)", () => {
   /** Per state: rows played, and the longest way to the next serve or game over. */
   const ran = new Map<string, { rows: number; longest: number; name: string }>();
   afterAll(() => {
@@ -3907,26 +4249,27 @@ describe("every state against every event, with no, one and two balls (MBALL-04,
   it.each(ROWS)("$name, on the last ball", (row) => run(row, 3));
 
   it("a state, a place or an event that is new shows up here", () => {
-    expect(ALL_ROWS).toHaveLength(9 * 20 * 6);
-    expect(ROWS).toHaveLength(150);
+    expect(ALL_ROWS).toHaveLength(14 * 20 * 6);
+    expect(ROWS).toHaveLength(261);
     const left = new Map<string, Row[]>();
     for (const row of ALL_ROWS) {
       if (row.whyNot !== null) left.set(row.whyNot, [...(left.get(row.whyNot) ?? []), row]);
     }
     expect(Object.fromEntries([...left].map(([why, rows]) => [why, rows.length]))).toEqual({
-      "a turn has a ball until its last step": 42,
+      "a turn has a ball until its last step": 72,
       "no ball is left in the tally and after the game": 228,
-      "only a lock brings a second ball": 198,
-      "the cup holds one ball": 42,
-      "the chute is free, so an owed ball is fed on that step": 108,
+      "only a ball kept in the cup brings a second one": 264,
+      "the cup holds one ball": 72,
+      "the chute is free, so an owed ball is fed on that step": 198,
       "a catch with a lit lock locks its ball": 6,
-      "one ball lies in the cup and the player has a second one": 72,
-      "Double Dawn ends with one ball left": 48,
+      "one ball lies in the cup and the player has a second one": 144,
+      "in First Light every ball that drains comes back": 48,
+      "Double Dawn ends with one ball left": 72,
       "a tilt empties the queue": 30,
-      "only a ball in play can fall into the cup": 34,
-      "only a ball in play can drain": 34,
-      "only two balls in play can both drain": 48,
-      "the search gives a ball up on a tilted table alone": 38,
+      "only a ball in play can fall into the cup": 60,
+      "only a ball in play can drain": 60,
+      "only two balls in play can both drain": 85,
+      "the search gives a ball up on a tilted table alone": 78,
       "the search leaves out the cup and the plunger": 2,
     });
     const lines = [...left].map(([why, rows]) => {
@@ -3986,12 +4329,19 @@ describe("every state against every event, with no, one and two balls (MBALL-04,
       };
     };
 
+    /** A tilt does not reach First Light. */
+    const shineOn: Wire = ({ multiball }) => {
+      Object.assign(multiball.firstLight, { lose: () => {} });
+    };
+
     it.each<[string, string, Wire]>([
       ["rules that hear the tilt after the targets", "locked | held + plunger | tilt", hearLate],
       ["the same with the second ball in the chute", "locked | held + chute | tilt", hearLate],
       ["an open hold that ignores the tilt", "locked | held + plunger | tilt", stayOpen],
       ["an owed ball that is fed after a tilt", "in the save | plunger + owed | tilt", feedOn],
       ["the same with a ball in the chute", "after the save | chute + owed | tilt", feedOn],
+      ["the open hold in First Light", "held for first light | held + plunger | tilt", stayOpen],
+      ["a First Light that outlives the tilt", "first light | play + play | tilt", shineOn],
     ])("%s: %s", (_, name, wire) => {
       expect(() => playRow(rowOf(name), 1, wire)).toThrow(`${name}, ball 1: right after the step`);
     });
