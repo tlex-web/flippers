@@ -76,9 +76,9 @@ Saucer against aiming per game is 1.56 ± 0.11 and is not judged (1.41 in Phase 
 
 All three hold for the means, so no other value was tried. Aiming leads the bumpers by more than before, because it gets to First Light four times as often. The saucer comes closer to aiming per minute, because it gets there more often still.
 
-### What the gate can miss with these numbers
+### If the gate judged whole games
 
-Every full check plays 100 games of each player and compares their means with a reference. With the numbers above as the reference, its limits are these, two errors of the difference away:
+Every full check plays 100 games of each player and compares their means with a reference. With the numbers above as the reference, its limits would be these, two errors of the difference away. **They are not used:** see the next section.
 
 | Player | Judged | Reference (400 games) | Floor | Ceiling | Distance | Phase 11 | Seeds 1 to 100 of this run |
 |---|---|---|---|---|---|---|---|
@@ -88,13 +88,50 @@ Every full check plays 100 games of each player and compares their means with a 
 | aiming | Points per 60 s | 412,716 ± 12,760 | 355,652 | 469,780 | 14% | 8% | 393,427 |
 | saucer | Points per 60 s | 405,525 ± 10,455 | 358,769 | 452,281 | 12% | 6% | 379,271 |
 
-The limits are up to twice as wide, because First Light is a rare event with a large payout. The aiming player has one in 26 of 400 games, and it alone pays 1.2 million, where a game without it pays 549,000. So one game scatters by 737,000 points, 431,000 before. In the 100 games of the gate there are 3 First Lights of the aiming player and 11 of the saucer player. One more or one less moves the mean by 12,000 points.
+The limits would be up to twice as wide, because First Light is a rare event with a large payout. The aiming player has one in 26 of 400 games, and it alone pays 1.2 million, where a game without it pays 549,000. So one game scatters by 737,000 points, 431,000 before. In the 100 games of the gate there are 3 First Lights of the aiming player and 11 of the saucer player. One more or one less moves the mean by 12,000 points.
 
 **At the limits of the gate:**
 
 - Aiming against idle is at least 11.87, so the 4 hold there too.
 - Aiming against bumpers was never asked there. At worst a run passes in which aiming pays 0.86 times what the bumpers pay (0.87 in Phase 11).
-- **Saucer against aiming per minute is 1.272 there, above 1.15** (1.041 in Phase 11). `mission-scores.test.ts` asks for this one also at the limits, so it fails with this reference. The rule of 11 D-32 itself holds, with 0.983. But 100 games can no longer show it at every place where they pass.
+- **Saucer against aiming per minute is 1.272 there, above 1.15** (1.041 in Phase 11). `mission-scores.test.ts` asks for this one also at the limits, so it failed with this reference. The rule of 11 D-32 itself holds, with 0.983. But 100 whole games can no longer show it at every place where they pass.
+- The control "aiming passes on its reference and fails far from it on both sides" failed too: it moves the points by 20%, and the limits of points per game are 23% away.
+
+### What the gate judges: points and time without First Light
+
+*User, 2026-12-31, asked by the orchestrator after plan 12-12 had stopped:* **count First Light separately.** What the user was told about it, word for word: "The check judges points and time without First Light, and First Light keeps its own check, which already exists. Worst case 1.11, no limit moves, and the check takes no longer. It would no longer notice if First Light were reached more often, or paid the saucer or bumper player more." The other two ways were 450 games in the gate for two of the players, or to drop the question at the limits.
+
+The three ratios above stay on whole games. The gate compares its 100 games with these means of the same 1,600:
+
+| Player | Without First Light | Reference (400 games) | Floor | Ceiling | Distance | Seeds 1 to 100 of this run |
+|---|---|---|---|---|---|---|
+| idle | Points per game | 43,352 ± 702 | 40,213 | 46,491 | 7% | 43,507 |
+| bumpers | Points per game | 526,182 ± 18,576 | 443,108 | 609,256 | 16% | 520,640 |
+| aiming | Points per game | 639,198 ± 25,136 | 526,786 | 751,610 | 18% | 630,936 |
+| aiming | Points per 60 s | 379,233 ± 7,973 | 343,577 | 414,889 | 9% | 378,730 |
+| saucer | Points per 60 s | 353,398 ± 6,341 | 325,040 | 381,756 | 8% | 337,433 |
+
+Points per game of the saucer are not judged: 928,285 ± 37,249 without First Light. These numbers are **not** what a whole game pays. That stands in the first table.
+
+**How they were worked out.** From each game with a First Light, everything it scored from the start of First Light to its end is taken off its points, and the seconds in play of the same steps off its time. The mission values that are double afterwards and the Double Dawn that follows stay in. A First Light has 46.99 s in play. The counter of these seconds, `firstLightInPlay`, came after the 1,600 games. So all 97 games with a First Light were played again with it, and the games 1 to 50 of each player besides, 290 in all: every other number is the same, and the seconds are those that a separate count had given. In the other games they are 0. Error, floor and ceiling follow the formulas of before (`summarizeGames()`, `limitsOf()`), with 100 games and two errors as before.
+
+**At the limits of the gate:**
+
+| 11 D-32 | Asked | At the limits | Means without First Light | |
+|---|---|---|---|---|
+| Saucer against aiming, per minute | at most 1.15 | **1.111** (1.041 in Phase 11) | 0.932 ± 0.026 | holds there |
+| Aiming against idle, per game | at least 4 | **11.33** (11.04) | 14.74 ± 0.63 | holds there |
+| Aiming against bumpers, per game | not asked there | 0.86 (0.87) | 1.215 ± 0.064 | |
+
+**What this gate does not see, and what does:**
+
+| | Seen by |
+|---|---|
+| What one First Light pays the aiming player | The probe, 40 games from Dawnwarden in every soak run. It judges the jackpots, with limits three errors away |
+| What one First Light pays the saucer or the bumper player | Nothing. It is printed as part of `wholeScore` and not judged |
+| How often a whole game comes to a First Light | Nothing. `firstLights` is printed and not judged |
+
+How far that would have to go: if all else stays, whole games pass the 1.15 only when First Light pays the saucer player more than twice as much as now, or when that player comes to it about 2.5 times as often. If it paid the aiming player nothing at all, the ratio would be 1.10.
 
 ### For the user
 
