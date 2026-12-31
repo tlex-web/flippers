@@ -5,16 +5,16 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: executing
-stopped_at: Completed 12-06-PLAN.md
-last_updated: "2026-12-30T23:58:09.957Z"
+stopped_at: Completed 12-07-PLAN.md
+last_updated: "2026-12-31T01:53:05.511Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: 645aee078e658b182cbba886651c3d8ea1398dab
+state_head: 25156ef814eed808ddaf0d7e3c9acf31344013ea
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 93
+  completed_plans: 94
   percent: 89
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 12 (First Light Finale) — EXECUTING
-Plan: 7 of 19
+Plan: 8 of 19
 Status: In progress
 Last activity: 2026-12-30 — Phase 12 execution started
 
@@ -252,6 +252,7 @@ Progress: [█████████░] 89%
 | Phase 12 P04 | 12min | 2 tasks | 7 files |
 | Phase 12 P05 | 83min | 3 tasks | 8 files |
 | Phase 12 P06 | 62min | 3 tasks | 5 files |
+| Phase 12 P07 | 111min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -483,6 +484,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 12]: promoteToTop() throws when the first promotion does nothing, so a call before the start step fails out loud (12-05)
 - [Phase 12]: 12-06: First Light is a mode of the one Multiball: it shares the phases locked and running with Double Dawn, and firstLight.isOn() tells them apart; everybody reads it through Multiball.firstLight
 - [Phase 12]: 12-06: A First Light that is on is lost in endTurn(), so any end of a turn takes it along and not only a tilt; the age of its end is ended by a tilt, game over and a new game
+- [Phase 12]: 12-07: Part c of the watchdog plays 60 games from Dawnwarden in every soak run and also asks for a First Light caught with a dark lock, because with a lit lock the watchdog drops a ball over the cup anyway
+- [Phase 12]: 12-07: Pinned games of the scripted players name lockRules and finaleRules, so turning the switch on in 12-12 cannot change what they prove
 
 ### Pending Todos
 
@@ -534,8 +537,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-30T23:57:57.594Z
-Stopped at: Completed 12-06-PLAN.md
+Last session: 2026-12-31T01:52:52.428Z
+Stopped at: Completed 12-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
