@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { NO_BALL } from "../game/ball-ledger";
 import type { GameState } from "../game/game-session";
 import { MAX_RANK } from "../game/ranks";
+import { FIRST_LIGHT_JACKPOT_POINTS } from "../game/tuning";
 import { FIXED_DT } from "../physics/constants";
 import type { BallState } from "../physics/types";
 import type { ComposedGame } from "./compose-game";
@@ -128,6 +129,48 @@ const BEFORE: Readonly<Record<Player, readonly (readonly [score: number, steps: 
     [1_428_400, 47_688],
   ],
 };
+/**
+ * What else a game said on 4d131b4, before First Light was counted, for the same games: seconds in
+ * play as steps, rank, missions started, completed and failed, catches, aimed shots, flips.
+ */
+const BEFORE_REST: Readonly<Record<Player, readonly (readonly number[])[]>> = {
+  idle: [
+    [2713, 1, 1, 0, 1, 1, 0, 0],
+    [2944, 1, 0, 0, 0, 0, 0, 0],
+    [3290, 1, 2, 0, 2, 2, 0, 0],
+    [2982, 1, 1, 0, 1, 1, 0, 0],
+    [2908, 1, 1, 0, 1, 1, 0, 0],
+  ],
+  bumpers: [
+    [6914, 1, 2, 0, 2, 2, 2, 29],
+    [5853, 2, 2, 1, 1, 3, 3, 31],
+    [6805, 1, 2, 0, 2, 3, 3, 30],
+    [3536, 1, 1, 0, 1, 1, 1, 17],
+    [12_065, 1, 3, 0, 3, 9, 9, 57],
+  ],
+  aiming: [
+    [8171, 2, 3, 1, 2, 4, 4, 38],
+    [6811, 2, 2, 1, 1, 4, 4, 35],
+    [13_788, 2, 3, 1, 2, 8, 8, 63],
+    [3536, 1, 1, 0, 1, 1, 1, 17],
+    [10_929, 1, 3, 0, 3, 7, 7, 43],
+  ],
+  saucer: [
+    [32_797, 4, 7, 3, 4, 55, 55, 189],
+    [18_424, 3, 5, 2, 3, 30, 30, 89],
+    [10_177, 2, 2, 1, 1, 9, 9, 41],
+    [9603, 2, 2, 1, 1, 7, 7, 46],
+    [36_826, 4, 7, 3, 4, 68, 68, 190],
+  ],
+};
+/** The numbers of First Light in a game that has none. */
+const NO_FIRST_LIGHT = {
+  firstLights: 0,
+  firstLightEnds: 0,
+  firstLightJackpots: 0,
+  firstLightPoints: 0,
+  firstLightSaved: 0,
+} as const;
 const BEFORE_GAMES = (Object.keys(BEFORE) as Player[]).flatMap((player) =>
   BEFORE[player].map(([score, steps], i) => ({ player, seed: i + 1, score, steps })),
 );
@@ -143,6 +186,12 @@ describe("with the lock rules off the players play their old games (11 D-33)", (
       expect([game.locks, game.multiballs, game.jackpots, game.savedInMultiball]).toEqual([
         0, 0, 0, 0,
       ]);
+      const { seconds, rank, started, completed, failed, catches, aimed, flips } = game;
+      expect([
+        Math.round(seconds / FIXED_DT),
+        ...[rank, started, completed, failed, catches, aimed, flips],
+      ]).toEqual(BEFORE_REST[player][seed - 1]);
+      expect(game).toMatchObject(NO_FIRST_LIGHT);
     },
   );
 });
@@ -231,7 +280,13 @@ describe("the players play with two balls (11 D-05, D-32)", () => {
     expect(game.jackpots).toBeGreaterThan(0);
     expect(game.steps).toBeLessThan(GAME_STEP_CAP);
 
-    expect(game.savedInMultiball).toBeGreaterThan(0);
+    // Every field, as it was on 4d131b4.
+    expect(game).toEqual({
+      ...{ seed: 8, score: 185_800, seconds: 49.516666666666666, steps: 8063, rank: 2 },
+      ...{ started: 1, completed: 0, failed: 1, catches: 5, aimed: 5, flips: 34 },
+      ...{ locks: 1, multiballs: 1, jackpots: 1, savedInMultiball: 3 },
+      ...NO_FIRST_LIGHT,
+    });
     expect(seen.selfStarts).toBeGreaterThan(0);
     expect(seen.pullsForNothing).toBe(0);
     // The time counts a step once, however many balls are in play.
@@ -419,5 +474,80 @@ describe("finaleRules: games that never reach Dawnwarden are the same with them 
       const game = playMissionGame("aiming", 4, { lockRules: false, finaleRules });
       expect([game.score, game.steps, game.locks]).toEqual([score, steps, 0]);
     }
+  });
+});
+
+describe("a game from Dawnwarden through one First Light (12 D-35)", () => {
+  const FROM_THE_TOP = { lockRules: true, finaleRules: true, fromDawnwarden: true } as const;
+  /** First Light has ended on time, and the Double Dawn of its two balls is over too. */
+  const isOver = ({ multiball }: ComposedGame): boolean =>
+    multiball.firstLight.getEndCount() > 0 && !multiball.isActive();
+
+  it("the aiming player starts it with its own key, collects at several shots and gets to its end", () => {
+    const pulls: string[] = [];
+    const shots = new Set<number>();
+    const wanted = new Set<string>();
+    let phase = "idle";
+    let paid = 0;
+    let counter = 0;
+    let saves = 0;
+    let points = 0;
+    let before = 0;
+    const game = playMissionGame("aiming", 1, {
+      ...FROM_THE_TOP,
+      stopWhen: isOver,
+      onStep: (composed) => {
+        const { multiball, plunger, session } = composed;
+        const { firstLight } = multiball;
+        if (phase === "idle" && plunger.getPhase() === "charging" && firstLight.isOn()) {
+          pulls.push(multiball.getPhase());
+        }
+        phase = plunger.getPhase();
+        for (let n = firstLight.getJackpotCount() - paid; n > 0; n--) {
+          shots.add(multiball.getJackpotShot(n - 1));
+        }
+        paid = firstLight.getJackpotCount();
+        if (firstLight.isRunning()) {
+          points += session.getScore() - before;
+          wanted.add(shotOf("aiming", composed));
+        }
+        before = session.getScore();
+        counter = multiball.getJackpotCount();
+        saves = session.getSaveCount();
+      },
+    });
+    expect(game.firstLights).toBe(1);
+    expect(game.firstLightEnds).toBe(1);
+    // One pull, for the second ball. All later ones start by themselves.
+    expect(pulls).toEqual(["locked"]);
+    expect(shots.size).toBeGreaterThan(1);
+    expect([...wanted]).toEqual(["saucer"]);
+    expect(game.firstLightJackpots).toBe(paid);
+    expect(game.jackpots + game.firstLightJackpots).toBe(counter);
+    expect(game.firstLightPoints).toBe(points);
+    expect(game.firstLightPoints).toBeGreaterThanOrEqual(
+      FIRST_LIGHT_JACKPOT_POINTS * game.firstLightJackpots,
+    );
+    expect(game.firstLightPoints).toBeLessThan(game.score);
+    expect(game.firstLightSaved).toBeGreaterThan(0);
+    expect(game.firstLightSaved + game.savedInMultiball).toBeLessThanOrEqual(saves);
+    expect(game.rank).toBe(MAX_RANK);
+  });
+
+  it("stopWhen ends a game after the step on which it says so, with the numbers up to there", () => {
+    const asked: number[] = [];
+    let steps = 0;
+    const game = playMissionGame("aiming", 1, {
+      ...FROM_THE_TOP,
+      onStep: () => steps++,
+      stopWhen: ({ session }) => {
+        asked.push(steps);
+        return session.getScore() > 0;
+      },
+    });
+    expect(asked).toEqual(Array.from({ length: game.steps }, (_, i) => i + 1));
+    expect(game.score).toBeGreaterThan(0);
+    // It is lit there from the first step on, and has not started yet.
+    expect(game).toMatchObject({ rank: MAX_RANK, ...NO_FIRST_LIGHT });
   });
 });

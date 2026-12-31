@@ -28,6 +28,11 @@ function game(seed: number, over: Partial<MissionGame> = {}): MissionGame {
     multiballs: 1,
     jackpots: 2,
     savedInMultiball: 1,
+    firstLights: 0,
+    firstLightEnds: 0,
+    firstLightJackpots: 0,
+    firstLightPoints: 0,
+    firstLightSaved: 0,
     ...over,
   };
 }
@@ -79,6 +84,36 @@ describe("the judge of the scripted players", () => {
     expect([r.games, r.started, r.completed, r.failed, r.longestSteps]).toEqual([2, 4, 2, 2, 200]);
     expect([r.locks, r.gamesWithLock, r.multiballs, r.jackpots]).toEqual([3, 1, 2, 5]);
     expect(r.savedInMultiball).toBe(2);
+  });
+
+  it("sums up First Lights, and what one of them brings, by hand-checked numbers", () => {
+    const numbers = (
+      firstLights: number,
+      firstLightEnds: number,
+      firstLightJackpots: number,
+      firstLightPoints: number,
+      firstLightSaved: number,
+    ): Partial<MissionGame> => ({
+      ...{ firstLights, firstLightEnds, firstLightJackpots, firstLightPoints, firstLightSaved },
+    });
+    const r = summarizeGames([
+      game(1, numbers(1, 1, 10, 800, 3)),
+      game(2, numbers(1, 0, 14, 1200, 4)),
+      game(3, numbers(2, 2, 24, 2000, 5)),
+      game(4),
+    ]);
+    expect([r.firstLights, r.firstLightEnds, r.firstLightSaved]).toEqual([4, 3, 12]);
+    expect([r.firstLightJackpots, r.firstLightPoints]).toEqual([48, 4000]);
+    // 48 in 4: 12 each. The games are 2, 2, 0 and 0 away from it: sqrt(8) / 4.
+    expect(r.perFirstLight.jackpots.mean).toBe(12);
+    expect(r.perFirstLight.jackpots.error).toBeCloseTo(Math.sqrt(8) / 4, 9);
+    // 1,000 each, 200 away twice.
+    expect(r.perFirstLight.points.mean).toBe(1000);
+    expect(r.perFirstLight.points.error).toBeCloseTo(Math.sqrt(80_000) / 4, 9);
+    // Those of Double Dawn are apart, as they were.
+    expect([r.jackpots, r.savedInMultiball]).toEqual([8, 4]);
+    // Without one there is no mean.
+    expect(summarizeGames([game(1)]).perFirstLight.jackpots).toEqual({ mean: NaN, error: NaN });
   });
 
   it("puts the limits two errors of the difference away", () => {

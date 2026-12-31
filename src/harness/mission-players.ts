@@ -22,6 +22,11 @@
  * Double Dawn are left alone. All four play on through a lock, the idle one too, when a ball
  * falls into the saucer by chance.
  *
+ * First Light (12-11, 12 D-35) needs no case of its own: it is a multiball with a jackpot that is
+ * lit from its start to its end, so the aiming player shoots the saucer, and a lit one is started
+ * by the catch at which it aims when no mission runs. No line for it asks the random source, so a
+ * game is the same up to its catch.
+ *
  * A player uses the keys, and decides at the top of a fixed step from what is on the table
  * then. The same player and seed always give the same game.
  *
@@ -45,6 +50,7 @@ import { composeGame, type ComposedGame } from "./compose-game";
 import { wantsFlip } from "./drain-bot";
 import type { MissionGame, Player } from "./mission-scores";
 import { mulberry32 } from "./prng";
+import { promoteToTop } from "./top-rank";
 
 /** What a caught ball can be shot at: the switch it is meant to score. */
 type Shot = Extract<SwitchKind, "saucer" | "bumper" | "spinner" | "orbit" | "target">;
@@ -95,6 +101,16 @@ export interface MissionGameOptions {
   /** The switch of the finale (12 D-31). Default: that of `composeGame()`. */
   readonly finaleRules?: boolean;
   /**
+   * Start at the top rank (12 D-35): four promotions right after the first step, because the start
+   * sets the rank back. With the rules of the finale First Light is lit from then on. Default: false.
+   */
+  readonly fromDawnwarden?: boolean;
+  /**
+   * Asked after each step, after `onStep`: whether to leave the game here. Its numbers are those up
+   * to this step.
+   */
+  readonly stopWhen?: (game: ComposedGame) => boolean;
+  /**
    * Called after each step, for a test that compares two games. `ball` is the first of `balls`,
    * which are all balls on the table, in the order of the world's list.
    */
@@ -141,11 +157,18 @@ export function shotOf(
   return (MISSIONS[missions.getMission()]?.counts as Shot | undefined) ?? "saucer";
 }
 
-/** Play the game of `seed` from the start key to its end. */
+/** Play the game of `seed` from the start key to its end, or to where `stopWhen` leaves it. */
 export function playMissionGame(
   player: Player,
   seed: number,
-  { onStep, cap = GAME_STEP_CAP, lockRules, finaleRules }: MissionGameOptions = {},
+  {
+    onStep,
+    stopWhen,
+    cap = GAME_STEP_CAP,
+    lockRules,
+    finaleRules,
+    fromDawnwarden = false,
+  }: MissionGameOptions = {},
 ): MissionGame {
   const rng = mulberry32(seed);
   const noise = (): number =>
@@ -160,6 +183,7 @@ export function playMissionGame(
     ...(finaleRules === undefined ? {} : { finaleRules }),
   });
   const { session, targets, missions, multiball, plunger } = game;
+  const { firstLight } = multiball;
 
   /** Ball `id` while the balls count. Nothing to do without one: attract, tally, tilt. */
   function liveBall(id: BallId): BallState | undefined {
@@ -276,6 +300,8 @@ export function playMissionGame(
 
   let inPlay = 0;
   let savedInMultiball = 0;
+  let firstLightPoints = 0;
+  let firstLightSaved = 0;
   for (let step = 0; step < cap; step++) {
     if (step === 0) gameKeys.handleKeyDown(key("Enter"));
     if (step === 1) gameKeys.handleKeyUp(key("Enter"));
@@ -286,21 +312,27 @@ export function playMissionGame(
     }
     usePlunger(step);
 
+    const score = session.getScore();
     const batEdges = batKeys.drainEdges();
     const plungerEdges = plungerKey.drainEdges();
     game.beforeStep(batEdges, plungerEdges, plungerKey.isHeld(), gameKeys.drainEdges());
     world.step(FIXED_DT);
     const saves = session.getSaveCount();
     const guarded = multiball.isActive();
+    const inFirstLight = firstLight.isOn();
     game.afterStep();
+    if (step === 0 && fromDawnwarden) promoteToTop(game.ranks);
 
-    if (guarded) savedInMultiball += session.getSaveCount() - saves;
+    if (inFirstLight) firstLightSaved += session.getSaveCount() - saves;
+    else if (guarded) savedInMultiball += session.getSaveCount() - saves;
+    // It starts and ends at the top of a step, so the start step counts and the one of the end not.
+    if (firstLight.isRunning()) firstLightPoints += session.getScore() - score;
     if (session.isBallInPlay()) inPlay++;
     if (onStep) {
       const balls = world.getBalls();
       onStep(game, balls[0], balls);
     }
-    if (session.getState() !== "game-over") continue;
+    if (session.getState() !== "game-over" && !stopWhen?.(game)) continue;
     return {
       seed,
       score: session.getScore(),
@@ -315,8 +347,13 @@ export function playMissionGame(
       flips,
       locks: multiball.getLockCount(),
       multiballs: multiball.getStartCount(),
-      jackpots: multiball.getJackpotCount(),
+      jackpots: multiball.getJackpotCount() - firstLight.getJackpotCount(),
       savedInMultiball,
+      firstLights: firstLight.getStartCount(),
+      firstLightEnds: firstLight.getEndCount(),
+      firstLightJackpots: firstLight.getJackpotCount(),
+      firstLightPoints,
+      firstLightSaved,
     };
   }
   throw new Error(`mission-players: ${player}, seed ${seed}: no end after ${cap} steps`);

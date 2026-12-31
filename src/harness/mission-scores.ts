@@ -37,11 +37,21 @@ export interface MissionGame {
   readonly flips: number;
   /** Balls locked in the saucer (11 D-08). This and the next three are 0 without the lock rules. */
   readonly locks: number;
-  /** Starts of Double Dawn. */
+  /** Starts of Double Dawn. The one that follows a First Light has none. */
   readonly multiballs: number;
+  /** Jackpots of Double Dawn, also of the one after a First Light. Those of First Light are apart. */
   readonly jackpots: number;
   /** Balls that came back while one was locked or Double Dawn ran. */
   readonly savedInMultiball: number;
+  /** Starts of First Light. This and the next four are 0 without the rules of the finale. */
+  readonly firstLights: number;
+  /** First Lights that ended on time. No scripted player nudges, so none is lost to a tilt. */
+  readonly firstLightEnds: number;
+  readonly firstLightJackpots: number;
+  /** Everything that was scored from the start of a First Light to its end, its jackpots too. */
+  readonly firstLightPoints: number;
+  /** Balls that came back between the catch and the end. */
+  readonly firstLightSaved: number;
 }
 
 /** A number with its standard error. */
@@ -71,6 +81,13 @@ export interface GamesSummary {
   readonly multiballs: number;
   readonly jackpots: number;
   readonly savedInMultiball: number;
+  readonly firstLights: number;
+  readonly firstLightEnds: number;
+  readonly firstLightJackpots: number;
+  readonly firstLightPoints: number;
+  readonly firstLightSaved: number;
+  /** What one First Light brings (12 D-35). NaN when none was played. */
+  readonly perFirstLight: { readonly jackpots: Measured; readonly points: Measured };
   readonly longestSteps: number;
 }
 
@@ -81,6 +98,15 @@ export function summarizeGames(played: readonly MissionGame[]): GamesSummary {
   const mean = sum((g) => g.score) / n;
   const seconds = sum((g) => g.seconds) / n;
   const perSecond = mean / seconds;
+  const firstLights = sum((g) => g.firstLights);
+  /** The sum of `of` over all games for each First Light. */
+  const perFirstLight = (of: (g: MissionGame) => number): Measured => {
+    const each = sum(of) / firstLights;
+    return {
+      mean: each,
+      error: Math.sqrt(sum((g) => (of(g) - each * g.firstLights) ** 2)) / firstLights,
+    };
+  };
   return {
     games: n,
     score: { mean, error: Math.sqrt(sum((g) => (g.score - mean) ** 2)) / n },
@@ -101,6 +127,15 @@ export function summarizeGames(played: readonly MissionGame[]): GamesSummary {
     multiballs: sum((g) => g.multiballs),
     jackpots: sum((g) => g.jackpots),
     savedInMultiball: sum((g) => g.savedInMultiball),
+    firstLights,
+    firstLightEnds: sum((g) => g.firstLightEnds),
+    firstLightJackpots: sum((g) => g.firstLightJackpots),
+    firstLightPoints: sum((g) => g.firstLightPoints),
+    firstLightSaved: sum((g) => g.firstLightSaved),
+    perFirstLight: {
+      jackpots: perFirstLight((g) => g.firstLightJackpots),
+      points: perFirstLight((g) => g.firstLightPoints),
+    },
     longestSteps: Math.max(0, ...played.map((g) => g.steps)),
   };
 }
@@ -205,6 +240,7 @@ export function judgeGames(player: Player, played: readonly MissionGame[]): Verd
     `${mean("perMinute")} secondsInPlay=${r.seconds.toFixed(1)} started=${r.started} ` +
     `completed=${r.completed} failed=${r.failed} ranks=${r.ranks.join("/")} ` +
     `locks=${r.locks} multiballs=${r.multiballs} jackpots=${r.jackpots} ` +
+    `firstLights=${r.firstLights} firstLightJackpots=${r.firstLightJackpots} ` +
     `longestSteps=${r.longestSteps}`;
 
   // Every seed once, or a part is missing and the mean is one of other games.
