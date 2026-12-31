@@ -3309,6 +3309,77 @@ describe("TableRenderer with all new parts", () => {
     expect(styles.size).toBeLessThan(40);
   });
 
+  it("12-UI-SPEC acceptance 31: everything of First Light lit, two balls and two payoffs on one step: no gradient, blur, filter or new layer, and a clean end", () => {
+    const rig = makeRig();
+    const { step, ...readers } = busiest(rig);
+    const { effects, targets } = readers;
+    let age = 0;
+    const lamps = new LampTracker(
+      { isLit: () => false },
+      {
+        getState: () => "playing",
+        getSkillPhase: () => "off",
+        getSkillLitLane: () => -1,
+        getSkillShotCount: () => 0,
+        getLastSkillLane: () => -1,
+        isInlaneScored: () => false,
+        getSaveLampPhase: () => "off",
+        getSaveCount: () => 0,
+        getLastSaveKind: () => "none",
+        isBallOnPlunger: () => false,
+      },
+      targets,
+      null,
+      {
+        getPhase: () => "running",
+        isActive: () => true,
+        getSaucerUse: () => "jackpot",
+        isLockLit: () => true,
+        getLockProgress: () => 0,
+        getJackpotAge: () => -1,
+        getStartAge: () => -1,
+        getSaveLampPhase: () => "steady",
+        firstLight: {
+          isLit: () => false,
+          isOn: () => true,
+          isRunning: () => true,
+          getStartAge: () => age,
+          getEndAge: () => -1,
+        },
+      },
+    );
+    for (; age < 120; age++) lamps.update();
+    const balls = [ball(1.45, 4.6), { ...ball(1.2, 3.4), id: 2 }];
+    rig.renderer.draw(frameOf(rig.world, { ...readers, lamps, balls }));
+    const layers = rig.layers.createCount;
+    const styles = new Set<unknown>();
+    for (let n = 0; n < 60; n++) {
+      if (n === 0) for (const shot of [740, 750]) effects.onJackpot(shot);
+      lamps.update();
+      step();
+      rig.rec.clear();
+      rig.renderer.draw(frameOf(rig.world, { ...readers, lamps, balls, alpha: 0.5 }));
+      for (const banned of ["createLinearGradient", "createRadialGradient", "createPattern"]) {
+        expect(rig.rec.calls(banned), banned).toHaveLength(0);
+      }
+      expect(rig.rec.sets("shadowBlur")).toHaveLength(0);
+      expect(rig.rec.sets("filter")).toHaveLength(0);
+      expect(rig.rec.ctx.globalAlpha).toBe(1);
+      expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
+      // All of it is in the frame: four stars, the suns with the rays, and no diamond.
+      expect(lensDraws(rig, FIRST_LIT)).toHaveLength(4);
+      expect(lensDraws(rig, DAWN_LIT)).toHaveLength(3);
+      expect(goalLensDraws(rig)).toHaveLength(0);
+      // Every lamp but the six goals is on: a glow each, none for the rays and three for the save's bar.
+      expect(lampHaloDraws(rig).length).toBeGreaterThanOrEqual(26 - 6 - 1 + 2);
+      for (const name of ["fillStyle", "strokeStyle"]) {
+        for (const { value } of rig.rec.sets(name)) styles.add(value);
+      }
+    }
+    expect(rig.layers.createCount).toBe(layers);
+    expect(styles.size).toBeLessThan(40);
+  });
+
   it("a goal lamp and a closed ring are drawn as the picture of their stroke, on whole device pixels, at their level and under their glow (10-12, 11-08)", () => {
     const rig = makeRig();
     const { scale, offX, offY } = rig.view;

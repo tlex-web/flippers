@@ -82,6 +82,10 @@
  *   orbit arrows are on while it runs, whatever the rules say: what they tell waits, and sends nobody
  *   to a wrong shot. The goals would, so all of them stay dark, and the lap of light ends with the
  *   catch. Rays and stars stand at the shots that pay a jackpot, which is all of them all the time.
+ *   The start lights 14 lamps one after the other (FIRST_LIGHT_ORDER), each stays on, and the rays come
+ *   last. The end puts out stars and rays at once, also within the steps that a paid jackpot holds its
+ *   rays, and the others in turn (FIRST_LIGHT_OUT). Whatever ends the turn puts out the rest at once.
+ *   With reduced motion all of them come on together, and go out together.
  * - Sunrise (11-14, 11-UI-SPEC "The sunrise"): from the first step of Double Dawn light climbs the
  *   left side of the table and then the right one (SUNRISE_ORDER). Like the lap it only adds light,
  *   and it runs beside one. The multiball's own clock drives it, so a tilt ends it on its step.
@@ -589,23 +593,50 @@ export const SUNRISE_ORDER: readonly (readonly [number, number])[] = [
   [98, LAMP_ROLLOVER_401],
 ];
 
-/** The lamps that are on while First Light runs, whatever the rules say of them. */
-const FIRST_LIGHT_LAMPS: readonly number[] = [
-  LAMP_INLANE_500,
-  LAMP_FIRST_BANK,
-  LAMP_ORBIT_740,
-  LAMP_FIRST_ORBIT_740,
-  LAMP_ROLLOVER_400,
-  LAMP_SKILL_400,
-  LAMP_ROLLOVER_401,
-  LAMP_SKILL_401,
-  LAMP_SKILL_402,
-  LAMP_ROLLOVER_402,
-  LAMP_ORBIT_741,
-  LAMP_FIRST_ORBIT_741,
-  LAMP_INLANE_501,
-  LAMP_JACKPOT,
+/**
+ * The start of First Light (12-UI-SPEC, "The start"): the step of each turn, and its lamp. It goes the
+ * way of the lap after a mission, but nothing goes out behind it. The star at the saucer and the save
+ * ring are on already.
+ */
+export const FIRST_LIGHT_ORDER: readonly (readonly [number, number])[] = [
+  [0, LAMP_INLANE_500],
+  [8, LAMP_FIRST_BANK],
+  [16, LAMP_ORBIT_740],
+  [24, LAMP_FIRST_ORBIT_740],
+  [32, LAMP_ROLLOVER_400],
+  [40, LAMP_SKILL_400],
+  [48, LAMP_ROLLOVER_401],
+  [56, LAMP_SKILL_401],
+  [64, LAMP_SKILL_402],
+  [72, LAMP_ROLLOVER_402],
+  [80, LAMP_ORBIT_741],
+  [88, LAMP_FIRST_ORBIT_741],
+  [96, LAMP_INLANE_501],
+  [104, LAMP_JACKPOT],
 ];
+/**
+ * Its end (12-UI-SPEC, "The end: out again"): the step on which each lamp goes out, and the lamp. What
+ * stood for a jackpot goes at once and the others go the way back. The orbit arrows are not in it: an
+ * orbit lights the jackpot from then on, and they blink.
+ */
+export const FIRST_LIGHT_OUT: readonly (readonly [number, number])[] = [
+  [0, LAMP_FIRST_ORBIT_740],
+  [0, LAMP_FIRST_ORBIT_741],
+  [0, LAMP_FIRST_BANK],
+  [0, LAMP_FIRST_SAUCER],
+  [0, LAMP_JACKPOT],
+  [8, LAMP_INLANE_501],
+  [16, LAMP_ROLLOVER_402],
+  [24, LAMP_SKILL_402],
+  [32, LAMP_SKILL_401],
+  [40, LAMP_ROLLOVER_401],
+  [48, LAMP_SKILL_400],
+  [56, LAMP_ROLLOVER_400],
+  [64, LAMP_INLANE_500],
+];
+
+/** Step of that end from which on none of its lamps is on. */
+const FIRST_LIGHT_DARK = Math.max(...FIRST_LIGHT_OUT.map(([step]) => step));
 
 /** Steps of Double Dawn without the arrows in a lap: until 1 s after the last one's turn above. */
 const ARROW_REST_STEPS = 68 + 120;
@@ -1321,6 +1352,11 @@ export class LampTracker {
   /** Whether the previous update saw them blinking. */
   private wasSunBlink = false;
   private wasRayBlink = false;
+  /**
+   * How far the light of First Light has come (FIRST_LIGHT_ORDER): each turn up to this step is on.
+   * -1 without any, which is also so again as soon as the way back of its end is over or broken off.
+   */
+  private lightTo = -1;
   /** The arrows of an unlit jackpot, and the star at the saucer. */
   private readonly arrowBlink = new JoiningBlink();
   private readonly starBlink = new JoiningBlink();
@@ -1402,7 +1438,7 @@ export class LampTracker {
     }
     if (this.multiball) {
       this.addSunrise(target, this.multiball.getStartAge(), reducedMotion);
-      this.addFirstLight(target, this.multiball.firstLight);
+      this.addFirstLight(target, this.multiball.firstLight, reducedMotion);
     }
 
     for (let i = 0; i < LAMP_COUNT; i++) {
@@ -1607,10 +1643,41 @@ export class LampTracker {
     }
   }
 
-  /** What First Light lights while it runs. It only adds light. */
-  private addFirstLight(target: Float32Array, firstLight: LampFirstLight): void {
-    if (!firstLight.isRunning()) return;
-    for (let k = 0; k < FIRST_LIGHT_LAMPS.length; k++) target[FIRST_LIGHT_LAMPS[k] ?? 0] = 1;
+  /**
+   * The light of First Light: from its start on lamp by lamp and to stay, and after its end the way
+   * back. It only adds light, so a lamp that the rules light stays lit. The age of the end goes on
+   * into the tally and the next ball. So that no light comes back there, the end of the turn, or
+   * reduced motion, takes all of it for good.
+   */
+  private addFirstLight(
+    target: Float32Array,
+    firstLight: LampFirstLight,
+    reducedMotion: boolean,
+  ): void {
+    if (firstLight.isRunning()) {
+      // Never back, also when the player takes the setting back in the middle of the start.
+      this.lightTo = reducedMotion ? Infinity : Math.max(this.lightTo, firstLight.getStartAge());
+      for (let k = 0; k < FIRST_LIGHT_ORDER.length; k++) {
+        const turn = FIRST_LIGHT_ORDER[k];
+        if (turn && this.lightTo >= turn[0]) target[turn[1]] = 1;
+      }
+      return;
+    }
+    if (this.lightTo < 0) return;
+    const age = firstLight.getEndAge();
+    if (
+      age < 0 ||
+      age >= FIRST_LIGHT_DARK ||
+      reducedMotion ||
+      this.rules.getState() !== "playing"
+    ) {
+      this.lightTo = -1;
+      return;
+    }
+    for (let k = 0; k < FIRST_LIGHT_OUT.length; k++) {
+      const turn = FIRST_LIGHT_OUT[k];
+      if (turn && age < turn[0]) target[turn[1]] = 1;
+    }
   }
 
   /** The lamps of the one goal there is, on the blink that began with that goal. */
@@ -1678,9 +1745,19 @@ export class LampTracker {
   private invitesToMission(): boolean {
     const multiball = this.multiball;
     if (!multiball) return true;
-    const age = multiball.getJackpotAge();
-    if (age >= 0 && age < LAMP_AWARD_HOLD_STEPS + LAMP_FADE_OUT_STEPS) return false;
+    if (this.sinceAward(multiball) < LAMP_FADE_OUT_STEPS) return false;
     return multiball.getSaucerUse() === "mission";
+  }
+
+  /**
+   * Steps since the latest jackpot stopped holding its rays: below 0 while it holds them, and Infinity
+   * without one. The end of First Light takes them from all of its own, which were paid before it.
+   */
+  private sinceAward(multiball: LampMultiball): number {
+    const age = multiball.getJackpotAge();
+    if (age < 0) return Infinity;
+    const end = multiball.firstLight.getEndAge();
+    return end >= 0 && age > end ? end : age - LAMP_AWARD_HOLD_STEPS;
   }
 
   /**
@@ -1770,8 +1847,7 @@ export class LampTracker {
     this.wasRayBlink = blink;
 
     if (!playing || multiball.firstLight.isOn()) return;
-    const age = multiball.getJackpotAge();
-    const paid = age >= 0 && age < LAMP_AWARD_HOLD_STEPS;
+    const paid = this.sinceAward(multiball) < 0;
     if (blink ? this.isBlinkOn(this.rayBlinkStart) : lit || paid) target[LAMP_JACKPOT] = 1;
   }
 
