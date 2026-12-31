@@ -158,8 +158,9 @@ export interface FirstLightGameOptions {
 /**
  * The seed of the game: 23,477 steps to its end. The shortest known game with all of D-37 is that of
  * seed 379, with 22,218 steps, but the left orbit pays no jackpot in it. This one is 6% longer and
- * has all four main shots. Ten minutes with the seeds 401 to 1707 found no shorter one. See the
- * notes at the top for how long it holds.
+ * has all four main shots. Ten minutes with the seeds 401 to 1707 found none with all of it. That
+ * search gave a game up after 22,500 steps, or without Dawnwarden by step 16,000. See the notes at
+ * the top for how long the seed holds.
  */
 export const V11_FIRST_LIGHT_SEED = 370;
 

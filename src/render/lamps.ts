@@ -1157,8 +1157,9 @@ function starShapes(goals: readonly LampShape[]): LampShape[] {
  * the ball-save ring around the "post" element (none without one), then the bolt under
  * the "spinner" element, then the hooked arrow under each "orbit" line, then the ring around
  * the "saucer" element, then the diamonds of the goals, then the two suns and the rays around
- * that saucer (none without one), then the stars of First Light at four of the diamonds. Every lens is placed from its resolved element, never a copied
- * coordinate (06-REVIEW WR-03), so a missing element has no lens.
+ * that saucer (none without one), then the stars of First Light at four of the diamonds. Every lens
+ * is placed from its resolved element, never a copied coordinate (06-REVIEW WR-03), so a missing
+ * element has no lens.
  */
 export function buildLampShapes(elements: readonly ResolvedElement[]): readonly LampShape[] {
   const out: LampShape[] = [];
@@ -1578,9 +1579,9 @@ export class LampTracker {
 
   /**
    * Steps since the latest completion, 0 on its own step, or Infinity without a sweep: a new
-   * mission, the catch for First Light, a tilt and game over end it for good. A tilt that leaves no ball goes from "playing"
-   * to "bonus" within its step, so the state alone would miss it (12 D-27): the missions take the
-   * age of the completion back on the step of every tilt.
+   * mission, the catch for First Light, a tilt and game over end it for good. A tilt that leaves no
+   * ball goes from "playing" to "bonus" within its step, so the state alone would miss it (12
+   * D-27): the missions take the age of the completion back on the step of every tilt.
    */
   private sweepAge(missions: LampMissions): number {
     const completions = missions.getCompletionCount();
@@ -1779,8 +1780,9 @@ export class LampTracker {
 
   /**
    * The star at the saucer (12-UI-SPEC, "Two looks for lit"): it blinks while a catch starts First
-   * Light, glows while that has to wait, and is on from the catch to the end. The rank of the last game stands at game over, and with
-   * it a First Light that is lit, so the state comes first here too.
+   * Light, glows while that has to wait, and is on from the catch to the end. The rank of the last
+   * game stands at game over, and with it a First Light that is lit, so the state comes first here
+   * too.
    */
   private updateStar(
     target: Float32Array,

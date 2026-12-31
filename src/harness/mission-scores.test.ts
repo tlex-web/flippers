@@ -199,7 +199,7 @@ describe("the judge of the scripted players", () => {
     );
   }
 
-  it.each(PLAYERS)("%s: a shift of 20%% is found beside First Lights, and named", (player) => {
+  it.each(PLAYERS)("%s: a shift of 20 percent is found with First Lights too", (player) => {
     expect(judgeGames(player, withFirstLights(player, 1_170_000)).problems).toEqual([]);
     for (const factor of [0.8, 1.2]) {
       const { problems } = judgeGames(player, withFirstLights(player, 1_170_000, factor));

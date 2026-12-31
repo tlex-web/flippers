@@ -1307,8 +1307,8 @@ export class TableRenderer {
   /**
    * The particle pass (D-19): under "lighter", rings then bumper, sling, save,
    * target, saucer and jackpot sparks, the white cores of the jackpots' rings, then the reward
-   * glints and motes, each kind's color assigned once. Index loops over the pool's typed arrays; no allocation, gradient,
-   * blur or text. Ends source-over at alpha 1.
+   * glints and motes, each kind's color assigned once. Index loops over the pool's typed arrays; no
+   * allocation, gradient, blur or text. Ends source-over at alpha 1.
    */
   private drawParticles(particles: ParticlePool, alpha: number): void {
     const ctx = this.ctx;

@@ -15,9 +15,10 @@
  *
  * The first is about whole games. The second leaves out First Light, its points and its time (user
  * decision, 2026-12-31, 12-MEASUREMENTS.md, "What the gate judges"): few games have one, it pays 1.2
- * million, and with it the limits would be too wide to hold the saucer below 1.15. What one First
- * Light pays is the matter of first-light-probe.ts, for the aiming player alone. Nothing in the soak
- * judges how often a whole game comes to one, or what it pays the other players.
+ * million, and with it the limits would be too wide to hold the saucer below 1.15.
+ * first-light-probe.ts judges how many jackpots one brings the aiming player, and prints its points.
+ * Nothing in the soak judges those points, how often a whole game comes to one, or what it brings
+ * the other players.
  */
 
 export type Player = "idle" | "bumpers" | "aiming" | "saucer";
@@ -233,8 +234,9 @@ export interface Limits {
  *     error of the difference = sqrt(sd^2 / games + sd^2 / reference.games)
  *                             = reference.error * sqrt(reference.games / games + 1)
  *
- * The limits lie `errors` of these away, for the players two. A change that does not touch the score still shuffles the
- * games, and then falls outside on one side or the other in about 1 of 20 cases for each mean.
+ * The limits lie `errors` of these away, for the players two. A change that does not touch the score
+ * still shuffles the games, and then falls outside on one side or the other in about 1 of 20 cases
+ * for each mean.
  */
 export function limitsOf(
   reference: Reference,

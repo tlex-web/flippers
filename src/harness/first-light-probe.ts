@@ -3,8 +3,9 @@
  * Dawnwarden, and what one First Light brings in them.
  *
  * It is needed beside the gate of the players, which leaves First Light out (`GATE_REFERENCE` in
- * mission-scores.ts). So only this probe judges what one pays, and only for the aiming player. Of
- * 100 whole games of that player three to seven have one, here nearly every game.
+ * mission-scores.ts). So only this probe judges how many jackpots one brings, and only for the
+ * aiming player. Its points are printed. Of 100 whole games of that player three to seven have one,
+ * here nearly every game.
  *
  * A game starts at the top rank, with First Light lit, and is left when the Double Dawn of its two
  * balls is over. A game that loses its three balls before a catch has no First Light. The research
