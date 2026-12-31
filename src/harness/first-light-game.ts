@@ -15,6 +15,7 @@
  *
  * It is the game of the recording set `v1.1-first-light`. Hand, seed, parts and columns are frozen
  * with the recording: from then on a new part, column or habit of the hand needs a game of its own.
+ * `.planning/phases/12-first-light-finale/search-first-light-seed.mjs` looked for the seed.
  *
  * It is longer than all other replays, because four promotions come before First Light and three
  * lost balls behind it. So it asks `drive()` for a limit of its own (`FIRST_LIGHT_STEP_CAP`).
@@ -52,7 +53,8 @@ export const V11_FIRST_LIGHT_PARTS = [
   "handLaunches",
   /** Starts of First Light. */
   "firstLights",
-  /** Jackpots of First Light, by the shot that paid them. */
+  /** Jackpots of First Light, by the shot that paid them. The targets count as one. */
+  "leftOrbitJackpots",
   "rightOrbitJackpots",
   "targetJackpots",
   "saucerJackpots",
@@ -69,7 +71,6 @@ export const V11_FIRST_LIGHT_PARTS = [
 
 /** Counted too, but not asked for: the game of the seed has none. */
 export const V11_FIRST_LIGHT_OTHER_COUNTS = [
-  "leftOrbitJackpots",
   /** Steps of First Light on which two or more jackpots fell. */
   "doubleJackpots",
   /** Missions completed after the end of a First Light, at the raised value. */
@@ -154,8 +155,13 @@ export interface FirstLightGameOptions {
   readonly onStep?: (step: number, counts: FirstLightCounts, game: ComposedGame) => void;
 }
 
-/** The seed of the game: 22,218 steps to its end. See the notes at the top for how long it holds. */
-export const V11_FIRST_LIGHT_SEED = 379;
+/**
+ * The seed of the game: 23,477 steps to its end. The shortest known game with all of D-37 is that of
+ * seed 379, with 22,218 steps, but the left orbit pays no jackpot in it. This one is 6% longer and
+ * has all four main shots. Ten minutes with the seeds 401 to 1707 found no shorter one. See the
+ * notes at the top for how long it holds.
+ */
+export const V11_FIRST_LIGHT_SEED = 370;
 
 /** The game may be this long (fixed steps). Every other replay has the limit of `drive()`. */
 export const FIRST_LIGHT_STEP_CAP = 30_000;

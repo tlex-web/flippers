@@ -38,7 +38,8 @@ vi.setConfig({ testTimeout: 60_000 });
 /** It gets to the rank below the top. */
 const SEED_WITHOUT_TOP_RANK = 359;
 const SEED_WITH_FEW_SHOTS = 133;
-const SEED_WITHOUT_MISSION_AFTER = 303;
+/** Nothing else is missing in it. */
+const SEED_WITHOUT_MISSION_AFTER = 662;
 
 /** What D-37 asks of the game. These parts can never be left out of the list. */
 const ASKED_FOR = [
@@ -169,7 +170,7 @@ describe.skipIf(otherRadius)(
       {
         what: "has three of the main shots",
         seed: SEED_WITH_FEW_SHOTS,
-        missing: ["targetJackpots", "mainShots (2 of 4, not 3)"],
+        missing: ["leftOrbitJackpots", "targetJackpots", "mainShots (2 of 4, not 3)"],
       },
       {
         what: "starts a mission after First Light",
