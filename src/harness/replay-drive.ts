@@ -17,7 +17,7 @@ export function stateIndex(state: GameState): number {
   return i;
 }
 
-/** Give up on a replay that has not finished after this many fixed steps. */
+/** Give up on a replay that has not finished after this many fixed steps, unless it may be longer. */
 const STEP_CAP = 20_000;
 
 /**
@@ -25,18 +25,23 @@ const STEP_CAP = 20_000;
  * `before` and `after` get the 0-based fixed-step index; `after` returns false
  * after the last step it wants. A frame may hold more fixed steps than are left:
  * the hooks are not called for those, so the rows do not depend on the rate.
+ *
+ * `stepCap` is for a game that is longer than the others (12-13). It decides only when to give up,
+ * so no row depends on it.
  */
 export function drive(
   world: PhysicsWorld,
   frameMs: number,
   before: (step: number) => void,
   after: (step: number) => boolean,
+  stepCap = STEP_CAP,
 ): void {
   const loop = new FixedStepLoop(world);
   let step = 0;
   let running = true;
   while (running) {
-    if (step > STEP_CAP) throw new Error(`replay did not finish within ${STEP_CAP} fixed steps`);
+    // Turned around, so that NaN stops it too.
+    if (!(step <= stepCap)) throw new Error(`replay did not finish within ${stepCap} fixed steps`);
     loop.advance(
       frameMs,
       () => {
