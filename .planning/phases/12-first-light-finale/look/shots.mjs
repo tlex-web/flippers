@@ -5,6 +5,9 @@
 //   node .planning/phases/12-first-light-finale/look/shots.mjs --ref <commit|WORK> --out <folder>
 //        [--scenes lamps-all,goals-all] [--tag before] [--vision protanopia,tritanopia]
 //   node .planning/phases/12-first-light-finale/look/shots.mjs --ref <commit|WORK> --bench together
+//        [--wait 60]
+//   node .planning/phases/12-first-light-finale/look/shots.mjs --ref HEAD --wait 60
+//        --bench first-light-busiest,multiball-busiest,first-light-played
 //   node .planning/phases/12-first-light-finale/look/shots.mjs --ref WORK --pairs together-rings-stroked,together
 //
 // Copies the commit (or, with WORK, the working tree) into a new temporary folder,
@@ -25,11 +28,20 @@
 // ratio gives the median and the 99th percentile in ms. With --pairs it compares two scenes in
 // one browser: ten pairs of runs of 160 frames each, the two runs of a pair in turns. It gives
 // the median of each run, the ten differences (second scene less first) and their median.
-// Both say the load of the computer before, during and after, and the version of Chrome.
+// --bench takes several scenes, one after the other, each in a browser of its own. Both say the load
+// of the computer before, during and after, for each scene, and the version of Chrome.
+//
+// With --wait <minutes> either of them waits for a quiet moment and then measures at once, all
+// scenes in one go. Quiet means: the load of all processors together was below 10 % in each of six
+// looks of 5 seconds in a row, so for 30 seconds. When none has come after that many minutes it
+// measures nothing, says "no quiet moment in N minutes" and ends with exit 3. Six looks that have
+// begun well are looked at to the end, also with --wait 0, which asks whether it is quiet now.
+// Whether it stayed quiet is not checked: the loads of each scene say so.
+//
 // `together+4+5` is `together` with the lamps 4 and 5 lit besides. Other programs that use the
 // graphics card, another browser above all, can double the times: run it alone.
 //
-// Exits 1 when a scene threw or a picture is missing or empty. Both servers listen on
+// Exits 1 when a scene threw or a picture is missing or empty, and 3 as said above. Both servers listen on
 // 127.0.0.1 only. Chrome and the servers are stopped and the folder is deleted at the end.
 // Nothing is written into the repo but the pictures.
 
@@ -62,6 +74,14 @@ const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application
 const PARTS = ["src", "index.html", "vite.config.ts", "tsconfig.json", "package.json"];
 /** Longest time for all scenes together (ms). A page that never answers ends here. */
 const LIMIT_MS = 240_000;
+/** A quiet moment: so many looks of LOOK_MS in a row, each with a load below QUIET_LOAD (%). */
+const QUIET_LOAD = 10;
+const QUIET_LOOKS = 6;
+const LOOK_MS = 5000;
+/** What the page can be asked for. */
+const NOTHING = { scenes: "", bench: "", pairs: "", check: "" };
+/** The exit of a run that waited for a quiet moment in vain. */
+const NOT_QUIET = 3;
 /** What Chrome can simulate, by the names of its protocol. */
 const VISIONS = ["protanopia", "deuteranopia", "tritanopia"];
 /** The first eight bytes of every PNG. */
@@ -76,20 +96,30 @@ const { values: args } = parseArgs({
     bench: { type: "string", default: "" },
     pairs: { type: "string", default: "" },
     vision: { type: "string", default: "" },
+    wait: { type: "string" },
   },
 });
-const timing = args.bench !== "" || args.pairs !== "";
+/** What is timed, one after the other: each scene of --bench, or the one pair. */
+const timings = args.pairs
+  ? [{ pairs: args.pairs }]
+  : args.bench
+      .split(",")
+      .filter(Boolean)
+      .map((bench) => ({ bench }));
+const timing = timings.length > 0;
 const visions = args.vision.split(",").filter(Boolean);
 if (
   !args.ref ||
   !(args.out || timing) ||
   !/^[a-z0-9-]+$/.test(args.tag) ||
+  (args.bench && args.pairs) ||
+  (args.wait !== undefined && !(timing && /^\d+(\.\d+)?$/.test(args.wait))) ||
   !visions.every((vision) => VISIONS.includes(vision))
 ) {
   console.error("usage: shots.mjs --ref <commit|WORK> --out <folder> [--scenes a,b] [--tag name]");
   console.error(`                 [--vision ${VISIONS.join(",")}]`);
-  console.error("       shots.mjs --ref <commit|WORK> --bench <scene>");
-  console.error("       shots.mjs --ref <commit|WORK> --pairs <scene>,<scene>");
+  console.error("       shots.mjs --ref <commit|WORK> --bench <scene>,... [--wait <minutes>]");
+  console.error("       shots.mjs --ref <commit|WORK> --pairs <scene>,<scene> [--wait <minutes>]");
   process.exit(1);
 }
 const out = resolve(args.out ?? ".");
@@ -121,7 +151,9 @@ function fillCopy(dir) {
 async function startCollector() {
   const pictures = new Map();
   let finish;
-  const report = new Promise((done) => (finish = done));
+  let report;
+  /** Wait for a new report from now on. */
+  const expect = () => (report = new Promise((done) => (finish = done)));
   const server = createHttpServer((req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     // The browser asks first whether it may send image/png to another port.
@@ -138,7 +170,13 @@ async function startCollector() {
     });
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
-  return { server, pictures, report, url: `http://127.0.0.1:${server.address().port}/` };
+  return {
+    server,
+    pictures,
+    expect,
+    report: () => report,
+    url: `http://127.0.0.1:${server.address().port}/`,
+  };
 }
 
 /** Busy and whole time of all processors together since the computer started (ms). */
@@ -161,6 +199,31 @@ async function loadOver(ms) {
   const start = processorTime();
   await sleep(ms);
   return loadBetween(start, processorTime());
+}
+
+/** Wait for a quiet moment, at most `minutes` long. Says what it saw and whether one came. */
+async function quietMoment(minutes) {
+  const start = Date.now();
+  const loads = [];
+  let inARow = 0;
+  while (inARow < QUIET_LOOKS) {
+    const load = await loadOver(LOOK_MS);
+    loads.push(load);
+    inARow = load < QUIET_LOAD ? inARow + 1 : 0;
+    if (inARow === 0 && Date.now() - start >= minutes * 60_000) break;
+  }
+  const quiet = inARow === QUIET_LOOKS;
+  const waited = ((Date.now() - start) / 60_000).toFixed(1);
+  const [low, middle] = [Math.min(...loads), loads.toSorted((a, b) => a - b)[loads.length >> 1]];
+  console.log(
+    quiet
+      ? `quiet after ${waited} minutes: the last ${QUIET_LOOKS} looks had at most ${Math.max(...loads.slice(-QUIET_LOOKS)).toFixed(1)} % load`
+      : `no quiet moment in ${minutes} minutes`,
+  );
+  console.log(
+    `${loads.length} looks of ${LOOK_MS / 1000} s: lowest load ${low.toFixed(1)} %, median ${middle.toFixed(1)} %`,
+  );
+  return quiet;
 }
 
 /** Stop Chrome and its helpers by the id of the process this tool started. */
@@ -235,6 +298,7 @@ const problems = [];
 let collector;
 let vite;
 let chrome;
+let exit = 0;
 try {
   const source = fillCopy(dir);
   symlinkSync(join(REPO, "node_modules"), modules, "junction");
@@ -265,80 +329,100 @@ try {
     },
   });
   await vite.listen();
-  const page = new URL("shots.html", `http://127.0.0.1:${vite.httpServer.address().port}/`);
-  page.searchParams.set("scenes", args.scenes);
-  page.searchParams.set("to", collector.url);
-  page.searchParams.set("bench", args.bench);
-  page.searchParams.set("pairs", args.pairs);
-
-  // The measurement itself is part of the load during it.
-  const seconds = [];
-  const before = timing ? await loadOver(5000) : 0;
-  const start = processorTime();
-  let last = start;
-  const watch = setInterval(() => {
-    const now = processorTime();
-    seconds.push(loadBetween(last, now));
-    last = now;
-  }, 1000);
-
-  const profile = join(dir, "chrome");
-  chrome = spawn(
-    CHROME,
-    [
-      "--headless=new",
-      `--user-data-dir=${profile}`,
-      ...(visions.length > 0 ? ["--remote-debugging-port=0"] : []),
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-extensions",
-      "--force-color-profile=srgb",
-      page.href,
-    ],
-    { stdio: "ignore" },
-  );
-  const failed = new Promise((_, fail) => chrome.once("error", fail));
-  let timer;
-  const late = new Promise((_, fail) => {
-    timer = setTimeout(() => fail(new Error(`no answer in ${LIMIT_MS / 1000} s`)), LIMIT_MS);
-  });
-  const report = await Promise.race([collector.report, failed, late]).finally(() => {
-    clearTimeout(timer);
-    clearInterval(watch);
-  });
-  const during = loadBetween(start, processorTime());
-
-  problems.push(...report.problems);
-  if (report.names.length === 0) problems.push("no scene was drawn");
-  for (const line of report.lines ?? []) console.log(line);
-  if (!timing) mkdirSync(out, { recursive: true });
-  for (const name of timing ? [] : report.names) {
-    const body = collector.pictures.get(name);
-    if (!/^[a-z0-9-]+-\d+x\d+$/.test(name)) {
-      problems.push(`not a picture name: ${name}`);
-    } else if (!body?.subarray(0, 8).equals(PNG)) {
-      problems.push(`${name}: the picture is missing or empty`);
-    } else {
-      writeFileSync(join(out, `${args.tag}-${name}.png`), body);
-      console.log(`${args.tag}-${name}.png  ${body.length} bytes`);
-      const [, scene, size] = /^(.+)-(\d+x\d+)$/.exec(name);
-      for (const vision of visions) {
-        const file = `${args.tag}-${scene}-${vision}-${size}.png`;
-        const seen = await Promise.race([simulate(profile, body, vision), sleep(20_000)]);
-        if (!seen) throw new Error(`${file}: Chrome did not answer`);
-        writeFileSync(join(out, file), seen);
-        console.log(`${file}  ${seen.length} bytes`);
-      }
+  const address = `http://127.0.0.1:${vite.httpServer.address().port}/shots.html`;
+  /** Let the page do `what` in a browser of its own, which stays open. */
+  const ask = async (what) => {
+    collector.expect();
+    const page = new URL(address);
+    for (const [name, value] of Object.entries({ ...NOTHING, ...what })) {
+      page.searchParams.set(name, value);
     }
-  }
-  if (timing) {
+    page.searchParams.set("to", collector.url);
+    const profile = mkdtempSync(join(dir, "chrome-"));
+    chrome = spawn(
+      CHROME,
+      [
+        "--headless=new",
+        `--user-data-dir=${profile}`,
+        ...(visions.length > 0 ? ["--remote-debugging-port=0"] : []),
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-extensions",
+        "--force-color-profile=srgb",
+        page.href,
+      ],
+      { stdio: "ignore" },
+    );
+    const failed = new Promise((_, fail) => chrome.once("error", fail));
+    let timer;
+    const late = new Promise((_, fail) => {
+      timer = setTimeout(() => fail(new Error(`no answer in ${LIMIT_MS / 1000} s`)), LIMIT_MS);
+    });
+    const report = await Promise.race([collector.report(), failed, late]).finally(() =>
+      clearTimeout(timer),
+    );
+    problems.push(...report.problems);
+    if (report.names.length === 0) problems.push("no scene was drawn");
+    for (const line of report.lines ?? []) console.log(line);
+    return { profile, names: report.names };
+  };
+  /** Time one scene or one pair, with the load around it. The measurement is part of that during it. */
+  const measure = async (what) => {
+    const seconds = [];
+    const before = await loadOver(LOOK_MS);
+    const start = processorTime();
+    let last = start;
+    const watch = setInterval(() => {
+      const now = processorTime();
+      seconds.push(loadBetween(last, now));
+      last = now;
+    }, 1000);
+    const { profile } = await ask(what).finally(() => clearInterval(watch));
+    const during = loadBetween(start, processorTime());
     await stopChrome(chrome);
-    const after = await loadOver(5000);
+    const after = await loadOver(LOOK_MS);
     const range = `${Math.min(...seconds).toFixed(0)} to ${Math.max(...seconds).toFixed(0)}`;
     console.log(
       `load before ${before.toFixed(1)} %, during ${during.toFixed(1)} % (${range}), after ${after.toFixed(1)} %`,
     );
-    console.log(`Chrome ${readFileSync(join(profile, "Last Version"), "utf8").trim()}`);
+    return `Chrome ${readFileSync(join(profile, "Last Version"), "utf8").trim()}`;
+  };
+
+  if (args.wait !== undefined) {
+    // A wrong name has to show before an hour of waiting and not after it.
+    await ask({ check: args.pairs || args.bench });
+    await stopChrome(chrome);
+  }
+  if (problems.length > 0) {
+    // Nothing is waited for and nothing is measured.
+  } else if (args.wait !== undefined && !(await quietMoment(Number(args.wait)))) {
+    exit = NOT_QUIET;
+  } else if (timing) {
+    let version = "";
+    for (const what of timings) version = await measure(what);
+    console.log(version);
+  } else {
+    const { profile, names } = await ask({ scenes: args.scenes });
+    mkdirSync(out, { recursive: true });
+    for (const name of names) {
+      const body = collector.pictures.get(name);
+      if (!/^[a-z0-9-]+-\d+x\d+$/.test(name)) {
+        problems.push(`not a picture name: ${name}`);
+      } else if (!body?.subarray(0, 8).equals(PNG)) {
+        problems.push(`${name}: the picture is missing or empty`);
+      } else {
+        writeFileSync(join(out, `${args.tag}-${name}.png`), body);
+        console.log(`${args.tag}-${name}.png  ${body.length} bytes`);
+        const [, scene, size] = /^(.+)-(\d+x\d+)$/.exec(name);
+        for (const vision of visions) {
+          const file = `${args.tag}-${scene}-${vision}-${size}.png`;
+          const seen = await Promise.race([simulate(profile, body, vision), sleep(20_000)]);
+          if (!seen) throw new Error(`${file}: Chrome did not answer`);
+          writeFileSync(join(out, file), seen);
+          console.log(`${file}  ${seen.length} bytes`);
+        }
+      }
+    }
   }
   console.log(`drawn from ${source}`);
 } catch (error) {
@@ -354,4 +438,4 @@ try {
   else rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 for (const problem of problems) console.error(`shots: ${problem}`);
-process.exit(problems.length > 0 ? 1 : 0);
+process.exit(problems.length > 0 ? 1 : exit);

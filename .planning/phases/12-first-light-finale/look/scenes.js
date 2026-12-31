@@ -9,7 +9,7 @@
 
 import { BALL_RADIUS_M } from "/src/physics/constants.ts";
 import { PlanckWorld } from "/src/physics/planck-world.ts";
-import { EffectsTracker } from "/src/render/effects.ts";
+import * as effectsModule from "/src/render/effects.ts";
 import { LAMP_COUNT, LAMP_SAUCER, LAMP_SAVE, LampTracker } from "/src/render/lamps.ts";
 import { MovingParts } from "/src/render/moving-parts.ts";
 // As a whole, because 823fa0b has no ring of a jackpot.
@@ -22,6 +22,8 @@ import {
 } from "/src/render/table-renderer.ts";
 import { computeView, tableBounds } from "/src/render/view-transform.ts";
 import { PLUNGER_REST } from "/src/table/spec.ts";
+
+const { EffectsTracker } = effectsModule;
 
 const WIDE = [1440, 900];
 const NARROW = [345, 700];
@@ -40,6 +42,8 @@ const GOALS = Object.values(GOAL);
 /** The lamps of Phase 11, by number for the same reason. */
 const SUNS = [19, 20];
 const RAYS = 21;
+/** The rays of the jackpot, in degrees from straight up and clockwise. */
+const RAY_ANGLES_DEG = [30, 90, 150, 210, 270, 330];
 /** The stars of First Light. */
 const STARS = [22, 23, 24, 25];
 /** The goal lamps at the same four places. */
@@ -420,7 +424,8 @@ const RINGS_DIM = {
 
 /**
  * Everything that a frame reads of a game besides its rules, made as main.ts makes it (11-19).
- * `feedback` goes into the game, `attach` takes the game and gives what moves on with each step.
+ * `feedback` goes into the game, `attach` takes the game, and its world if that is another one, and
+ * gives what moves on with each step.
  * The modules are loaded here and not at the top, because 823fa0b does not have all of them.
  */
 async function presentation(world) {
@@ -438,7 +443,8 @@ async function presentation(world) {
   const flash = new flashes.FlashTracker(flashes.maxElementId(elements));
   const effects = new EffectsTracker(elements);
   const feedback = new cueQueue.CueFeedback(cues, flash, effects);
-  const attach = ({ session, targets, missions, multiball, plunger, reactive, ...game }) => {
+  const attach = (composed, shownWorld = world) => {
+    const { session, targets, missions, multiball, plunger, reactive, ...game } = composed;
     feedback.attachMissions(missions);
     feedback.attachMultiball?.(multiball);
     const observer = new observers.PresentationObserver(
@@ -458,6 +464,7 @@ async function presentation(world) {
     const parts = new MovingParts(targets, elements);
     const motion = plungers && new plungers.PlungerMotion(session, plunger);
     return {
+      effects,
       /** What the presentation does at the end of each fixed step. */
       afterStep() {
         observer.observe();
@@ -472,8 +479,8 @@ async function presentation(world) {
       frame() {
         const charge = plunger.getCharge();
         return {
-          balls: world.getBalls().map((ball) => ({ ...ball })),
-          flipperAngles: world.getFlippers().map((f) => f.angle),
+          balls: shownWorld.getBalls().map((ball) => ({ ...ball })),
+          flipperAngles: shownWorld.getFlippers().map((f) => f.angle),
           plungerCharge: charge,
           plungerPull: motion?.pullAt(charge, 1) ?? charge,
           lamps,
@@ -872,11 +879,11 @@ const TOGETHER_SUNRISE = {
 
 /**
  * The busiest moment of a multiball (11 D-36): both balls in the bumpers with fresh hits, a jackpot
- * just paid, every lamp at full light, both bats up and 160 live particles, which is a full pool.
- * No game holds all of that at once: a jackpot needs a ball in the cup, and suns and rays are never
- * lit together. So it is an upper bound.
+ * just paid at each of `shots`, the first `lampCount` lamps at full light, both bats up and 160 live
+ * particles, which is a full pool. No game holds all of that at once: suns and rays are never lit
+ * together, and no star is beside a diamond. So it is an upper bound.
  */
-const BUSIEST = {
+const busiest = ({ lampCount, shots }) => ({
   later: true,
   sizes: [WIDE],
   balls: [],
@@ -901,8 +908,11 @@ const BUSIEST = {
       for (let n = 0; n < 2; n++) effects.tick();
     }
     effects.onSaucerCatch();
-    payAtCup(effects);
+    const paidBefore = countRings(effects);
+    for (const id of shots) effects.onJackpot(id);
     for (let i = 0; i < 3; i++) effects.tick();
+    const rings = countRings(effects) - paidBefore;
+    if (rings !== shots.length) throw new Error(`${rings} jackpots show, not ${shots.length}`);
     const alive = effects.particles.aliveCount();
     if (alive !== effects.particles.capacity) throw new Error(`only ${alive} live particles`);
     const flashing = [0, 1, 100, ...bumpers.map(({ id }) => id)];
@@ -914,8 +924,153 @@ const BUSIEST = {
       flipperAngles,
       effects,
       flash: { level: (id) => (flashing.includes(id) ? 1 : 0) },
-      lamps: { ...frame.lamps, level: () => 1 },
+      lamps: { ...frame.lamps, level: (lamp) => (lamp < lampCount ? 1 : 0) },
       targets: resting(0.55),
+    };
+  },
+});
+/** The live rings of jackpots. */
+const countRings = ({ particles: pool }) =>
+  pool.kind.reduce(
+    (sum, kind, i) => sum + (kind === particles.RING_JACKPOT && pool.age[i] < pool.life[i] ? 1 : 0),
+    0,
+  );
+/** As it was measured in Phase 11, with the 22 lamps of then, and with the payoff of today. */
+const BUSIEST = busiest({ lampCount: 22, shots: [750] });
+/** The same for First Light (12 D-38): all lamps, and two jackpots just paid at two shots. */
+const FINALE_BUSIEST = busiest({ lampCount: LAMP_COUNT, shots: [750, 740] });
+
+/** The multiball without First Light, for a second set of lamps that knows nothing of it. */
+function withoutFinale(multiball) {
+  const [no, never] = [() => false, () => -1];
+  const firstLight = { isLit: no, isOn: no, isRunning: no, getStartAge: never, getEndAge: never };
+  return new Proxy(multiball, {
+    get(target, name) {
+      if (name === "firstLight") return firstLight;
+      const value = target[name];
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+/** Games of the harness that `first-light-played` looks through, and how near a bumper is (m). */
+const PLAYED_GAMES = 20;
+const NEAR_M = 0.5;
+
+/**
+ * Plays game `seed` of the aiming player from Dawnwarden to the end of its First Light, or to step
+ * `last`, with everything that a frame shows of it, and tells `look` of each step of First Light. The
+ * answer is the frame at the end, and the lamps as they would be without First Light.
+ */
+async function playFinale(seed, look, last = Infinity) {
+  const { playMissionGame } = await import("/src/harness/mission-players.ts");
+  // The game makes its world by itself. This one only says what is on the table.
+  const { attach, feedback } = await presentation(new PlanckWorld());
+  let shown = null;
+  let plain = null;
+  let step = 0;
+  playMissionGame("aiming", seed, {
+    lockRules: true,
+    finaleRules: true,
+    fromDawnwarden: true,
+    onStep(game, _, balls) {
+      step++;
+      const { reactive, session, targets, missions, multiball } = game;
+      if (!shown) {
+        reactive.feedback = feedback;
+        targets.feedback = feedback;
+        shown = attach(game, game.controller.world);
+        plain = new LampTracker(reactive, session, targets, missions, withoutFinale(multiball));
+      }
+      shown.afterStep();
+      plain.update();
+      if (multiball.firstLight.isRunning()) look(step, balls, shown.effects.particles);
+    },
+    stopWhen: ({ multiball }) => step >= last || multiball.firstLight.getEndCount() > 0,
+  });
+  return { frame: shown.frame(), plain };
+}
+
+/**
+ * The step of First Light with the most live particles while both balls are near a bumper, in the
+ * first games of the player. They are played here and not looked up, because a browser can play
+ * another game than Node does from the same seed: the last digits of its Math functions differ.
+ */
+async function findFullest() {
+  const bumpers = new PlanckWorld().getElements().filter((e) => e.kind === "bumper");
+  const isNear = (ball) =>
+    bumpers.some(({ circle: { center, radius } }) => {
+      const gap = Math.hypot(ball.x - center.x, ball.y - center.y) - radius - ball.radius;
+      return gap <= NEAR_M;
+    });
+  let fullest = { alive: 0 };
+  for (let seed = 1; seed <= PLAYED_GAMES; seed++) {
+    await playFinale(seed, (step, balls, pool) => {
+      const alive = pool.aliveCount();
+      if (alive > fullest.alive && balls.length === 2 && balls.every(isNear)) {
+        fullest = { alive, seed, step };
+      }
+    });
+  }
+  return fullest;
+}
+let fullest = null;
+
+/**
+ * A moment of First Light that exists (12 D-38): the fullest step of the first games. With
+ * `light: false` the lamps are those of a Double Dawn at the same moment, without what 12 D-21 adds.
+ */
+const finalePlayed = ({ light }) => ({
+  later: true,
+  sizes: [WIDE],
+  balls: [],
+  lit: [],
+  async frame() {
+    fullest ??= findFullest();
+    const { alive, seed, step } = await fullest;
+    const { frame, plain } = await playFinale(seed, () => {}, step);
+    if (alive === 0 || frame.effects.particles.aliveCount() !== alive) {
+      throw new Error(`game ${seed} was another one the second time`);
+    }
+    const lamps = light ? frame.lamps : plain;
+    const lit = EVERY_LAMP.filter((lamp) => lamps.level(lamp, 1) > 0).length;
+    const note =
+      `the fullest step of games 1 to ${PLAYED_GAMES} is step ${step} of game ${seed}, ` +
+      `with ${alive} live particles; ${lit} lamps lit`;
+    return { ...frame, lamps, note };
+  },
+});
+
+/**
+ * `together-jackpot` with the payoff of 9fde6bc: a ring at the cup of half the life, thinner and without a core,
+ * and sparks off the ends of the rays with the speed of the sling's. The code of that commit, with
+ * its numbers.
+ */
+const PAYOFF_BEFORE = {
+  ...TOGETHER,
+  later: true,
+  async frame(world) {
+    const { FIXED_DT } = await import("/src/physics/constants.ts");
+    const cup = world.getElements().find((e) => e.kind === "saucer").circle.center;
+    const last = ({ particles: pool }) => {
+      pool.emitRing(particles.RING_JACKPOT, cup.x, cup.y, 0.3, 24 * FIXED_DT);
+      for (const angle of RAY_ANGLES_DEG) {
+        const turn = (angle * Math.PI) / 180;
+        const [nx, ny] = [Math.sin(turn), -Math.cos(turn)];
+        const at = [cup.x + 0.47 * nx, cup.y + 0.47 * ny, nx, ny, Math.PI / 9];
+        const { SLING_SPARK_SPEED_MIN: slow, SLING_SPARK_SPEED_MAX: fast } = effectsModule;
+        const { SLING_SPARK_LIFE_MIN: brief, SLING_SPARK_LIFE_MAX: long } = effectsModule;
+        for (let k = 0; k < 2; k++) {
+          pool.emitSpark(particles.SPARK_JACKPOT, ...at, slow, fast, brief, long);
+        }
+      }
+    };
+    return busy(world, { more: [RAYS], last });
+  },
+  prepare(renderer) {
+    if (!renderer.drawJackpotRings) throw new Error("this commit has the old payoff itself");
+    renderer.drawJackpotRings = (pool, alpha, share) => {
+      if (share === 1) renderer.drawRings(pool, alpha, particles.RING_JACKPOT);
     };
   },
 };
@@ -982,7 +1137,13 @@ const SCENES = {
   // What a frame of multiball costs (11-19, 11-UI-SPEC acceptance 28).
   "together-jackpot": TOGETHER_JACKPOT,
   "together-sunrise": TOGETHER_SUNRISE,
+  // The payoff of a jackpot as it was before 12-03, against `together-jackpot`.
+  "together-jackpot-before": PAYOFF_BEFORE,
   "multiball-busiest": BUSIEST,
+  // What First Light costs (12-14, 12 D-38). The last two are a pair: what its light adds.
+  "first-light-busiest": FINALE_BUSIEST,
+  "first-light-played": finalePlayed({ light: true }),
+  "first-light-played-plain": finalePlayed({ light: false }),
   // The same with a saving each, and with the first three together.
   "busiest-rays-in-ring": saved(BUSIEST, SAVINGS.rays),
   "busiest-sun-glow-in-picture": saved(BUSIEST, SAVINGS.suns),
@@ -1048,7 +1209,9 @@ async function stage(scene, width, height, dpr, options) {
 async function photograph(scene, width, height) {
   const { canvas, ctx, draw, frame, view } = await stage(scene, width, height, 1);
   draw();
-  const line = scene.measure ? measureRing(canvas, ctx, frame.effects.particles, view) : null;
+  const line = scene.measure
+    ? measureRing(canvas, ctx, frame.effects.particles, view)
+    : (frame.note ?? null);
   return { body: await new Promise((done) => canvas.toBlob(done, "image/png")), line };
 }
 
@@ -1174,7 +1337,8 @@ const TIMED = { alpha: false, willReadFrequently: false };
 async function bench(name, scene) {
   const lines = [drawnBy()];
   for (const dpr of [1, 2]) {
-    const { canvas, ctx, draw } = await stage(scene, ...WIDE, dpr, TIMED);
+    const { canvas, ctx, draw, frame } = await stage(scene, ...WIDE, dpr, TIMED);
+    if (dpr === 1 && frame.note) lines.push(`${name}: ${frame.note}`);
     const finish = () => ctx.getImageData(0, 0, 1, 1);
     const both = await time(() => (draw(), finish()));
     const alone = await time(() => (ctx.fillRect(0, 0, 1, 1), finish()));
@@ -1213,7 +1377,8 @@ async function comparePairs(names) {
   for (const dpr of [1, 2]) {
     const works = [];
     for (const name of names) {
-      const { ctx, draw } = await stage(sceneOf(name), ...WIDE, dpr, TIMED);
+      const { ctx, draw, frame } = await stage(sceneOf(name), ...WIDE, dpr, TIMED);
+      if (dpr === 1 && frame.note) lines.push(`${name}: ${frame.note}`);
       works.push(() => (draw(), ctx.getImageData(0, 0, 1, 1)));
     }
     for (const work of works) await time(work, 1);
@@ -1258,14 +1423,20 @@ if (timed) {
     if (pairs.length === 1 || pairs.length > 2) throw new Error("--pairs takes two scenes");
     if (!wanted.every(sceneOf)) throw new Error("there is no such scene");
     lines.push(
-      ...(pairs.length > 0 ? await comparePairs(pairs) : await bench(timed, SCENES[timed])),
+      ...(pairs.length > 0 ? await comparePairs(pairs) : await bench(timed, sceneOf(timed))),
     );
     names.push(timed);
   } catch (error) {
     problems.push(`${timed}: ${error.message}`);
   }
 }
-for (const name of timed
+/** Names that will be timed later: only whether there are such scenes (12-14). */
+const check = query.get("check")?.split(",").filter(Boolean) ?? [];
+for (const name of check) {
+  if (sceneOf(name)) names.push(name);
+  else problems.push(`${name}: there is no such scene`);
+}
+for (const name of timed || check.length > 0
   ? []
   : asked.length > 0
     ? asked

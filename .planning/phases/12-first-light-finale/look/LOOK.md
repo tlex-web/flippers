@@ -129,3 +129,97 @@ A still does not show the blink, the way the light travels, or how both balls ar
 - The status lines are the HUD panel out of the pages that `hud-widths.mjs --ref <commit> --only 1440x900 --shots <folder>` writes, states `jackpot-lit-lasting-mission` and `shoot-an-orbit-mission`, with the longest texts. On `9fde6bc` that run ends with exit 1, because it misses the new texts. The table behind the panel is not in the picture: it shows the lights of the attract mode.
 - All these files hold the pixels of the tool, packed again without loss to about half their size.
 - The pictures of a paid jackpot, before and after, are listed under 12-03 above.
+
+## What the light of First Light costs (12-14, 12 D-38)
+
+Measured on 2026-12-31 from 10:30 to 10:44 in headless Chrome 159.0.8154.113 on the computer of Phases 9 to 11 (Intel Core i7-1260P, Intel Iris Xe Graphics). The window is 1440 x 900, the code that of `677e2dc`.
+
+```
+node .planning/phases/12-first-light-finale/look/shots.mjs --ref HEAD --pairs first-light-played-plain,first-light-played
+node .planning/phases/12-first-light-finale/look/shots.mjs --ref HEAD --pairs together-jackpot-before,together-jackpot
+node .planning/phases/12-first-light-finale/look/shots.mjs --ref HEAD --bench first-light-busiest,multiball-busiest,first-light-played
+```
+
+Paired cost of the light at ratio 1 / 2: 0.96 / 1.09 ms, load 43 %
+Paired cost of the payoff at ratio 1 / 2: 0.16 / 0.17 ms, load 32 %
+
+**Other programs were running, so only the differences count.** Both scenes of a pair meet the same load, block by block. A single time under load says nothing about a limit, and none is judged here. The quiet measurement is that of 12-17.
+
+- **The light of First Light costs about 1 ms** in a moment of a real game: ten more lamps, of which four are the stars. At each ratio of both runs at least nine of the ten differences are above 0. It is under the 3 ms from which 12-14 had to look for a cheaper picture, so none was looked for.
+- **The bigger payoff costs 0.2 to 0.4 ms** three steps after a jackpot. All four medians of the two runs are above 0. Its ring also lives 24 steps longer than the old one, so between steps 24 and 48 its whole cost is new. That part was not measured.
+- **Which run stands in the lines:** of each comparison the one with the lower load. The load of a run is the highest of its three values, rounded up.
+
+### The scenes
+
+| Scene | What it is |
+|---|---|
+| `first-light-played` | The fullest step of First Light in the games 1 to 20 of the aiming player from Dawnwarden, with both balls within 0.5 m of a bumper. In this Chrome that is step 3799 of game 3: 91 live particles, two bumpers just hit, 20 lamps lit |
+| `first-light-played-plain` | The same step with the lamps of a Double Dawn, without what D-21 adds: 10 lamps lit |
+| `first-light-busiest` | An upper bound: both balls at the bumpers, all three just hit, two jackpots just paid at the saucer and the left orbit, all 26 lamps at full level, both bats up and 160 live particles. It throws when the pool is not full. No game lights star and diamond at one place, or suns and rays together |
+| `multiball-busiest` | As in Phase 11: one jackpot at the saucer, the 22 lamps of then, 160 particles. Only the payoff is that of today |
+| `together-jackpot` | The busy moment of Phase 9 with a jackpot paid at the saucer three steps ago |
+| `together-jackpot-before` | The same with the payoff of `9fde6bc`. Its picture is that of `together-jackpot` drawn from `9fde6bc`, pixel by pixel |
+
+The game of a seed is not the same in Chrome and in Node: `sin`, `cos`, `atan2`, `log`, `exp` and `tan` differ in their last digits between Chrome 159 and Node 26. So the scene looks for its step in the browser itself and prints it, and another version of Chrome can find another one.
+
+### A bench that waits for a quiet moment
+
+```
+node .planning/phases/12-first-light-finale/look/shots.mjs --ref HEAD --wait 60 --bench first-light-busiest,multiball-busiest,first-light-played
+```
+
+It first asks the page whether it has these scenes. Then it looks at the load every 5 seconds, and when six looks in a row were below 10 % it measures all scenes at once, each in a browser of its own with its three loads. Without such a moment it ends with exit 3 and measures nothing. On this computer `--wait 0` said at 32.8 % load: `no quiet moment in 0 minutes`, exit 3.
+
+### All runs
+
+**Taken under load, so none of these times is a result.** They show that the three scenes work. 600 frames for each number, median / 99th percentile in ms:
+
+| Scene | Load before / during (range) / after | Ratio 1 | Ratio 2 | Reading one pixel alone, ratio 1 | The same, ratio 2 |
+|---|---|---|---|---|---|
+| `first-light-busiest` | 27.6 / 27.2 % (18 to 53) / 29.1 | 11.85 / 15.73 | 14.24 / 18.51 | 2.34 / 4.79 | 2.25 / 5.18 |
+| `multiball-busiest` | 33.6 / 28.0 % (14 to 54) / 18.6 | 11.76 / 16.07 | 13.69 / 18.78 | 2.50 / 9.81 | 2.43 / 5.91 |
+| `first-light-played` | 18.1 / 33.7 % (13 to 60) / 19.8 | 9.07 / 13.07 | 10.00 / 32.09 | 2.21 / 4.64 | 2.21 / 5.97 |
+
+Light, load 23.1 % before, 31.8 % during (12 to 70), 42.9 % after:
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `first-light-played-plain` | 8.43 | 8.25 | 8.29 | 8.28 | 8.23 | 7.94 | 8.04 | 7.39 | 7.12 | 8.85 | |
+| 1 | `first-light-played` | 9.28 | 9.19 | 9.22 | 9.29 | 9.27 | 8.99 | 8.70 | 8.53 | 7.54 | 9.83 | |
+| 1 | difference | 0.85 | 0.94 | 0.92 | 1.01 | 1.05 | 1.05 | 0.66 | 1.14 | 0.42 | 0.98 | **0.96** |
+| 2 | `first-light-played-plain` | 9.46 | 9.51 | 9.68 | 9.83 | 12.46 | 17.56 | 16.12 | 9.79 | 12.52 | 9.53 | |
+| 2 | `first-light-played` | 10.56 | 10.39 | 10.36 | 10.94 | 14.42 | 17.45 | 18.05 | 10.86 | 13.98 | 10.46 | |
+| 2 | difference | 1.11 | 0.89 | 0.69 | 1.11 | 1.96 | -0.10 | 1.93 | 1.07 | 1.46 | 0.92 | **1.09** |
+
+Light again, load 58.5 % before, 38.4 % during (11 to 70), 23.8 % after:
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `first-light-played-plain` | 8.55 | 8.58 | 10.10 | 8.55 | 8.92 | 8.75 | 8.58 | 7.89 | 8.67 | 8.43 | |
+| 1 | `first-light-played` | 9.51 | 9.46 | 10.45 | 9.56 | 9.71 | 9.56 | 9.12 | 8.81 | 9.51 | 9.42 | |
+| 1 | difference | 0.96 | 0.89 | 0.35 | 1.01 | 0.79 | 0.81 | 0.54 | 0.92 | 0.85 | 0.99 | **0.87** |
+| 2 | `first-light-played-plain` | 9.94 | 9.87 | 9.89 | 9.50 | 9.97 | 14.56 | 24.77 | 11.24 | 9.28 | 9.54 | |
+| 2 | `first-light-played` | 10.96 | 10.75 | 10.90 | 10.53 | 11.33 | 14.90 | 24.03 | 12.82 | 10.21 | 10.42 | |
+| 2 | difference | 1.02 | 0.88 | 1.02 | 1.03 | 1.37 | 0.35 | -0.74 | 1.58 | 0.93 | 0.88 | **0.97** |
+
+Payoff, load 37.2 % before, 36.4 % during (13 to 80), 16.8 % after:
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `together-jackpot-before` | 8.78 | 7.81 | 16.05 | 8.69 | 9.42 | 9.35 | 8.82 | 8.90 | 8.64 | 8.67 | |
+| 1 | `together-jackpot` | 8.66 | 7.89 | 17.54 | 9.10 | 9.98 | 9.64 | 9.88 | 9.18 | 8.78 | 9.07 | |
+| 1 | difference | -0.13 | 0.08 | 1.49 | 0.40 | 0.56 | 0.29 | 1.06 | 0.28 | 0.13 | 0.40 | **0.35** |
+| 2 | `together-jackpot-before` | 10.24 | 11.17 | 10.13 | 10.05 | 9.99 | 9.84 | 9.82 | 10.35 | 10.18 | 9.89 | |
+| 2 | `together-jackpot` | 10.06 | 12.16 | 10.36 | 10.14 | 10.28 | 10.03 | 10.02 | 10.40 | 10.33 | 9.88 | |
+| 2 | difference | -0.18 | 0.99 | 0.23 | 0.09 | 0.28 | 0.19 | 0.20 | 0.05 | 0.16 | -0.02 | **0.17** |
+
+Payoff again, load 28.9 % before, 31.4 % during (15 to 65), 22.0 % after:
+
+| Ratio | Scene | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Median of the differences |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `together-jackpot-before` | 7.91 | 6.95 | 7.09 | 7.25 | 8.21 | 8.02 | 7.38 | 6.96 | 6.95 | 8.16 | |
+| 1 | `together-jackpot` | 7.83 | 7.24 | 7.27 | 7.41 | 8.22 | 8.12 | 7.52 | 7.21 | 7.20 | 8.39 | |
+| 1 | difference | -0.08 | 0.29 | 0.17 | 0.16 | 0.01 | 0.10 | 0.14 | 0.25 | 0.25 | 0.23 | **0.16** |
+| 2 | `together-jackpot-before` | 9.69 | 9.06 | 8.78 | 8.34 | 8.60 | 9.26 | 8.54 | 9.21 | 9.90 | 9.73 | |
+| 2 | `together-jackpot` | 9.83 | 9.21 | 8.95 | 8.23 | 8.77 | 9.22 | 9.04 | 9.55 | 10.07 | 10.10 | |
+| 2 | difference | 0.14 | 0.15 | 0.17 | -0.11 | 0.17 | -0.04 | 0.50 | 0.34 | 0.17 | 0.38 | **0.17** |
