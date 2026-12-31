@@ -151,7 +151,7 @@ It took 36 minutes with 5 processes, in one piece. The script checks that every 
 
 None that a player can notice. Plan 12-16 changed comments, the title of a test and one test (`66766c0`, `be42125`, `1b610bf`). No point, time, count, lamp, text or sound is another one, so the players and the seed of the game to record were not measured or searched again.
 
-Two changes are ready and need the user's word in 12-18. They stand in `12-REVIEW-LEDGER.md` under "Prepared for 12-18". Neither moves a ball or a point.
+*Before the play session.* Two changes are ready and need the user's word in 12-18. They are built in since then, see "Play session". They stand in `12-REVIEW-LEDGER.md` under "Prepared for 12-18". Neither moves a ball or a point.
 
 - **R1-IN-04:** is the chord at the end of the start of First Light too loud? On a device with 44.1 kHz it is 1.8 dB louder than elsewhere. With the change it is equally loud on both, and 2 to 3 dB softer.
 - **R1-IN-05:** was it understood after First Light that the missions pay double? In 13 of 42 played ones the text was covered for a part of its 1.5 s, or all of it. With the change it waits for a free line and could be read for its whole time in all 42.
@@ -200,9 +200,29 @@ That left four things open. The orchestrator asked them in a question dialog. Qu
 
 **The time of a frame.** "No stutter" is what the user saw. That a frame keeps 16.7 ms at 60 Hz or 6.9 ms at 144 Hz was not shown, and this session does not show it either. The decision about it is in `look/LOOK.md`, "The busiest moments".
 
-First, before the changes were in:
+The decision lines before the changes were in:
 
 First Light value: fine
 Self-start plunger: fine
 Look and sound: change, the start chord and `MISSIONS PAY DOUBLE` as in game 3, "Both from game 3 (Recommended)"
 Final verdict: open, the two changes of game 3 are not in the game yet, "defaults approved, look ok"
+
+### The two changes are in
+
+| Change | Commit |
+|---|---|
+| R1-IN-04, the chord | `69e76e1` |
+| R1-IN-05, `MISSIONS PAY DOUBLE` | `655a04c` |
+
+- **It is the build that was served as game 3.** `655a04c` with the start at Dawnwarden in a copy builds the very script of game 3, byte for byte (`index-nEaVO-H1.js`, SHA-256 `aae349b5bf25a7a9...`). The page around it has not changed since `04c0990`. So the waiver of the second look covers this build. The game itself, without that start, is `index-BUf_P49v.js`.
+- **Nothing measured has to be measured again.** The two commits change `src/audio/recipes.ts`, `src/ui/hud.ts` and their tests, and nothing under `src/game`, `src/physics`, `src/table`, `src/harness`, `src/input`, `src/render` or `src/sandbox`. None of the 162 files that `src/harness` with its tests imports, directly or through others, is the HUD or the recipes, so no recording, no number of a player and not the seed of the game to record can move. The frame time of 12-17 belongs to this build too.
+- **HUD in all windows** (`look/hud-widths.mjs`): 864 pages measured, 0 problems.
+- **Full check with build and sizes on `655a04c`:** `gate.mjs --sizes`, the same checks in 25 parts: `655a04c (code 736a7e034e): ALL PASSED (sizes too)`, 125 test files with 5,407 tests and 47 soak files with 48 tests. In the first pass three parts failed, each only by time limits. The computer had gone to standby between 16:06 and 17:26. The three parts were run again and passed, and no limit was moved.
+
+First Light value: fine
+Self-start plunger: fine
+Look and sound: fine
+Final verdict: approved at 60 and 144 Hz, "defaults approved, look ok"
+Approved build: 655a04c, "No second look needed (Recommended)"
+
+The words behind the verdict are the reply and the picked options "60 and 144 Hz", "No stutter", "Both from game 3 (Recommended)" and "No second look needed (Recommended)". The game may be recorded once (12-19).

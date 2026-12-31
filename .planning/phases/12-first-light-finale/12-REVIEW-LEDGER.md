@@ -12,15 +12,17 @@ Reviewed on `8396421`. 6 findings: none critical, no warning, 6 notes.
 | R1-IN-01 | info | fixed | `66766c0`, comments only. The three places in `first-light.ts` say now that the age of the end goes on over a lost ball, into the tally and the next ball, and what ends it: a tilt, game over, a new game and the next catch. That is what "its age goes on over lost balls, the tally and the next ball" in `multiball.table.test.ts` has shown since 12-06 |
 | R1-IN-02 | info | fixed | `be42125`, comments only. `first-light-probe.ts` and `mission-scores.ts` say now that the probe judges how many jackpots a First Light brings and prints its points, and that nothing judges the points. The note at the seed of `first-light-game.ts` says at which length the search gave a game up. No judge was added for the points: unit tests hold the 75,000 of a jackpot, the other 157,000 come from parts with tests of their own, and "What this gate does not see, and what does" in 12-MEASUREMENTS.md says already that the probe judges the jackpots |
 | R1-IN-03 | info | fixed but for one part, which has the owner **12-19** | `be42125`. Wrapped: the five comments that the review names, and a sixth of the same kind in `presentation.determinism.test.ts`. The title of the test prints "a shift of 20 percent is found". **Open, owner 12-19:** the comment at `V11_FULL_TABLE_SPEC` in `src/table/spec.ts` has to name `v1.1-first-light` and its replay test. That test is added in 12-19, and the check of this plan asks for a `src/table` that does not differ from `9fde6bc` |
-| R1-IN-04 | info | not changed, the user decides in **12-18** | The recipe of the chord is that of the contract, and what a player hears is a small step. So the question is one for the ear: is the chord of `firstLight` too loud? The change is ready and tried, see "Prepared for 12-18" below. Without a word of the user the chord stays, and the backlog has the row |
-| R1-IN-05 | info | not changed, the user decides in **12-18** | The code does what the ranking of the contract says. The question for the user: is it understood after First Light that the missions pay double? The change is ready and tried, see "Prepared for 12-18" below. Without a word of the user the text stays, and the backlog has the row |
+| R1-IN-04 | info | fixed | `69e76e1` (12-18). Both chords were served at the play session, and the user chose "Both from game 3 (Recommended)". The chord is the one under "Prepared for 12-18": 2 dB softer, two notes 1.65 ms later, and at most 0.49 at 44.1 and at 48 kHz. The same dependence of `jackpot` is in the backlog |
+| R1-IN-05 | info | fixed | `655a04c` (12-18). The same answer of the user. The text waits for a free line and starts again when something covers it, until it has stood for 180 steps once. Tests hold what ends it: a tilt, game over with a new game right after it, and the next catch for First Light |
 | R1-IN-06 | info | fixed | `1b610bf`. "a whole First Light, with its lamps, sounds, texts and payoffs attached" in `presentation.determinism.test.ts` plays 6,600 steps from Dawnwarden: the catch, the start, 37 jackpots at the cup and at all three targets, 34 saved balls, the end on time, the Double Dawn behind it and the next mission. It plays them without a presentation, with all of it at 144 Hz, and at 60 Hz with reduced motion, and compares every step. It is shorter than the 23,507 steps of the game to record and has renderer, audio and particles on it too. Tried in a copy: a `LampTracker` that takes one step off the clock of First Light once passes the ten older tests that were run there, and fails this one. For that every step also writes down the time left and the age of the end; with score and balls alone the fault stayed unseen. It took 19 s with one worker, and 34 s while the memory was full |
 
-No fix changed a rule, a value, a light, a text or a sound: the built script of `1b610bf` is the same file as that of the reviewed code (`index-bYGZHbbt.js`). So nothing was measured again and no new seed was looked for.
+No fix of 12-16 changed a rule, a value, a light, a text or a sound: the built script of `1b610bf` is the same file as that of the reviewed code (`index-bYGZHbbt.js`). So nothing was measured again and no new seed was looked for. The two fixes of 12-18 change one sound and how long one text stands, and no ball and no point.
 
 ## Prepared for 12-18
 
-Two changes that only the user can ask for. Both were tried in a copy outside the repo and are not in `src`. Neither touches a rule, a ball or a recording.
+**Both are in `src` since the play session of 2026-12-31** (`69e76e1`, `655a04c`). What follows was written before it and is kept as the record: "today" is the game of `1b610bf`.
+
+Two changes that only the user can ask for. Both were tried in a copy outside the repo. Neither touches a rule, a ball or a recording.
 
 ### R1-IN-04: the chord of `firstLight`
 
@@ -142,7 +144,7 @@ Every row that `11-REVIEW-LEDGER.md` gave to Phase 12. That ledger is not edited
 | bat touch | The user's "Fix in Phase 12" (2026-12-28) is done: with the light of a bat touch on top an arrow comes on three times, and the fourth waits. Same place as "lamps three times" | `b83a43f` (12-01) |
 | what to shoot | With a mission running, the status line of Double Dawn says `JACKPOT LIT n` while it is lit and `SHOOT AN ORBIT` while it is not, below every message about an event | `1ace9da` (12-02) |
 | payoff | The ring of a jackpot stands at the shot that paid, at first 0.050 m wide instead of 0.020, for 48 steps instead of 24 and with a white core, in Double Dawn too. It can be seen at 812x375 | `45a343a`, `596724a` (12-03) |
-| self-start plunger | Stays as it is (D-30): a longer pull needs a longer rest, which changes every game with two balls. First Light alone could get one, if the user wants it | No commit. The user hears it in **12-18** |
+| self-start plunger | Stays as it is (D-30): a longer pull needs a longer rest, which changes every game with two balls. First Light alone could have got one. The user was asked at the play session of 2026-12-31 whether it should pull longer there, and left it: "defaults approved" | No commit. Settled in **12-18** |
 
 **What `multiball-game` does not show, point by point.** The new game is `first-light-game` with seed 370. It adds the finale and little of this list, so an equal replay proves nothing about seven of the eight points either. Their tests are the proof.
 
@@ -169,8 +171,7 @@ This is the last phase of v1.1. What stays open has no later phase, so it stands
 | UI-06 | A frozen mission time looks much like a running one. The time of First Light uses the same look while it stands |
 | UI-07 | Suns and balls with deuteranopia in small windows, seen and accepted in `look/LOOK.md` of Phase 11 |
 | UI-10 | The last chance runs while the saved ball waits for its start (11 R1-IN-01). The user was asked in session 2 of Phase 11 and did not comment, so 11 D-23 stays |
-| R1-IN-04 | The chord of `firstLight` is up to 1.8 dB louder at 44.1 kHz than at 48 kHz, and the peak of `jackpot` hangs on the rate as well. Asked in 12-18, the change is ready above |
-| R1-IN-05 | `MISSIONS PAY DOUBLE` can be covered, in 13 of 42 played First Lights for a part of its time or all of it. Asked in 12-18, the change is ready above |
-| Waiting star | The star of a First Light that waits is weak at 812x375. It does what the contract asks (0.4), and whether a player understands it is asked in 12-18 |
+| `jackpot` at 44.1 kHz | The peak of `jackpot` hangs on the sample rate since Phase 11, as that of the chord of `firstLight` did (R1-IN-04): 0.56 at 44.1 kHz and 0.48 at 48 kHz |
+| Waiting star | The star of a First Light that waits is weak at 812x375. It does what the contract asks (0.4), and whether a player understands it was asked in 12-18 and not commented. The pictures of both stars, in the small window too, got "look ok" |
 | Names before release | PROJECT.md asks for a last look whether another pinball game uses the names First Light, Double Dawn, and those of missions and ranks. It belongs to the close of v1.1 |
 | Phase 10 rows | The five backlog rows of `10-REVIEW-LEDGER.md` stay where they are: two test limits on a busy computer, the high score of a second tab, the bonus panel, the mission line |

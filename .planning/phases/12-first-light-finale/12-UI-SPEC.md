@@ -336,7 +336,7 @@ New texts are bold.
 
 - **The rule behind 19 to 21:** a text that stands for a state lies below every text about an event.
 - **`FIRST LIGHT n` for 3 s**, so that 1.5 s are left when a jackpot of the last step covers it. It goes on into the tally and the next ball like `MISSION DONE n`, and so does `MISSIONS PAY DOUBLE` after it. A tilt and game over end both, and so does the next catch for First Light.
-- **`MISSIONS PAY DOUBLE` is the one text that waits.** Every other covered message shows for what is left of its time, or not at all. *Changed on 2026-12-31 (R1-IN-05), it had steps 360 to 539 before: in 13 of 42 played First Lights it was covered for a part of them or for all. The user played both and chose "Both from game 3 (Recommended)".*
+- **`MISSIONS PAY DOUBLE` is the one text that waits.** Every other covered message shows for what is left of its time, or not at all. *Changed on 2026-12-31 (R1-IN-05), it had steps 360 to 539 before: in 13 of 42 played First Lights it was covered for a part of them or for all. Both were served at the play session, and the user chose "Both from game 3 (Recommended)".*
 - `ALL JACKPOTS LIT` ends with First Light and at a tilt.
 - After the promotion the player reads `MISSION DONE n`, `RANK UP DAWNWARDEN` and then `FIRST LIGHT AT SAUCER`. The star blinks from the first step.
 - **During First Light, between two jackpots, the line is empty** or says `BALL SAVED`. Nothing has to be done but shoot, and the mission line has the name, the count and the time.
@@ -351,7 +351,7 @@ Two new cues, 43 in all, at the end of `CUE_KINDS` [RES]. Numbers are starting p
 | `firstLightEnd` | The step of the end | Four bells that sink with the lamps, under a swell that closes. Soft, no growl: nothing is lost | 1.48 s | 0.45 (0.39) | 1 | **high** |
 
 Layers (Hz at s; attack, hold, decay in s; dB):
-- `firstLight`: sawtooths 98 and 196 at 0; 0.30, 0.55, 0.60; -10 and -12; low-pass 300 to 2400, q 0.8. Triangles 392 at 0, 523 at 0.20, 659 at 0.40, 784 at 0.60; attack 0.004, hold 0.80, 0.60, 0.40, 0.20, decay 0.30; -13. Chord: sawtooths 523 and 784 at 0.86865, 1047 at 0.867; 0.01, 0.35, 0.80; -7, -9, -9; low-pass 2400, q 0.9; sine 2093 at 0.867; 0.002, 0, 0.90; -12. *Changed on 2026-12-31 (R1-IN-04): 2 dB softer and two notes 1.65 ms later, so that the cue peaks at 0.49 at 44.1 and at 48 kHz, where it was 0.86 and 0.53. The user heard both and chose "Both from game 3 (Recommended)".*
+- `firstLight`: sawtooths 98 and 196 at 0; 0.30, 0.55, 0.60; -10 and -12; low-pass 300 to 2400, q 0.8. Triangles 392 at 0, 523 at 0.20, 659 at 0.40, 784 at 0.60; attack 0.004, hold 0.80, 0.60, 0.40, 0.20, decay 0.30; -13. Chord: sawtooths 523 and 784 at 0.86865, 1047 at 0.867; 0.01, 0.35, 0.80; -7, -9, -9; low-pass 2400, q 0.9; sine 2093 at 0.867; 0.002, 0, 0.90; -12. *Changed on 2026-12-31 (R1-IN-04): 2 dB softer and two notes 1.65 ms later, so that the cue peaks at 0.49 at 44.1 and at 48 kHz, where it was 0.86 and 0.53. Both were served at the play session, and the user chose "Both from game 3 (Recommended)".*
 - `firstLightEnd`: sawtooths 196 and 294 at 0; 0.03, 0.35, 0.80; -10 and -12; low-pass 2400 to 300, q 0.8. Sines 1568 at 0, 1319 at 0.16, 1047 at 0.32; 0.002, 0, 0.32; -5. Sine 784 at 0.48; 0.002, 0.10, 0.90; -5.
 
 **Rules**
