@@ -49,8 +49,11 @@
  *   place of every `"orbit"` of the step. The first of two targets or banks for the lock and the
  *   ends of the save and of the last chance have no sound of their own;
  * - First Light (12-10). `"ballLocked"`: the catch that keeps its ball, which is no lock.
- *   `"firstLight"`: the second ball left the chute. Never kept quiet by a fanfare, and never beside
- *   a `"doubleDawn"`: neither its start nor the Double Dawn after it is counted as one (12 D-15);
+ *   `"firstLight"`: the second ball left the chute. `"firstLightEnd"`: its time is out. Never kept
+ *   quiet by a fanfare, and never beside a `"doubleDawn"`: neither its start nor the Double Dawn
+ *   after it is counted as one (12 D-15). `"missionTick"`: its shown second became 5, 4, 3, 2 or 1,
+ *   by the rule of the missions below (12 D-13). A tilt that loses it has its buzzer alone, and the
+ *   mission that its catch ended has no sound (12 D-04);
  * - `"jackpotUp"` or `"jackpot"` (11-15, 11 D-21, D-37): a jackpot was paid, with or without a
  *   promotion. Never both. Its strength is its place in the multiball, (n - 1) / 5, which the
  *   recipe turns into semitones. In First Light each jackpot is worth the same, so there it says
@@ -180,7 +183,7 @@ export type ObserverMissions = Pick<
 /** The read-only counters of First Light (12-10). */
 export type ObserverFirstLight = Pick<
   FirstLightView,
-  "getCatchCount" | "getStartCount" | "getJackpotCount"
+  "getCatchCount" | "getStartCount" | "getEndCount" | "getJackpotCount" | "getSecondsLeft"
 >;
 
 /** The read-only counters of the lock, both multiballs and the jackpots (11-14, 11-15, 12-10). */
@@ -275,7 +278,9 @@ export class PresentationObserver {
   private prevJackpots = 0;
   private prevFinaleCatches = 0;
   private prevFinaleStarts = 0;
+  private prevFinaleEnds = 0;
   private prevFinaleJackpots = 0;
+  private prevFinaleSeconds = 0;
   /**
    * Bonus tally rows, the rank row included, revealed at the previous observe (0 outside a
    * tickable tally).
@@ -522,9 +527,10 @@ export class PresentationObserver {
   }
 
   /**
-   * Lock, start of either multiball and relight, then the fanfare and the light of a paid jackpot, beside the clonk
-   * and the ring of its catch. Several on one step have one fanfare, and each its light at its own
-   * shot. A lit lock is heard with the bank, the end with the drains.
+   * Lock, start of either multiball, end and clock of First Light, and relight. Then the fanfare
+   * and the light of a paid jackpot, beside the clonk and the ring of its catch. Several on one step
+   * have one fanfare, and each its light at its own shot. A lit lock is heard with the bank, the end
+   * of Double Dawn with the drains.
    */
   private observeMultiball(multiball: ObserverMultiball): void {
     const { firstLight } = multiball;
@@ -535,6 +541,10 @@ export class PresentationObserver {
     if (firstLight.getStartCount() > this.prevFinaleStarts) {
       this.cues.push("firstLight", NO_ELEMENT, 1);
     }
+    if (firstLight.getEndCount() > this.prevFinaleEnds) {
+      this.cues.push("firstLightEnd", NO_ELEMENT, 1);
+    }
+    this.observeSecond(firstLight.getSecondsLeft(), this.prevFinaleSeconds);
     if (multiball.getStartCount() > this.prevDawns) this.cues.push("doubleDawn", NO_ELEMENT, 1);
     if (multiball.getRelitCount() > this.prevRelits) {
       this.withdrawOrbits();
@@ -574,7 +584,9 @@ export class PresentationObserver {
     this.prevJackpots = multiball.getJackpotCount();
     this.prevFinaleCatches = multiball.firstLight.getCatchCount();
     this.prevFinaleStarts = multiball.firstLight.getStartCount();
+    this.prevFinaleEnds = multiball.firstLight.getEndCount();
     this.prevFinaleJackpots = multiball.firstLight.getJackpotCount();
+    this.prevFinaleSeconds = multiball.firstLight.getSecondsLeft();
   }
 
   /** Whether a jackpot of this very step promotes. */
@@ -599,11 +611,15 @@ export class PresentationObserver {
     if (missions.getTimeOutCount() > this.prevTimeOuts) {
       this.cues.push("missionFail", NO_ELEMENT, 1);
     }
-    const seconds = missions.getSecondsLeft();
-    if (seconds !== this.prevSeconds && seconds > 0 && seconds <= MISSION_LAST_SECONDS) {
+    this.observeSecond(missions.getSecondsLeft(), this.prevSeconds);
+    this.rememberMissions(missions);
+  }
+
+  /** The tick of a clock whose shown second was `before` on the step before, in its last seconds. */
+  private observeSecond(seconds: number, before: number): void {
+    if (seconds !== before && seconds > 0 && seconds <= MISSION_LAST_SECONDS) {
       this.cues.push("missionTick", NO_ELEMENT, 1);
     }
-    this.rememberMissions(missions);
   }
 
   private rememberMissions(missions: ObserverMissions): void {

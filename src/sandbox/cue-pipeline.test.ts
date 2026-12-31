@@ -1886,7 +1886,7 @@ const hitTargets = (g: Dawn, ...ids: (720 | 721 | 722)[]): CueKind[] => {
   return g.step();
 };
 
-describe("the start of First Light, from the catch to its last sample (12-10, FINAL-01, 12 D-24)", () => {
+describe("start and end of First Light, to their last sample (12-10, FINAL-01, 12 D-24)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -1931,6 +1931,20 @@ describe("the start of First Light, from the catch to its last sample (12-10, FI
     if (!voice || more.length > 0) throw new Error("not one voice");
     while (g.fake.currentTime < voice.endsAt) g.step();
     expect(cutOf(voice)).toEqual(uncut("firstLight"));
+  });
+
+  it("acceptance 29: the same for the end", () => {
+    const g = finaleGame();
+    const admitted = vi.spyOn(VoicePool.prototype, "add");
+    g.start();
+    while (g.firstLight.getStartAge() < 5600) g.step();
+    makeNoise(g);
+    g.toEnd();
+    expect(g.audio.activeVoices()).toBe(MAX_VOICES);
+    const [voice, ...more] = voicesOf(admitted, "firstLightEnd");
+    if (!voice || more.length > 0) throw new Error("not one voice");
+    while (g.fake.currentTime < voice.endsAt) g.step();
+    expect(cutOf(voice)).toEqual(uncut("firstLightEnd"));
   });
 });
 
@@ -2128,6 +2142,159 @@ describe("the jackpots of First Light, each at its shot (12-10, FINAL-01, 12 D-2
     }
     while (g.fake.currentTime < next.endsAt) g.step();
     expect(cutOf(next)).toEqual(uncut("jackpot"));
+  });
+});
+
+describe("the last seconds, the end, and what is silent in First Light (12-10, FINAL-01, 12 D-04, D-13, D-15)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The steps of `kind` since `from`, as steps after it. */
+  const stepsOf = (g: Finale, kind: CueKind, from: number): number[] =>
+    g.heard.flatMap(([at, k]) => (k === kind && at > from ? [at - from] : []));
+
+  it("tracer: it ends with one firstLightEnd, on the step of the end", () => {
+    const g = finaleGame();
+    g.start();
+    g.toEnd();
+    expect(
+      g
+        .latest()
+        .map(({ kind }) => kind)
+        .join(" "),
+    ).toBe("firstLightEnd");
+    expect(g.latest()[0]).toEqual({ kind: "firstLightEnd", elementId: -1, strength: 1 });
+  });
+
+  it("acceptance 27 and 30: from a catch with a running mission to 1,000 steps after the end, every cue on its step and none besides", () => {
+    // A mission runs, and a jackpot or a completion elsewhere brings the rank.
+    const g = finaleGame((before) => {
+      expect(before.catchBall(before.first)).toEqual(["saucerCatch", "missionStart"]);
+      before.takeOut(before.first);
+    });
+    expect(g.missions.getMission()).toBeGreaterThanOrEqual(0);
+    g.steps(170);
+    const caught = g.stepCount();
+    expect(g.catchBall(g.first)).toEqual(["saucerCatch", "ballLocked"]);
+    expect([g.missions.getMission(), g.missions.getTimeOutCount()]).toEqual([-1, 0]);
+    // The clock stands: a minute without a tick.
+    g.steps(7200);
+    g.launch();
+    const start = g.stepCount();
+    g.takeOut(g.first);
+    g.toEnd();
+    g.steps(1000);
+    const cues = g.heard.flatMap(([at, kind]) => (at > caught + 5 ? [[at - start, kind]] : []));
+    expect(cues).toEqual([
+      [0, "saucerWarn"],
+      [0, "firstLight"],
+      [60, "saucerEject"],
+      // The shown second becomes 5, 4, 3, 2 and 1. Its 0 is step 5,400, and the grace has none.
+      [4800, "missionTick"],
+      [4920, "missionTick"],
+      [5040, "missionTick"],
+      [5160, "missionTick"],
+      [5280, "missionTick"],
+      [5640, "firstLightEnd"],
+    ]);
+  });
+
+  it("with both balls drained and 3 s left there is no tick until the clock goes on, and each second still has one", () => {
+    const g = finaleGame();
+    const second = g.start();
+    const { firstLight } = g;
+    while (firstLight.getStepsLeft() > 245) g.step();
+    const from = g.stepCount();
+    for (const id of [g.first, second]) g.world.hit("drain", 600, 6, id);
+    g.step();
+    expect(firstLight.getSecondsLeft()).toBe(3);
+    /** Whether the clock ran on each step with a tick, and the second it showed. */
+    const ticks: [number, boolean][] = [];
+    let stood = 0;
+    g.until(
+      () => {
+        if (g.latest().some(({ kind }) => kind === "missionTick")) {
+          ticks.push([firstLight.getSecondsLeft(), firstLight.isClockRunning()]);
+        }
+        if (firstLight.isRunning() && !firstLight.isClockRunning()) stood++;
+        return firstLight.getEndCount() === 1;
+      },
+      6000,
+      "end",
+    );
+    expect(stood).toBeGreaterThan(20);
+    expect(ticks).toEqual([
+      [2, true],
+      [1, true],
+    ]);
+    // As they would have come, and as much later as the clock stood.
+    expect(stepsOf(g, "missionTick", from)[0]).toBeGreaterThan(5 + 20);
+  });
+
+  it.each([
+    ["one", 300, 1],
+    ["both on one step", 300, 2],
+    ["one in the grace", 5500, 1],
+  ])(
+    "a ball saved in it, %s: one ballSave, the drain line at 0.4, no shake, then one launch at full strength for each",
+    (_, age, count) => {
+      const g = finaleGame();
+      const second = g.start();
+      while (g.firstLight.getStartAge() < age) g.step();
+      const trauma = vi.spyOn(g.effects.shake, "addTrauma");
+      g.flash.records.length = 0;
+      const lost = count === 2 ? [g.first, second] : [second];
+      for (const id of lost) g.world.hit("drain", 600, 6, id);
+      expect(g.step()).toEqual(["ballSave"]);
+      expect(g.flash.records).toEqual([{ elementId: 600, strength: 0.4 }]);
+      const launches: number[] = [];
+      // The balls that come back hang still as soon as they are out of the chute.
+      for (let i = 0; i < 130; i++) {
+        g.step();
+        for (const { kind, strength } of g.latest()) if (kind === "launch") launches.push(strength);
+        for (const { id } of g.world.getBalls()) {
+          if (g.session.getBallRole(id) === "inPlay") g.park(id, id % 2 === 0 ? OVER_CUP : ASIDE);
+        }
+      }
+      expect(launches).toEqual(lost.map(() => 1));
+      expect(trauma).not.toHaveBeenCalled();
+      expect(stepsOf(g, "ballSave", 0)).toHaveLength(1);
+    },
+  );
+
+  it.each<[string, (g: Finale) => void]>([
+    ["with a ball held for it", (g) => void g.catchBall(g.first)],
+    ["while it runs", (g) => void g.start()],
+    [
+      "in its last seconds",
+      (g) => {
+        g.start();
+        g.until(() => g.firstLight.getSecondsLeft() === 3, 6000, "3 s left");
+      },
+    ],
+    [
+      "in its grace",
+      (g) => {
+        g.start();
+        g.until(() => g.firstLight.isInGrace(), 6000, "grace");
+      },
+    ],
+  ])("a tilt %s has its buzzer, and nothing sounds as an end or a tick after it", (_, play) => {
+    const g = finaleGame();
+    play(g);
+    for (let i = 0; g.session.getState() !== "tilted"; i++) {
+      if (i > 4 * NUDGE_COOLDOWN_STEPS) throw new Error("no tilt");
+      g.step({ game: { nudgeUp: true } });
+    }
+    expect(g.latest().map(({ kind }) => kind)).toContain("tilt");
+    const from = g.stepCount();
+    g.steps(1000);
+    const after = g.heard.flatMap(([at, kind]) => (at > from ? [kind] : []));
+    for (const kind of ["tilt", "firstLightEnd", "missionTick", "missionFail", "doubleDawn"]) {
+      expect(after, kind).not.toContain(kind);
+    }
+    expect(stepsOf(g, "firstLightEnd", 0)).toEqual([]);
   });
 });
 

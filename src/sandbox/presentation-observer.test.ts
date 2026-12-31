@@ -1710,6 +1710,7 @@ describe("PresentationObserver: a paid jackpot (11-14, JACK-01, 11-UI-SPEC, Payo
   it("construction snapshots the count, and without the multiball or the effects nothing is called", () => {
     const paid = new FakeMultiball();
     Object.assign(paid, { jackpots: 3, lockLits: 2, locks: 2, starts: 2, relits: 4, ends: 1 });
+    Object.assign(paid.firstLight, { catches: 2, starts: 2, ends: 1, jackpots: 3, seconds: 4 });
     const fx = new SpyFx();
     const cues = new CueQueue();
     const build = (sink: SpyFx | null, multiball?: FakeMultiball): PresentationObserver =>
@@ -1808,8 +1809,9 @@ describe("PresentationObserver: lock, Double Dawn and its drains (11-15, 11-UI-S
 });
 
 describe("PresentationObserver: First Light (12-10, FINAL-01, 12 D-13, D-24)", () => {
-  it("the catch that starts it and its start are one cue each, on no element, also beside a jackpot", () => {
+  it("the catch that starts it, its start and its end are one cue each, on no element, also beside a jackpot", () => {
     for (const [kind, happen] of [
+      ["firstLightEnd", (r: Rig) => void r.multiball.firstLight.ends++],
       ["ballLocked", (r: Rig) => void r.multiball.firstLight.catches++],
       ["firstLight", (r: Rig) => void r.multiball.firstLight.starts++],
     ] as const) {
@@ -1886,5 +1888,40 @@ describe("PresentationObserver: First Light (12-10, FINAL-01, 12 D-13, D-24)", (
       expect(step(r)).toEqual(["jackpot"]);
       expect(r.cues.at(0)?.strength).toBe(strength);
     }
+  });
+
+  it("acceptance 30: its clock ticks when the shown second becomes 5, 4, 3, 2 and 1, once each, not at 0 and not while it stands", () => {
+    const r = rig("playing", 1);
+    const { firstLight } = r.multiball;
+    const heard: number[] = [];
+    const show = (...seconds: number[]): void => {
+      for (const s of seconds) {
+        firstLight.seconds = s;
+        const kinds = step(r);
+        if (kinds.length > 0) heard.push(s);
+        expect(kinds, `${s}`).toEqual(kinds.length > 0 ? ["missionTick"] : []);
+      }
+    };
+    // 0 without one, then all of the time from the catch on.
+    show(0, 45, 45, 44, 7, 6, 5, 5, 4, 4, 3, 3, 3, 3, 2, 1, 1, 0, 0, 0);
+    expect(heard).toEqual([5, 4, 3, 2, 1]);
+    // The next one ticks as well.
+    show(45, 6, 5);
+    expect(heard).toEqual([5, 4, 3, 2, 1, 5]);
+    // Each clock is compared with its own second of the step before.
+    r.missions.seconds = 5;
+    expect(step(r)).toEqual(["missionTick"]);
+    expect(step(r)).toEqual([]);
+    r.missions.seconds = 0;
+    expect(step(r)).toEqual([]);
+  });
+
+  it("a ball lost on the step of the end is heard beside it", () => {
+    const r = rig("playing", 1);
+    r.multiball.firstLight.ends++;
+    r.multiball.ends++;
+    r.session.drains++;
+    expect(step(r)).toEqual(["firstLightEnd", "multiballEnd"]);
+    expect(r.flash.records).toEqual([{ id: DRAIN, strength: 0.4 }]);
   });
 });
