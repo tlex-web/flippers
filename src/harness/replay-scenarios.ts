@@ -28,8 +28,11 @@
  * `MULTIBALL_SCENARIOS` is the fourth list: the one game with two balls, and with `lockRules: true`
  * (11 D-35).
  *
- * No game of the four lists knows the finale, so every one is built with `finaleRules: false`
+ * No game of these four lists knows the finale, so every one is built with `finaleRules: false`
  * (12 D-31): here, in `playFullTable()` and in `playMultiballGame()`.
+ *
+ * `FIRST_LIGHT_SCENARIOS` is the fifth list: the one game with First Light, and with
+ * `finaleRules: true` (12 D-37).
  */
 
 import { CollisionRouter } from "../app/collision-router";
@@ -60,6 +63,12 @@ import {
   NO_PLUNGER_EDGES,
   type RulesWorld,
 } from "./compose-game";
+import {
+  V11_FIRST_LIGHT_COLUMNS,
+  V11_FIRST_LIGHT_SEED,
+  playFirstLightGame,
+  requireEveryPart as requireEveryFirstLightPart,
+} from "./first-light-game";
 import {
   MISSION_STATE_COLUMNS,
   V11_MISSIONS_PARTS,
@@ -946,3 +955,28 @@ const multiballGame: ReplayScenario = {
 
 /** The scenarios with two balls: those of the set `v1.1-multiball`. */
 export const MULTIBALL_SCENARIOS: readonly ReplayScenario[] = [multiballGame];
+
+/**
+ * One whole game with First Light (12-13, 12 D-37): it reaches Dawnwarden by its own play, plays
+ * First Light from its start to its end on time, with jackpots of at least three of the four main
+ * shots and a ball that the save brings back, and starts a mission afterwards. It plays the frozen
+ * full table (V11_FULL_TABLE_SPEC) unless given another one, always with the rules of the missions,
+ * the lock and the finale, and throws when one of its parts did not happen.
+ *
+ * It is the game of the set `v1.1-first-light`, with a hand, a seed, parts and columns of its own
+ * (first-light-game.ts). It is the only one that is longer than the limit of `drive()`.
+ */
+const firstLightGame: ReplayScenario = {
+  name: "first-light-game",
+  balls: [BALL_RADIUS_M],
+  columns: V11_FIRST_LIGHT_COLUMNS,
+  cadences: RENDER_RATES,
+  run(frameMs, table = V11_FULL_TABLE_SPEC) {
+    const played = playFirstLightGame(frameMs, V11_FIRST_LIGHT_SEED, { table, finaleRules: true });
+    requireEveryFirstLightPart(played);
+    return played.rows;
+  },
+};
+
+/** The scenarios with First Light: those of the set `v1.1-first-light`. */
+export const FIRST_LIGHT_SCENARIOS: readonly ReplayScenario[] = [firstLightGame];

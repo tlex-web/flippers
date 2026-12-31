@@ -9,10 +9,16 @@ import { BALL_RADIUS_M } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import { V11_FULL_TABLE_SPEC, V11_TABLE_SPEC } from "../table/spec";
 import type { ComposedGame, ComposeOptions } from "./compose-game";
+import {
+  V11_FIRST_LIGHT_COLUMNS,
+  V11_FIRST_LIGHT_SEED,
+  playFirstLightGame,
+} from "./first-light-game";
 import { FULL_TABLE_SEED, playFullTable } from "./full-table-game";
 import { V11_MULTIBALL_COLUMNS, V11_MULTIBALL_SEED, playMultiballGame } from "./multiball-game";
 import { V11_META, compareRecording } from "./replay-record";
 import {
+  FIRST_LIGHT_SCENARIOS,
   MISSION_SCENARIOS,
   MULTIBALL_SCENARIOS,
   REPLAY_SCENARIOS,
@@ -185,6 +191,7 @@ describe("the replay scenarios", () => {
       ...TARGET_SCENARIOS,
       ...MISSION_SCENARIOS,
       ...MULTIBALL_SCENARIOS,
+      ...FIRST_LIGHT_SCENARIOS,
     ];
     for (const { name, cadences } of recorded) {
       expect(cadences, name).toEqual(WITHOUT_RENDER_LOOP.includes(name) ? [120] : [60, 120, 144]);
@@ -430,6 +437,46 @@ describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
       it.each(MULTIBALL_SCENARIOS)("$name throws on a table without the parts", (scenario) => {
         expect(() => scenario.run(1000 / 60, V11_TABLE_SPEC)).toThrow(
           /no firstLocksLit, locks, .*ballHits, .*jackpots, .*so the game proves nothing/,
+        );
+      });
+    });
+
+    describe("the game with First Light (12 D-37)", () => {
+      it("stands alone in a fifth list, under a name of its own", () => {
+        expect(FIRST_LIGHT_SCENARIOS.map((s) => s.name)).toEqual(["first-light-game"]);
+        const others = [
+          ...REPLAY_SCENARIOS,
+          ...TARGET_SCENARIOS,
+          ...MISSION_SCENARIOS,
+          ...MULTIBALL_SCENARIOS,
+        ];
+        expect(others.map((s) => s.name)).not.toContain("first-light-game");
+      });
+
+      // The three switches are asked for by name, so that a changed default cannot change the game.
+      it.each(FIRST_LIGHT_SCENARIOS)(
+        "$name plays the game of its seed on the frozen table, with all three switches on by name",
+        (scenario) => {
+          const recorded = scenario.run(1000 / 60);
+          expect(
+            built.map(({ options: o }) => [o.missionRules, o.lockRules, o.finaleRules]),
+          ).toEqual([[true, true, true]]);
+          expect(built.map(({ game }) => game.finaleRules)).toEqual([true]);
+          expect(scenario.balls).toEqual([BALL_RADIUS_M]);
+          expect(scenario.columns).toEqual(V11_FIRST_LIGHT_COLUMNS);
+          const { rows } = playFirstLightGame(1000 / 60, V11_FIRST_LIGHT_SEED, {
+            table: V11_FULL_TABLE_SPEC,
+          });
+          const { columns } = scenario;
+          expect(compareRecording({ columns, rows }, { columns, rows: recorded })).toBeNull();
+        },
+        // It plays the longest game of all twice.
+        60_000,
+      );
+
+      it.each(FIRST_LIGHT_SCENARIOS)("$name throws on a table without the parts", (scenario) => {
+        expect(() => scenario.run(1000 / 60, V11_TABLE_SPEC)).toThrow(
+          /no topRanks, .*firstLights, .*mainShots \(0 of 4, not 3\), .*endsOnTime, .*so the game proves nothing/,
         );
       });
     });

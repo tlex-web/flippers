@@ -219,6 +219,7 @@ const CHECKS = {
       "replay-multiball/table",
       "full-table",
       "multiball-game",
+      "first-light-game",
       "approved-table",
     ],
     goals: GOALS,

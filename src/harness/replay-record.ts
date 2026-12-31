@@ -52,14 +52,14 @@ export interface RecordingSet {
   readonly closed: boolean;
   /** The table its scenarios play and its `approved-table.jsonl` describes. */
   readonly table: TableSpec;
-  /** Names in one of the four lists of replay-scenarios.ts, one recording each. */
+  /** Names in one of the five lists of replay-scenarios.ts, one recording each. */
   readonly scenarios: readonly string[];
 }
 
 /**
  * Every set the recorder knows (09 D-28).
  *
- * All four are closed in code, so that no later run can write there by mistake (T-09-38).
+ * The first four are closed in code, so that no later run can write there by mistake (T-09-38).
  * A new set is added open, recorded once after the user has approved its table, and closed with
  * the commit that stores it. While it is open, no file of it may be in the repo
  * (`replay-record.test.ts`).
@@ -80,7 +80,15 @@ export interface RecordingSet {
  * its finale changes nothing there. It had a frozen table and a frozen seed from the start, so
  * nothing had to be handed on (11 D-34). `replay-multiball.test.ts` plays it.
  *
- * No set names the table that ships, so a new part cannot change its replays. The three
+ * `v1.1-first-light` is OPEN and has no recording yet (12-13). It is for the game with the finale:
+ * one whole game that reaches Dawnwarden by its own play, plays First Light to its end on time and
+ * goes on with a mission (12 D-37). No older set gets to the top rank. It is recorded once, after
+ * the user has approved the phase (12-19), and closed with the commit that stores it. Until then
+ * its seed may change, and the recorder is only tried, into a folder outside of the repo:
+ *
+ *   REPLAY_SET=v1.1-first-light REPLAY_TRIAL_FOLDER=<folder> npm run record:replays
+ *
+ * No set names the table that ships, so a new part cannot change its replays. The four
  * younger sets share one frozen list, because all of them have the same 32 elements (11 D-34).
  *
  * WHEN EVERY SET DIFFERS AT ONCE, look at Node before the game: compare `process.version` with
@@ -136,6 +144,13 @@ export const RECORDING_SETS: readonly RecordingSet[] = [
     closed: true,
     table: V11_FULL_TABLE_SPEC,
     scenarios: ["multiball-game"],
+  },
+  {
+    name: "v1.1-first-light",
+    folder: "src/harness/recordings/v1.1-first-light",
+    closed: false,
+    table: V11_FULL_TABLE_SPEC,
+    scenarios: ["first-light-game"],
   },
 ];
 

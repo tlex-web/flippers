@@ -14,6 +14,7 @@ import {
   type Recording,
 } from "./replay-record";
 import {
+  FIRST_LIGHT_SCENARIOS,
   MISSION_SCENARIOS,
   MULTIBALL_SCENARIOS,
   REPLAY_SCENARIOS,
@@ -216,6 +217,7 @@ const SCENARIOS = [
   ...TARGET_SCENARIOS,
   ...MISSION_SCENARIOS,
   ...MULTIBALL_SCENARIOS,
+  ...FIRST_LIGHT_SCENARIOS,
 ];
 
 describe(`record the missing replays of ${SET.name} and check the others`, () => {
