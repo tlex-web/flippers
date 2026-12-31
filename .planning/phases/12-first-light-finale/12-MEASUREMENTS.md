@@ -155,3 +155,54 @@ Two changes are ready and need the user's word in 12-18. They stand in `12-REVIE
 
 - **R1-IN-04:** is the chord at the end of the start of First Light too loud? On a device with 44.1 kHz it is 1.8 dB louder than elsewhere. With the change it is equally loud on both, and 2 to 3 dB softer.
 - **R1-IN-05:** was it understood after First Light that the missions pay double? In 13 of 42 played ones the text was covered for a part of its 1.5 s, or all of it. With the change it waits for a free line and could be read for its whole time in all 42.
+
+## Play session
+
+2026-12-31, plan 12-18. Played commit: `04c0990`, whose game code is that of `1b610bf`. Four production builds side by side, served by `play-session.mjs`: "game 1", Dawnwarden from the first ball (port 5181), "game 2", the finished game as it is (5180), "game 3", game 1 with the two changes that `12-REVIEW-LEDGER.md` has under "Prepared for 12-18" (5183), and the last code before this phase (5182). The start page showed whether the browser reports reduced motion, one page the rate of the screen, and one the pictures of `look/LOOK.md`.
+
+Rates: 60 and 144 Hz, by the user's own words. What the rate page showed was not said.
+
+Motion: not said. So nobody knows whether motion was reduced in the user's browser, and with it whether the lamps came on one after the other at the start of First Light.
+
+Shortly before the session the computer was about half busy with other programs.
+
+The orchestrator sent the link and the questions after 14:41. The message named 1.17 million for one First Light of the scripted player, 717,000 for its average whole game, 26 of its 400 games with one, and "Your games may go differently". It also said that after a tilt missions still pay double and that no text says so, on purpose. About the changes: "If you choose anything from game 3, I'll build it in and check it. You've already played it there, so you can skip a second session by saying 'no second look needed'." It ended with: "Do you approve the game, so that I can record it once as the reference for all later work?" The reply, word for word and complete:
+
+> defaults approved, look ok
+
+That left four things open. The orchestrator asked them in a question dialog. Question and picked option, word for word:
+
+| Question | Answer |
+|---|---|
+| "At which refresh rates did you play First Light?" | "60 and 144 Hz" |
+| "Did the game ever stutter while you played?" | "No stutter" |
+| "Which version of the start chord and the text MISSIONS PAY DOUBLE goes into the game?" | "Both from game 3 (Recommended)" |
+| "If I build in something from game 3, do you want to play again before I record the game?" | "No second look needed (Recommended)" |
+
+"defaults" covers what had a named default or a recommendation. "look ok" is the answer that the page with the pictures asks for ("looks ok"), and covers its seven rows. What the message put under "Only mention these if something's off" and the user did not name is "not commented" and not approved one by one.
+
+| Asked | Answer | What follows |
+|---|---|---|
+| A. Did it stutter, and at which rate? | "No stutter" | The user's impression, and no measurement. See below |
+| B. The start chord: "as in game 1, or softer as in game 3?" The message recommended neither, the option in the dialog was marked as recommended | "Both from game 3 (Recommended)" | R1-IN-04 is built in |
+| C. `MISSIONS PAY DOUBLE`: "as in game 1, or as in game 3, where it waits for a free line? I recommend game 3." | "Both from game 3 (Recommended)" | R1-IN-05 is built in |
+| D. The value: "keep 75,000 per shot, or take 40,000? I recommend 75,000" | "defaults approved" | 75,000 stays |
+| E. The plunger of a ball that starts by itself: "should it pull longer in First Light? It still pulls for about 60 ms, because a longer pull needs a longer pause before the launch." | "defaults approved" | It stays as it is (D-30) |
+| The end of the story, or another multiball? | Not commented | Stays |
+| What starts First Light, and what a dim star means | Not commented for the play. The pictures of both stars: "look ok" | Stays |
+| Following both balls, and seeing where to shoot | Not commented for the play. The picture of the whole table lit: "look ok" | Stays |
+| The size of the jackpot effect | Not commented for the play. Its three rows of pictures: "look ok" | Stays |
+| The new sounds | Not commented, but for the chord in B | Stay |
+| Did the ending make sense? | Not commented, but for the text in C | Stays |
+| The line under the mission in Double Dawn | Not commented for the play. Its row of pictures: "look ok" | Stays |
+| The pictures, seven rows | "look ok" | Stay |
+| Is motion reduced? | Not said | Not known |
+
+**The time of a frame.** "No stutter" is what the user saw. That a frame keeps 16.7 ms at 60 Hz or 6.9 ms at 144 Hz was not shown, and this session does not show it either. The decision about it is in `look/LOOK.md`, "The busiest moments".
+
+First, before the changes were in:
+
+First Light value: fine
+Self-start plunger: fine
+Look and sound: change, the start chord and `MISSIONS PAY DOUBLE` as in game 3, "Both from game 3 (Recommended)"
+Final verdict: open, the two changes of game 3 are not in the game yet, "defaults approved, look ok"
