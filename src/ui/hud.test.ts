@@ -28,7 +28,7 @@ import type { GameEdges } from "../input/game-input";
 import type { PlungerEdges } from "../input/plunger-input";
 import { FIXED_DT } from "../physics/constants";
 import type { BallId, Vec2 } from "../physics/types";
-import { RESERVED_SPACE, SAUCER_RADIUS_M } from "../table/spec";
+import { PLUNGER_REST, RESERVED_SPACE, SAUCER_RADIUS_M } from "../table/spec";
 import {
   ballText,
   bestRankText,
@@ -225,6 +225,10 @@ class FakeMissions implements HudMissions {
 class FakeFirstLight implements HudFirstLight {
   lit = false;
   on = false;
+  /** Whether its clock counts. It stands before the start and while no ball is in play. */
+  counts = false;
+  seconds = 0;
+  jackpots = 0;
   startAge = -1;
   endAge = -1;
   total = 0;
@@ -234,6 +238,15 @@ class FakeFirstLight implements HudFirstLight {
   }
   isOn(): boolean {
     return this.on;
+  }
+  isClockRunning(): boolean {
+    return this.counts;
+  }
+  getSecondsLeft(): number {
+    return this.seconds;
+  }
+  getJackpots(): number {
+    return this.jackpots;
   }
   getStartAge(): number {
     return this.startAge;
@@ -2413,6 +2426,42 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
     expect(shown(m)).toBe(text);
   });
 
+  it("after the end its sum stands for 360 steps, and what follows the first one of a game for 180 more (UI acceptance 24)", () => {
+    for (const [total, raised, want] of [
+      [975_000, true, ["FIRST LIGHT 975,000", "MISSIONS PAY DOUBLE"]],
+      [975_000, false, ["FIRST LIGHT 975,000", ""]],
+      [0, true, ["FIRST LIGHT OVER", "MISSIONS PAY DOUBLE"]],
+      [0, false, ["FIRST LIGHT OVER", ""]],
+    ] as const) {
+      const m = moment();
+      const { read, status } = watch(m);
+      Object.assign(m.multiball.firstLight, { total, raised });
+      for (let age = 0; age < 700; age++) {
+        m.multiball.firstLight.endAge = age;
+        expect(read(), `age ${age}`).toBe(age < 360 ? want[0] : age < 540 ? want[1] : "");
+      }
+      expect(status.writes).toBe(raised ? 3 : 2);
+    }
+  });
+
+  it("in First Light the line says nothing of a lit or unlit jackpot, although the rules call it lit (12 D-28)", () => {
+    for (const jackpotLit of [true, false]) {
+      for (const mission of [NO_MISSION, 1]) {
+        // As after a relight and after a start of Double Dawn, which First Light has neither of.
+        for (const ages of [{}, { relitAge: 10 }, { startAge: 200 }]) {
+          const m = dawn(jackpotLit, mission);
+          Object.assign(m.multiball, { startAge: -1, jackpotValue: 75_000, ...ages });
+          Object.assign(m.multiball.firstLight, { on: true, counts: true, seconds: 30 });
+          expect(shown(m)).toBe("");
+          // From the step of the end on they are back.
+          m.multiball.firstLight.on = false;
+          const text = mission === 1 ? "SHOOT AN ORBIT" : "";
+          expect(shown(m)).toBe(jackpotLit ? "JACKPOT LIT 75,000" : text);
+        }
+      }
+    }
+  });
+
   it("while a catch starts First Light LOCK LIT gives way, and the two about its progress stay (12 D-02)", () => {
     for (const [lockLit, firstLock, text] of [
       [true, true, "LOCK LIT AT THE SAUCER"],
@@ -3122,6 +3171,92 @@ describe("rank line and mission line (10 D-17, D-19, MISS-03, MISS-06, RANK-02)"
     }
   });
 
+  describe("First Light in the mission line (UI acceptance 20, 12 D-22)", () => {
+    /** The rig in First Light: held, with the clock standing at 45 s. */
+    function inFirstLight() {
+      const rig = makeLines();
+      Object.assign(rig.src, PLAY);
+      Object.assign(rig.missions, { rank: MAX_RANK });
+      const { firstLight } = rig.multiball;
+      Object.assign(rig.multiball, { phase: "locked" });
+      Object.assign(firstLight, { on: true, seconds: 45 });
+      /** The three cells, then low and frozen. */
+      const line = (): unknown[] => [...rig.shown().slice(2), rig.low(), rig.frozen()];
+      return { ...rig, firstLight, line };
+    }
+
+    it("held, running, in its last seconds, in the grace, and while no ball is in play", () => {
+      const { multiball, firstLight, line } = inFirstLight();
+      expect(line()).toEqual(["FIRST LIGHT", "0 JACKPOTS", "45s", undefined, "true"]);
+      Object.assign(multiball, { phase: "running", jackpotLit: true });
+      firstLight.counts = true;
+      expect(line()).toEqual(["FIRST LIGHT", "0 JACKPOTS", "45s", undefined, undefined]);
+      for (let seconds = 44; seconds >= 0; seconds--) {
+        firstLight.seconds = seconds;
+        const low = seconds <= 5 ? "true" : undefined;
+        expect(line()).toEqual(["FIRST LIGHT", "0 JACKPOTS", `${seconds}s`, low, undefined]);
+        // Both balls are gone: the clock stands, and is not urgent.
+        firstLight.counts = false;
+        expect(line()).toEqual(["FIRST LIGHT", "0 JACKPOTS", `${seconds}s`, undefined, "true"]);
+        firstLight.counts = true;
+      }
+      // The end: an ordinary Double Dawn with a dark jackpot, whose time stands as ever.
+      Object.assign(firstLight, { on: false, counts: false, endAge: 0 });
+      multiball.jackpotLit = false;
+      expect(line()).toEqual(["SHOOT AN ORBIT", "", "", undefined, "true"]);
+    });
+
+    it.each([
+      [0, "0 JACKPOTS"],
+      [1, "1 JACKPOT"],
+      [2, "2 JACKPOTS"],
+      [13, "13 JACKPOTS"],
+      [99, "99 JACKPOTS"],
+      [100, "99 JACKPOTS"],
+      [120, "99 JACKPOTS"],
+    ])("%d jackpots read %j (UI acceptance 20)", (jackpots, text) => {
+      const { firstLight, line, count } = inFirstLight();
+      line();
+      firstLight.jackpots = jackpots;
+      expect(line()[1]).toBe(text);
+      // Above 99 nothing changes, so nothing is written.
+      const { writes } = count;
+      firstLight.jackpots = Math.max(jackpots, 99) + 1;
+      line();
+      expect(count.writes - writes).toBe(jackpots < 99 ? 1 : 0);
+    });
+
+    it("leaves no text of a mission behind, and a mission none of it, also with the same numbers", () => {
+      const { missions, multiball, firstLight, line, src } = inFirstLight();
+      const shutters = { mission: 2, progress: 1, seconds: 45 };
+      firstLight.jackpots = 1;
+      const [on, off] = [
+        ["FIRST LIGHT", "1 JACKPOT", "45s", undefined, "true"],
+        ["CLEAR THE SHUTTERS", "1/2", "45s", undefined, undefined],
+      ];
+      for (let i = 0; i < 2; i++) {
+        Object.assign(missions, { mission: NO_MISSION, progress: 0, seconds: 0 });
+        multiball.phase = "locked";
+        firstLight.on = true;
+        expect(line()).toEqual(on);
+        Object.assign(missions, shutters);
+        multiball.phase = "none";
+        firstLight.on = false;
+        expect(line()).toEqual(off);
+      }
+      // A tilt and the tally: empty, and without a mark on the time.
+      for (const state of ["tilted", "bonus", "game-over"] as const) {
+        Object.assign(missions, { mission: NO_MISSION });
+        Object.assign(multiball, { phase: "locked" });
+        firstLight.on = true;
+        src.state = "playing";
+        expect(line()).toEqual(on);
+        src.state = state;
+        expect(line().slice(1)).toEqual(["", "", undefined, undefined]);
+      }
+    });
+  });
+
   it("writes each cell only when its own numbers change", () => {
     const { src, missions, view, shown, rank, bestRank, mission, count, time } = makeLines();
     Object.assign(src, PLAY);
@@ -3446,6 +3581,222 @@ describe("First Light on the HUD of a game that is played (FINAL-01, 12 D-14, D-
       ["RANK UP DAWNWARDEN", 180],
     ]);
     expect(said.slice(3).map(([text]) => text)).toEqual(["FIRST LIGHT AT SAUCER"]);
+  });
+
+  /**
+   * A game at Dawnwarden with a lock lit by the whole bank, and First Light started: caught,
+   * launched, and both balls hang still in play.
+   */
+  function started(onCatch: (w: ReturnType<typeof play>) => void = () => {}) {
+    const w = play();
+    const { targets, multiball, ranks } = w.game;
+    promoteToTop(ranks);
+    w.hitTargets(720, 721, 722);
+    w.until(() => targets.isTargetUp(720), 600, "the bank is up");
+    onCatch(w);
+    w.catchBall(w.first);
+    w.steps(100);
+    const second = w.launch();
+    w.eject(w.first);
+    expect(multiball.firstLight.isRunning()).toBe(true);
+    return { ...w, second };
+  }
+
+  /** The balls in play, in the order of the table. */
+  const inPlay = ({ world, game }: ReturnType<typeof play>): BallId[] =>
+    world
+      .getBalls()
+      .map(({ id }) => id)
+      .filter((id) => game.session.getBallRole(id) === "inPlay");
+
+  /** Until two balls have come back by themselves. Each is held still once it is in play. */
+  function comeBack(w: ReturnType<typeof play>): void {
+    const back = new Set<BallId>();
+    const places = [OVER_CUP, ASIDE];
+    const both = (): boolean => {
+      for (const id of inPlay(w)) {
+        if (!back.has(id)) w.park(id, places[back.size]);
+        back.add(id);
+      }
+      return back.size === 2;
+    };
+    w.until(both, 600, "both balls are back");
+  }
+
+  /** A whole First Light with 7 jackpots, and what each step from its catch to its end said. */
+  function played() {
+    /** The steps from the catch to the one before the end: how many were as named. */
+    const seen = { on: 0, empty: 0, both: 0, standing: 0, wrong: [] as string[] };
+    const status = new Set<string>();
+    /** What count and time said, each text once when it came. */
+    const [counts, times]: [string[], string[]] = [[], []];
+    const push = (list: string[], text: string): void => {
+      if (list.at(-1) !== text) list.push(text);
+    };
+    /** Writes of the three cells and of the two marks, from the step before the catch on. */
+    const writes = { mission: 0, count: 0, time: 0, marks: 0 };
+    const w = started(({ game, hud, watch }) => {
+      const { firstLight } = game.multiball;
+      const { cells, timeAttr, hint } = hud;
+      const { mission, count, time } = cells;
+      const now = [mission.writes, count.writes, time.writes, timeAttr.calls] as const;
+      watch.each = (text) => {
+        if (!firstLight.isOn()) return;
+        writes.mission = mission.writes - now[0];
+        writes.count = count.writes - now[1];
+        writes.time = time.writes - now[2];
+        writes.marks = timeAttr.calls - now[3];
+        seen.on++;
+        status.add(text);
+        if (text === "") seen.empty++;
+        push(counts, cells.count.textContent ?? "?");
+        push(times, cells.time.textContent ?? "?");
+        const [low, frozen] = ["data-low", "data-frozen"].map((name) => timeAttr.attrs.has(name));
+        if (low && frozen) seen.both++;
+        if (frozen) seen.standing++;
+        const wrong = (what: string): void => void seen.wrong.push(`step ${seen.on}: ${what}`);
+        if (/JACKPOT LIT|SHOOT AN ORBIT|LOCK|DAWN|TIME UP/.test(text)) wrong(text);
+        if (cells.mission.textContent !== "FIRST LIGHT") wrong("mission line");
+        if (frozen === firstLight.isClockRunning()) wrong("data-frozen");
+        if (low !== (firstLight.isClockRunning() && firstLight.getSecondsLeft() <= 5)) wrong("low");
+        if (hint.attrs.size > 0) wrong("hint");
+      };
+    });
+    const { targets, multiball } = w.game;
+    const { firstLight } = multiball;
+    w.until(() => firstLight.getStartAge() === 400, 400, "end of the start message");
+    w.said.length = 0;
+    w.hitTargets(720);
+    w.steps(199);
+    w.hitTargets(721, 722);
+    w.steps(199);
+    w.until(() => targets.isTargetUp(720), 600, "the bank is up");
+    w.hitTargets(720, 721, 722);
+    w.steps(199);
+    // Both are lost on one step, come back and start by themselves.
+    w.drain(w.first, w.second);
+    comeBack(w);
+    w.until(() => firstLight.isInGrace(), 5400, "the grace");
+    w.steps(20);
+    w.hitTargets(720);
+    w.until(() => !firstLight.isOn(), 300, "the end");
+    return { ...w, seen, status, counts, times, writes };
+  }
+
+  it("a whole First Light: count and time of every step, and no word of a lit or dark jackpot (UI acceptance 20, 23, 25)", () => {
+    const { game, hud, said, seen, status, counts, times, writes } = played();
+    const { multiball } = game;
+    expect(seen.wrong).toEqual([]);
+    // Both balls were away for a while, so more steps than the clock has.
+    expect(seen.on).toBeGreaterThan(5640 + 100);
+    expect([seen.both, seen.standing > 100 + 60]).toEqual([0, true]);
+    expect(counts).toEqual(["0 JACKPOTS", "1 JACKPOT", "3 JACKPOTS", "6 JACKPOTS", "7 JACKPOTS"]);
+    expect(times).toEqual(Array.from({ length: 46 }, (_, i) => `${45 - i}s`));
+    // Each cell once for each text, and the marks: frozen twice on and off, low on.
+    expect(writes).toEqual({ mission: 1, count: 5, time: 46, marks: 5 });
+
+    // What the line said: nothing between two jackpots, but for the balls that came back.
+    expect(seen.empty).toBeGreaterThan(3000);
+    expect([...status]).toEqual([
+      "FIRST LIGHT · LAUNCH",
+      "ALL JACKPOTS LIT",
+      "",
+      "JACKPOT 75,000",
+      "JACKPOT 150,000",
+      "JACKPOT 225,000",
+      "BALL SAVED",
+    ]);
+    const [end, ...texts] = said.filter(([text]) => text !== "").reverse();
+    expect(texts.reverse()).toEqual([
+      ["JACKPOT 75,000", 180],
+      ["JACKPOT 150,000", 180],
+      ["JACKPOT 225,000", 180],
+      ["BALL SAVED", 180],
+      ["JACKPOT 75,000", 180],
+    ]);
+    expect(end).toEqual(["FIRST LIGHT 525,000", 1]);
+    // And the mission line is that of the Double Dawn that goes on.
+    const { mission, count, time } = hud.cells;
+    expect(multiball.getPhase()).toBe("running");
+    expect([mission, count, time].map((c) => c.textContent)).toEqual(["SHOOT AN ORBIT", "", ""]);
+    expect([...hud.timeAttr.attrs.keys()]).toEqual(["data-frozen"]);
+  });
+
+  it("both balls lost right after the end: the sum and the double pay go on over the tally into the next ball (UI acceptance 24)", () => {
+    const w = played();
+    const { game, said, steps } = w;
+    said.length = 0;
+    steps(29);
+    w.drain(...inPlay(w));
+    expect(game.session.getState()).toBe("bonus");
+    const { ball } = w.hud.cells;
+    w.until(() => ball.textContent === "BALL 2 / 3", 330, "the next ball while the sum stands");
+    steps(700);
+    expect(said).toEqual([
+      ["FIRST LIGHT 525,000", 359],
+      ["MISSIONS PAY DOUBLE", 180],
+      ["", expect.any(Number)],
+    ]);
+  });
+
+  it("without a jackpot it is over with these words, and then the texts of Double Dawn follow", () => {
+    const w = started();
+    const { game, hud, said, steps } = w;
+    const { firstLight } = game.multiball;
+    const { mission, count } = hud.cells;
+    w.until(() => firstLight.isInGrace(), 5400, "the grace");
+    expect([mission.textContent, count.textContent]).toEqual(["FIRST LIGHT", "0 JACKPOTS"]);
+    // One ball drops back into the chute, so the other one has to wait there when the time is out.
+    w.park(w.first, { x: PLUNGER_REST.x, y: 3 });
+    w.drain(w.second);
+    w.until(() => !firstLight.isOn(), 240, "the end");
+    expect(game.session.getOwedBalls()).toBe(1);
+    said.length = 1;
+    said[0] = ["FIRST LIGHT OVER", 1];
+    steps(100);
+    expect(mission.textContent).toBe("SHOOT AN ORBIT");
+    w.world.releaseBall(w.first, 0, 0);
+    comeBack(w);
+    steps(600);
+    expect(said).toEqual([
+      ["FIRST LIGHT OVER", 360],
+      ["MISSIONS PAY DOUBLE", 180],
+      ["", expect.any(Number)],
+    ]);
+    expect([mission.textContent, hud.hint.attrs.size]).toEqual(["SHOOT AN ORBIT", 0]);
+    // An orbit lights the jackpot of the Double Dawn, which starts at 40,000 again.
+    const [ball] = inPlay(w);
+    if (ball === undefined) throw new Error("no ball in play");
+    w.park(ball, { x: 0.35, y: 1.81 });
+    steps(1);
+    w.world.hits.push(madeUpHit("flipper", 0, undefined, ball));
+    w.world.releaseBall(ball, 0, -5);
+    w.until(() => game.multiball.isJackpotLit(), 5, "the orbit");
+    w.park(ball);
+    said.length = 0;
+    steps(500);
+    expect(said).toEqual([["JACKPOT LIT 40,000", 500]]);
+    expect(mission.textContent).toBe("SHOOT THE SAUCER");
+  });
+
+  it.each([
+    ["while its start stands", false, "ALL JACKPOTS LIT"],
+    ["while its sum stands", true, "FIRST LIGHT 525,000"],
+  ])("a tilt %s ends every text of it, and none comes back with the next ball", (_, over, text) => {
+    const w = over ? played() : started();
+    const { game, hud, said, step, steps } = w;
+    expect(hud.cells.status.textContent).toBe(text);
+    said.length = 0;
+    for (let i = 0; game.session.getState() !== "tilted"; i++) {
+      if (i > 300) throw new Error("no tilt");
+      step({ game: { nudgeUp: i % 40 === 0 } });
+    }
+    for (const id of inPlay(w)) w.world.releaseBall(id, 0, 0);
+    const { ball, mission } = hud.cells;
+    w.until(() => ball.textContent === "BALL 2 / 3", 1200, "the next ball");
+    steps(600);
+    expect(said.map(([line]) => line)).toEqual([text, "WARNING", "TILT", "TILT · NO BONUS", ""]);
+    expect(mission.textContent).toBe("SHOOT THE SAUCER");
   });
 
   it("without the rules of the finale every cell says the same on the same steps as before them (12 D-31)", () => {

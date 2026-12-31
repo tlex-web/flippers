@@ -26,9 +26,10 @@
  * - mission line (optional, 10-02, 10-05): while playing `STOKE THE COILS`, `7/10` and `40s`, or
  *   without a mission what to do next, `SHOOT THE SAUCER`, `LAUNCH THE BALL` or `SHOOT AN
  *   ORBIT` (`missionText`, `missionCountText`, `missionTimeText`), and after a game the best
- *   line in the place of the name. `data-low="true"` on the time marks its last
- *   `MISSION_LAST_SECONDS`, down to the end of the mission, and `data-frozen="true"` that it
- *   stands, from a lock to the end of the multiball. Neither line is announced;
+ *   line in the place of the name. In First Light `FIRST LIGHT`, `13 JACKPOTS` and `45s`
+ *   (12-08). `data-low="true"` on the time marks its last `MISSION_LAST_SECONDS`, down to the
+ *   end of the mission, and `data-frozen="true"` that it stands: from a lock to the end of the
+ *   multiball, and in First Light while no ball is in play. Neither line is announced;
  * - status: one message at a time, the highest one of the table at `StatusCode`
  *   (`statusText`). It is the only HUD line announced to assistive tech; the score and the
  *   time of a mission change too often to announce. The mute announcer (`MuteView`'s
@@ -130,7 +131,15 @@ export type HudMissions = Pick<
 /** What the HUD reads from First Light (12-08): what it is up to, numbers, and ages as above. */
 export type HudFirstLight = Pick<
   FirstLightView,
-  "isLit" | "isOn" | "getStartAge" | "getEndAge" | "getTotal" | "didRaise"
+  | "isLit"
+  | "isOn"
+  | "isClockRunning"
+  | "getSecondsLeft"
+  | "getJackpots"
+  | "getTotal"
+  | "getStartAge"
+  | "getEndAge"
+  | "didRaise"
 >;
 
 /**
@@ -185,8 +194,9 @@ export const LOW_TIME_ATTR = "data-low";
 
 /**
  * The attribute HudView sets to "true" on the time of a mission from a lock to the end of the
- * multiball: the clock stands then (11 D-25). index.html mutes the time by it. Never beside
- * `LOW_TIME_ATTR`, because a clock that stands is not urgent.
+ * multiball: the clock stands then (11 D-25). In First Light it is there exactly while that clock
+ * stands: before the start, and while no ball is in play (12 D-06). index.html mutes the time by
+ * it. Never beside `LOW_TIME_ATTR`, because a clock that stands is not urgent.
  */
 export const FROZEN_TIME_ATTR = "data-frozen";
 
@@ -522,6 +532,17 @@ export function missionTimeText(mission: number, seconds: number): string {
   return MISSIONS[mission] === undefined ? "" : `${seconds}s`;
 }
 
+/** The name in the mission line while First Light is on (12 D-22). */
+const FIRST_LIGHT_NAME = "FIRST LIGHT";
+
+/** The most jackpots that are shown: a third digit would make the panel wider (12-UI-SPEC). */
+const FIRST_LIGHT_MAX_SHOWN = 99;
+
+/** The count of First Light: `0 JACKPOTS`, `1 JACKPOT`, `13 JACKPOTS`. */
+export function firstLightCountText(jackpots: number): string {
+  return jackpots === 1 ? "1 JACKPOT" : `${jackpots} JACKPOTS`;
+}
+
 /**
  * Whether an award of the new targets or an event of the missions or the multiball is still
  * shown, by its age in step ends: 0 at the end of its own step, -1 before any and once the rules
@@ -573,8 +594,12 @@ export class HudView {
   /** The numbers the cells of the rank line were last written from (with `lastState`). */
   private lastRank = 0;
   private lastBestRank = 0;
-  /** The same for the mission line. The name also depends on `lastPlaying` and `lastNext`. */
+  /**
+   * The same for the mission line. The name also depends on `lastPlaying` and `lastNext`, and in
+   * First Light (`lastFinale`) count and time are its own.
+   */
   private lastPlaying = false;
+  private lastFinale = false;
   private lastMission = NO_MISSION;
   private lastNext: NextShot = "saucer";
   private lastProgress = 0;
@@ -703,6 +728,9 @@ export class HudView {
     // At game over the rank stands, so a lit First Light counts in play alone.
     const finale = multiball?.firstLight ?? null;
     const startsFinale = multiball?.getSaucerUse() === "firstLight";
+    // In First Light the jackpot counts as lit for the rules, and the line says nothing of it: every
+    // main shot pays, and the mission line has the rest.
+    const inFinale = finale?.isOn() === true;
     const lockOn =
       multiball !== null &&
       isFresh(multiball.getLockAge(), LOCK_STATUS_STEPS) &&
@@ -710,9 +738,10 @@ export class HudView {
     // The start of Double Dawn lights the jackpot too, but only an orbit counts as a relight.
     const jackpotLitOn =
       multiball !== null &&
+      !inFinale &&
       multiball.isJackpotLit() &&
       (isFresh(multiball.getRelitAge()) || isFresh(startAge - STATUS_TRANSIENT_STEPS));
-    const dawn = multiball?.getPhase() === "running" ? multiball : null;
+    const dawn = multiball?.getPhase() === "running" && !inFinale ? multiball : null;
     let code: StatusCode;
     let value = 0;
     if (state === "tilted") {
@@ -728,7 +757,7 @@ export class HudView {
     } else if (src.isWarning()) {
       code = "warning";
     } else if (multiball?.getPhase() === "locked") {
-      code = finale?.isOn() ? "firstLightLaunch" : "ballLocked";
+      code = inFinale ? "firstLightLaunch" : "ballLocked";
     } else if (startOn) {
       code = "missionStarted";
       value = mission;
@@ -848,24 +877,38 @@ export class HudView {
     }
 
     const playing = state === "playing" && rank >= 1;
-    const mission = playing ? missions.getMission() : NO_MISSION;
-    const progress = missions.getProgress();
-    const seconds = missions.getSecondsLeft();
+    // First Light stands in the place of a mission. None runs then, so it has no number.
+    const firstLight = playing && this.multiball ? this.multiball.firstLight : null;
+    const finale = firstLight?.isOn() ? firstLight : null;
+    const mission = playing && finale === null ? missions.getMission() : NO_MISSION;
+    const progress =
+      finale === null
+        ? missions.getProgress()
+        : Math.min(finale.getJackpots(), FIRST_LIGHT_MAX_SHOWN);
+    const seconds = (finale ?? missions).getSecondsLeft();
     // Behind the name of a mission it has no text.
-    const next = playing && mission === NO_MISSION ? nextShot(this.multiball) : "saucer";
-    const other = first || mission !== this.lastMission;
+    const next =
+      playing && finale === null && mission === NO_MISSION ? nextShot(this.multiball) : "saucer";
+    const other = first || mission !== this.lastMission || (finale !== null) !== this.lastFinale;
     if (other || playing !== this.lastPlaying || next !== this.lastNext) {
-      lines.mission.textContent = missionText(state, rank, mission, next);
+      lines.mission.textContent =
+        finale === null ? missionText(state, rank, mission, next) : FIRST_LIGHT_NAME;
     }
     if (other || progress !== this.lastProgress) {
-      lines.count.textContent = missionCountText(mission, progress);
+      lines.count.textContent =
+        finale === null ? missionCountText(mission, progress) : firstLightCountText(progress);
     }
     if (other || seconds !== this.lastSeconds) {
-      lines.time.textContent = missionTimeText(mission, seconds);
+      lines.time.textContent = finale === null ? missionTimeText(mission, seconds) : `${seconds}s`;
     }
-    // With or without a mission, so that it says exactly when a ball is locked or two are in play.
-    const frozen = playing && (this.multiball?.getPhase() ?? "none") !== "none";
-    const low = mission !== NO_MISSION && seconds <= MISSION_LAST_SECONDS && !frozen;
+    // Outside of First Light with or without a mission, so that it says exactly when a ball is
+    // locked or two are in play.
+    const frozen =
+      finale === null
+        ? playing && (this.multiball?.getPhase() ?? "none") !== "none"
+        : !finale.isClockRunning();
+    const timed = finale !== null || mission !== NO_MISSION;
+    const low = timed && seconds <= MISSION_LAST_SECONDS && !frozen;
     if (first || low !== this.lastLow) {
       if (low) lines.timeAttr.setAttribute(LOW_TIME_ATTR, "true");
       else lines.timeAttr.removeAttribute(LOW_TIME_ATTR);
@@ -878,6 +921,7 @@ export class HudView {
     this.lastRank = rank;
     this.lastBestRank = bestRank;
     this.lastPlaying = playing;
+    this.lastFinale = finale !== null;
     this.lastMission = mission;
     this.lastNext = next;
     this.lastProgress = progress;
