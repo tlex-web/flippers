@@ -1,12 +1,12 @@
-// Measures the HUD of the real page in headless Chrome, with the texts of the lock, Double Dawn
-// and the jackpot, the lasting ones too (11-UI-SPEC, acceptance 13 and 17; 12-UI-SPEC, 17).
+// Measures the HUD of the real page in headless Chrome, with the texts of the lock, Double Dawn,
+// the jackpot and First Light (11-UI-SPEC, acceptance 13 and 17; 12-UI-SPEC, 17).
 //
 //   node .planning/phases/12-first-light-finale/look/hud-widths.mjs [--ref <commit|WORK>]
 //        [--only <width>x<height>] [--shots <folder>] [--texts]
 //
 // Copied from .planning/phases/11-lock-multiball-jackpot/look/hud-widths.mjs, with the two states
-// of 12-02: what to shoot in Double Dawn while a mission runs. A commit from before 12-02 has none
-// of these texts and fails.
+// of 12-02 (what to shoot in Double Dawn while a mission runs) and those of 12-08 (First Light). A
+// commit from before 12-08 has not all of these texts and fails.
 //
 // Copies the commit, or with WORK (the default) the working tree, into two temporary folders,
 // one for each font: Consolas and Courier New take the place of --mono in index.html. Vite's
@@ -14,11 +14,12 @@
 // running, in a tab of its own for each window and font. All tabs are measured side by side.
 //
 // Every state is then written with HudView, BonusView and MuteView over fake sources, with the
-// longest texts: a score and a high score of 99,999,999, a jackpot of 1,000,000, DAWNWARDEN and
-// MUTED. One page is one state in one window and one font:
+// longest texts: a score and a high score of 99,999,999, a jackpot of 1,000,000, 14,100,000 for a
+// First Light of 188 jackpots, DAWNWARDEN and MUTED. One page is one state in one window and one font:
 // - the page shows the texts of the state, in the font asked for, and does not scroll;
 // - no text passes the inner edge of its panel, is cut off, or touches another text;
-// - the time of a mission is muted and of weight 400 exactly in the states of a multiball;
+// - the time of a mission is muted and of weight 400 exactly in the states of a multiball, and that
+//   of First Light exactly while its clock stands;
 // - HUD panel and canvas have the place and size of the other states of that window, lie inside
 //   it and do not overlap;
 // - the bonus panel is inside the window. Its middle is at half the height, or under a bar that
@@ -101,9 +102,30 @@ const LOCKED = { phase: "locked", firstLock: false };
 const TWO_BALLS = { phase: "running", dawnAge: 1000 };
 const LIT = { ...TWO_BALLS, jackpotLit: true };
 
+/** First Light is lit, and a catch would do `saucerUse`. */
+const finaleLit = (saucerUse) => ({ finaleLit: true, saucerUse });
+/** The mission line of First Light. For the rules it is a multiball without the age of a start. */
+const finale = (jackpots, seconds, more = {}) => ({
+  mission: "FIRST LIGHT",
+  count: `${jackpots} JACKPOTS`,
+  time: `${seconds}s`,
+  is: {
+    phase: "running",
+    jackpotLit: true,
+    finaleOn: true,
+    finaleCounts: true,
+    finaleJackpots: jackpots,
+    finaleSeconds: seconds,
+    ...more,
+  },
+});
+/** After its end, with what 188 jackpots pay. */
+const ENDED = { ...TWO_BALLS, finaleEndAge: 1, finaleTotal: 14_100_000 };
+
 /**
  * The states of Phase 10, then those of two balls: each new text, and each row of the mission
- * line with and without a mission. Last the texts of Double Dawn that no clock ends. The texts are
+ * line with and without a mission, then the texts of Double Dawn that no clock ends. Last First
+ * Light: lit, held, running, over. The texts are
  * what the page must show; a cell that is not named is empty. `is` holds what the fake game answers
  * besides.
  */
@@ -335,6 +357,109 @@ const STATES = [
     status: "SHOOT AN ORBIT",
     is: { ...DYNAMO.is, ...TWO_BALLS },
   },
+  {
+    name: "first-light-lit",
+    ...IN_GAME,
+    mission: "SHOOT THE SAUCER",
+    status: "FIRST LIGHT AT SAUCER",
+    is: finaleLit("firstLight"),
+  },
+  {
+    name: "first-light-lit-mission",
+    ...IN_GAME,
+    ...DYNAMO,
+    status: "FIRST LIGHT AT SAUCER",
+    is: { ...DYNAMO.is, ...finaleLit("firstLight") },
+  },
+  {
+    name: "first-light-waits",
+    ...IN_GAME,
+    mission: "SHOOT THE SAUCER",
+    status: "FIRST LIGHT WAITS",
+    is: { ...LIT, ...finaleLit("jackpot") },
+    frozen: true,
+  },
+  {
+    name: "first-light-waits-jackpot-unlit",
+    ...IN_GAME,
+    mission: "SHOOT AN ORBIT",
+    status: "FIRST LIGHT WAITS",
+    is: { ...TWO_BALLS, ...finaleLit("plain") },
+    frozen: true,
+  },
+  {
+    name: "first-light-launch",
+    ...IN_GAME,
+    ...finale(0, 45, { phase: "locked", jackpotLit: false, finaleCounts: false }),
+    status: "FIRST LIGHT · LAUNCH",
+    frozen: true,
+  },
+  {
+    name: "first-light-starts",
+    ...IN_GAME,
+    ...finale(0, 45, { finaleStartAge: 1 }),
+    status: "ALL JACKPOTS LIT",
+  },
+  // Nothing between two jackpots, and no hint, although a ball lies on the plunger.
+  { name: "first-light-runs", ...IN_GAME, ...finale(13, 22, { onPlunger: true }) },
+  {
+    name: "first-light-most-jackpots",
+    ...IN_GAME,
+    ...finale(99, 22, { jackpotAge: 1, lastJackpot: 450_000 }),
+    status: "JACKPOT 450,000",
+  },
+  {
+    // The bold digits of the last seconds beside the longest count.
+    name: "first-light-last-5-seconds",
+    ...IN_GAME,
+    ...finale(99, 5, { jackpotAge: 1, lastJackpot: 450_000 }),
+    status: "JACKPOT 450,000",
+    low: true,
+  },
+  { name: "first-light-grace", ...IN_GAME, ...finale(13, 0), low: true },
+  {
+    name: "first-light-no-ball-in-play",
+    ...IN_GAME,
+    ...finale(13, 22, { finaleCounts: false }),
+    frozen: true,
+  },
+  {
+    name: "first-light-no-ball-in-play-last-seconds",
+    ...IN_GAME,
+    ...finale(99, 3, { finaleCounts: false }),
+    frozen: true,
+  },
+  {
+    name: "first-light-ends",
+    ...IN_GAME,
+    mission: "SHOOT AN ORBIT",
+    status: "FIRST LIGHT 14,100,000",
+    is: ENDED,
+    frozen: true,
+  },
+  {
+    name: "first-light-over",
+    ...IN_GAME,
+    mission: "SHOOT AN ORBIT",
+    status: "FIRST LIGHT OVER",
+    is: { ...ENDED, finaleTotal: 0 },
+    frozen: true,
+  },
+  {
+    name: "missions-pay-double",
+    ...IN_GAME,
+    mission: "SHOOT AN ORBIT",
+    status: "MISSIONS PAY DOUBLE",
+    is: { ...ENDED, finaleEndAge: 361 },
+    frozen: true,
+  },
+  {
+    name: "tally-first-light",
+    ...IN_GAME,
+    status: "FIRST LIGHT 14,100,000",
+    is: { ...ENDED, state: "bonus", phase: "none" },
+    bonus: true,
+  },
 ];
 
 /** Six rows as Dawnwarden: (99,000 + 56,000 + 45,000 + 18,000 + 14,800 + 14,000) x 5. */
@@ -455,6 +580,17 @@ async function setUpPage(font, bonusRows) {
     getSweepAge: "none",
     getLastSweepValue: "zero",
   });
+  const firstLight = answers({
+    isLit: "finaleLit",
+    isOn: "finaleOn",
+    isClockRunning: "finaleCounts",
+    getSecondsLeft: "finaleSeconds",
+    getJackpots: "finaleJackpots",
+    getTotal: "finaleTotal",
+    getStartAge: "finaleStartAge",
+    getEndAge: "finaleEndAge",
+    didRaise: "yes",
+  });
   const multiball = answers({
     getPhase: "phase",
     isLockLit: "lockLit",
@@ -466,10 +602,12 @@ async function setUpPage(font, bonusRows) {
     isJackpotLit: "jackpotLit",
     getJackpotValue: "million",
     getRelitAge: "relitAge",
-    getLastJackpot: "million",
+    getLastJackpot: "lastJackpot",
     getJackpotAge: "jackpotAge",
     didJackpotPromote: "jackpotPromoted",
+    getSaucerUse: "saucerUse",
   });
+  multiball.firstLight = firstLight;
   const hudView = new views.HudView(
     $("hud-score"),
     $("hud-ball"),
@@ -507,6 +645,7 @@ async function setUpPage(font, bonusRows) {
     is = {
       zero: 0,
       none: -1,
+      yes: true,
       score: Number(s.score.replaceAll(",", "")),
       ball: 3,
       state: s.ball ? "playing" : "game-over",
@@ -544,6 +683,16 @@ async function setUpPage(font, bonusRows) {
       relitAge: -1,
       jackpotAge: -1,
       jackpotPromoted: true,
+      lastJackpot: 1_000_000,
+      saucerUse: "plain",
+      finaleLit: false,
+      finaleOn: false,
+      finaleCounts: false,
+      finaleSeconds: 0,
+      finaleJackpots: 0,
+      finaleTotal: 0,
+      finaleStartAge: -1,
+      finaleEndAge: -1,
       ...s.is,
     };
     hudView.update(session, 0, true);
