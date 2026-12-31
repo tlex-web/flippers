@@ -253,6 +253,18 @@ Frame limit: not measured on a quiet computer, for the user to decide
 - **What a real game shows:** `first-light-played`, the fullest step that was found in 20 scripted games, took 30.59 / 34.94 ms at the 99th percentile. That is about as long as the upper bounds, so under this load the scenes cannot be told apart. It does not decide.
 - **Which load stands in the lines:** the higher one of before and after, rounded up. There was one run, so there was nothing to choose.
 
+### The user's decision
+
+Asked on 2026-12-31 by the orchestrator in a question dialog, after the runs below. It named the hour without a quiet moment (never below 15 %), the load of 55 to 91 %, at most 33 to 37 ms in the two busiest scenes, "which hold more than a real game can", 31 to 35 ms for the fullest moment of a real test game, both limits (16.7 and 6.9 ms), and about 1 ms for the lights. There were three options: "Accept it as it is (Recommended)", "Measure again" and "Save more". The first one was marked as recommended. The user's answer, word for word, on 2026-12-31:
+
+> Accept it as it is (Recommended)
+
+Frame decision: accepted, "Accept it as it is (Recommended)"
+
+- **What was accepted:** that neither 16.7 ms for 60 Hz nor 6.9 ms for 144 Hz was shown to be kept. The option said: "Your play session comes next, and you'll see for yourself whether it stutters. The records will say that neither limit was shown to be kept. You gave the same answer for Double Dawn in Phase 11."
+- **What this does not say:** that a limit is kept. No later document may write that on the strength of this answer.
+- Neither the white core of the ring nor the chevrons are changed. The user did not ask for a saving.
+
 ### All runs of 12-17
 
 600 frames for each number, median / 99th percentile in ms:
@@ -264,4 +276,11 @@ Frame limit: not measured on a quiet computer, for the user to decide
 | 2, in the lines | `multiball-busiest` | 63.3 / 70.6 % (56 to 93) / 62.7 | 16.33 / 32.29 | 21.52 / 37.07 | 3.79 / 16.81 | 3.63 / 13.02 |
 | 2 | `first-light-played` | 65.8 / 75.4 % (46 to 98) / 55.4 | 15.36 / 30.59 | 16.03 / 34.94 | 3.91 / 17.18 | 4.04 / 13.62 |
 
-What loaded the computer during the runs was not recorded. Just after them, over 20 seconds, a phone service of Windows (`CrossDeviceService`) took 9.6 % of all processors by itself, `msedgewebview2` 5.4 %, an Android emulator 2.2 % and `dllhost` 2.2 %. None of them belongs to this plan, and none was stopped. While the first one takes that much, a load below 10 % can hardly come.
+What loaded the computer during the runs was not recorded. Two looks after them, in % of all processors:
+
+| Look | Android emulator | `CrossDeviceService` | `msedgewebview2` | `dllhost` | All together |
+|---|---|---|---|---|---|
+| About 14:02, over 20 seconds | 2.2 | 9.6 | 5.4 | 2.2 | not taken |
+| 14:06, over 24 seconds, by the orchestrator | 18.9 | 7.1 | not noted | 1.9 | 59.3 |
+
+The orchestrator followed the parents of the emulator's process: it was started at 12:57:58, 56 seconds after the first run began, by another Claude Code session of the user on this computer, which also ran Gradle builds and tests. An emulator had been running before the first run too, with about 3.7 %. `CrossDeviceService` is a phone service of Windows. None of these programs belongs to this plan, and none was stopped. The bench itself left no process behind.
