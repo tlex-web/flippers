@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: executing
-stopped_at: Completed 12-16-PLAN.md
-last_updated: "2026-12-31T11:50:23.997Z"
+stopped_at: Completed 12-17-PLAN.md
+last_updated: "2026-12-31T13:13:51.237Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: 56d821ff3306604bd7ed984705ab7bfcf125f1ce
+state_head: efcefc2cd163dbea635ea48507a87a6e2f7c54cd
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 103
-  percent: 97
+  completed_plans: 104
+  percent: 98
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 12 (First Light Finale) — EXECUTING
-Plan: 17 of 19
+Plan: 18 of 19
 Status: In progress
 Last activity: 2026-12-30 — Phase 12 execution started
 
-Progress: [█████████░] 97%
+Progress: [█████████░] 98%
 
 ## Performance Metrics
 
@@ -262,6 +262,7 @@ Progress: [█████████░] 97%
 | Phase 12 P14 | 40min | 2 tasks | 14 files |
 | Phase 12 P15 | 38min | 2 tasks | 2 files |
 | Phase 12 P16 | 77min | 2 tasks | 10 files |
+| Phase 12 P17 | 78min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -512,6 +513,7 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 12]: 12-15: Review round 1 has six findings, all INFO. The louder chord at 44.1 kHz and the short MISSIONS PAY DOUBLE follow the contract and are for the user to judge
 - [Phase 12]: 12-16: The chord of firstLight and the short MISSIONS PAY DOUBLE stay as they are until the user has spoken in 12-18. Each has a change that is tried and written down in 12-REVIEW-LEDGER.md
 - [Phase 12]: 12-16: What stays open in v1.1 stands by name in the backlog of 12-REVIEW-LEDGER.md. The comment at V11_FULL_TABLE_SPEC belongs to 12-19
+- [Phase 12]: 12-17: The user accepted on 2026-12-31 ("Accept it as it is (Recommended)") that neither 16.7 ms nor 6.9 ms was shown to be kept in the busiest moments. No quiet moment came, so no document may say that a frame limit is kept
 
 ### Pending Todos
 
@@ -563,8 +565,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-31T11:50:08.996Z
-Stopped at: Completed 12-16-PLAN.md
+Last session: 2026-12-31T13:13:08.828Z
+Stopped at: Completed 12-17-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
