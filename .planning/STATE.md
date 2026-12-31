@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: executing
-stopped_at: Completed 12-08-PLAN.md
-last_updated: "2026-12-31T02:20:02.610Z"
+stopped_at: Completed 12-09-PLAN.md
+last_updated: "2026-12-31T03:05:42.737Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: a11deaee085954bbcf0ca5a5a9297766f2a87871
+state_head: c2508da92aa7aa772b883ca15c2f4ff46bcd30c0
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 95
-  percent: 90
+  completed_plans: 96
+  percent: 91
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 12 (First Light Finale) — EXECUTING
-Plan: 9 of 19
+Plan: 10 of 19
 Status: In progress
 Last activity: 2026-12-30 — Phase 12 execution started
 
-Progress: [█████████░] 90%
+Progress: [█████████░] 91%
 
 ## Performance Metrics
 
@@ -254,6 +254,7 @@ Progress: [█████████░] 90%
 | Phase 12 P06 | 62min | 3 tasks | 5 files |
 | Phase 12 P07 | 111min | 3 tasks | 7 files |
 | Phase 12 P08 | 23min | 3 tasks | 4 files |
+| Phase 12 P09 | 43min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -489,6 +490,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 12]: 12-07: Pinned games of the scripted players name lockRules and finaleRules, so turning the switch on in 12-12 cannot change what they prove
 - [Phase 12]: 12-08: Lit is one status code with two values (at the saucer, waits), and the end of First Light is one code whose sum 0 reads FIRST LIGHT OVER
 - [Phase 12]: 12-08: MISSIONS PAY DOUBLE (rank 15) does not show in the tally, where BONUS n (rank 11) stands above it; it shows on the next ball for what is left of its time
+- [Phase 12]: 12-09: The catch for First Light ends the lap of light of the mission before it, so a diamond and a star are never wanted at one place
+- [Phase 12]: 12-09: The end of First Light takes the rays from its own jackpots alone; one paid while it is only lit keeps its 60 steps beside the star
 
 ### Pending Todos
 
@@ -540,8 +543,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-31T02:19:49.631Z
-Stopped at: Completed 12-08-PLAN.md
+Last session: 2026-12-31T03:05:27.383Z
+Stopped at: Completed 12-09-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
