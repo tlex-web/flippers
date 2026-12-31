@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: executing
-stopped_at: Completed 12-15-PLAN.md
-last_updated: "2026-12-31T10:30:06.358Z"
+stopped_at: Completed 12-16-PLAN.md
+last_updated: "2026-12-31T11:50:23.997Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: 70f1537f8699cbb6ab0e5b67af107da826a89ab5
+state_head: 56d821ff3306604bd7ed984705ab7bfcf125f1ce
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 102
-  percent: 96
+  completed_plans: 103
+  percent: 97
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 12 (First Light Finale) — EXECUTING
-Plan: 16 of 19
+Plan: 17 of 19
 Status: In progress
 Last activity: 2026-12-30 — Phase 12 execution started
 
-Progress: [█████████░] 96%
+Progress: [█████████░] 97%
 
 ## Performance Metrics
 
@@ -261,6 +261,7 @@ Progress: [█████████░] 96%
 | Phase 12 P13 | 28min | 3 tasks | 10 files |
 | Phase 12 P14 | 40min | 2 tasks | 14 files |
 | Phase 12 P15 | 38min | 2 tasks | 2 files |
+| Phase 12 P16 | 77min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -509,6 +510,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 12]: 12-14: the star that waits stays at 0.4. At 812x375 it does what the contract asks and is weak there, so the play session asks about it
 - [Phase 12]: 12-14: the light of First Light costs about 1 ms and the bigger payoff 0.2 to 0.4 ms (paired, under load), so no cheaper picture was looked for. Single times wait for 12-17
 - [Phase 12]: 12-15: Review round 1 has six findings, all INFO. The louder chord at 44.1 kHz and the short MISSIONS PAY DOUBLE follow the contract and are for the user to judge
+- [Phase 12]: 12-16: The chord of firstLight and the short MISSIONS PAY DOUBLE stay as they are until the user has spoken in 12-18. Each has a change that is tried and written down in 12-REVIEW-LEDGER.md
+- [Phase 12]: 12-16: What stays open in v1.1 stands by name in the backlog of 12-REVIEW-LEDGER.md. The comment at V11_FULL_TABLE_SPEC belongs to 12-19
 
 ### Pending Todos
 
@@ -560,8 +563,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-31T10:29:52.302Z
-Stopped at: Completed 12-15-PLAN.md
+Last session: 2026-12-31T11:50:08.996Z
+Stopped at: Completed 12-16-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
