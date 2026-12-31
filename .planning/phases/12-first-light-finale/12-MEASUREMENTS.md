@@ -146,3 +146,12 @@ node .planning/phases/12-first-light-finale/measure-players.mjs --games 400 --fi
 ```
 
 It took 36 minutes with 5 processes, in one piece. The script checks that every seed came once for each player, and sums up with `summarizeGames()`, as the gate does.
+
+## Changes since the review
+
+None that a player can notice. Plan 12-16 changed comments, the title of a test and one test (`66766c0`, `be42125`, `1b610bf`). No point, time, count, lamp, text or sound is another one, so the players and the seed of the game to record were not measured or searched again.
+
+Two changes are ready and need the user's word in 12-18. They stand in `12-REVIEW-LEDGER.md` under "Prepared for 12-18". Neither moves a ball or a point.
+
+- **R1-IN-04:** is the chord at the end of the start of First Light too loud? On a device with 44.1 kHz it is 1.8 dB louder than elsewhere. With the change it is equally loud on both, and 2 to 3 dB softer.
+- **R1-IN-05:** was it understood after First Light that the missions pay double? In 13 of 42 played ones the text was covered for a part of its 1.5 s, or all of it. With the change it waits for a free line and could be read for its whole time in all 42.
