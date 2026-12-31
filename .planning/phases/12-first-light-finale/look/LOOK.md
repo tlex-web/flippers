@@ -223,3 +223,45 @@ Payoff again, load 28.9 % before, 31.4 % during (15 to 65), 22.0 % after:
 | 2 | `together-jackpot-before` | 9.69 | 9.06 | 8.78 | 8.34 | 8.60 | 9.26 | 8.54 | 9.21 | 9.90 | 9.73 | |
 | 2 | `together-jackpot` | 9.83 | 9.21 | 8.95 | 8.23 | 8.77 | 9.22 | 9.04 | 9.55 | 10.07 | 10.10 | |
 | 2 | difference | 0.14 | 0.15 | 0.17 | -0.11 | 0.17 | -0.04 | 0.50 | 0.34 | 0.17 | 0.38 | **0.17** |
+
+## The busiest moments (12-17, D-38)
+
+Measured on 2026-12-31 from 12:57 to 14:01 in headless Chrome 159.0.8154.113 on the computer of Phases 9 to 11: Intel Core i7-1260P, Intel Iris Xe Graphics, Windows 11 Pro, power plan "Balanced", plugged in. The window is 1440 x 900, the code that of `e4d9f5b`.
+
+```
+node .planning/phases/12-first-light-finale/look/shots.mjs --ref HEAD --wait 60 --bench first-light-busiest,multiball-busiest,first-light-played
+node .planning/phases/12-first-light-finale/look/shots.mjs --ref HEAD --bench first-light-busiest,multiball-busiest,first-light-played
+```
+
+First Light, busiest moment, 99th percentile at ratio 1 / 2: 34.70 / 32.71 ms, load 91 %
+Double Dawn, busiest moment, 99th percentile at ratio 1 / 2: 32.29 / 37.07 ms, load 64 %
+Frame limit: not measured on a quiet computer, for the user to decide
+
+**No quiet moment came.** Quiet means a load below 10 % in the 30 seconds before the run and in the 5 seconds after it. The first command looked at the load 718 times, every 5 seconds for 60 minutes: the lowest look had 15.3 %, the median was 43.5 %. It ended with exit 3 and measured nothing. The second command then measured without waiting, as the plan says, and met a load that was higher still.
+
+- **So nothing here says that 16.7 ms or 6.9 ms are kept, and nothing says that they are missed on a quiet computer.** The times are rather too high than too low, and nobody knows by how much. Reading one pixel alone took up to 17.18 ms at the 99th percentile.
+- **As measured, all four times are over both limits:**
+
+| Scene | Ratio | 99th percentile | Over 16.7 ms (60 Hz) by | Over 6.9 ms (144 Hz) by |
+|---|---|---|---|---|
+| `first-light-busiest` | 1 | 34.70 | 18.00 | 27.80 |
+| `first-light-busiest` | 2 | 32.71 | 16.01 | 25.81 |
+| `multiball-busiest` | 1 | 32.29 | 15.59 | 25.39 |
+| `multiball-busiest` | 2 | 37.07 | 20.37 | 30.17 |
+
+- **What is an upper bound:** `first-light-busiest` and `multiball-busiest` hold more than a real game can have at once, see "The scenes" above.
+- **What a real game shows:** `first-light-played`, the fullest step that was found in 20 scripted games, took 30.59 / 34.94 ms at the 99th percentile. That is about as long as the upper bounds, so under this load the scenes cannot be told apart. It does not decide.
+- **Which load stands in the lines:** the higher one of before and after, rounded up. There was one run, so there was nothing to choose.
+
+### All runs of 12-17
+
+600 frames for each number, median / 99th percentile in ms:
+
+| Run | Scene | Load before / during (range) / after | Ratio 1 | Ratio 2 | Reading one pixel alone, ratio 1 | The same, ratio 2 |
+|---|---|---|---|---|---|---|
+| 1, 12:57 to 13:57, `--wait 60` | none | 15.3 % at the lowest, 43.5 % median | not measured | not measured | | |
+| 2, 13:57 to 14:01, in the lines | `first-light-busiest` | 90.6 / 76.7 % (52 to 97) / 66.9 | 20.38 / 34.70 | 16.43 / 32.71 | 3.58 / 15.54 | 3.64 / 13.63 |
+| 2, in the lines | `multiball-busiest` | 63.3 / 70.6 % (56 to 93) / 62.7 | 16.33 / 32.29 | 21.52 / 37.07 | 3.79 / 16.81 | 3.63 / 13.02 |
+| 2 | `first-light-played` | 65.8 / 75.4 % (46 to 98) / 55.4 | 15.36 / 30.59 | 16.03 / 34.94 | 3.91 / 17.18 | 4.04 / 13.62 |
+
+What loaded the computer during the runs was not recorded. Just after them, over 20 seconds, a phone service of Windows (`CrossDeviceService`) took 9.6 % of all processors by itself, `msedgewebview2` 5.4 %, an Android emulator 2.2 % and `dllhost` 2.2 %. None of them belongs to this plan, and none was stopped. While the first one takes that much, a load below 10 % can hardly come.
