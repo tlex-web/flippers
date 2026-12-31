@@ -92,8 +92,17 @@ export const GAME_STEP_CAP = 200_000;
 export interface MissionGameOptions {
   /** The switch of Phase 11 (11 D-33). Default: that of `composeGame()`. */
   readonly lockRules?: boolean;
-  /** Called after each step, for a test that compares two games. */
-  readonly onStep?: (game: ComposedGame, ball: BallState | undefined) => void;
+  /** The switch of the finale (12 D-31). Default: that of `composeGame()`. */
+  readonly finaleRules?: boolean;
+  /**
+   * Called after each step, for a test that compares two games. `ball` is the first of `balls`,
+   * which are all balls on the table, in the order of the world's list.
+   */
+  readonly onStep?: (
+    game: ComposedGame,
+    ball: BallState | undefined,
+    balls: readonly BallState[],
+  ) => void;
   /** Default: `GAME_STEP_CAP`. */
   readonly cap?: number;
 }
@@ -136,7 +145,7 @@ export function shotOf(
 export function playMissionGame(
   player: Player,
   seed: number,
-  { onStep, cap = GAME_STEP_CAP, lockRules }: MissionGameOptions = {},
+  { onStep, cap = GAME_STEP_CAP, lockRules, finaleRules }: MissionGameOptions = {},
 ): MissionGame {
   const rng = mulberry32(seed);
   const noise = (): number =>
@@ -148,6 +157,7 @@ export function playMissionGame(
   const game = composeGame(world, {
     isHeld: (side) => batKeys.isHeld(side),
     ...(lockRules === undefined ? {} : { lockRules }),
+    ...(finaleRules === undefined ? {} : { finaleRules }),
   });
   const { session, targets, missions, multiball, plunger } = game;
 
@@ -286,7 +296,10 @@ export function playMissionGame(
 
     if (guarded) savedInMultiball += session.getSaveCount() - saves;
     if (session.isBallInPlay()) inPlay++;
-    onStep?.(game, world.getBalls()[0]);
+    if (onStep) {
+      const balls = world.getBalls();
+      onStep(game, balls[0], balls);
+    }
     if (session.getState() !== "game-over") continue;
     return {
       seed,

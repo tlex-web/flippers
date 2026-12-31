@@ -1,10 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { NO_BALL } from "../game/ball-ledger";
+import type { GameState } from "../game/game-session";
+import { MAX_RANK } from "../game/ranks";
 import { FIXED_DT } from "../physics/constants";
+import type { BallState } from "../physics/types";
 import type { ComposedGame } from "./compose-game";
 import { GAME_STEP_CAP, playMissionGame, shotOf, type MissionGameOptions } from "./mission-players";
 import type { MissionGame, Player } from "./mission-scores";
+import type * as Prng from "./prng";
+
+/** How often a player asked its random source. The numbers it gets are the real ones. */
+const { draws } = vi.hoisted(() => ({ draws: { count: 0 } }));
+vi.mock("./prng", async (importOriginal) => {
+  const real = await importOriginal<typeof Prng>();
+  const mulberry32 = (seed: number) => {
+    const next = real.mulberry32(seed);
+    return () => {
+      draws.count++;
+      return next();
+    };
+  };
+  return { ...real, mulberry32 };
+});
 
 /**
  * The scripted players can be replayed: a game is given by its player and its seed. How they
@@ -232,5 +250,164 @@ describe("the players play with two balls (11 D-05, D-32)", () => {
     expect([game.locks, game.multiballs, game.flips]).toEqual([1, 1, 0]);
     expect(seen.pullsWhileLocked).toBeGreaterThan(0);
     expect(seen.pullsForNothing).toBe(0);
+  });
+});
+
+/**
+ * Below Dawnwarden the finale changes nothing (12 D-32): the same game with its rules on and off,
+ * compared on every step to the end. A hash of a step takes in how many balls there are, id, place
+ * and speed of each in the order of the world's list, the score and the state.
+ */
+describe("finaleRules: games that never reach Dawnwarden are the same with them (12 D-31, D-32)", () => {
+  const STATES: readonly GameState[] = ["game-over", "playing", "tilted", "bonus"];
+  const BALL_VALUES = ["id", "x", "y", "vx", "vy"] as const;
+  /** The values of a step into `out`, which starts empty each time. */
+  function valuesOf(
+    out: number[],
+    { session }: ComposedGame,
+    balls: readonly BallState[],
+  ): readonly number[] {
+    out.length = 0;
+    out.push(balls.length, session.getScore(), STATES.indexOf(session.getState()));
+    for (const ball of balls) for (const key of BALL_VALUES) out.push(ball[key]);
+    return out;
+  }
+  function nameOf(at: number): string {
+    const ofBall = at - 3;
+    if (ofBall < 0) return ["number of balls", "score", "state"][at] ?? "";
+    return `${BALL_VALUES[ofBall % BALL_VALUES.length]} of ball ${Math.floor(ofBall / BALL_VALUES.length)}`;
+  }
+
+  /** FNV-1a over the bits of all values. */
+  const bits = new Float64Array(1);
+  const words = new Uint32Array(bits.buffer);
+  function hashOf(values: readonly number[]): number {
+    let hash = 0x811c9dc5;
+    for (const value of values) {
+      bits[0] = value;
+      hash = Math.imul(hash ^ (words[0] ?? 0), 0x01000193);
+      hash = Math.imul(hash ^ (words[1] ?? 0), 0x01000193);
+    }
+    return hash >>> 0;
+  }
+
+  /** Play a game and keep the hash of each step, and the step on which it reached the top rank. */
+  function hashesOf(player: Player, seed: number, finaleRules: boolean) {
+    const hashes: number[] = [];
+    const values: number[] = [];
+    let top = -1;
+    draws.count = 0;
+    const game = playMissionGame(player, seed, {
+      lockRules: true,
+      finaleRules,
+      onStep: (composed, _, balls) => {
+        if (top < 0 && composed.missions.getRank() === MAX_RANK) top = hashes.length;
+        hashes.push(hashOf(valuesOf(values, composed, balls)));
+      },
+    });
+    return { game, hashes, top, draws: draws.count };
+  }
+
+  /** The values of step `at` of a game. */
+  function stepOf(player: Player, seed: number, finaleRules: boolean, at: number): number[] {
+    let step = 0;
+    let found: number[] = [];
+    try {
+      playMissionGame(player, seed, {
+        lockRules: true,
+        finaleRules,
+        cap: at + 1,
+        onStep: (game, _, balls) => {
+          if (step++ === at) found = [...valuesOf([], game, balls)];
+        },
+      });
+    } catch {
+      // It has not ended by then.
+    }
+    return found;
+  }
+
+  /** Where two runs of a game differ first, and in what, or null when they do not. */
+  function difference(
+    player: Player,
+    seed: number,
+    off: readonly number[],
+    on: readonly number[],
+  ): { step: number; what: string } | null {
+    const length = Math.max(off.length, on.length);
+    let step = 0;
+    while (step < length && off[step] === on[step]) step++;
+    if (step === length) return null;
+    const [without, having] = [false, true].map((rules) => stepOf(player, seed, rules, step));
+    const names: string[] = [];
+    for (let i = 0; i < Math.max(without?.length ?? 0, having?.length ?? 0); i++) {
+      if (!Object.is(without?.[i], having?.[i])) {
+        names.push(`${nameOf(i)} ${without?.[i]} without and ${having?.[i]} with them`);
+      }
+    }
+    return { step, what: `${player}, seed ${seed}, step ${step}: ${names.join(", ")}` };
+  }
+
+  /**
+   * Score, steps and Double Dawns, played on 93dcb28, before the players knew of the switch. So the
+   * rules of Phase 11 still give the games of that day too.
+   */
+  const BELOW: readonly (readonly [
+    Player,
+    seed: number,
+    score: number,
+    steps: number,
+    dawns: number,
+  ])[] = [
+    ["bumpers", 35, 50_700, 4792, 0],
+    ["bumpers", 8, 300_700, 7735, 1],
+    ["bumpers", 13, 561_300, 12_446, 1],
+    ["aiming", 22, 73_600, 4909, 0],
+    ["aiming", 8, 185_800, 8063, 1],
+    ["aiming", 31, 407_700, 10_331, 1],
+    ["aiming", 14, 532_700, 13_232, 1],
+    ["saucer", 28, 129_400, 6590, 0],
+    ["saucer", 24, 230_500, 6801, 0],
+    ["saucer", 8, 366_100, 9777, 1],
+  ];
+
+  let compared = 0;
+  it.each(BELOW)(
+    "%s, seed %i: %i points in %i steps with %i Double Dawns, step for step",
+    (player, seed, score, steps, dawns) => {
+      const off = hashesOf(player, seed, false);
+      const on = hashesOf(player, seed, true);
+      expect([off.game.score, off.game.steps, off.game.multiballs]).toEqual([score, steps, dawns]);
+      expect(off.hashes).toHaveLength(steps);
+      expect(difference(player, seed, off.hashes, on.hashes)?.what ?? "the same").toBe("the same");
+      expect(on.game).toStrictEqual(off.game);
+      // The hand of the player asked for no number more.
+      expect(on.draws).toBe(off.draws);
+      expect([off.top, on.top]).toEqual([-1, -1]);
+      compared += steps;
+    },
+  );
+
+  it("control: a game that reaches Dawnwarden is the same up to there and differs later", () => {
+    const [player, seed] = ["aiming", 379] as const;
+    const off = hashesOf(player, seed, false);
+    const on = hashesOf(player, seed, true);
+    expect(off.top).toBeGreaterThan(0);
+    expect(on.top).toBe(off.top);
+    const first = difference(player, seed, off.hashes, on.hashes);
+    console.info(
+      `[finale-rules] ${compared} steps of ${BELOW.length} games are the same. ` +
+        `At Dawnwarden on step ${off.top}, and then: ${first?.what}`,
+    );
+    expect(first?.step).toBeGreaterThan(off.top);
+    expect(first?.what).toMatch(new RegExp(`^${player}, seed ${seed}, step ${first?.step}: .+`));
+  });
+
+  it("without the rules of the lock the switch does nothing, on or off", () => {
+    const { score, steps } = BEFORE_GAMES.find((g) => g.player === "aiming" && g.seed === 2)!;
+    for (const finaleRules of [false, true]) {
+      const game = playMissionGame("aiming", 2, { lockRules: false, finaleRules });
+      expect([game.score, game.steps, game.locks]).toEqual([score, steps, 0]);
+    }
   });
 });
