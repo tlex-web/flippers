@@ -28,3 +28,84 @@ node .planning/phases/12-first-light-finale/measure-players.mjs --players aiming
 ```
 
 It took 96 s with 5 processes.
+
+## Scripted players
+
+2026-12-31, commit `2040ab2`, all rules on, those of the finale too, seeds 1 to 400 for each player: 1,600 whole games with the finished code. A main shot in First Light pays 75,000 (D-10).
+
+**No forecast for a person:** the script compares rules and players with each other and does not say how often a person gets there.
+
+| Player | Games (seeds) | Points per game | Points per 60 s in play | In play per game | Missions started, done, failed | Rank at the end, 1 to 5 | Longest game |
+|---|---|---|---|---|---|---|---|
+| idle | 400 (1 to 400) | 43,352 ± 702 | 100,960 ± 1,455 | 25.8 s | 329, 0, 329 | 400, 0, 0, 0, 0 | 6,070 steps |
+| bumpers | 400 (1 to 400) | 540,951 ± 22,329 | 330,090 ± 7,529 | 98.3 s | 1,003, 328, 675 | 84, 114, 141, 53, 8 | 59,725 steps |
+| aiming | 400 (1 to 400) | 716,643 ± 36,856 | 412,716 ± 12,760 | 104.2 s | 1,059, 442, 617 | 72, 100, 133, 62, 33 | 42,275 steps |
+| saucer | 400 (1 to 400) | 1,116,818 ± 55,575 | 405,525 ± 10,455 | 165.2 s | 1,463, 663, 800 | 54, 91, 93, 87, 75 | 103,611 steps |
+
+± is the standard error. The players are those of Phase 11: `idle` never flips, `bumpers` and `saucer` always shoot at the same thing, `aiming` shoots at what blinks. Every game came to its end. The longest needed half of the 200,000 steps at which a game is given up.
+
+**The way to Dawnwarden did not change.** For every player each of the five ranks has as many games as in Phase 11, and `idle` has the same numbers to the last digit.
+
+| Player | Balls locked | Games with a lock | Double Dawns | Jackpots | Jackpots per Double Dawn | Balls saved | Points of one game scatter by |
+|---|---|---|---|---|---|---|---|
+| idle | 0 | 0 (0.0%) | 0 | 0 | none | 0 | 14,034 |
+| bumpers | 283 | 274 (68.5% ± 2.3) | 283 | 377 | 1.33 | 222 | 446,575 |
+| aiming | 269 | 263 (65.8% ± 2.4) | 269 | 508 | 1.89 | 317 | 737,120 |
+| saucer | 239 | 232 (58.0% ± 2.5) | 239 | 470 | 1.97 | 267 | 1,111,500 |
+
+The jackpots in this table are those of Double Dawn, also of the one that follows a First Light. That one has no start of its own and is not among the Double Dawns, so the jackpots per Double Dawn are a little higher than in Phase 11. What First Light itself brought is apart:
+
+| Player | Games that end at Dawnwarden | Games with a First Light | First Lights | Ended on time | Their jackpots | Jackpots per First Light | Points per First Light | Their balls saved |
+|---|---|---|---|---|---|---|---|---|
+| idle | 0 | 0 | 0 | 0 | 0 | none | none | 0 |
+| bumpers | 8 | 6 | 6 | 6 | 65 | 10.83 ± 1.19 | 984,583 ± 90,779 | 13 |
+| aiming | 33 | 26 | 26 | 26 | 357 | 13.73 ± 0.49 | 1,191,462 ± 36,911 | 109 |
+| saucer | 75 | 65 | 65 | 65 | 865 | 13.31 ± 0.31 | 1,160,205 ± 23,530 | 299 |
+
+No game had a second First Light. The points per game with their errors, and the number of First Lights, are those of the research to the last digit. It had played the 116 games that reach Dawnwarden on a prototype.
+
+### Does the score still pay for what the game asks for (D-35)?
+
+| 11 D-32 | Asked | Phase 11 | Measured now | |
+|---|---|---|---|---|
+| Aiming against bumpers, per game | at least 1.15 | 1.180 ± 0.056 | **1.325** ± 0.087 | kept |
+| Aiming against idle, per game | at least 4 | 14.06 ± 0.55 | **16.53** ± 0.89 | kept |
+| Saucer against aiming, per minute | at most 1.15 | 0.904 ± 0.020 | **0.983** ± 0.040 | kept |
+
+Saucer against aiming per game is 1.56 ± 0.11 and is not judged (1.41 in Phase 11).
+
+All three hold for the means, so no other value was tried. Aiming leads the bumpers by more than before, because it gets to First Light four times as often. The saucer comes closer to aiming per minute, because it gets there more often still.
+
+### What the gate can miss with these numbers
+
+Every full check plays 100 games of each player and compares their means with a reference. With the numbers above as the reference, its limits are these, two errors of the difference away:
+
+| Player | Judged | Reference (400 games) | Floor | Ceiling | Distance | Phase 11 | Seeds 1 to 100 of this run |
+|---|---|---|---|---|---|---|---|
+| idle | Points per game | 43,352 ± 702 | 40,213 | 46,491 | 7% | 7% | 43,507 |
+| bumpers | Points per game | 540,951 ± 22,329 | 441,093 | 640,809 | 18% | 14% | 539,419 |
+| aiming | Points per game | 716,643 ± 36,856 | 551,818 | 881,468 | 23% | 16% | 664,664 |
+| aiming | Points per 60 s | 412,716 ± 12,760 | 355,652 | 469,780 | 14% | 8% | 393,427 |
+| saucer | Points per 60 s | 405,525 ± 10,455 | 358,769 | 452,281 | 12% | 6% | 379,271 |
+
+The limits are up to twice as wide, because First Light is a rare event with a large payout. The aiming player has one in 26 of 400 games, and it alone pays 1.2 million, where a game without it pays 549,000. So one game scatters by 737,000 points, 431,000 before. In the 100 games of the gate there are 3 First Lights of the aiming player and 11 of the saucer player. One more or one less moves the mean by 12,000 points.
+
+**At the limits of the gate:**
+
+- Aiming against idle is at least 11.87, so the 4 hold there too.
+- Aiming against bumpers was never asked there. At worst a run passes in which aiming pays 0.86 times what the bumpers pay (0.87 in Phase 11).
+- **Saucer against aiming per minute is 1.272 there, above 1.15** (1.041 in Phase 11). `mission-scores.test.ts` asks for this one also at the limits, so it fails with this reference. The rule of 11 D-32 itself holds, with 0.983. But 100 games can no longer show it at every place where they pass.
+
+### For the user
+
+- An average whole game of the aiming player pays 717,000 points, 610,000 before the finale. Without a First Light it is 549,000, and with one 3.1 million.
+- One First Light pays 1.17 million, about twice such a game without it.
+- With 40,000 instead of 75,000 for each main shot, one First Light would pay about 700,000. The three ratios would be 1.281 ± 0.077, 15.8 and 0.958 ± 0.032, so that value keeps them too. *Measured on a prototype by the research, not here.*
+
+### How it was measured
+
+```bash
+node .planning/phases/12-first-light-finale/measure-players.mjs --games 400 --finale-rules on --jobs 5 --out <file outside the repo> --resume
+```
+
+It took 36 minutes with 5 processes, in one piece. The script checks that every seed came once for each player, and sums up with `summarizeGames()`, as the gate does.
