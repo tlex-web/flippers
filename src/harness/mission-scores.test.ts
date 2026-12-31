@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   GATE_GAMES,
+  GATE_REFERENCE,
   JUDGED,
   judgeGames,
   limitsOf,
@@ -45,13 +46,17 @@ function game(seed: number, over: Partial<MissionGame> = {}): MissionGame {
  * changed by hand. It CANNOT notice a change of the game: it plays nothing. That the game still
  * gives these means is what the gate checks, 100 games for each player in every soak run.
  *
- * The gate in turn misses small shifts. Its limits lie 16% from the mean of the aiming player
- * and 14% from the one of the bumpers, so at worst a run passes in which aiming pays 0.87 times
- * what the bumpers pay. The user has accepted a gate of this form, when that was 0.96
- * (10-MEASUREMENTS.md and 11-MEASUREMENTS.md, "Scripted players").
+ * The means are those of whole games. "At their limits" is about the limits of the gate, and it
+ * judges the games without First Light (`GATE_REFERENCE`, user decision of 2026-12-31).
+ *
+ * The gate in turn misses small shifts. Its limits lie 18% from the mean of the aiming player
+ * and 16% from the one of the bumpers, so at worst a run passes in which aiming pays 0.86 times
+ * what the bumpers pay, First Light left out. The user has accepted a gate of this form, when that
+ * was 0.96 (10-MEASUREMENTS.md and 12-MEASUREMENTS.md).
  */
 describe("the reference of the scripted players keeps D-37", () => {
   const { score, perMinute } = REFERENCE;
+  const gate = GATE_REFERENCE;
 
   it("aiming pays at least 1.15 times what the bumpers pay, per game", () => {
     expect(score.aiming.mean / score.bumpers.mean).toBeGreaterThanOrEqual(1.15);
@@ -59,12 +64,14 @@ describe("the reference of the scripted players keeps D-37", () => {
 
   it("aiming pays at least 4 times what idling pays, also at their limits", () => {
     expect(score.aiming.mean / score.idle.mean).toBeGreaterThanOrEqual(4);
-    expect(limitsOf(score.aiming).floor / limitsOf(score.idle).ceiling).toBeGreaterThanOrEqual(4);
+    expect(
+      limitsOf(gate.score.aiming).floor / limitsOf(gate.score.idle).ceiling,
+    ).toBeGreaterThanOrEqual(4);
   });
 
   it("the saucer pays at most 1.15 times what aiming pays per minute, also at their limits", () => {
     expect(perMinute.saucer.mean / perMinute.aiming.mean).toBeLessThanOrEqual(1.15);
-    const [saucer, aiming] = [limitsOf(perMinute.saucer), limitsOf(perMinute.aiming)];
+    const [saucer, aiming] = [limitsOf(gate.perMinute.saucer), limitsOf(gate.perMinute.aiming)];
     expect(saucer.ceiling / aiming.floor).toBeLessThanOrEqual(1.15);
   });
 });
@@ -173,6 +180,46 @@ describe("the judge of the scripted players", () => {
         expect(found[i]).toContain(`its ${broken} of`);
         expect(found[i]).toContain(side === broken ? "D-37" : "measure it again");
       });
+    }
+  });
+
+  /**
+   * The same 100 games with a First Light in the first ten, which pays `pays` points each. The rest
+   * of each game is moved by `factor`.
+   */
+  function withFirstLights(player: Player, pays: number, factor = 1): MissionGame[] {
+    return games(player, factor).map((g) =>
+      g.seed > 10
+        ? g
+        : {
+            ...g,
+            ...{ score: g.score + pays, seconds: g.seconds + 47, firstLights: 1 },
+            ...{ firstLightPoints: pays, firstLightInPlay: 47 },
+          },
+    );
+  }
+
+  it.each(PLAYERS)("%s: a shift of 20%% is found beside First Lights, and named", (player) => {
+    expect(judgeGames(player, withFirstLights(player, 1_170_000)).problems).toEqual([]);
+    for (const factor of [0.8, 1.2]) {
+      const { problems } = judgeGames(player, withFirstLights(player, 1_170_000, factor));
+      expect(problems).toHaveLength(JUDGED[player].length);
+      for (const problem of problems) expect(problem).toContain(" without First Light ");
+    }
+  });
+
+  it.each(PLAYERS)("%s: what First Light pays is printed and not judged", (player) => {
+    for (const pays of [0, 5_000_000]) {
+      const played = withFirstLights(player, pays);
+      const { line, problems } = judgeGames(player, played);
+      expect(problems).toEqual([]);
+      const whole = Math.round(summarizeGames(played).score.mean);
+      expect(line).toContain(` wholeScore=${whole}+-`);
+      if (pays === 0) continue;
+      expect(line).not.toContain(`scoreWithoutFirstLight=${whole}+-`);
+      // On the whole points it would have been far beyond its ceiling.
+      const judged = JUDGED[player].find((j) => j.of === "score");
+      if (judged) expect(whole).toBeGreaterThan(limitsOf(judged.reference).ceiling);
     }
   });
 

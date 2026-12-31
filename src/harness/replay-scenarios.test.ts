@@ -87,7 +87,8 @@ function expectMissionsOff(scenario: ReplayScenario, buildsGames: boolean): void
 
 /**
  * Every game that `scenario` just built was told `finaleRules: false` (12 D-31). The option itself
- * is asked for: while the switch is off by default, a game that says nothing plays the same.
+ * is asked for: a scenario that lost it could still match its recording by luck, because no
+ * recorded game reaches Dawnwarden.
  */
 function expectFinaleOff(scenario: ReplayScenario): void {
   for (const { options, game } of built) {
@@ -220,8 +221,7 @@ describe("the replay scenarios", () => {
     expect(onSwitch).toHaveBeenCalled();
   });
 
-  it("the scripted game has the rules of the finale only when told to (12 D-31)", () => {
-    playScriptedGame(1000 / 60);
+  it("the scripted game has the rules of the finale unless told otherwise (12 D-31)", () => {
     playScriptedGame(
       1000 / 60,
       undefined,
@@ -231,8 +231,9 @@ describe("the replay scenarios", () => {
       undefined,
       undefined,
       undefined,
-      true,
+      false,
     );
+    playScriptedGame(1000 / 60);
     expect(built.map(({ options }) => options.finaleRules)).toEqual([false, true]);
     expect(built.map(({ game }) => game.finaleRules)).toEqual([false, true]);
   });
@@ -398,7 +399,7 @@ describe.skipIf(BALL_RADIUS_M !== Number(V11_META.ballRadius))(
         expect(others.map((s) => s.name)).not.toContain("multiball-game");
       });
 
-      // The first two switches are on by default today, and that of the finale is off (12 D-31).
+      // All three switches are on by default today (12 D-31).
       // The recorded game must not hang on that.
       it.each(MULTIBALL_SCENARIOS)(
         "$name plays with the rules of the lock and of the missions and without the finale, all by name",

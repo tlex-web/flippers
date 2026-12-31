@@ -10,7 +10,13 @@ import {
   playFromDawnwarden,
   PROBE_REQUIRED,
 } from "./first-light-probe";
-import { GATE_GAMES, limitsOf, type MissionGame } from "./mission-scores";
+import {
+  GATE_GAMES,
+  GATE_REFERENCE,
+  judgeGames,
+  limitsOf,
+  type MissionGame,
+} from "./mission-scores";
 import { seedsFrom } from "./two-balls";
 
 // Whole games on the real table.
@@ -94,6 +100,27 @@ describe("the probe of First Light (12 D-35, D-36)", () => {
     const { problems } = judgeFirstLights(games(5));
     expect(problems).toHaveLength(2);
     expect(problems[1]).toContain("5.00 jackpots are fewer than 3 times the 1.83 of a Double Dawn");
+  });
+
+  it("control: when only First Light pays less, this judge says so and that of the players does not", () => {
+    // Whole games of the aiming player that pay without it what the gate expects.
+    const rest = GATE_REFERENCE.score.aiming.mean;
+    const seconds = (60 * rest) / GATE_REFERENCE.perMinute.aiming.mean;
+    const played = (mean: number): MissionGame[] =>
+      Array.from({ length: GATE_GAMES }, (_, i) => {
+        const g = game(i + 1, mean + (i % 2 === 0 ? -1 : 1));
+        return {
+          ...g,
+          ...{ score: rest + g.firstLightPoints, seconds: seconds + g.firstLightInPlay },
+          ...{ started: 2, completed: 1, failed: 1, locks: 1, jackpots: 1 },
+        };
+      });
+    expect(judgeGames("aiming", played(13)).problems).toEqual([]);
+    expect(judgeFirstLights(played(13)).problems).toEqual([]);
+    expect(judgeGames("aiming", played(10)).problems).toEqual([]);
+    expect(judgeFirstLights(played(10)).problems).toEqual([
+      expect.stringContaining("10.00 jackpots in 100 First Lights is below its floor of"),
+    ]);
   });
 
   it("control: a First Light that did not end fails", () => {

@@ -8,10 +8,16 @@
  * 1. `REFERENCE` holds the means of a long measurement, and mission-scores.test.ts compares
  *    them with each other: aiming pays at least 1.15 times what the bumpers pay.
  * 2. Every soak run plays `GATE_GAMES` games for each player, and `judgeGames` fails when a
- *    mean has moved away from its reference.
+ *    mean has moved away from its `GATE_REFERENCE`.
  *
  * It takes both. The first alone would not notice a change of the game, and the second alone
  * does not prove the 1.15: 100 games scatter too much for that.
+ *
+ * The first is about whole games. The second leaves out First Light, its points and its time (user
+ * decision, 2026-12-31, 12-MEASUREMENTS.md, "What the gate judges"): few games have one, it pays 1.2
+ * million, and with it the limits would be too wide to hold the saucer below 1.15. What one First
+ * Light pays is the matter of first-light-probe.ts, for the aiming player alone. Nothing in the soak
+ * judges how often a whole game comes to one, or what it pays the other players.
  */
 
 export type Player = "idle" | "bumpers" | "aiming" | "saucer";
@@ -170,10 +176,11 @@ export interface Reference extends Measured {
 }
 
 /**
- * The long measurement: 2026-12-27, the game of commit 22ee806 with the rules of lock, multiball
- * and jackpot, seeds 1 to 400. Points per game, and points per 60 s in play. The score of a single
- * game scatters by about 431,000 (aiming) and 328,000 (bumpers). All of it stands in
- * .planning/phases/11-lock-multiball-jackpot/11-MEASUREMENTS.md, "Scripted players".
+ * The long measurement: 2026-12-31, the game of commit 2040ab2 with every rule, those of First Light
+ * too, seeds 1 to 400. Points per game, and points per 60 s in play. The score of a single game
+ * scatters by about 737,000 (aiming) and 447,000 (bumpers), because one First Light pays 1.2 million
+ * and few games have one. All of it stands in
+ * .planning/phases/12-first-light-finale/12-MEASUREMENTS.md, "Scripted players".
  *
  * To measure again after a change of the rules: measure-players.mjs beside that file. Never move a
  * number here by hand to let a gate pass.
@@ -181,12 +188,30 @@ export interface Reference extends Measured {
 export const REFERENCE = {
   score: {
     idle: { mean: 43_352, error: 702, games: 400 },
-    bumpers: { mean: 516_540, error: 16_422, games: 400 },
-    aiming: { mean: 609_616, error: 21_561, games: 400 },
+    bumpers: { mean: 540_951, error: 22_329, games: 400 },
+    aiming: { mean: 716_643, error: 36_856, games: 400 },
   },
   perMinute: {
-    aiming: { mean: 364_118, error: 6_183, games: 400 },
-    saucer: { mean: 329_226, error: 4_701, games: 400 },
+    aiming: { mean: 412_716, error: 12_760, games: 400 },
+    saucer: { mean: 405_525, error: 10_455, games: 400 },
+  },
+} as const satisfies Record<string, Partial<Record<Player, Reference>>>;
+
+/**
+ * What the gate compares its games with: the same 1,600 games without First Light, as
+ * `GamesSummary.withoutFirstLight` counts them. NOT what a whole game pays. The score of one game
+ * scatters by about 503,000 (aiming) and 372,000 (bumpers) then. 12-MEASUREMENTS.md, "What the gate
+ * judges". The rule about moving a number by hand is the same.
+ */
+export const GATE_REFERENCE = {
+  score: {
+    idle: { mean: 43_352, error: 702, games: 400 },
+    bumpers: { mean: 526_182, error: 18_576, games: 400 },
+    aiming: { mean: 639_198, error: 25_136, games: 400 },
+  },
+  perMinute: {
+    aiming: { mean: 379_233, error: 7_973, games: 400 },
+    saucer: { mean: 353_398, error: 6_341, games: 400 },
   },
 } as const satisfies Record<string, Partial<Record<Player, Reference>>>;
 
@@ -224,6 +249,7 @@ export function limitsOf(
 }
 
 interface JudgedMean {
+  /** Of `GamesSummary.withoutFirstLight`. */
   readonly of: "score" | "perMinute";
   readonly reference: Reference;
   /** The side on which D-37 itself breaks. Beyond the other one only the reference is out of date. */
@@ -231,17 +257,18 @@ interface JudgedMean {
 }
 
 /**
- * What the gate holds each player to. A mean fails on both sides, but `side` is the one that
- * matters for D-37. The saucer's score per game is printed and not judged.
+ * What the gate holds each player to, without First Light. A mean fails on both sides, but `side` is
+ * the one that matters for D-37. The saucer's score per game is printed and not judged, and so are
+ * the means of the whole games.
  */
 export const JUDGED: Readonly<Record<Player, readonly JudgedMean[]>> = {
-  idle: [{ of: "score", reference: REFERENCE.score.idle, side: "ceiling" }],
-  bumpers: [{ of: "score", reference: REFERENCE.score.bumpers, side: "ceiling" }],
+  idle: [{ of: "score", reference: GATE_REFERENCE.score.idle, side: "ceiling" }],
+  bumpers: [{ of: "score", reference: GATE_REFERENCE.score.bumpers, side: "ceiling" }],
   aiming: [
-    { of: "score", reference: REFERENCE.score.aiming, side: "floor" },
-    { of: "perMinute", reference: REFERENCE.perMinute.aiming, side: "floor" },
+    { of: "score", reference: GATE_REFERENCE.score.aiming, side: "floor" },
+    { of: "perMinute", reference: GATE_REFERENCE.perMinute.aiming, side: "floor" },
   ],
-  saucer: [{ of: "perMinute", reference: REFERENCE.perMinute.saucer, side: "ceiling" }],
+  saucer: [{ of: "perMinute", reference: GATE_REFERENCE.perMinute.saucer, side: "ceiling" }],
 };
 
 /** An idle player completes at most this many missions in `GATE_GAMES` games (D-37). */
@@ -257,15 +284,17 @@ export interface Verdict {
 export function judgeGames(player: Player, played: readonly MissionGame[]): Verdict {
   const r = summarizeGames(played);
   const points = (x: number): string => Math.round(x).toString();
+  const value = ({ mean, error }: Measured): string => `${points(mean)}+-${points(error)}`;
   const mean = (of: JudgedMean["of"]): string => {
     const judged = JUDGED[player].find((j) => j.of === of);
     const { floor, ceiling } = judged ? limitsOf(judged.reference) : { floor: NaN, ceiling: NaN };
     const range = judged ? `${points(floor)} to ${points(ceiling)}` : "not judged";
-    return `${of}=${points(r[of].mean)}+-${points(r[of].error)} (${range})`;
+    return `${of}WithoutFirstLight=${value(r.withoutFirstLight[of])} (${range})`;
   };
   const line =
     `[activity] mission-players/${player} games=${r.games} ${mean("score")} ` +
-    `${mean("perMinute")} secondsInPlay=${r.seconds.toFixed(1)} started=${r.started} ` +
+    `${mean("perMinute")} wholeScore=${value(r.score)} wholePerMinute=${value(r.perMinute)} ` +
+    `(not judged) secondsInPlay=${r.seconds.toFixed(1)} started=${r.started} ` +
     `completed=${r.completed} failed=${r.failed} ranks=${r.ranks.join("/")} ` +
     `locks=${r.locks} multiballs=${r.multiballs} jackpots=${r.jackpots} ` +
     `firstLights=${r.firstLights} firstLightJackpots=${r.firstLightJackpots} ` +
@@ -287,11 +316,11 @@ export function judgeGames(player: Player, played: readonly MissionGame[]): Verd
   const problems: string[] = [];
   for (const { of, reference, side } of JUDGED[player]) {
     const limits = limitsOf(reference);
-    const value = r[of].mean;
-    if (value >= limits.floor && value <= limits.ceiling) continue;
-    const broken = value > limits.ceiling ? "ceiling" : "floor";
+    const { mean } = r.withoutFirstLight[of];
+    if (mean >= limits.floor && mean <= limits.ceiling) continue;
+    const broken = mean > limits.ceiling ? "ceiling" : "floor";
     problems.push(
-      `${player}: ${of} ${points(value)} is beyond its ${broken} of ${points(limits[broken])}, ` +
+      `${player}: ${of} without First Light ${points(mean)} is beyond its ${broken} of ${points(limits[broken])}, ` +
         (broken === side
           ? "the side on which aiming no longer pays as D-37 asks"
           : "so the reference no longer describes this game: measure it again"),

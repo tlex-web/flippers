@@ -103,6 +103,9 @@ function makeGame(ballSaveSteps = 0) {
   let credited = 0;
   const game = composeGame(world, {
     lockRules,
+    // These rows are about the missions alone. Many complete all four and go on, and at Dawnwarden
+    // the next catch would start First Light and no mission (12 D-01, D-02).
+    finaleRules: false,
     session: { ballSaveSteps },
     hooksFor: (s) => ({
       onSwitch(kind, id, bank, ballId) {

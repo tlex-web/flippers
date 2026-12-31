@@ -238,7 +238,7 @@ describe("composeGame: the switch of the lock rules (11 D-33)", () => {
 
 describe("composeGame: the switch of the rules of the finale (12 D-31)", () => {
   it.each([
-    ["off by default", {}, false],
+    ["on by default", {}, true],
     ["on when asked for", { finaleRules: true }, true],
     ["off when told to", { finaleRules: false }, false],
     [

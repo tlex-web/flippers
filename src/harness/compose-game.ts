@@ -96,8 +96,7 @@ export interface ComposeOptions {
    * It is also off without the rules of the lock (see `lockRules`), because First Light starts at
    * the saucer and plays with two balls.
    *
-   * Default: false, until the scripted players have been measured with these rules (12-12). A test
-   * of the finale asks for them by name.
+   * Default: true, since the scripted players were measured with these rules (12-12).
    */
   readonly finaleRules?: boolean;
   /**
@@ -254,7 +253,7 @@ export function composeGame(world: PhysicsWorld, options: ComposeOptions = {}): 
     world.getElements().some((el) => el.kind === "saucer");
   // The mission rules already ask for the rules of the targets and for a saucer.
   const lockRules = missionRules && (options.lockRules ?? true);
-  const finaleRules = lockRules && (options.finaleRules ?? false);
+  const finaleRules = lockRules && (options.finaleRules ?? true);
 
   // ORDER (idle-symmetry fix): build the controller, whose constructor commands
   // motor 0 on every flipper, BEFORE the first ball, so the controller's

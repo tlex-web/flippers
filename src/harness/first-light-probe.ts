@@ -2,9 +2,9 @@
  * THE PROBE OF FIRST LIGHT (12-11, 12 D-35, D-36): games of the scripted players that begin at
  * Dawnwarden, and what one First Light brings in them.
  *
- * It is needed beside the gate of the players. Of their 100 whole games six or seven come to a
- * First Light, and one of those that ended early, or paid nothing at the orbits, would hardly move
- * the mean score. Here nearly every game has one.
+ * It is needed beside the gate of the players, which leaves First Light out (`GATE_REFERENCE` in
+ * mission-scores.ts). So only this probe judges what one pays, and only for the aiming player. Of
+ * 100 whole games of that player three to seven have one, here nearly every game.
  *
  * A game starts at the top rank, with First Light lit, and is left when the Double Dawn of its two
  * balls is over. A game that loses its three balls before a catch has no First Light. The research
@@ -33,12 +33,12 @@ import { seedsFrom } from "./two-balls";
 
 /**
  * Jackpots of one First Light of the aiming player: the mean with its error, and over how many of
- * them it was taken (`games`). They are those of 12-RESEARCH.md, "What one First Light pays",
- * measured on a prototype on 2026-12-30. Plan 12-12 measures the finished rules and puts its
- * numbers here. Never move one by hand to let the gate pass: measure again, with
+ * them it was taken (`games`). Measured on 2026-12-31 with the finished rules of commit 2040ab2,
+ * 100 games from Dawnwarden, seeds 1 to 100 (12-MEASUREMENTS.md, "What one First Light brings").
+ * Never move one by hand to let the gate pass: measure again, with
  * `measure-players.mjs --players aiming --from-dawnwarden` in the folder of Phase 12.
  */
-export const FIRST_LIGHT_REFERENCE: Reference = { mean: 13.45, error: 0.18, games: 197 };
+export const FIRST_LIGHT_REFERENCE: Reference = { mean: 13.5, error: 0.25, games: 98 };
 
 /** Jackpots of one Double Dawn of the aiming player (11-MEASUREMENTS.md, "Scripted players"). */
 const DOUBLE_DAWN_JACKPOTS = 1.83;
