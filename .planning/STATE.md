@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: executing
-stopped_at: Completed 12-11-PLAN.md
-last_updated: "2026-12-31T04:46:52.983Z"
+stopped_at: Completed 12-12-PLAN.md
+last_updated: "2026-12-31T08:32:33.691Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: c6c015f645a05e8efdb29cf99c8a6b452359b628
+state_head: f1cfe43782ec662a726812e99d336e519c2cf161
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 98
-  percent: 93
+  completed_plans: 99
+  percent: 94
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 12 (First Light Finale) — EXECUTING
-Plan: 12 of 19
+Plan: 13 of 19
 Status: In progress
 Last activity: 2026-12-30 — Phase 12 execution started
 
-Progress: [█████████░] 93%
+Progress: [█████████░] 94%
 
 ## Performance Metrics
 
@@ -257,6 +257,7 @@ Progress: [█████████░] 93%
 | Phase 12 P09 | 43min | 3 tasks | 7 files |
 | Phase 12 P10 | 36min | 3 tasks | 7 files |
 | Phase 12 P11 | 52min | 3 tasks | 10 files |
+| Phase 12 P12 | 82min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -499,6 +500,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 12]: 12-11: Jackpots and saved balls of First Light are counted apart from those of Double Dawn; the probe in the soak plays 40 games from Dawnwarden and also fails when fewer than three quarters of them come to a First Light
 - [Phase 12]: 12-11: The measuring script resumes by a hash of the source without its tests; 1,600 games take half an hour to two hours with 5 processes
 - [Phase 12]: 12-11: For 12-12 to decide: with the numbers of the research the test 'saucer at most 1.15 times aiming per minute, also at their limits' gives 1.272 at the limits, while the means keep 11 D-32 with 0.983
+- [Phase 12]: User, 2026-12-31: the gate of the scripted players judges points and time without First Light, and the probe judges First Light itself. No limit moved, worst case 1.11 for saucer against aiming per minute. Nothing in the soak judges how often a First Light is reached or what it pays the saucer and bumper players (12-12)
+- [Phase 12]: First Light is on by default from 64635a9 on, with 75,000 for each main shot: all three limits of 11 D-32 hold over 1,600 games, and one First Light brings the aiming player 13.50 jackpots, 7.4 times a Double Dawn (12-12)
 
 ### Pending Todos
 
@@ -550,8 +553,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-31T04:46:31.367Z
-Stopped at: Completed 12-11-PLAN.md
+Last session: 2026-12-31T08:32:20.566Z
+Stopped at: Completed 12-12-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
