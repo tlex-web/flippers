@@ -1115,10 +1115,10 @@ describe("a completed mission, with its goal lamps and its lap of light attached
       });
       expect(run.presentation?.dropped).toBe(0);
     }
-    // With motion the lap went over every lamp but the suns and the rays. Without it the goals of a mission
+    // With motion the lap went over every lamp but the suns, the rays and the stars. Without it the goals of a mission
     // that never ran stay dark.
     const [normal, , reduced] = runs.map((run) => run.presentation?.litLamps ?? new Set());
-    expect(normal?.size).toBe(LAMP_COUNT - 3);
+    expect(normal?.size).toBe(LAMP_COUNT - 7);
     expect([LAMP_GOAL_BUMPERS, LAMP_GOAL_SAUCER].map((lamp) => reduced?.has(lamp))).toEqual([
       true,
       true,

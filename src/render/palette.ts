@@ -151,6 +151,13 @@ export const GOAL_LIT = "#fff1d6";
 /** The two-ball game (phase 11, D-40): the suns of the lock and the rays of the jackpot, lit. */
 export const DAWN_LIT = "#ff6699";
 
+/**
+ * First gold (phase 12, D-20, D-21), lit: the stars of First Light. At the saucer one says that First
+ * Light can be started there, and while it runs all four say that this shot pays a jackpot. Dark, a
+ * star is not drawn at all.
+ */
+export const FIRST_LIT = "#ffb21f";
+
 /** Line widths (meters; drawn after the world transform). */
 /** Bright wall and chute line. */
 export const WALL_LINE_M = 0.014;

@@ -99,6 +99,7 @@
  */
 
 import type { SaveLampPhase } from "../game/ball-save";
+import type { FirstLightView } from "../game/first-light";
 import type { GameSession, GameState } from "../game/game-session";
 import {
   MISSIONS,
@@ -116,6 +117,7 @@ import { pathMidpoint, type ResolvedElement } from "../table/resolve";
 import { FLASH_TIMING, flashLevel } from "./flash";
 import {
   DAWN_LIT,
+  FIRST_LIT,
   GOAL_LIT,
   INLANE_LIT,
   INLANE_UNLIT,
@@ -176,17 +178,24 @@ export type LampMissions = Pick<
   | "getLastCompleted"
 >;
 
-/** What the lamps read from the lock and Double Dawn (11-14). */
+/** What the lamps read from First Light (12-09). */
+export type LampFirstLight = Pick<
+  FirstLightView,
+  "isLit" | "isOn" | "isRunning" | "getStartAge" | "getEndAge"
+>;
+
+/** What the lamps read from the lock, Double Dawn (11-14) and First Light. */
 export type LampMultiball = Pick<
   Multiball,
   | "getPhase"
   | "isActive"
   | "getSaucerUse"
+  | "isLockLit"
   | "getLockProgress"
   | "getJackpotAge"
   | "getStartAge"
   | "getSaveLampPhase"
->;
+> & { readonly firstLight: LampFirstLight };
 
 /** Lamp indices into the level arrays. */
 export const LAMP_ROLLOVER_400 = 0;
@@ -213,8 +222,13 @@ export const LAMP_GOAL_SAUCER = 18;
 export const LAMP_LOCK_LEFT = 19;
 export const LAMP_LOCK_RIGHT = 20;
 export const LAMP_JACKPOT = 21;
+/** The stars of First Light: at the main shots, and at the saucer, which starts it (phase 12). */
+export const LAMP_FIRST_ORBIT_740 = 22;
+export const LAMP_FIRST_ORBIT_741 = 23;
+export const LAMP_FIRST_BANK = 24;
+export const LAMP_FIRST_SAUCER = 25;
 /** Number of lamps. */
-export const LAMP_COUNT = 22;
+export const LAMP_COUNT = 26;
 
 /** Fixed steps from unlit to fully lit. */
 export const LAMP_FADE_IN_STEPS = 4;
@@ -240,6 +254,8 @@ export const LAMP_DAWN_STEPS = 120;
 export const LAMP_HELD_LEVEL = 0.3;
 /** Level of the right sun while one of two is done for the lock: a shadow of the one that is up. */
 export const LAMP_LOCK_SHADOW_LEVEL = 0.25;
+/** Level of what is lit at the saucer but has to wait, because the next catch does something else. */
+export const LAMP_WAIT_LEVEL = 0.4;
 
 /** Skill chevron: an upward chevron this wide and tall, with this arm thickness (m). */
 const CHEVRON_W_M = 0.2;
@@ -397,6 +413,21 @@ const RAY_STROKES: readonly LampStroke[] = [
   { width: 0.1, alpha: 0.22, color: DAWN_LIT },
   { width: RAY_WIDTH_M, alpha: 1, color: DAWN_LIT },
   { width: 0.018, alpha: 0.8, color: LAMP_HOTSPOT },
+];
+
+/**
+ * Star of First Light (12-UI-SPEC, "The star"): full, with five points, one of them up. From its
+ * center to a point and to a notch between two (m). Its glow is as large as that of a diamond.
+ */
+const STAR_OUTER_M = 0.14;
+const STAR_INNER_M = 0.058;
+const STAR_POINTS = 5;
+/** Each star and the goal lamp at whose place it stands. One star means all three targets. */
+const STAR_PLACES: readonly (readonly [star: number, goal: number])[] = [
+  [LAMP_FIRST_ORBIT_740, LAMP_GOAL_ORBIT_740],
+  [LAMP_FIRST_ORBIT_741, LAMP_GOAL_ORBIT_741],
+  [LAMP_FIRST_BANK, LAMP_GOAL_BANK],
+  [LAMP_FIRST_SAUCER, LAMP_GOAL_SAUCER],
 ];
 
 /** Post flourish (UI-SPEC): rise, hold and sink lengths in fixed steps. */
@@ -1015,6 +1046,47 @@ function raysShape(at: Vec2): LampShape {
   };
 }
 
+/** A star of First Light around (cx, cy), from its upper point clockwise. Dark, it is not there. */
+function starShape(cx: number, cy: number, lamp: number): LampShape {
+  const xs = new Float64Array(2 * STAR_POINTS);
+  const ys = new Float64Array(2 * STAR_POINTS);
+  for (let i = 0; i < xs.length; i++) {
+    const r = i % 2 === 0 ? STAR_OUTER_M : STAR_INNER_M;
+    const t = (Math.PI * i) / STAR_POINTS;
+    xs[i] = cx + r * Math.sin(t);
+    ys[i] = cy - r * Math.cos(t);
+  }
+  return {
+    lamp,
+    style: "fill",
+    xs,
+    ys,
+    closed: true,
+    lineWidth: 0,
+    baked: true,
+    // With one the star is whiter, and nearer to the ball.
+    noHotSpot: true,
+    elementDrawn: false,
+    lit: FIRST_LIT,
+    haloRadius: GOAL_HALO_M,
+    haloHalfSpan: 0,
+    cx,
+    cy,
+    haloCy: cy,
+    lensRadius: STAR_OUTER_M,
+    spotCx: cx,
+    spotCy: cy,
+  };
+}
+
+/** The stars, each at the center of its goal lamp: none where that one is missing. */
+function starShapes(goals: readonly LampShape[]): LampShape[] {
+  return STAR_PLACES.flatMap(([star, goal]) => {
+    const at = goals.find((s) => s.lamp === goal);
+    return at ? [starShape(at.cx, at.cy, star)] : [];
+  });
+}
+
 /**
  * The lamp shape table: the three rollover strokes from elements 400-402 (a
  * missing element has no shape), then the three skill chevrons (each
@@ -1023,7 +1095,7 @@ function raysShape(at: Vec2): LampShape {
  * the ball-save ring around the "post" element (none without one), then the bolt under
  * the "spinner" element, then the hooked arrow under each "orbit" line, then the ring around
  * the "saucer" element, then the diamonds of the goals, then the two suns and the rays around
- * that saucer (none without one). Every lens is placed from its resolved element, never a copied
+ * that saucer (none without one), then the stars of First Light at four of the diamonds. Every lens is placed from its resolved element, never a copied
  * coordinate (06-REVIEW WR-03), so a missing element has no lens.
  */
 export function buildLampShapes(elements: readonly ResolvedElement[]): readonly LampShape[] {
@@ -1063,13 +1135,15 @@ export function buildLampShapes(elements: readonly ResolvedElement[]): readonly 
   }
   const cup = elements.find((e) => e.kind === "saucer")?.circle;
   if (cup) out.push(saucerShape(cup.center));
-  out.push(...goalShapes(elements));
+  const goals = goalShapes(elements);
+  out.push(...goals);
   if (cup) {
     const { x, y } = cup.center;
     out.push(sunShape(x - SUN_ASIDE_M, y - SUN_RISE_M, LAMP_LOCK_LEFT));
     out.push(sunShape(x + SUN_ASIDE_M, y - SUN_RISE_M, LAMP_LOCK_RIGHT));
     out.push(raysShape(cup.center));
   }
+  out.push(...starShapes(goals));
   return out;
 }
 
@@ -1111,6 +1185,37 @@ export function postPose(age: number, out: PostPose): void {
     const u = (age - POST_RISE_STEPS - POST_HOLD_STEPS) / POST_SINK_STEPS;
     out.scale = 1 - (1 - POST_LOW_SCALE) * u;
     out.alpha = 1 - u;
+  }
+}
+
+/**
+ * A blink of its own that keeps step with the goal of a running mission while one blinks, and with
+ * its pace when it is done. It joins that goal with its next lit half, because the rest of one would
+ * be a flash too many. Without a goal it begins with its lit half.
+ */
+class JoiningBlink {
+  /** Step on which it began, or the goal it keeps step with. */
+  private start = 0;
+  /** Whether the previous call wanted it. */
+  private was = false;
+  /** It joined in the middle of a lit half, and waits for the next. */
+  private waits = false;
+
+  /**
+   * Whether it is in a lit half on this step. Call it once per step. `goalStart`: the step on which
+   * the goal began to blink, or -1 without one.
+   */
+  isOn(wanted: boolean, step: number, goalStart: number): boolean {
+    const joins = wanted && !this.was;
+    this.was = wanted;
+    if (!wanted) return false;
+    if (goalStart >= 0) this.start = goalStart;
+    else if (joins) this.start = step;
+    const age = (step - this.start) % LAMP_BLINK_PERIOD_STEPS;
+    if (joins) this.waits = age > 0;
+    const on = age < LAMP_BLINK_PERIOD_STEPS / 2;
+    if (!on) this.waits = false;
+    return on && !this.waits;
   }
 }
 
@@ -1179,21 +1284,20 @@ export class LampTracker {
   /** `getCompletionCount()` as last seen, and `lampStep` when the sweep began, or -1. */
   private completions: number;
   private sweepStart = -1;
-  /** `lampStep` when the suns, the rays and the arrows last began to blink for the lock's rules. */
+  /** `lampStep` when the suns and the rays last began to blink for the lock's rules. */
   private sunBlinkStart = 0;
   private rayBlinkStart = 0;
-  private arrowBlinkStart = 0;
   /** Whether the previous update saw them blinking. */
   private wasSunBlink = false;
   private wasRayBlink = false;
-  private wasArrowBlink = false;
-  /** The arrows joined the blink of a goal in the middle of its lit half, and wait for the next. */
-  private arrowsWait = false;
+  /** The arrows of an unlit jackpot, and the star at the saucer. */
+  private readonly arrowBlink = new JoiningBlink();
+  private readonly starBlink = new JoiningBlink();
 
   /**
    * Without `targets` the lamps of the new targets stay unlit, and without `missions` those of
    * the goals are never seen. Without `multiball`, or with one whose rules are off, no lamp shows
-   * anything of the lock.
+   * anything of the lock, and none anything of First Light.
    */
   constructor(
     lights: LampLights,
@@ -1263,8 +1367,7 @@ export class LampTracker {
     if (this.multiball) this.updateMultiball(target, this.multiball);
     // Behind every other target, because it only adds light.
     if (this.missions && sweep < LAMP_SWEEP_STEPS) {
-      const dawn = this.multiball ? this.multiball.getStartAge() : -1;
-      this.addSweep(target, this.missions, sweep, dawn, reducedMotion);
+      this.addSweep(target, this.missions, sweep, reducedMotion);
     }
     if (this.multiball) this.addSunrise(target, this.multiball.getStartAge(), reducedMotion);
 
@@ -1426,14 +1529,14 @@ export class LampTracker {
   }
 
   /**
-   * The light of the sweep at `age`: the lap, or with reduced motion the finished goals. `dawn` is
-   * the age of Double Dawn, -1 for none: an arrow whose turn begins early in it has none.
+   * The light of the sweep at `age`: the lap, or with reduced motion the finished goals. An arrow
+   * whose turn begins early in Double Dawn has none, and neither has the saucer's goal while First
+   * Light is lit: its star stands there.
    */
   private addSweep(
     target: Float32Array,
     missions: LampMissions,
     age: number,
-    dawn: number,
     reducedMotion: boolean,
   ): void {
     if (reducedMotion) {
@@ -1441,12 +1544,15 @@ export class LampTracker {
       for (let i = 0; i < goal.length; i++) target[goal[i] ?? 0] = 1;
       return;
     }
+    const dawn = this.multiball ? this.multiball.getStartAge() : -1;
+    const star = this.multiball?.firstLight.isLit() ?? false;
     for (let k = 0; k < LAMP_SWEEP_ORDER.length; k++) {
       const t = age - k * LAMP_SWEEP_STEP_STEPS;
       if (t < 0 || t >= LAMP_SWEEP_ON_STEPS) continue;
       const lamp = LAMP_SWEEP_ORDER[k] ?? 0;
       const arrow = lamp === LAMP_ORBIT_740 || lamp === LAMP_ORBIT_741;
       if (arrow && dawn >= t && dawn - t < ARROW_REST_STEPS) continue;
+      if (star && lamp === LAMP_GOAL_SAUCER) continue;
       target[lamp] = 1;
     }
   }
@@ -1549,6 +1655,31 @@ export class LampTracker {
     else this.wasSunBlink = false;
     this.updateRays(target, multiball, use, playing, running);
     this.updateRelight(target, playing && running && use !== "jackpot");
+    this.updateStar(target, multiball.firstLight, state, use);
+  }
+
+  /**
+   * The star at the saucer (12-UI-SPEC, "Two looks for lit"): it blinks while a catch starts First
+   * Light, and glows while that has to wait. The rank of the last game stands at game over, and with
+   * it a First Light that is lit, so the state comes first here too.
+   */
+  private updateStar(
+    target: Float32Array,
+    firstLight: LampFirstLight,
+    state: GameState,
+    use: SaucerUse,
+  ): void {
+    const starts = state === "playing" && use === "firstLight";
+    const on = this.starBlink.isOn(starts, this.lampStep, this.goalStart());
+    if (starts) target[LAMP_FIRST_SAUCER] = on ? 1 : 0;
+    else if (state !== "game-over" && firstLight.isLit()) {
+      target[LAMP_FIRST_SAUCER] = LAMP_WAIT_LEVEL;
+    }
+  }
+
+  /** `lampStep` when the goal of the running mission began to blink, or -1 while none blinks. */
+  private goalStart(): number {
+    return this.goal.length > 0 ? this.goalBlinkStart : -1;
   }
 
   /** The suns: what is done for the lock, a lit lock, or a locked ball. */
@@ -1593,22 +1724,12 @@ export class LampTracker {
 
   /**
    * The orbit arrows while an orbit would light the jackpot again: both blink, whether or not a bat
-   * touched a ball, and only the one of the lane that just paid stays on. While the goal of a
-   * mission blinks they keep step with it, and with its pace when it is done. They join it with
-   * its next lit half, because the rest of one would be a flash too many.
+   * touched a ball, and only the one of the lane that just paid stays on. They keep step with the
+   * goal of a running mission (`JoiningBlink`).
    */
   private updateRelight(target: Float32Array, unlit: boolean): void {
-    const joins = unlit && !this.wasArrowBlink;
-    if (unlit && this.goal.length > 0) this.arrowBlinkStart = this.goalBlinkStart;
-    else if (joins) this.arrowBlinkStart = this.lampStep;
-    this.wasArrowBlink = unlit;
-
+    const level = this.arrowBlink.isOn(unlit, this.lampStep, this.goalStart()) ? 1 : 0;
     if (!unlit) return;
-    const on = this.isBlinkOn(this.arrowBlinkStart);
-    if (joins)
-      this.arrowsWait = (this.lampStep - this.arrowBlinkStart) % LAMP_BLINK_PERIOD_STEPS > 0;
-    if (!on) this.arrowsWait = false;
-    const level = on && !this.arrowsWait ? 1 : 0;
     target[LAMP_ORBIT_740] = level;
     target[LAMP_ORBIT_741] = level;
     if (this.orbitHeld) target[this.orbitHoldLamp] = 1;

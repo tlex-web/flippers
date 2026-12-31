@@ -93,6 +93,7 @@ import {
   BALL_RIM_SHARE,
   BG_BOTTOM,
   DAWN_LIT,
+  FIRST_LIT,
   FLASH_BUMPER,
   FLASH_FLIPPER,
   FLASH_SENSOR,
@@ -131,6 +132,7 @@ import {
 import { interpolateBalls, type MutableBall } from "./interpolate";
 import { MovingParts, targetDropPose, targetRisePose } from "./moving-parts";
 import { ShakeTracker, type ShakeOut } from "./shake";
+import { bakeStatic } from "./static-layer";
 import { TableRenderer, type CanvasTarget, type RenderFrame } from "./table-renderer";
 import {
   createRecordingContext,
@@ -192,7 +194,7 @@ const STAR_LAYERS = 5;
 /** The flash of the cabinet's outline (09-20). */
 const OUTLINE_LAYERS = 1;
 
-/** The lit lenses that are pictures: the goals, the two rings, the suns, the rays (10-12, 11-08). */
+/** The lit lenses that are pictures: goals, both rings, suns, rays and stars (10-12, 11-08, 12-09). */
 const LENS_LAYERS = LAMP_SHAPES.filter((s) => s.baked).length;
 
 /**
@@ -1202,7 +1204,7 @@ describe("TableRenderer lamp pass (PLSH-04, D-21, D-24)", () => {
 
   it("every lamp at 1: one halo per shape but the rays (the bar's in three parts), all before the bats; no gradient, blur, filter, text or new layer; ends clean (11-UI-SPEC acceptance 26)", () => {
     const rig = makeRig();
-    expect(LAMP_SHAPES).toHaveLength(22);
+    expect(LAMP_SHAPES).toHaveLength(26);
     const atResize = rig.layers.createCount;
     const allowed = new Set<unknown>(rig.layers.layers.map((l) => l.canvas));
     for (let f = 0; f < 10; f++) {
@@ -2241,16 +2243,16 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     expect(rig.rec.ctx.globalCompositeOperation).toBe("source-over");
   });
 
-  it("with every lamp lit, every lens but the closed ones, the suns and the rays has its hot-spot (phase 9, UI-04, 11-UI-SPEC)", () => {
+  it("with every lamp lit, every lens but the closed ones, the suns, the rays and the stars has its hot-spot (phase 9, UI-04, 11-UI-SPEC, 12-UI-SPEC)", () => {
     const rig = makeRig();
     const all = Object.fromEntries(LAMP_SHAPES.map((s) => [s.lamp, 1]));
     rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt(all) }));
-    const old = LAMP_SHAPES.filter((s) => s.lit !== DAWN_LIT);
+    const old = LAMP_SHAPES.filter((s) => s.lit !== DAWN_LIT && s.lit !== FIRST_LIT);
     const open = old.filter((s) => s.style === "stroke" && !s.closed);
     const filled = old.filter((s) => s.style === "fill");
     // The bar of the ball save, the ring of the saucer (09-19) and the six goals (10-06), and
-    // the two suns and the rays (11-08).
-    expect(open.length + filled.length).toBe(LAMP_SHAPES.length - 8 - 3);
+    // the two suns and the rays (11-08), and the four stars (12-09).
+    expect(open.length + filled.length).toBe(LAMP_SHAPES.length - 8 - 3 - 4);
     expect(styledCalls(rig.rec, "strokeStyle", LAMP_HOTSPOT, "stroke")).toBe(open.length);
     expect(styledCalls(rig.rec, "fillStyle", LAMP_HOTSPOT, "fill")).toBe(filled.length);
   });
@@ -2296,7 +2298,52 @@ describe("TableRenderer ball-save ring and post flourish (plan 06-10, D-07, D-10
     // The open ones, the three rollovers, are found: the search does not pass by being blind.
     expect(strokes.map(({ color }) => color)).toEqual([ROLLOVER_LIT, ROLLOVER_LIT, ROLLOVER_LIT]);
     const pictures = BAKED_COLORS.map((color) => lensDraws(rig, color).length);
-    expect(pictures).toEqual([1, 1, 6, 3]);
+    expect(pictures).toEqual([1, 1, 6, 3, 4]);
+  });
+
+  it.each([1, 0.4])(
+    "a star at level %f is one picture and one glow at that level, without a hot-spot, and dark it makes no draw call (12-UI-SPEC acceptance 10)",
+    (level) => {
+      const stars = LAMP_SHAPES.filter((s) => s.lit === FIRST_LIT);
+      expect(stars).toHaveLength(4);
+      for (const star of stars) {
+        const draws = [level, 0].map((of) => {
+          const rig = makeRig();
+          rig.renderer.draw(frameOf(rig.world, { lamps: lampsAt({ [star.lamp]: of }) }));
+          const calls = callsOf(rig.rec).length;
+          return { rig, calls, lenses: lensDraws(rig, FIRST_LIT), halos: lampHaloDraws(rig) };
+        });
+        const [lit, dark] = draws;
+        if (!lit || !dark) throw new Error("no draw");
+        expect([lit.lenses.length, lit.halos.length]).toEqual([1, 1]);
+        const { rec } = lit.rig;
+        const halo = lit.halos[0]?.args as number[];
+        expect(stateAt(rec, lit.lenses[0]?.at ?? -1, "globalAlpha", 1)).toBe(level);
+        expect(halo.slice(1)).toEqual([
+          expect.closeTo(star.cx - 0.17, 9),
+          expect.closeTo(star.cy - 0.17, 9),
+          expect.closeTo(0.34, 9),
+          expect.closeTo(0.34, 9),
+        ]);
+        expect(rec.sets("fillStyle").filter((e) => e.value === LAMP_HOTSPOT)).toEqual([]);
+        // The two pictures are all there is more than without the star.
+        expect([dark.lenses.length, dark.halos.length]).toEqual([0, 0]);
+        expect(lit.calls - dark.calls).toBe(2);
+      }
+    },
+  );
+
+  it("the static layer is the same with and without the four stars (12-UI-SPEC acceptance 10)", () => {
+    const { world, view } = makeRig();
+    const [having, without] = [LAMP_SHAPES, LAMP_SHAPES.filter((s) => s.lit !== FIRST_LIT)].map(
+      (shapes) => {
+        const rec = createRecordingContext();
+        bakeStatic(rec.ctx, world.getElements(), view, shapes);
+        return rec.log;
+      },
+    );
+    expect(having?.length).toBeGreaterThan(100);
+    expect(having).toEqual(without);
   });
 
   it("a post at age 0 (rise start, flash 1): after the flash pass and before the bats, a dim SAVE_LIT bar at 0.7 of its size, a 0.02 m SAVE_LIT rim, and the ring's SAVE_LIT halo under lighter", () => {
@@ -3181,7 +3228,7 @@ describe("TableRenderer with all new parts", () => {
     expect(rig.layers.createCount).toBe(atResize);
   });
 
-  it("11-UI-SPEC acceptance 26: 22 lamps, a sunrise, two balls and a full pool: no gradient, blur, filter or new layer, and a clean end", () => {
+  it("11-UI-SPEC acceptance 26: 26 lamps, a sunrise, two balls and a full pool: no gradient, blur, filter or new layer, and a clean end", () => {
     const rig = makeRig();
     const { step, ...readers } = busiest(rig);
     const { effects, targets } = readers;
@@ -3206,10 +3253,18 @@ describe("TableRenderer with all new parts", () => {
         getPhase: () => "running",
         isActive: () => true,
         getSaucerUse: () => "jackpot",
+        isLockLit: () => false,
         getLockProgress: () => 0,
         getJackpotAge: () => 0,
         getStartAge: () => age,
         getSaveLampPhase: () => "steady",
+        firstLight: {
+          isLit: () => false,
+          isOn: () => false,
+          isRunning: () => false,
+          getStartAge: () => -1,
+          getEndAge: () => -1,
+        },
       },
     );
     const everyLamp = { ...allLampsAt(1), saucerSwell: () => 1 };

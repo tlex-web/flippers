@@ -20,8 +20,10 @@ import {
   NO_PLUNGER_EDGES,
   type ComposeOptions,
 } from "../harness/compose-game";
+import { playMissionGame } from "../harness/mission-players";
 import { playMultiballGame } from "../harness/multiball-game";
 import { mulberry32 } from "../harness/prng";
+import { promoteToTop } from "../harness/top-rank";
 import { BALL_RADIUS_M, FIXED_DT, ballMass } from "../physics/constants";
 import { PlanckWorld } from "../physics/planck-world";
 import type { BallId, BallState, CollisionEvent, Vec2 } from "../physics/types";
@@ -48,6 +50,10 @@ import {
   LAMP_COUNT,
   LAMP_FADE_IN_STEPS,
   LAMP_FADE_OUT_STEPS,
+  LAMP_FIRST_BANK,
+  LAMP_FIRST_ORBIT_740,
+  LAMP_FIRST_ORBIT_741,
+  LAMP_FIRST_SAUCER,
   LAMP_GOAL_BANK,
   LAMP_GOAL_BUMPERS,
   LAMP_GOAL_ORBIT_740,
@@ -74,10 +80,12 @@ import {
   LAMP_SWEEP_ORDER,
   LAMP_SWEEP_STEP_STEPS,
   LAMP_SWEEP_STEPS,
+  LAMP_WAIT_LEVEL,
   LampTracker,
   orbitGlowCenter,
   SUNRISE_ORDER,
   SKILL_LAMPS,
+  type LampFirstLight,
   type LampLights,
   type LampMissions,
   type LampMultiball,
@@ -86,6 +94,7 @@ import {
 } from "./lamps";
 import {
   DAWN_LIT,
+  FIRST_LIT,
   GOAL_LIT,
   INLANE_LIT,
   INLANE_UNLIT,
@@ -239,6 +248,30 @@ class FakeMissions implements LampMissions {
   }
 }
 
+/** Mutable fake First Light. The multiball below moves it on. */
+class FakeFirstLight implements LampFirstLight {
+  /** Whether it can be started, as long as it is not on. */
+  ready = false;
+  on = false;
+  startAge = -1;
+  endAge = -1;
+  isLit(): boolean {
+    return this.ready && !this.on;
+  }
+  isOn(): boolean {
+    return this.on;
+  }
+  isRunning(): boolean {
+    return this.startAge >= 0;
+  }
+  getStartAge(): number {
+    return this.startAge;
+  }
+  getEndAge(): number {
+    return this.endAge;
+  }
+}
+
 /** Mutable fake rules of the lock and of Double Dawn. What a catch does is decided by the real rule. */
 class FakeMultiball implements LampMultiball {
   phase: MultiballPhase = "none";
@@ -249,6 +282,7 @@ class FakeMultiball implements LampMultiball {
   jackpotAge = -1;
   startAge = -1;
   saveLamp: SaveLampPhase = "off";
+  readonly firstLight = new FakeFirstLight();
   getPhase(): MultiballPhase {
     return this.phase;
   }
@@ -256,7 +290,16 @@ class FakeMultiball implements LampMultiball {
     return this.phase !== "none";
   }
   getSaucerUse(): SaucerUse {
-    return saucerUse(this.lockLit, this.jackpotLit, this.isActive(), this.missionReady, false);
+    return saucerUse(
+      this.lockLit,
+      this.jackpotLit,
+      this.isActive(),
+      this.missionReady,
+      this.firstLight.isLit(),
+    );
+  }
+  isLockLit(): boolean {
+    return this.lockLit;
   }
   getLockProgress(): number {
     return this.progress;
@@ -274,12 +317,32 @@ class FakeMultiball implements LampMultiball {
   tick(): void {
     if (this.jackpotAge >= 0) this.jackpotAge++;
     if (this.startAge >= 0) this.startAge++;
+    const { firstLight } = this;
+    if (firstLight.startAge >= 0) firstLight.startAge++;
+    if (firstLight.endAge >= 0) firstLight.endAge++;
   }
-  /** What the end of a turn and a tilt leave. */
+  /** What the end of a turn and a tilt leave. A First Light that is on is lost. */
   endTurn(): void {
     this.phase = "none";
     this.jackpotLit = false;
     this.startAge = -1;
+    Object.assign(this.firstLight, { on: false, startAge: -1 });
+  }
+  /** What First Light does to it: the catch, the start and the end on time (12 D-03, D-15). */
+  catchFirstLight(): void {
+    this.phase = "locked";
+    this.jackpotLit = false;
+    Object.assign(this.firstLight, { ready: false, on: true, endAge: -1 });
+  }
+  startFirstLight(): void {
+    this.phase = "running";
+    this.jackpotLit = true;
+    this.firstLight.startAge = 0;
+  }
+  endFirstLight(): void {
+    this.jackpotLit = false;
+    this.startAge = 1440;
+    Object.assign(this.firstLight, { on: false, startAge: -1, endAge: 0 });
   }
 }
 
@@ -868,9 +931,9 @@ describe("Ball-save ring shape (plan 06-10, D-07, D-10)", () => {
   const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
   const post = elements.find((e) => e.kind === "post");
 
-  it("LAMP_SAVE is lamp 8 of 22", () => {
+  it("LAMP_SAVE is lamp 8 of 26", () => {
     expect(LAMP_SAVE).toBe(8);
-    expect(LAMP_COUNT).toBe(22);
+    expect(LAMP_COUNT).toBe(26);
   });
 
   it("buildLampShapes adds one closed 48-point SAVE_LIT / SAVE_UNLIT stroke around the post's bar: centerline R + 0.02 + 0.035 / 2, width 0.035, halo R + 0.08", () => {
@@ -2366,7 +2429,7 @@ describe("the goal lamps: their lenses (10-06, 10 D-15, 10-UI-SPEC, Goal lamps)"
   it("are lamps 13 to 18 behind the old ones, which keep their numbers", () => {
     expect(GOAL_LAMPS).toEqual([13, 14, 15, 16, 17, 18]);
     const shapes = buildLampShapes(elements);
-    expect(shapes).toHaveLength(22);
+    expect(shapes).toHaveLength(26);
     expect(shapes.map((s) => s.lamp).sort((a, b) => a - b)).toEqual(
       Array.from({ length: LAMP_COUNT }, (_, i) => i),
     );
@@ -2456,10 +2519,10 @@ describe("the suns of the lock and the rays of the jackpot (11-08, 11-UI-SPEC, L
   const close = (points: readonly (readonly number[])[]) =>
     points.map((p) => p.map((v) => expect.closeTo(v, 9) as number));
 
-  it("are lamps 19 to 21, the last ones, and the only ones in the color of the dawn", () => {
+  it("are lamps 19 to 21, behind the goals, and the only ones in the color of the dawn", () => {
     expect(DAWN).toEqual([19, 20, 21]);
     const shapes = buildLampShapes(elements);
-    expect(shapes.slice(-3).map((s) => s.lamp)).toEqual(DAWN);
+    expect(shapes.slice(19, 22).map((s) => s.lamp)).toEqual(DAWN);
     expect(shapes.filter((s) => s.lit === DAWN_LIT).map((s) => s.lamp)).toEqual(DAWN);
     for (const s of dawnOf(elements)) {
       // Dark, nothing of them is there, not even a lens.
@@ -2548,6 +2611,97 @@ describe("the suns of the lock and the rays of the jackpot (11-08, 11-UI-SPEC, L
       { width: 0.05, alpha: 1, color: DAWN_LIT },
       { width: 0.018, alpha: 0.8, color: "#ffffff" },
     ]);
+  });
+});
+
+/** The stars of First Light, each with the diamond at its place. */
+const STARS = [
+  { name: "left orbit", lamp: LAMP_FIRST_ORBIT_740, goal: LAMP_GOAL_ORBIT_740, x: 0.35, y: 1.6 },
+  { name: "right orbit", lamp: LAMP_FIRST_ORBIT_741, goal: LAMP_GOAL_ORBIT_741, x: 2.55, y: 2.5 },
+  { name: "drop bank", lamp: LAMP_FIRST_BANK, goal: LAMP_GOAL_BANK, x: 0.24, y: 2.51 },
+  { name: "saucer", lamp: LAMP_FIRST_SAUCER, goal: LAMP_GOAL_SAUCER, x: 1.45, y: 4.15 },
+] as const;
+
+/** The places at which a star and a diamond both have a target above 0: there may be none. */
+function bothAtOnePlace(lamps: LampTracker): string[] {
+  const { target } = lamps as unknown as { target: Float32Array };
+  const wanted = (lamp: number): boolean => (target[lamp] ?? NaN) > 0;
+  return STARS.filter(({ lamp, goal }) => wanted(lamp) && wanted(goal)).map(({ name }) => name);
+}
+
+describe("the stars of First Light: their lenses (12-09, 12 D-20, D-21, 12-UI-SPEC, The star)", () => {
+  const elements = new PlanckWorld({ table: TABLE_SPEC }).getElements();
+  type Elements = typeof elements;
+  const lampsOf = STARS.map(({ lamp }): number => lamp);
+  const starsOf = (of: Elements) => buildLampShapes(of).filter((s) => lampsOf.includes(s.lamp));
+
+  it("are lamps 22 to 25, the last ones, and the only ones in the first gold; the table has no new part (12 D-33)", () => {
+    expect(lampsOf).toEqual([22, 23, 24, 25]);
+    const shapes = buildLampShapes(elements);
+    expect(shapes.slice(-4).map((s) => s.lamp)).toEqual(lampsOf);
+    expect(shapes.filter((s) => s.lit === FIRST_LIT).map((s) => s.lamp)).toEqual(lampsOf);
+    expect(TABLE_SPEC).toHaveLength(32);
+  });
+
+  it.each(STARS)(
+    "$name: a full star with five points around ($x, $y), where its diamond stands",
+    ({ lamp, goal, x, y }) => {
+      const star = starsOf(elements).find((s) => s.lamp === lamp);
+      const diamond = buildLampShapes(elements).find((s) => s.lamp === goal);
+      if (!star || !diamond) throw new Error("no lamp");
+      expect([star.style, star.closed, star.baked, star.elementDrawn, star.noHotSpot]).toEqual([
+        "fill",
+        true,
+        true,
+        false,
+        true,
+      ]);
+      // Dark it is not there, not even a lens.
+      expect([star.lit, star.unlit]).toEqual([FIRST_LIT, undefined]);
+      expect([star.haloRadius, star.haloHalfSpan, star.haloSwellRadius]).toEqual([
+        0.17,
+        0,
+        undefined,
+      ]);
+      expect([star.strokes, star.pieceStarts]).toEqual([undefined, undefined]);
+      expect([star.cx, star.cy]).toEqual([diamond.cx, diamond.cy]);
+      expect([star.cx, star.cy, star.haloCy]).toEqual([
+        expect.closeTo(x, 9),
+        expect.closeTo(y, 9),
+        expect.closeTo(y, 9),
+      ]);
+      expect(star.xs).toHaveLength(10);
+      for (let i = 0; i < 10; i++) {
+        // Outer and inner points in turn, clockwise, the first one straight up.
+        const [r, t] = [i % 2 === 0 ? 0.14 : 0.058, (i * Math.PI) / 5];
+        expect((star.xs[i] ?? NaN) - star.cx, `x of point ${i}`).toBeCloseTo(r * Math.sin(t), 9);
+        expect((star.ys[i] ?? NaN) - star.cy, `y of point ${i}`).toBeCloseTo(-r * Math.cos(t), 9);
+      }
+    },
+  );
+
+  it("no center is a copied number: with the elements moved by 0.1 m the stars move too", () => {
+    const by = (p: Vec2) => ({ x: p.x + 0.1, y: p.y - 0.1 });
+    const moved: Elements = elements.map((e) => ({
+      ...e,
+      vertices: e.vertices.map(by),
+      circle: e.circle && { ...e.circle, center: by(e.circle.center) },
+    }));
+    expect(starsOf(moved).map((s) => [s.lamp, s.cx, s.cy])).toEqual(
+      STARS.map(({ lamp, x, y }) => [lamp, expect.closeTo(x + 0.1, 9), expect.closeTo(y - 0.1, 9)]),
+    );
+  });
+
+  it("a star whose element is missing is missing too, and without a saucer there is none", () => {
+    for (const [id, gone] of [
+      [740, LAMP_FIRST_ORBIT_740],
+      [741, LAMP_FIRST_ORBIT_741],
+      [721, LAMP_FIRST_BANK],
+    ] as const) {
+      const left = starsOf(elements.filter((e) => e.id !== id)).map((s) => s.lamp);
+      expect(left, `without ${id}`).toEqual(lampsOf.filter((lamp) => lamp !== gone));
+    }
+    expect(starsOf(elements.filter((e) => e.kind !== "saucer"))).toEqual([]);
   });
 });
 
@@ -2925,16 +3079,16 @@ function sweepLevel(k: number, t: number): number {
 }
 
 describe("the lap of light after a completion (10 D-22, D-23)", () => {
-  it("goes once over 19 of the 22 lamps, 0 to 18: the next one every 6 steps, 12 steps long, 120 in all", () => {
+  it("goes once over 19 of the 26 lamps, 0 to 18: the next one every 6 steps, 12 steps long, 120 in all", () => {
     expect(LAMP_SWEEP_ORDER).toEqual(SWEEP);
-    // The suns and the rays, 19 to 21, have no turn in it (11-UI-SPEC, "The sunrise").
+    // The suns, the rays and the stars, 19 to 25, have no turn in it (11-UI-SPEC, "The sunrise").
     expect([...LAMP_SWEEP_ORDER].sort((a, b) => a - b)).toEqual(
-      Array.from({ length: LAMP_COUNT - 3 }, (_, i) => i),
+      Array.from({ length: LAMP_COUNT - 7 }, (_, i) => i),
     );
     expect([LAMP_SWEEP_STEP_STEPS, LAMP_SWEEP_ON_STEPS, LAMP_SWEEP_STEPS]).toEqual([6, 12, 120]);
   });
 
-  it("with nothing else lit each of its 19 lamps rises exactly once, in its turn, the other 3 never, and 135 steps after the start all are dark", () => {
+  it("with nothing else lit each of its 19 lamps rises exactly once, in its turn, the other 7 never, and 135 steps after the start all are dark", () => {
     const { rules, missions, lamps } = goalRig();
     rules.state = "bonus";
     run(lamps, 40);
@@ -3131,7 +3285,7 @@ describe("the saucer's goal after a completion, in a real game (10-UI-SPEC accep
   /** The turn of the saucer's goal: the last of the lap. */
   const TURN = 108;
 
-  it("still playing: the lap goes over its 19 of 22 lamps beside their own light, and the blink begins on step 108", () => {
+  it("still playing: the lap goes over its 19 of 26 lamps beside their own light, and the blink begins on step 108", () => {
     const g = completed(0, false);
     const own = [LAMP_SAUCER]; // a catch pays all the time
     const dark = SWEEP.filter((lamp) => !own.includes(lamp) && lamp !== LAMP_GOAL_BUMPERS);
@@ -3364,6 +3518,7 @@ const WATCHED = {
   arrow741: LAMP_ORBIT_741,
   save: LAMP_SAVE,
   bumpers: LAMP_GOAL_BUMPERS,
+  star: LAMP_FIRST_SAUCER,
 } as const;
 type Watched = keyof typeof WATCHED;
 type Row = Readonly<Record<Watched, Aim>>;
@@ -3377,6 +3532,7 @@ const ALL_DARK: Row = {
   arrow741: DARK,
   save: DARK,
   bumpers: DARK,
+  star: DARK,
 };
 const NOT_WATCHED: Partial<Row> = { cup: null, arrow740: null, arrow741: null, save: null };
 
@@ -3431,6 +3587,7 @@ function makeLockGame(options: ComposeOptions = {}) {
       now[i] = want;
     });
     cupLeft = left;
+    for (const place of bothAtOnePlace(lamps)) wrong.push(`star and diamond, ${place}, step ${n}`);
   });
   /** From the next step on these lamps aim for something else. */
   const from = (change: Partial<Row>): void => {
@@ -3882,6 +4039,181 @@ describe("the lamps of lock, jackpot and last chance in a real game (11-14, 11-U
   });
 });
 
+/** At 0.4: lit, but it has to wait (12-UI-SPEC, "Two looks for lit"). */
+const WAITS: Aim = () => 0.4;
+
+describe("the star at the saucer while First Light is lit, in a real game (12-09, FINAL-01, 12 D-01, D-02, D-20)", () => {
+  /** What the lamps beside the star do is not of interest here. */
+  const ONLY_STAR: Partial<Row> = {
+    cup: null,
+    left: null,
+    right: null,
+    rays: null,
+    arrow740: null,
+    arrow741: null,
+    save: null,
+    bumpers: null,
+  };
+  /** A lock game with the rules of the finale. Its first ball hangs over the cup. */
+  function finaleGame() {
+    const g = makeLockGame({ finaleRules: true });
+    g.from(ONLY_STAR);
+    const first = g.begin();
+    g.from(ONLY_STAR);
+    return { ...g, first, use: () => g.multiball.getSaucerUse() };
+  }
+
+  it("tracer: it blinks from the step of the top rank on, and the diamond there goes out", () => {
+    const g = finaleGame();
+    g.steps(47);
+    // At Dawnwarden: the star, and no diamond any more.
+    promoteToTop(g.game.ranks);
+    g.from({ star: blinkFrom(g.count() + 1), diamond: DARK });
+    g.steps(200);
+    expect(g.use()).toBe("firstLight");
+    g.checked();
+    expect(LAMP_WAIT_LEVEL).toBe(0.4);
+  });
+
+  it("it waits at 0.4 while Double Dawn runs, with the jackpot lit and unlit, and in the last chance; then the blink begins with its lit half", () => {
+    const g = finaleGame();
+    const { multiball, first } = g;
+    g.from({ diamond: null });
+    g.hitTarget(720);
+    g.hitTarget(721);
+    g.aboveCup(first);
+    g.from({ diamond: DARK });
+    g.step();
+    const second = g.launch();
+    g.takeOut(first);
+    // Promoted in the middle of it, as a jackpot can.
+    promoteToTop(g.game.ranks);
+    g.from({ star: WAITS });
+    g.steps(100);
+    expect([g.use(), multiball.isJackpotLit()]).toEqual(["jackpot", true]);
+    g.aboveCup(first);
+    g.step();
+    g.takeOut(first);
+    g.steps(100);
+    expect([g.use(), multiball.isJackpotLit()]).toEqual(["plain", false]);
+    g.shootOrbit(first);
+    g.untilAge(1500);
+    g.drainBall(second);
+    g.steps(200);
+    expect([g.use(), multiball.isLastChance()]).toEqual(["jackpot", true]);
+    // The last chance runs out: from that step on a catch starts First Light.
+    g.fromWhen(
+      () => g.use() === "firstLight",
+      (n) => ({ star: blinkFrom(n) }),
+    );
+    g.steps(400);
+    g.checked();
+  });
+
+  it("steady at 0.4 in a tilt and in the tally, blinking again from the serve on, and dark at game over and in the next game", () => {
+    const g = finaleGame();
+    const { session } = g;
+    promoteToTop(g.game.ranks);
+    g.from({ star: blinkFrom(g.count() + 1), diamond: DARK });
+    g.steps(75);
+    g.fromWhen(
+      () => session.getState() === "tilted",
+      () => ({ star: WAITS }),
+    );
+    g.tilt();
+    g.steps(60);
+    /** Lose the ball. The star shows `star` from the end of the tally on. */
+    const loseBall = (then: GameState, star: (n: number) => Aim): void => {
+      g.from({ star: WAITS });
+      g.drainBall(session.activeBallId);
+      expect(session.getState()).toBe("bonus");
+      g.steps(5);
+      g.fromWhen(
+        () => session.getState() === then,
+        (n) => ({ star: star(n) }),
+      );
+      g.until(() => session.getState() === then);
+    };
+    for (let ball = 2; ball <= 3; ball++) {
+      loseBall("playing", blinkFrom);
+      expect(session.getBall()).toBe(ball);
+      g.steps(130);
+    }
+    loseBall("game-over", () => DARK);
+    // The rank of the last game stands, and the rules still say that a catch would start it.
+    g.steps(200);
+    expect(g.use()).toBe("firstLight");
+    g.from({ diamond: blinkFrom(g.count() + 1) });
+    g.step({ start: true });
+    g.steps(130);
+    g.checked();
+  });
+
+  it("the mission that brings the top rank: the star blinks from its step on, and the lap goes on beside it without its last turn, the diamond", () => {
+    const g = makeMissionGame({ lockRules: true, finaleRules: true });
+    const { ranks } = g.game;
+    for (let i = 0; i < 3; i++) ranks.promote();
+    g.catchBall();
+    g.sendOff();
+    g.almostFinish();
+    g.steps(60);
+    const wrong: string[] = [];
+    for (let t = 0; t < 200; t++) {
+      if (t === 0) g.stepWith({ elementKind: "bumper", elementId: 200 });
+      else g.step();
+      if (t === 0) expect(g.missions.getRank()).toBe(5);
+      const star = g.lamps.level(LAMP_FIRST_SAUCER, 1);
+      if (Math.abs(star - blinkLevel(t)) > 1e-5) wrong.push(`star, step ${t}: ${star}`);
+      if (g.lamps.level(LAMP_GOAL_SAUCER, 1) > 0) wrong.push(`diamond, step ${t}`);
+      // The turn before the last one, and one early on: the lap is there.
+      for (const lamp of [LAMP_INLANE_501, LAMP_GOAL_BANK]) {
+        const want = sweepLevel(SWEEP.indexOf(lamp), t);
+        if (Math.abs(g.lamps.level(lamp, 1) - want) > 1e-5) wrong.push(`lap, ${lamp}, step ${t}`);
+      }
+      wrong.push(...bothAtOnePlace(g.lamps));
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("with the switch off there is no star at the top rank", () => {
+    const g = makeLockGame({ finaleRules: false });
+    g.from(ONLY_STAR);
+    g.begin();
+    g.from({ ...ONLY_STAR, diamond: null });
+    promoteToTop(g.game.ranks);
+    g.steps(130);
+    g.checked();
+  });
+
+  it.each([1, 10, 29, 30, 45, 59, 60])(
+    "beside the goal of a mission that still runs it joins that blink with its next lit half: lit %i steps into it",
+    (joins) => {
+      const { rules, lights, targets, missions } = goalRig();
+      const multiball = new FakeMultiball();
+      Object.assign(multiball, { missionReady: false, jackpotLit: true });
+      const lamps = new LampTracker(lights, rules, targets, missions, multiball);
+      missions.start(0);
+      const seen: number[] = [];
+      for (let t = 0; t < 260; t++) {
+        // The jackpot of a last chance brings the rank while the mission runs.
+        if (t === joins) {
+          multiball.jackpotLit = false;
+          multiball.firstLight.ready = true;
+        }
+        // The mission is over: the star keeps its pace.
+        if (t === 190) missions.tilt();
+        lamps.update();
+        seen.push(lamps.level(LAMP_FIRST_SAUCER, 1));
+        if (t >= 60 && t < 190) {
+          expect(seen[t], `step ${t}`).toBe(lamps.level(LAMP_GOAL_BUMPERS, 1));
+        }
+        if (t >= 60) expect(seen[t], `step ${t}`).toBeCloseTo(blinkLevel(t), 5);
+      }
+      expect(seen.slice(0, 60)).toEqual(Array(60).fill(0));
+    },
+  );
+});
+
 /** Where the lock, Double Dawn and the jackpot stand, one after the other as a game takes them. */
 const SITUATIONS = [
   "one ball",
@@ -4188,7 +4520,7 @@ describe("the sunrise at the start of Double Dawn (11-UI-SPEC, The sunrise, acce
       most = Math.max(most, now.filter((l, lamp) => l === 1 && !BESIDE.includes(lamp)).length);
       if (t === 128) expect(now[LAMP_SKILL_401]).toBeGreaterThan(0);
       if (t >= 131)
-        expect(now.filter((_, lamp) => !BESIDE.includes(lamp))).toEqual(Array(20).fill(0));
+        expect(now.filter((_, lamp) => !BESIDE.includes(lamp))).toEqual(Array(24).fill(0));
     }
     expect(most).toBe(3);
   });
@@ -4444,6 +4776,7 @@ function madeUpRises(steps: number, limited: boolean): number[][] {
         multiball.jackpotLit = !multiball.jackpotLit;
       }
     }
+    if (chance(100)) multiball.firstLight.ready = !multiball.firstLight.ready;
     if (chance(60)) {
       multiball.lockLit = chance(2);
       multiball.progress = multiball.lockLit ? 0 : pick([0, 1]);
@@ -4532,19 +4865,21 @@ describe("no lamp comes on more than three times in a second, whatever comes tog
     expect(lamps.level(LAMP_SAUCER, 1)).toBe(1);
   });
 
-  it("100,000 steps of a made-up game that switches every light on and off: none of the 22 lamps does", () => {
+  it("100,000 steps of a made-up game that switches every light on and off: none of the 26 lamps does", () => {
     const rises = madeUpRises(MADE_UP_STEPS, true);
     expect(fourthRises(rises)).toEqual([]);
-    // Each of them has something to say in it.
-    expect(Math.min(...rises.map((all) => all.length))).toBeGreaterThan(20);
+    // Each of them has something to say in it, but for the three stars of a First Light that runs.
+    const runs: readonly number[] = [LAMP_FIRST_ORBIT_740, LAMP_FIRST_ORBIT_741, LAMP_FIRST_BANK];
+    const counts = rises.map((all) => all.length).filter((_, lamp) => !runs.includes(lamp));
+    expect(Math.min(...counts)).toBeGreaterThan(20);
   }, 30_000);
 
   it("control: without the limit the same made-up game breaks it", () => {
     const fourths = fourthRises(madeUpRises(MADE_UP_STEPS, false));
-    expect(fourths).toContainEqual([LAMP_ORBIT_740, [4079, 4143, 4168, 4197]]);
-    expect(fourths).toContainEqual([LAMP_SPINNER, [15402, 15445, 15496, 15518]]);
-    // 394 times in all, on 12 lamps.
-    expect(new Set(fourths.map(([lamp]) => lamp)).size).toBeGreaterThan(5);
+    expect(fourths).toContainEqual([LAMP_ORBIT_740, [267, 298, 316, 320]]);
+    expect(fourths).toContainEqual([LAMP_SPINNER, [69379, 69439, 69454, 69489]]);
+    // How often in all, and on how many lamps.
+    expect([fourths.length, new Set(fourths.map(([lamp]) => lamp)).size]).toEqual([351, 10]);
   }, 30_000);
 
   // The two of 211 seeded games in which 11-REVIEW IN-01 saw it, played once for both lamps.
@@ -4581,5 +4916,60 @@ describe("no lamp comes on more than three times in a second, whatever comes tog
       expect(control).toEqual(expected);
     },
     30_000,
+  );
+});
+
+describe("without First Light every lamp is on every step as it was before it (12-09, 12 D-31)", () => {
+  /**
+   * FNV-1a over the levels of the 22 older lamps on every step of a game of the aiming player. Every
+   * other 1,000 steps are played with reduced motion. `top`: from the top rank on, from its first step.
+   */
+  function lampsOf(seed: number, finaleRules: boolean, top: boolean) {
+    let lamps: LampTracker | null = null;
+    let [steps, hash, others, dawns] = [0, 0x811c9dc5, 0, 0];
+    playMissionGame("aiming", seed, {
+      lockRules: true,
+      finaleRules,
+      onStep: ({ ranks, reactive, session, targets, missions, multiball }) => {
+        if (!lamps) {
+          if (top) promoteToTop(ranks);
+          lamps = new LampTracker(reactive, session, targets, missions, multiball);
+        }
+        lamps.update(steps % 2000 >= 1000);
+        steps++;
+        dawns = multiball.getStartCount();
+        for (let lamp = 0; lamp < LAMP_COUNT; lamp++) {
+          const level = Math.round(lamps.level(lamp, 1) * 1e5);
+          if (lamp < 22) hash = Math.imul(hash ^ level, 0x01000193) >>> 0;
+          else others += level;
+        }
+      },
+    });
+    return { steps, dawns, hash: hash.toString(16), others };
+  }
+
+  // The hashes were taken with lamps.ts of 2ced97e, before First Light had a lamp.
+  it.each([
+    ["the switch off", 8, false, false, { steps: 8063, dawns: 1, hash: "d829c363" }],
+    [
+      "the switch on, and never at Dawnwarden",
+      8,
+      true,
+      false,
+      { steps: 8063, dawns: 1, hash: "d829c363" },
+    ],
+    [
+      "the switch off, at Dawnwarden",
+      31,
+      false,
+      true,
+      { steps: 10_427, dawns: 1, hash: "ad9ed314" },
+    ],
+  ] as const)(
+    "%s: the game of seed %i",
+    (_, seed, finaleRules, top, before) => {
+      expect(lampsOf(seed, finaleRules, top)).toEqual({ ...before, others: 0 });
+    },
+    60_000,
   );
 });

@@ -14,6 +14,10 @@ import type { Segment, Vec2 } from "../physics/types";
 import { DRAIN_Y } from "../table/spec";
 import {
   LAMP_COUNT,
+  LAMP_FIRST_BANK,
+  LAMP_FIRST_ORBIT_740,
+  LAMP_FIRST_ORBIT_741,
+  LAMP_FIRST_SAUCER,
   LAMP_GOAL_BANK,
   LAMP_GOAL_BUMPERS,
   LAMP_GOAL_ORBIT_740,
@@ -52,7 +56,8 @@ import { computeView, tableBounds } from "./view-transform";
  * The ball save's bar as it is drawn, against its sensor and against everything around
  * it. What a player sees must be what kicks, and it must not lie on anything else. At the end
  * the same for the saucer's ring and its glow (09-19), for the glow of every new lamp (09-20),
- * every goal (10-06), the suns and the rays (11-08), and for the ring of a catch (10-12).
+ * every goal (10-06), the suns and the rays (11-08), the stars of First Light (12-09), and for the
+ * ring of a catch (10-12).
  */
 
 /** The bar follows the size of the ball, so a ball smaller than the shipped 0.1 m has other gaps. */
@@ -342,6 +347,22 @@ function along({ a, b }: Segment): Vec2[] {
   });
 }
 
+/** Each star of First Light and the diamond at its place. */
+const STAR_PLACES: readonly (readonly [star: number, diamond: number])[] = [
+  [LAMP_FIRST_ORBIT_740, LAMP_GOAL_ORBIT_740],
+  [LAMP_FIRST_ORBIT_741, LAMP_GOAL_ORBIT_741],
+  [LAMP_FIRST_BANK, LAMP_GOAL_BANK],
+  [LAMP_FIRST_SAUCER, LAMP_GOAL_SAUCER],
+];
+
+/**
+ * Whether two lamps are a star and a diamond at the same place. They cover each other, and that is
+ * meant: only one of them is lit at a time (12-UI-SPEC, "The star").
+ */
+function sharePlace(a: LampShape, b: LampShape): boolean {
+  return STAR_PLACES.some((pair) => pair.includes(a.lamp) && pair.includes(b.lamp) && a !== b);
+}
+
 /** Where the glow of a lamp comes from, and how far it reaches from there at the most (m). */
 function glowOf(lamp: LampShape): { from: readonly Vec2[]; reach: number } {
   // The rays have no halo: the widest of their strokes is their glow.
@@ -373,6 +394,10 @@ describe.each([4.6, 4.35])("the glow of every new lamp, with the cup at y %f (09
     LAMP_LOCK_LEFT,
     LAMP_LOCK_RIGHT,
     LAMP_JACKPOT,
+    LAMP_FIRST_ORBIT_740,
+    LAMP_FIRST_ORBIT_741,
+    LAMP_FIRST_BANK,
+    LAMP_FIRST_SAUCER,
   ];
 
   it("acceptance 5: with all new lamps lit no glow reaches a bat, a sling, the save bar or another lamp's lens", () => {
@@ -393,10 +418,11 @@ describe.each([4.6, 4.35])("the glow of every new lamp, with the cup at y %f (09
         }
       }
       const others = shapes
-        .filter((s) => s !== lamp)
+        .filter((s) => s !== lamp && !sharePlace(s, lamp))
         .map((s) => ({ lamp: s.lamp, gap: nearestTo((at) => toLens(at, s)) - glow }))
         .sort((a, b) => a.gap - b.gap);
-      expect(others).toHaveLength(shapes.length - 1);
+      const twins = STAR_PLACES.some((pair) => pair.includes(lamp.lamp)) ? 1 : 0;
+      expect(others).toHaveLength(shapes.length - 1 - twins);
       const [nearest = { lamp: NaN, gap: NaN }] = others;
       /** From the edge of the glow to the edge of the other part (m). */
       const gaps = {
@@ -424,18 +450,30 @@ describe.each([4.6, 4.35])("the glow of every new lamp, with the cup at y %f (09
 describe("the glow of every lamp there is (10-12)", () => {
   const shapes = buildLampShapes(elements);
 
-  it("reaches no other lamp's lens", () => {
+  it("reaches no other lamp's lens, but for a star and the diamond at its place, of which one at a time is lit", () => {
     expect(shapes).toHaveLength(LAMP_COUNT);
+    let left = 0;
     for (const lamp of shapes) {
       const { from, reach } = glowOf(lamp);
       for (const other of shapes) {
         if (other === lamp) continue;
+        if (sharePlace(lamp, other)) {
+          left++;
+          continue;
+        }
         const gap = Math.min(...from.map((p) => toLens(p, other))) - reach;
         expect(gap, `lamp ${lamp.lamp} to lamp ${other.lamp}`).toBeGreaterThan(0);
       }
     }
+    expect(left, "four pairs, both ways").toBe(8);
   });
 });
+
+/** From the lens of `lamp` to the lens of `other` (m). */
+function apart(lamp: LampShape, other: LampShape): number {
+  const points = sidesOf(lamp).flatMap(along);
+  return Math.min(...points.map((p) => toLens(p, other))) - lamp.lineWidth / 2;
+}
 
 describe("the suns and the rays (11-08, 11-UI-SPEC, Clearances and acceptance 7)", () => {
   const shapes = buildLampShapes(elements);
@@ -453,22 +491,14 @@ describe("the suns and the rays (11-08, 11-UI-SPEC, Clearances and acceptance 7)
     ];
     return { suns: [left, right], rays, goal, cup };
   };
-  /** From the lens of `lamp` to the lens of `other` (m). */
-  const apart = (lamp: LampShape, other: LampShape): number =>
-    Math.min(
-      ...sidesOf(lamp)
-        .flatMap(along)
-        .map((p) => toLens(p, other)),
-    ) -
-    lamp.lineWidth / 2;
-
   it("keep the distances of the contract to each other, to the diamond and to the largest glow of the cup", () => {
     const { suns, rays, goal, cup } = around();
     for (const sun of suns) {
       expect(apart(sun, rays)).toBeGreaterThan(0.115);
       expect(apart(sun, goal)).toBeGreaterThan(0.115);
       const { from, reach } = glowOf(sun);
-      const others = shapes.filter((s) => s !== sun);
+      // The star at the saucer is larger than the diamond there and has a distance of its own.
+      const others = shapes.filter((s) => s !== sun && s.lamp !== LAMP_FIRST_SAUCER);
       const nearest = Math.min(...others.flatMap((s) => from.map((p) => toLens(p, s)))) - reach;
       expect(nearest).toBeGreaterThan(0.055);
     }
@@ -524,6 +554,61 @@ describe("the suns and the rays (11-08, 11-UI-SPEC, Clearances and acceptance 7)
     expect(toLens(gap, rays)).toBeGreaterThan(0.1);
     expect(sidesOf(rays)).toHaveLength(6);
     expect(sidesOf(joined)).toHaveLength(11);
+  });
+});
+
+describe("the stars of First Light (12-09, 12-UI-SPEC, The star, acceptance 10)", () => {
+  const shapes = buildLampShapes(elements);
+  const lampOf = (lamp: number): LampShape => {
+    const shape = shapes.find((s) => s.lamp === lamp);
+    if (!shape) throw new Error(`no lamp ${lamp}`);
+    return shape;
+  };
+  const stars = STAR_PLACES.map(([star]) => lampOf(star));
+
+  it("keep the distances of the contract to targets, rays and suns, and stay clear of bats and slings", () => {
+    const fronts = elements.filter((el) => el.kind === "target").flatMap((el) => el.segments);
+    const slings = elements.filter((el) => el.kind === "slingshot").flatMap((el) => el.segments);
+    expect([fronts.length, slings.length].every((n) => n > 0)).toBe(true);
+    const bats = Array.from({ length: 45 }, (_, i) =>
+      batAxes(FLIPPER_LOWER_ANGLE + ((FLIPPER_UPPER_ANGLE - FLIPPER_LOWER_ANGLE) * (i - 4)) / 40),
+    ).flat();
+    const nearest = (star: LampShape, to: readonly Segment[]): number =>
+      Math.min(
+        ...sidesOf(star)
+          .flatMap(along)
+          .flatMap((p) => to.map((s) => distanceToSegment(p, s))),
+      );
+    const rays = lampOf(LAMP_JACKPOT);
+    const suns = [LAMP_LOCK_LEFT, LAMP_LOCK_RIGHT].map(lampOf);
+    const least = {
+      front: Math.min(...stars.map((s) => nearest(s, fronts))),
+      ray: Math.min(...stars.map((s) => apart(s, rays))),
+      rayGlow: Math.min(...stars.map((s) => apart(s, rays))) - (0.15 - 0.05) / 2,
+      sun: Math.min(...stars.flatMap((s) => suns.map((sun) => apart(s, sun)))),
+      sunGlow: Math.min(
+        ...stars.flatMap((s) =>
+          suns.map((sun) => toLens({ x: sun.cx, y: sun.haloCy }, s) - sun.haloRadius),
+        ),
+      ),
+      bat: Math.min(...stars.map((s) => nearest(s, bats))) - FLIPPER_TIP_RADIUS_M,
+      sling: Math.min(...stars.map((s) => nearest(s, slings))) - RUBBER_LINE_M / 2,
+    };
+    console.info(`[lens] stars, least clearance (m): ${JSON.stringify(least)}`);
+    expect(least.front).toBeGreaterThan(0.036);
+    expect(least.ray).toBeGreaterThan(0.065);
+    expect(least.rayGlow).toBeGreaterThan(0.015);
+    expect(least.sun).toBeGreaterThan(0.105);
+    expect(least.sunGlow).toBeGreaterThan(0.045);
+    // The glow of 0.17 reaches 0.03 beyond the points.
+    expect(least.bat).toBeGreaterThan(0.1);
+    expect(least.sling).toBeGreaterThan(0.1);
+  });
+
+  it("their glow ends where that of the diamond at the same place does", () => {
+    for (const [star, diamond] of STAR_PLACES) {
+      expect(glowOf(lampOf(star))).toEqual(glowOf(lampOf(diamond)));
+    }
   });
 });
 

@@ -4,8 +4,8 @@ import * as palette from "./palette";
 import { contrast } from "./test/contrast";
 
 /**
- * The colors Phases 9 to 11 add (09 D-21, 09-UI-SPEC acceptance 7 and 8, 10 D-15, 11 D-40): no new
- * color has a second meaning, the lit ones can be seen, and red stays with the drain.
+ * The colors Phases 9 to 12 add (09 D-21, 09-UI-SPEC acceptance 7 and 8, 10 D-15, 11 D-40, 12 D-21):
+ * no new color has a second meaning, the lit ones can be seen, and red stays with the drain.
  */
 
 /** The lightest background on the playfield, measured in the baked layer beside a new part. */
@@ -28,6 +28,7 @@ const NEW = [
   "SAUCER_WAVE",
   "GOAL_LIT",
   "DAWN_LIT",
+  "FIRST_LIT",
 ] as const;
 
 /** What a player has to find at a glance. The lit spinner shares the inlanes' teal on purpose. */
@@ -40,6 +41,7 @@ const LIT = [
   "SAUCER_WAVE",
   "GOAL_LIT",
   "DAWN_LIT",
+  "FIRST_LIT",
 ] as const;
 
 /** Every source file of the game, without the tests. */
@@ -112,6 +114,22 @@ describe("the colors of the new targets (09 D-21)", () => {
     );
     // Dark, a sun or a ray is not drawn, so there is no color for it.
     expect(Object.keys(palette).filter((name) => name.startsWith("DAWN_"))).toEqual(["DAWN_LIT"]);
+  });
+
+  it("12-UI-SPEC acceptance 11: the first gold has a contrast of at least 5, and only the four stars use it", () => {
+    expect(palette.FIRST_LIT).toBe("#ffb21f");
+    expect(contrast(palette.FIRST_LIT, LIGHTEST)).toBeCloseTo(8.9, 1);
+    expect(contrast(palette.FIRST_LIT, LIGHTEST)).toBeGreaterThanOrEqual(5);
+    const named = Object.entries(SOURCES)
+      .filter(([, text]) => /\bFIRST_LIT\b/.test(text))
+      .map(([path]) => path);
+    expect(named.sort()).toEqual(["/src/render/lamps.ts", "/src/render/palette.ts"]);
+    // Once in its import and once in the shape of a star, and nowhere by its value.
+    expect(SOURCES["/src/render/lamps.ts"]?.match(/\bFIRST_LIT\b/g)).toHaveLength(2);
+    const byValue = Object.entries(SOURCES).filter(([, text]) => /ffb21f/i.test(text));
+    expect(byValue.map(([path]) => path)).toEqual(["/src/render/palette.ts"]);
+    // Dark, a star is not drawn, so there is no color for it.
+    expect(Object.keys(palette).filter((name) => name.startsWith("FIRST_"))).toEqual(["FIRST_LIT"]);
   });
 
   it("red is imported only where the drain is drawn", () => {
