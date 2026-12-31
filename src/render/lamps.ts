@@ -71,6 +71,17 @@
  *   step with the goal of a running mission, from its next lit half on. The save ring follows the
  *   save of the multiball while one is on.
  *   Neither lap has suns or rays, and dark they cannot be seen, like a goal.
+ * - First Light (12-09, 12-UI-SPEC "Lamp Contract"), the four stars and two looks for "lit": what the
+ *   next catch does blinks at full light, and what is lit but has to wait glows steadily at
+ *   LAMP_WAIT_LEVEL. So the star at the saucer blinks while a catch starts First Light and glows while
+ *   a multiball or a last chance goes first, in a tilt and in the tally. A lit lock waits the same way
+ *   for as long as a catch while playing does not lock: beside a lit First Light, through one, and in
+ *   the Double Dawn after it. A star and the diamond at its place are never wanted on one step.
+ *   From the catch to the end two kinds of lamps are told apart. Bolt, save ring, ring of the cup and
+ *   suns follow the truth, because a player acts on what they say. Rollovers, chevrons, inlane and
+ *   orbit arrows are on while it runs, whatever the rules say: what they tell waits, and sends nobody
+ *   to a wrong shot. The goals would, so all of them stay dark, and the lap of light ends with the
+ *   catch. Rays and stars stand at the shots that pay a jackpot, which is all of them all the time.
  * - Sunrise (11-14, 11-UI-SPEC "The sunrise"): from the first step of Double Dawn light climbs the
  *   left side of the table and then the right one (SUNRISE_ORDER). Like the lap it only adds light,
  *   and it runs beside one. The multiball's own clock drives it, so a tilt ends it on its step.
@@ -578,6 +589,24 @@ export const SUNRISE_ORDER: readonly (readonly [number, number])[] = [
   [98, LAMP_ROLLOVER_401],
 ];
 
+/** The lamps that are on while First Light runs, whatever the rules say of them. */
+const FIRST_LIGHT_LAMPS: readonly number[] = [
+  LAMP_INLANE_500,
+  LAMP_FIRST_BANK,
+  LAMP_ORBIT_740,
+  LAMP_FIRST_ORBIT_740,
+  LAMP_ROLLOVER_400,
+  LAMP_SKILL_400,
+  LAMP_ROLLOVER_401,
+  LAMP_SKILL_401,
+  LAMP_SKILL_402,
+  LAMP_ROLLOVER_402,
+  LAMP_ORBIT_741,
+  LAMP_FIRST_ORBIT_741,
+  LAMP_INLANE_501,
+  LAMP_JACKPOT,
+];
+
 /** Steps of Double Dawn without the arrows in a lap: until 1 s after the last one's turn above. */
 const ARROW_REST_STEPS = 68 + 120;
 
@@ -610,6 +639,7 @@ function missionGoal(mission: number): readonly number[] {
 
 /**
  * The one goal whose lamps blink (10-UI-SPEC, "When they blink"). Rank 0 is no mission rules.
+ * `allWait` holds every goal back: First Light is on, and none of them counts for anything.
  * `saucerWaits` holds the saucer's goal back: after a completion, and while a catch would start
  * no mission.
  */
@@ -618,8 +648,9 @@ function goalOf(
   rank: number,
   mission: number,
   saucerWaits: boolean,
+  allWait: boolean,
 ): readonly number[] {
-  if (state !== "playing" || rank === 0) return NO_GOAL;
+  if (state !== "playing" || rank === 0 || allWait) return NO_GOAL;
   if (mission !== NO_MISSION) return missionGoal(mission);
   return saucerWaits ? NO_GOAL : SAUCER_GOAL;
 }
@@ -1369,7 +1400,10 @@ export class LampTracker {
     if (this.missions && sweep < LAMP_SWEEP_STEPS) {
       this.addSweep(target, this.missions, sweep, reducedMotion);
     }
-    if (this.multiball) this.addSunrise(target, this.multiball.getStartAge(), reducedMotion);
+    if (this.multiball) {
+      this.addSunrise(target, this.multiball.getStartAge(), reducedMotion);
+      this.addFirstLight(target, this.multiball.firstLight);
+    }
 
     for (let i = 0; i < LAMP_COUNT; i++) {
       const c = cur[i] ?? 0;
@@ -1508,7 +1542,7 @@ export class LampTracker {
 
   /**
    * Steps since the latest completion, 0 on its own step, or Infinity without a sweep: a new
-   * mission, a tilt and game over end it for good. A tilt that leaves no ball goes from "playing"
+   * mission, the catch for First Light, a tilt and game over end it for good. A tilt that leaves no ball goes from "playing"
    * to "bonus" within its step, so the state alone would miss it (12 D-27): the missions take the
    * age of the completion back on the step of every tilt.
    */
@@ -1520,6 +1554,7 @@ export class LampTracker {
     if (
       missions.getMission() !== NO_MISSION ||
       missions.getCompletionAge() < 0 ||
+      this.multiball?.firstLight.isOn() ||
       state === "tilted" ||
       state === "game-over"
     ) {
@@ -1572,6 +1607,12 @@ export class LampTracker {
     }
   }
 
+  /** What First Light lights while it runs. It only adds light. */
+  private addFirstLight(target: Float32Array, firstLight: LampFirstLight): void {
+    if (!firstLight.isRunning()) return;
+    for (let k = 0; k < FIRST_LIGHT_LAMPS.length; k++) target[FIRST_LIGHT_LAMPS[k] ?? 0] = 1;
+  }
+
   /** The lamps of the one goal there is, on the blink that began with that goal. */
   private updateGoals(target: Float32Array, missions: LampMissions, saucerWaits: boolean): void {
     const goal = goalOf(
@@ -1579,6 +1620,7 @@ export class LampTracker {
       missions.getRank(),
       missions.getMission(),
       saucerWaits,
+      this.multiball?.firstLight.isOn() ?? false,
     );
     const starts = missions.getStartCount();
     if (goal !== this.goal || starts !== this.starts) this.goalBlinkStart = this.lampStep;
@@ -1660,7 +1702,7 @@ export class LampTracker {
 
   /**
    * The star at the saucer (12-UI-SPEC, "Two looks for lit"): it blinks while a catch starts First
-   * Light, and glows while that has to wait. The rank of the last game stands at game over, and with
+   * Light, glows while that has to wait, and is on from the catch to the end. The rank of the last game stands at game over, and with
    * it a First Light that is lit, so the state comes first here too.
    */
   private updateStar(
@@ -1671,7 +1713,8 @@ export class LampTracker {
   ): void {
     const starts = state === "playing" && use === "firstLight";
     const on = this.starBlink.isOn(starts, this.lampStep, this.goalStart());
-    if (starts) target[LAMP_FIRST_SAUCER] = on ? 1 : 0;
+    if (firstLight.isOn()) target[LAMP_FIRST_SAUCER] = 1;
+    else if (starts) target[LAMP_FIRST_SAUCER] = on ? 1 : 0;
     else if (state !== "game-over" && firstLight.isLit()) {
       target[LAMP_FIRST_SAUCER] = LAMP_WAIT_LEVEL;
     }
@@ -1682,28 +1725,38 @@ export class LampTracker {
     return this.goal.length > 0 ? this.goalBlinkStart : -1;
   }
 
-  /** The suns: what is done for the lock, a lit lock, or a locked ball. */
+  /**
+   * The suns: what is done for the lock, a lit lock, or a locked ball. The ball kept for First Light
+   * is none. A lit lock blinks while a catch locks, and glows while playing when one does not. In a
+   * tilt and in the tally, where nothing can be caught, it is steady at full light.
+   */
   private updateSuns(
     target: Float32Array,
     multiball: LampMultiball,
     use: SaucerUse,
     playing: boolean,
   ): void {
-    const lit = use === "lock";
-    const blink = lit && playing;
+    const blink = playing && use === "lock";
     if (blink && !this.wasSunBlink) this.sunBlinkStart = this.lampStep;
     this.wasSunBlink = blink;
 
-    if (multiball.getPhase() === "locked" || (blink ? this.isBlinkOn(this.sunBlinkStart) : lit)) {
-      target[LAMP_LOCK_LEFT] = 1;
-      target[LAMP_LOCK_RIGHT] = 1;
-    } else if (!lit && multiball.getLockProgress() > 0) {
+    const locked = multiball.getPhase() === "locked" && !multiball.firstLight.isOn();
+    if (locked || multiball.isLockLit()) {
+      let level = 1;
+      if (blink) level = this.isBlinkOn(this.sunBlinkStart) ? 1 : 0;
+      else if (playing && !locked) level = LAMP_WAIT_LEVEL;
+      target[LAMP_LOCK_LEFT] = level;
+      target[LAMP_LOCK_RIGHT] = level;
+    } else if (multiball.getLockProgress() > 0) {
       target[LAMP_LOCK_LEFT] = 1;
       target[LAMP_LOCK_RIGHT] = LAMP_LOCK_SHADOW_LEVEL;
     }
   }
 
-  /** The rays: a lit jackpot, the last chance for it, or the award of one that was paid. */
+  /**
+   * The rays: a lit jackpot, the last chance for it, or the award of one that was paid. From the catch
+   * to the end of First Light nothing of that: `addFirstLight()` lights them there.
+   */
   private updateRays(
     target: Float32Array,
     multiball: LampMultiball,
@@ -1716,7 +1769,7 @@ export class LampTracker {
     if (blink && !this.wasRayBlink) this.rayBlinkStart = this.lampStep;
     this.wasRayBlink = blink;
 
-    if (!playing) return;
+    if (!playing || multiball.firstLight.isOn()) return;
     const age = multiball.getJackpotAge();
     const paid = age >= 0 && age < LAMP_AWARD_HOLD_STEPS;
     if (blink ? this.isBlinkOn(this.rayBlinkStart) : lit || paid) target[LAMP_JACKPOT] = 1;

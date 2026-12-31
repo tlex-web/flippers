@@ -4229,22 +4229,39 @@ type Situation = (typeof SITUATIONS)[number];
 /** What was done for a lock. A used one is that of a locked ball or of Double Dawn. */
 const LOCKS = ["none", "one of two", "lit", "used"] as const;
 type Lock = (typeof LOCKS)[number];
-const USES_LOCK: readonly Situation[] = ["locked", "jackpot lit", "jackpot unlit", "jackpot paid"];
+const DAWN_RUNS: readonly Situation[] = ["jackpot lit", "jackpot unlit", "jackpot paid"];
+/** A ball was locked for these, or First Light kept one, and then a lit lock stays lit (12 D-02). */
+const USES_LOCK: readonly Situation[] = ["locked", ...DAWN_RUNS];
+const canHave = (situation: Situation, lock: Lock): boolean =>
+  (lock === "used") === USES_LOCK.includes(situation) ||
+  (lock === "lit" && DAWN_RUNS.includes(situation));
 
-type Shows = Readonly<Record<"cup" | "diamond" | "left" | "right" | "rays" | "arrows", Aim>>;
+type Shows = Readonly<
+  Record<"cup" | "star" | "diamond" | "left" | "right" | "rays" | "arrows", Aim>
+>;
 
 /** The rows of the contract while playing. Step 0 is the first one of the row. */
-function rowOf(situation: Situation, lock: Lock, mission: boolean, touched: boolean): Shows {
+function rowOf(
+  situation: Situation,
+  lock: Lock,
+  mission: boolean,
+  touched: boolean,
+  first: boolean,
+): Shows {
   const blink = blinkFrom(0);
+  /** Whether the next catch starts First Light: it goes before lock and mission (12 D-02). */
+  const starts = first && ["one ball", "last chance paid"].includes(situation);
+  const lit = starts || DAWN_RUNS.includes(situation) ? WAITS : blink;
   const suns = {
     none: { left: DARK, right: DARK },
     "one of two": { left: LIT, right: () => 0.25 },
-    lit: { left: blink, right: blink },
+    lit: { left: lit, right: lit },
     used: { left: DARK, right: DARK },
   }[lock];
   const today = touched ? LIT : DARK;
-  const idle = { cup: LIT, diamond: DARK, rays: DARK, arrows: today, ...suns };
-  const invites = !mission && lock !== "lit";
+  const star = starts ? blink : first ? WAITS : DARK;
+  const idle = { cup: LIT, star, diamond: DARK, rays: DARK, arrows: today, ...suns };
+  const invites = !mission && lock !== "lit" && !first;
   switch (situation) {
     case "one ball":
       return { ...idle, diamond: invites ? blink : DARK };
@@ -4271,18 +4288,20 @@ function rowOf(situation: Situation, lock: Lock, mission: boolean, touched: bool
 }
 
 /** The same in a tilt and in the tally: no blink, and nothing of a used lock. */
-function rowAfter(lock: Lock): Shows {
+function rowAfter(lock: Lock, first: boolean): Shows {
   const suns = {
     none: { left: DARK, right: DARK },
     "one of two": { left: LIT, right: () => 0.25 },
     lit: { left: LIT, right: LIT },
     used: { left: DARK, right: DARK },
   }[lock];
-  return { cup: DARK, diamond: DARK, rays: DARK, arrows: DARK, ...suns };
+  const star = first ? WAITS : DARK;
+  return { cup: DARK, star, diamond: DARK, rays: DARK, arrows: DARK, ...suns };
 }
 
 const SHOWN: readonly (readonly [string, keyof Shows, number])[] = [
   ["cup's ring", "cup", LAMP_SAUCER],
+  ["star", "star", LAMP_FIRST_SAUCER],
   ["white diamond", "diamond", LAMP_GOAL_SAUCER],
   ["left sun", "left", LAMP_LOCK_LEFT],
   ["right sun", "right", LAMP_LOCK_RIGHT],
@@ -4291,15 +4310,22 @@ const SHOWN: readonly (readonly [string, keyof Shows, number])[] = [
   ["right arrow", "arrows", LAMP_ORBIT_741],
 ];
 
-describe("every combination of mission, lock, multiball, jackpot, tilt and tally (11-UI-SPEC acceptance 1 and 3)", () => {
+describe("every combination of First Light, mission, lock, multiball, jackpot, tilt and tally (11-UI-SPEC acceptance 1 and 3, 12-UI-SPEC acceptance 1 to 3)", () => {
   /** The rules in one situation, from its first step on, and the lamps that read them. */
-  function stage(situation: Situation, lock: Lock, mission: boolean, touched: boolean) {
+  function stage(
+    situation: Situation,
+    lock: Lock,
+    mission: boolean,
+    touched: boolean,
+    first = false,
+  ) {
     const rig = goalRig();
     const { rules, lights, targets, missions } = rig;
     const multiball = new FakeMultiball();
     multiball.lockLit = lock === "lit";
     multiball.progress = lock === "one of two" ? 1 : 0;
     multiball.missionReady = !mission;
+    multiball.firstLight.ready = first;
     targets.orbitLit = touched;
     if (mission) missions.start(0);
     if (USES_LOCK.includes(situation)) {
@@ -4308,7 +4334,7 @@ describe("every combination of mission, lock, multiball, jackpot, tilt and tally
     multiball.jackpotLit = ["jackpot lit", "last chance", "last chance, held"].includes(situation);
     if (situation.endsWith("paid")) multiball.jackpotAge = 0;
     // The ball stays in the cup, well before the warning.
-    if (rowOf(situation, lock, mission, touched).cup === HELD) targets.holdLeft = 100_000;
+    if (rowOf(situation, lock, mission, touched, first).cup === HELD) targets.holdLeft = 100_000;
     const read = new LampTracker(lights, rules, targets, missions, multiball);
     const without = new LampTracker(lights, rules, targets, missions);
     return { rules, targets, missions, multiball, read, without };
@@ -4330,19 +4356,23 @@ describe("every combination of mission, lock, multiball, jackpot, tilt and tally
         }
         level[i] = want;
       });
+      for (const place of bothAtOnePlace(read)) wrong.push(`${name}: ${place}, step ${t}: both`);
     }
   }
 
   const COMBINATIONS = SITUATIONS.flatMap((situation) =>
-    LOCKS.filter((lock) => (lock === "used") === USES_LOCK.includes(situation)).flatMap((lock) =>
+    LOCKS.filter((lock) => canHave(situation, lock)).flatMap((lock) =>
       [false, true].flatMap((mission) =>
-        [false, true].map((touched) => ({
-          situation,
-          lock,
-          mission,
-          touched,
-          name: `${situation}, lock ${lock}, mission ${mission ? "running" : "none"}, bat touch ${touched}`,
-        })),
+        [false, true].flatMap((touched) =>
+          [false, true].map((first) => ({
+            situation,
+            lock,
+            mission,
+            touched,
+            first,
+            name: `${situation}, lock ${lock}, mission ${mission ? "running" : "none"}, bat touch ${touched}, First Light ${first ? "lit" : "none"}`,
+          })),
+        ),
       ),
     ),
   );
@@ -4350,20 +4380,20 @@ describe("every combination of mission, lock, multiball, jackpot, tilt and tally
     wrong.length = 0;
   });
 
-  it("while playing each lamp is that of its row, and nothing else of the saucer comes on", () => {
-    expect(COMBINATIONS).toHaveLength((4 * 3 + 4) * 4);
-    for (const { situation, lock, mission, touched, name } of COMBINATIONS) {
-      const s = stage(situation, lock, mission, touched);
-      compare(name, s, rowOf(situation, lock, mission, touched), 260);
+  it("Star, suns, rays and diamond at the saucer follow the table for every combination of First Light, lock, jackpot, mission, tilt and tally: while playing", () => {
+    expect(COMBINATIONS).toHaveLength((4 * 3 + 4 + 3) * 4 * 2);
+    for (const { situation, lock, mission, touched, first, name } of COMBINATIONS) {
+      const s = stage(situation, lock, mission, touched, first);
+      compare(name, s, rowOf(situation, lock, mission, touched, first), 260);
     }
     expect(wrong.slice(0, 20)).toEqual([]);
   });
 
   it.each(["tilted", "bonus"] as const)(
-    "%s: from any of them no sun, ray, diamond or arrow blinks, a lit lock is steady, and a used one fades",
+    "the same, %s: from any of them no sun, ray, diamond, star or arrow blinks, a lit lock is steady, a lit First Light waits, and a used lock fades",
     (state) => {
-      for (const { situation, lock, mission, touched, name } of COMBINATIONS) {
-        const s = stage(situation, lock, mission, touched);
+      for (const { situation, lock, mission, touched, first, name } of COMBINATIONS) {
+        const s = stage(situation, lock, mission, touched, first);
         for (let i = 0; i < 40; i++) {
           s.read.update();
           s.multiball.tick();
@@ -4376,20 +4406,20 @@ describe("every combination of mission, lock, multiball, jackpot, tilt and tally
         s.multiball.missionReady = true;
         s.targets.holdLeft = 0;
         s.targets.orbitLit = false;
-        compare(`${state} after ${name}`, s, rowAfter(lock), 150);
-        // The next ball: a lit lock blinks from its first step on, with the lit half.
+        compare(`${state} after ${name}`, s, rowAfter(lock, first), 150);
+        // The next ball: a lit lock or First Light blinks from its first step on, with the lit half.
         s.rules.state = "playing";
         if (lock === "used") continue;
         s.multiball.jackpotAge = -1;
-        compare(`next ball after ${name}`, s, rowOf("one ball", lock, false, false), 150);
+        compare(`next ball after ${name}`, s, rowOf("one ball", lock, false, false, first), 150);
       }
       expect(wrong.slice(0, 20)).toEqual([]);
     },
   );
 
-  it("at game over the lap of today runs, and no sun or ray is on, whatever the rules keep", () => {
-    for (const { situation, lock, mission, touched, name } of COMBINATIONS) {
-      const s = stage(situation, lock, mission, touched);
+  it("at game over the lap of today runs, and no sun, ray or star is on, whatever the rules keep", () => {
+    for (const { situation, lock, mission, touched, first, name } of COMBINATIONS) {
+      const s = stage(situation, lock, mission, touched, first);
       s.rules.state = "game-over";
       s.multiball.endTurn();
       s.multiball.jackpotAge = -1;
@@ -4402,7 +4432,8 @@ describe("every combination of mission, lock, multiball, jackpot, tilt and tally
         const [is, today] = [levels(s.read), levels(s.without)];
         brightest = Math.max(brightest, ...is);
         if (is.some((level, lamp) => level !== today[lamp])) wrong.push(`${name}, step ${t}`);
-        if (is.slice(LAMP_LOCK_LEFT).some((level) => level > 0)) wrong.push(`${name}: sun or ray`);
+        if (is.slice(LAMP_LOCK_LEFT).some((level) => level > 0))
+          wrong.push(`${name}: sun, ray or star`);
       }
       expect(brightest, name).toBe(1);
     }
@@ -4448,6 +4479,306 @@ describe("every combination of mission, lock, multiball, jackpot, tilt and tally
     }
     expect([seen[50]?.[0], seen[50]?.[1]]).toEqual([1, 0]);
     expect(seen[55]?.[0]).toBeLessThan(1);
+  });
+});
+
+/** One row of the contract's table, for a step `t` after it began (12-UI-SPEC, "Two looks for lit"). */
+interface LookRow {
+  readonly row: number;
+  readonly name: string;
+  /** What the rules say in it, on top of a First Light that is lit. */
+  readonly rules: (multiball: FakeMultiball) => void;
+  readonly state?: GameState;
+  readonly star: Aim;
+  readonly suns: readonly [left: Aim, right: Aim];
+  readonly rays: Aim;
+}
+
+describe("two looks for lit: every row of the table of 12-UI-SPEC (12-09, acceptance 1 to 3)", () => {
+  const BLINK = blinkFrom(0);
+  const NO_SUN = [DARK, DARK] as const;
+  const DIM = [WAITS, WAITS] as const;
+  const locked = (m: FakeMultiball): void => void (m.phase = "locked");
+  const dawn =
+    (jackpotLit: boolean, lockLit = false) =>
+    (m: FakeMultiball): void =>
+      void Object.assign(m, { phase: "running", jackpotLit, lockLit });
+  const lit = (m: FakeMultiball): void => void (m.lockLit = true);
+  const oneOfTwo = (m: FakeMultiball): void => void (m.progress = 1);
+  const chance = (m: FakeMultiball): void => void (m.jackpotLit = true);
+  const nothing = (): void => {};
+  const HALF = [LIT, () => 0.25] as const;
+  const ROWS: readonly LookRow[] = [
+    { row: 1, name: "a catch starts it", rules: nothing, star: BLINK, suns: NO_SUN, rays: DARK },
+    { row: 1, name: "one of two done", rules: oneOfTwo, star: BLINK, suns: HALF, rays: DARK },
+    { row: 2, name: "a lock is lit too", rules: lit, star: BLINK, suns: DIM, rays: DARK },
+    { row: 3, name: "jackpot lit", rules: dawn(true), star: WAITS, suns: NO_SUN, rays: LIT },
+    { row: 3, name: "and the lock", rules: dawn(true, true), star: WAITS, suns: DIM, rays: LIT },
+    { row: 4, name: "jackpot unlit", rules: dawn(false), star: WAITS, suns: NO_SUN, rays: DARK },
+    { row: 4, name: "but the lock", rules: dawn(false, true), star: WAITS, suns: DIM, rays: DARK },
+    { row: 5, name: "last chance", rules: chance, star: WAITS, suns: NO_SUN, rays: BLINK },
+    {
+      row: 5,
+      name: "last chance, one of two done",
+      rules: (m) => (chance(m), oneOfTwo(m)),
+      star: WAITS,
+      suns: HALF,
+      rays: BLINK,
+    },
+    {
+      row: 6,
+      name: "last chance and a lit lock",
+      rules: (m) => (chance(m), lit(m)),
+      star: WAITS,
+      suns: [BLINK, BLINK],
+      rays: DARK,
+    },
+    { row: 7, name: "a ball is locked", rules: locked, star: WAITS, suns: [LIT, LIT], rays: DARK },
+    ...(["tilted", "bonus"] as const).flatMap((state): LookRow[] => [
+      { row: 8, name: state, rules: nothing, state, star: WAITS, suns: NO_SUN, rays: DARK },
+      {
+        row: 8,
+        name: `${state}, lock`,
+        rules: lit,
+        state,
+        star: WAITS,
+        suns: [LIT, LIT],
+        rays: DARK,
+      },
+    ]),
+    {
+      row: 9,
+      name: "game over and attract",
+      rules: lit,
+      state: "game-over",
+      star: DARK,
+      suns: NO_SUN,
+      rays: DARK,
+    },
+  ];
+
+  it("has all nine rows of it", () => {
+    expect([...new Set(ROWS.map(({ row }) => row))]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(ROWS).toHaveLength(16);
+  });
+
+  it.each(ROWS)("row $row, $name", ({ rules: change, state = "playing", star, suns, rays }) => {
+    const { rules, lights, targets, missions } = goalRig();
+    const multiball = new FakeMultiball();
+    multiball.firstLight.ready = true;
+    change(multiball);
+    rules.state = state;
+    const lamps = new LampTracker(lights, rules, targets, missions, multiball);
+    const want = [
+      [LAMP_FIRST_SAUCER, star],
+      [LAMP_GOAL_SAUCER, DARK],
+      [LAMP_LOCK_LEFT, suns[0]],
+      [LAMP_LOCK_RIGHT, suns[1]],
+      [LAMP_JACKPOT, rays],
+    ] as const;
+    const level = want.map(() => 0);
+    for (let t = 0; t < 200; t++) {
+      lamps.update();
+      want.forEach(([lamp, aim], i) => {
+        level[i] = faded(level[i] ?? NaN, aim?.(t) ?? NaN);
+        expect(lamps.level(lamp, 1), `lamp ${lamp}, step ${t}`).toBeCloseTo(level[i], 5);
+      });
+      expect(bothAtOnePlace(lamps)).toEqual([]);
+    }
+  });
+});
+
+/** The situations of First Light in the contract, but for the one in which it is only lit. */
+const COLUMNS = ["held", "running", "grace", "after"] as const;
+type Column = (typeof COLUMNS)[number];
+/** What the rules say of a lamp apart from First Light: "truth" in the contract. */
+type Cell = "truth" | "lock" | Aim;
+/** The arrows of an unlit jackpot blink from the step of the end on. */
+const RELIGHT = blinkFrom(0);
+
+/** "What each lamp does" (12-UI-SPEC): lamp, and its cells for held, running, grace and after. */
+const EACH_LAMP: readonly (readonly [lamp: number, ...cells: readonly [Cell, Cell, Cell, Cell]])[] =
+  [
+    [LAMP_ROLLOVER_400, "truth", LIT, LIT, "truth"],
+    [LAMP_ROLLOVER_401, "truth", LIT, LIT, "truth"],
+    [LAMP_ROLLOVER_402, "truth", LIT, LIT, "truth"],
+    [LAMP_SKILL_400, DARK, LIT, LIT, DARK],
+    [LAMP_SKILL_401, DARK, LIT, LIT, DARK],
+    [LAMP_SKILL_402, DARK, LIT, LIT, DARK],
+    [LAMP_INLANE_500, "truth", LIT, LIT, "truth"],
+    [LAMP_INLANE_501, "truth", LIT, LIT, "truth"],
+    [LAMP_SAVE, LIT, LIT, DARK, DARK],
+    [LAMP_SPINNER, "truth", "truth", "truth", "truth"],
+    [LAMP_ORBIT_740, "truth", LIT, LIT, RELIGHT],
+    [LAMP_ORBIT_741, "truth", LIT, LIT, RELIGHT],
+    [LAMP_SAUCER, HELD, LIT, LIT, LIT],
+    [LAMP_GOAL_BUMPERS, DARK, DARK, DARK, DARK],
+    [LAMP_GOAL_SPINNER, DARK, DARK, DARK, DARK],
+    [LAMP_GOAL_BANK, DARK, DARK, DARK, DARK],
+    [LAMP_GOAL_ORBIT_740, DARK, DARK, DARK, DARK],
+    [LAMP_GOAL_ORBIT_741, DARK, DARK, DARK, DARK],
+    [LAMP_GOAL_SAUCER, DARK, DARK, DARK, DARK],
+    [LAMP_LOCK_LEFT, "lock", "lock", "lock", "lock"],
+    [LAMP_LOCK_RIGHT, "lock", "lock", "lock", "lock"],
+    [LAMP_JACKPOT, DARK, LIT, LIT, DARK],
+    [LAMP_FIRST_ORBIT_740, DARK, LIT, LIT, DARK],
+    [LAMP_FIRST_ORBIT_741, DARK, LIT, LIT, DARK],
+    [LAMP_FIRST_BANK, DARK, LIT, LIT, DARK],
+    [LAMP_FIRST_SAUCER, LIT, LIT, LIT, DARK],
+  ];
+
+describe("what each of the 26 lamps does in First Light (12-09, 12 D-21, 12-UI-SPEC acceptance 1)", () => {
+  /** Steps after which every light of the start is on, and every one of the end out. */
+  const SETTLED = 130;
+
+  it("has all 26 rows and four cells in each", () => {
+    expect(EACH_LAMP.map(([lamp]) => lamp)).toEqual(Array.from({ length: 26 }, (_, i) => i));
+    expect(EACH_LAMP.flatMap(([, ...cells]) => cells)).toHaveLength(104);
+  });
+
+  /**
+   * First Light from its catch on. `truth`: everything else is lit too, or nothing is. `look` is
+   * called for each step on which the lamps are settled, with its number in the column.
+   */
+  function play(
+    truth: boolean,
+    lock: "none" | "one of two" | "lit",
+    look: (column: Column, t: number, lamps: LampTracker) => void,
+  ): void {
+    const { rules, lights, targets, missions } = goalRig();
+    const multiball = new FakeMultiball();
+    const lamps = new LampTracker(lights, rules, targets, missions, multiball);
+    multiball.firstLight.ready = true;
+    multiball.lockLit = lock === "lit";
+    multiball.progress = lock === "one of two" ? 1 : 0;
+    if (truth) {
+      for (const id of [400, 401, 402]) lights.lit.add(id);
+      for (const id of [500, 501]) rules.inlanes.add(id);
+      targets.spinner = "steady";
+      targets.orbitLit = true;
+    }
+    run(lamps, 200);
+    const column = (name: Column, n: number): void => {
+      for (let t = 0; t < n; t++) {
+        lamps.update();
+        multiball.tick();
+        if (t >= SETTLED) look(name, t, lamps);
+        expect(bothAtOnePlace(lamps), `${name}, step ${t}`).toEqual([]);
+      }
+    };
+    targets.holdLeft = SAUCER_HOLD_STEPS;
+    multiball.catchFirstLight();
+    multiball.saveLamp = "steady";
+    column("held", 200);
+    targets.holdLeft = 0;
+    multiball.startFirstLight();
+    column("running", 400);
+    multiball.saveLamp = "off";
+    column("grace", 240);
+    multiball.endFirstLight();
+    column("after", 400);
+  }
+
+  it.each(
+    [true, false].flatMap((truth) =>
+      (["none", "one of two", "lit"] as const).map((lock) => ({ truth, lock })),
+    ),
+  )("everything else lit: $truth, lock $lock", ({ truth, lock }) => {
+    const suns = {
+      none: { [LAMP_LOCK_LEFT]: 0, [LAMP_LOCK_RIGHT]: 0 },
+      "one of two": { [LAMP_LOCK_LEFT]: 1, [LAMP_LOCK_RIGHT]: 0.25 },
+      lit: { [LAMP_LOCK_LEFT]: 0.4, [LAMP_LOCK_RIGHT]: 0.4 },
+    }[lock] as Record<number, number>;
+    const wrong: string[] = [];
+    const blinking = new Map<number, number>();
+    let looked = 0;
+    play(truth, lock, (column, t, lamps) => {
+      looked++;
+      for (const [lamp, ...cells] of EACH_LAMP) {
+        const cell = cells[COLUMNS.indexOf(column)];
+        const is = lamps.level(lamp, 1);
+        let want: number;
+        if (cell === "truth") want = truth ? 1 : 0;
+        else if (cell === "lock") want = suns[lamp] ?? NaN;
+        else if (cell === RELIGHT) {
+          want = faded(blinking.get(lamp) ?? is, RELIGHT(t));
+          blinking.set(lamp, want);
+        } else want = cell?.(t) ?? NaN;
+        if (!(Math.abs(is - want) < 2e-5) && wrong.length < 20) {
+          wrong.push(`lamp ${lamp}, ${column}, step ${t}: ${is}, not ${want}`);
+        }
+      }
+    });
+    expect(wrong).toEqual([]);
+    expect(looked).toBe(70 + 270 + 110 + 270);
+  });
+
+  it("a goal waits while First Light is on, whatever else the missions say, and a lap of light ends with its catch", () => {
+    for (const reduced of [false, true]) {
+      const { rules, lights, targets, missions } = goalRig();
+      const multiball = new FakeMultiball();
+      multiball.firstLight.ready = true;
+      const lamps = new LampTracker(lights, rules, targets, missions, multiball);
+      run(lamps, 20);
+      // Shutters: its goal, the bank, is also one of the stars.
+      missions.complete(2);
+      for (let t = 0; t < 4; t++) lamps.update(reduced);
+      multiball.catchFirstLight();
+      const seen: number[] = [];
+      for (let t = 0; t < 400; t++) {
+        if (t === 20) multiball.startFirstLight();
+        if (t === 200) missions.start(0);
+        lamps.update(reduced);
+        multiball.tick();
+        expect(bothAtOnePlace(lamps), `step ${t}`).toEqual([]);
+        seen.push(Math.max(...GOAL_LAMPS.map((lamp) => lamps.level(lamp, 1))));
+      }
+      expect(Math.max(...seen.slice(15)), `reduced motion ${reduced}`).toBe(0);
+    }
+  });
+});
+
+describe("the save ring and the suns of a First Light that is played (12-09, 12 D-07, D-08, 12-UI-SPEC acceptance 9)", () => {
+  it("steady from the catch to clock step 5,159, blinking to 5,399 and dark from 5,400 on, while a drain at 5,639 is saved; a lit lock glows at 0.4 all the time", () => {
+    const g = makeLockGame({ finaleRules: true });
+    const { firstLight } = g.multiball;
+    const first = g.begin();
+    g.from({ cup: null, arrow740: null, arrow741: null, rays: null, left: LIT, right: () => 0.25 });
+    g.hitTarget(720);
+    g.from({ left: blinkFrom(g.count() + 1), right: blinkFrom(g.count() + 1), diamond: DARK });
+    g.hitTarget(721);
+    g.steps(20);
+    promoteToTop(g.game.ranks);
+    g.from({ left: WAITS, right: WAITS, star: blinkFrom(g.count() + 1) });
+    g.steps(50);
+    g.aboveCup(first);
+    // From the catch on: the ring, the star, and still the lock.
+    g.from({ save: LIT, star: LIT });
+    g.step();
+    expect([g.multiball.getPhase(), firstLight.isOn()]).toEqual(["locked", true]);
+    g.steps(300);
+    g.fromWhen(
+      () => firstLight.isRunning(),
+      (n) => ({
+        save: (at) => {
+          const clock = at - n;
+          if (clock <= 5159) return 1;
+          return clock <= 5399 ? blinkFrom(5160)(clock) : 0;
+        },
+      }),
+    );
+    const second = g.launch();
+    g.takeOut(first);
+    while (firstLight.getStartAge() < 5638) g.step();
+    const saves = g.session.getSaveCount();
+    g.drainBall(second);
+    expect([firstLight.getStartAge(), g.session.getSaveCount() - saves]).toEqual([5639, 1]);
+    // The end, and then Double Dawn with a lock that waits.
+    g.from({ star: DARK });
+    g.step();
+    expect([firstLight.getEndAge(), g.multiball.isLockLit()]).toEqual([0, true]);
+    g.steps(200);
+    g.checked();
   });
 });
 
@@ -4879,7 +5210,7 @@ describe("no lamp comes on more than three times in a second, whatever comes tog
     expect(fourths).toContainEqual([LAMP_ORBIT_740, [267, 298, 316, 320]]);
     expect(fourths).toContainEqual([LAMP_SPINNER, [69379, 69439, 69454, 69489]]);
     // How often in all, and on how many lamps.
-    expect([fourths.length, new Set(fourths.map(([lamp]) => lamp)).size]).toEqual([351, 10]);
+    expect([fourths.length, new Set(fourths.map(([lamp]) => lamp)).size]).toEqual([390, 10]);
   }, 30_000);
 
   // The two of 211 seeded games in which 11-REVIEW IN-01 saw it, played once for both lamps.
