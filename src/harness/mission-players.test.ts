@@ -291,21 +291,30 @@ describe("finaleRules: games that never reach Dawnwarden are the same with them 
     return hash >>> 0;
   }
 
-  /** Play a game and keep the hash of each step, and the step on which it reached the top rank. */
-  function hashesOf(player: Player, seed: number, finaleRules: boolean) {
+  /**
+   * Play a game and keep the hash of each step, and the step on which it reached the top rank. With
+   * `cap` that is a longer game which is broken off there, and has no result.
+   */
+  function hashesOf(player: Player, seed: number, finaleRules: boolean, cap?: number) {
     const hashes: number[] = [];
     const values: number[] = [];
     let top = -1;
     draws.count = 0;
-    const game = playMissionGame(player, seed, {
-      lockRules: true,
-      finaleRules,
-      onStep: (composed, _, balls) => {
-        if (top < 0 && composed.missions.getRank() === MAX_RANK) top = hashes.length;
-        hashes.push(hashOf(valuesOf(values, composed, balls)));
-      },
-    });
-    return { game, hashes, top, draws: draws.count };
+    let game: MissionGame | null = null;
+    const play = (): void => {
+      game = playMissionGame(player, seed, {
+        lockRules: true,
+        finaleRules,
+        ...(cap === undefined ? {} : { cap }),
+        onStep: (composed, _, balls) => {
+          if (top < 0 && composed.missions.getRank() === MAX_RANK) top = hashes.length;
+          hashes.push(hashOf(valuesOf(values, composed, balls)));
+        },
+      });
+    };
+    if (cap === undefined) play();
+    else expect(play).toThrow(`no end after ${cap} steps`);
+    return { game: game as MissionGame | null, hashes, top, draws: draws.count };
   }
 
   /** The values of step `at` of a game. */
@@ -377,7 +386,7 @@ describe("finaleRules: games that never reach Dawnwarden are the same with them 
     (player, seed, score, steps, dawns) => {
       const off = hashesOf(player, seed, false);
       const on = hashesOf(player, seed, true);
-      expect([off.game.score, off.game.steps, off.game.multiballs]).toEqual([score, steps, dawns]);
+      expect(off.game).toMatchObject({ score, steps, multiballs: dawns });
       expect(off.hashes).toHaveLength(steps);
       expect(difference(player, seed, off.hashes, on.hashes)?.what ?? "the same").toBe("the same");
       expect(on.game).toStrictEqual(off.game);
@@ -390,8 +399,9 @@ describe("finaleRules: games that never reach Dawnwarden are the same with them 
 
   it("control: a game that reaches Dawnwarden is the same up to there and differs later", () => {
     const [player, seed] = ["aiming", 379] as const;
-    const off = hashesOf(player, seed, false);
-    const on = hashesOf(player, seed, true);
+    // Its first 12,000 steps are enough: it reaches Dawnwarden before and catches First Light.
+    const off = hashesOf(player, seed, false, 12_000);
+    const on = hashesOf(player, seed, true, 12_000);
     expect(off.top).toBeGreaterThan(0);
     expect(on.top).toBe(off.top);
     const first = difference(player, seed, off.hashes, on.hashes);
@@ -404,9 +414,9 @@ describe("finaleRules: games that never reach Dawnwarden are the same with them 
   });
 
   it("without the rules of the lock the switch does nothing, on or off", () => {
-    const { score, steps } = BEFORE_GAMES.find((g) => g.player === "aiming" && g.seed === 2)!;
+    const { score, steps } = BEFORE_GAMES.find((g) => g.player === "aiming" && g.seed === 4)!;
     for (const finaleRules of [false, true]) {
-      const game = playMissionGame("aiming", 2, { lockRules: false, finaleRules });
+      const game = playMissionGame("aiming", 4, { lockRules: false, finaleRules });
       expect([game.score, game.steps, game.locks]).toEqual([score, steps, 0]);
     }
   });
