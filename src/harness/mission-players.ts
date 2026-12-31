@@ -301,6 +301,7 @@ export function playMissionGame(
   let inPlay = 0;
   let savedInMultiball = 0;
   let firstLightPoints = 0;
+  let firstLightInPlay = 0;
   let firstLightSaved = 0;
   for (let step = 0; step < cap; step++) {
     if (step === 0) gameKeys.handleKeyDown(key("Enter"));
@@ -326,8 +327,12 @@ export function playMissionGame(
     if (inFirstLight) firstLightSaved += session.getSaveCount() - saves;
     else if (guarded) savedInMultiball += session.getSaveCount() - saves;
     // It starts and ends at the top of a step, so the start step counts and the one of the end not.
-    if (firstLight.isRunning()) firstLightPoints += session.getScore() - score;
-    if (session.isBallInPlay()) inPlay++;
+    const inFinale = firstLight.isRunning();
+    if (inFinale) firstLightPoints += session.getScore() - score;
+    if (session.isBallInPlay()) {
+      inPlay++;
+      if (inFinale) firstLightInPlay++;
+    }
     if (onStep) {
       const balls = world.getBalls();
       onStep(game, balls[0], balls);
@@ -353,6 +358,7 @@ export function playMissionGame(
       firstLightEnds: firstLight.getEndCount(),
       firstLightJackpots: firstLight.getJackpotCount(),
       firstLightPoints,
+      firstLightInPlay: firstLightInPlay * FIXED_DT,
       firstLightSaved,
     };
   }

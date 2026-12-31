@@ -43,13 +43,15 @@ export interface MissionGame {
   readonly jackpots: number;
   /** Balls that came back while one was locked or Double Dawn ran. */
   readonly savedInMultiball: number;
-  /** Starts of First Light. This and the next four are 0 without the rules of the finale. */
+  /** Starts of First Light. This and the next five are 0 without the rules of the finale. */
   readonly firstLights: number;
   /** First Lights that ended on time. No scripted player nudges, so none is lost to a tilt. */
   readonly firstLightEnds: number;
   readonly firstLightJackpots: number;
   /** Everything that was scored from the start of a First Light to its end, its jackpots too. */
   readonly firstLightPoints: number;
+  /** The part of `seconds` that lies in the same steps as `firstLightPoints`. */
+  readonly firstLightInPlay: number;
   /** Balls that came back between the catch and the end. */
   readonly firstLightSaved: number;
 }
@@ -65,6 +67,11 @@ export interface GamesSummary {
   readonly score: Measured;
   /** Points of all games over the time in play of all games (points in 60 s). */
   readonly perMinute: Measured;
+  /**
+   * The same two means without First Light: the points and the seconds in play of all other steps.
+   * What came of it stays in: missions that pay double, and the Double Dawn that follows.
+   */
+  readonly withoutFirstLight: { readonly score: Measured; readonly perMinute: Measured };
   /** Mean seconds in play of a game. */
   readonly seconds: number;
   /** How many games ended at each rank, from rank 1 on. */
@@ -95,9 +102,23 @@ export interface GamesSummary {
 export function summarizeGames(played: readonly MissionGame[]): GamesSummary {
   const n = played.length;
   const sum = (of: (g: MissionGame) => number): number => played.reduce((s, g) => s + of(g), 0);
-  const mean = sum((g) => g.score) / n;
-  const seconds = sum((g) => g.seconds) / n;
-  const perSecond = mean / seconds;
+  /** Points per game and per 60 s in play, for games of `points` and `seconds`. */
+  const meansOf = (
+    points: (g: MissionGame) => number,
+    seconds: (g: MissionGame) => number,
+  ): { score: Measured; perMinute: Measured } => {
+    const mean = sum(points) / n;
+    const inPlay = sum(seconds) / n;
+    const perSecond = mean / inPlay;
+    return {
+      score: { mean, error: Math.sqrt(sum((g) => (points(g) - mean) ** 2)) / n },
+      perMinute: {
+        mean: 60 * perSecond,
+        error:
+          (60 * Math.sqrt(sum((g) => (points(g) - perSecond * seconds(g)) ** 2))) / (n * inPlay),
+      },
+    };
+  };
   const firstLights = sum((g) => g.firstLights);
   /** The sum of `of` over all games for each First Light. */
   const perFirstLight = (of: (g: MissionGame) => number): Measured => {
@@ -109,12 +130,15 @@ export function summarizeGames(played: readonly MissionGame[]): GamesSummary {
   };
   return {
     games: n,
-    score: { mean, error: Math.sqrt(sum((g) => (g.score - mean) ** 2)) / n },
-    perMinute: {
-      mean: 60 * perSecond,
-      error: (60 * Math.sqrt(sum((g) => (g.score - perSecond * g.seconds) ** 2))) / (n * seconds),
-    },
-    seconds,
+    ...meansOf(
+      (g) => g.score,
+      (g) => g.seconds,
+    ),
+    withoutFirstLight: meansOf(
+      (g) => g.score - g.firstLightPoints,
+      (g) => g.seconds - g.firstLightInPlay,
+    ),
+    seconds: sum((g) => g.seconds) / n,
     ranks: [1, 2, 3, 4, 5].map((rank) => played.filter((g) => g.rank === rank).length),
     started: sum((g) => g.started),
     completed: sum((g) => g.completed),

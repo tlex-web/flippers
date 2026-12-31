@@ -32,6 +32,7 @@ function game(seed: number, over: Partial<MissionGame> = {}): MissionGame {
     firstLightEnds: 0,
     firstLightJackpots: 0,
     firstLightPoints: 0,
+    firstLightInPlay: 0,
     firstLightSaved: 0,
     ...over,
   };
@@ -114,6 +115,24 @@ describe("the judge of the scripted players", () => {
     expect([r.jackpots, r.savedInMultiball]).toEqual([8, 4]);
     // Without one there is no mean.
     expect(summarizeGames([game(1)]).perFirstLight.jackpots).toEqual({ mean: NaN, error: NaN });
+  });
+
+  it("takes First Light out of points and time, by hand-checked numbers", () => {
+    const r = summarizeGames([
+      // 100 points in 30 s without it.
+      game(1, { score: 900, seconds: 77, firstLightPoints: 800, firstLightInPlay: 47 }),
+      game(2, { score: 300, seconds: 90 }),
+    ]);
+    expect(r.score.mean).toBe(600);
+    expect(r.withoutFirstLight.score.mean).toBe(200);
+    // Both are 100 from the mean: sqrt(2 * 100^2) / 2.
+    expect(r.withoutFirstLight.score.error).toBeCloseTo(70.71, 2);
+    // 400 points in 120 s, and both games score the same a second.
+    expect(r.withoutFirstLight.perMinute.mean).toBeCloseTo(200, 9);
+    expect(r.withoutFirstLight.perMinute.error).toBeCloseTo(0, 9);
+    // Without a First Light the two pairs are the same.
+    const plain = summarizeGames([game(1), game(2, { score: 300, seconds: 80 })]);
+    expect(plain.withoutFirstLight).toEqual({ score: plain.score, perMinute: plain.perMinute });
   });
 
   it("puts the limits two errors of the difference away", () => {

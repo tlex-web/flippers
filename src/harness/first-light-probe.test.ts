@@ -30,7 +30,7 @@ function game(seed: number, jackpots: number, over: Partial<MissionGame> = {}): 
     ...{ started: 0, completed: 0, failed: 0, catches: 9, aimed: 9, flips: 40 },
     ...{ locks: 0, multiballs: 0, jackpots: 0, savedInMultiball: 0 },
     ...{ firstLights: 1, firstLightEnds: 1, firstLightJackpots: jackpots },
-    ...{ firstLightPoints: 80_000 * jackpots, firstLightSaved: 4 },
+    ...{ firstLightPoints: 80_000 * jackpots, firstLightInPlay: 47, firstLightSaved: 4 },
     ...over,
   };
 }
@@ -104,7 +104,10 @@ describe("the probe of First Light (12 D-35, D-36)", () => {
   });
 
   it("control: too few First Lights to judge fail, however they paid", () => {
-    const none = { firstLights: 0, firstLightEnds: 0, firstLightPoints: 0, firstLightSaved: 0 };
+    const none = {
+      ...{ firstLights: 0, firstLightEnds: 0, firstLightPoints: 0, firstLightInPlay: 0 },
+      firstLightSaved: 0,
+    };
     const played = games(13).map((g) => (g.seed > 14 ? game(g.seed, 0, none) : g));
     expect(judgeFirstLights(played).problems).toEqual([
       expect.stringContaining("14 First Lights in 20 games"),

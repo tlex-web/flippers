@@ -169,6 +169,7 @@ const NO_FIRST_LIGHT = {
   firstLightEnds: 0,
   firstLightJackpots: 0,
   firstLightPoints: 0,
+  firstLightInPlay: 0,
   firstLightSaved: 0,
 } as const;
 const BEFORE_GAMES = (Object.keys(BEFORE) as Player[]).flatMap((player) =>
@@ -492,6 +493,8 @@ describe("a game from Dawnwarden through one First Light (12 D-35)", () => {
     let counter = 0;
     let saves = 0;
     let points = 0;
+    let running = 0;
+    let inPlay = 0;
     let before = 0;
     const game = playMissionGame("aiming", 1, {
       ...FROM_THE_TOP,
@@ -509,6 +512,8 @@ describe("a game from Dawnwarden through one First Light (12 D-35)", () => {
         paid = firstLight.getJackpotCount();
         if (firstLight.isRunning()) {
           points += session.getScore() - before;
+          running++;
+          if (session.isBallInPlay()) inPlay++;
           wanted.add(shotOf("aiming", composed));
         }
         before = session.getScore();
@@ -529,6 +534,12 @@ describe("a game from Dawnwarden through one First Light (12 D-35)", () => {
       FIRST_LIGHT_JACKPOT_POINTS * game.firstLightJackpots,
     );
     expect(game.firstLightPoints).toBeLessThan(game.score);
+    // The 47 s of its clock, which stands while no ball is in play.
+    expect(game.firstLightInPlay).toBeCloseTo(inPlay * FIXED_DT, 9);
+    expect(game.firstLightInPlay).toBeGreaterThan(46.9);
+    expect(game.firstLightInPlay).toBeLessThan(47.1);
+    expect(inPlay).toBeLessThanOrEqual(running);
+    expect(game.firstLightInPlay).toBeLessThan(game.seconds);
     expect(game.firstLightSaved).toBeGreaterThan(0);
     expect(game.firstLightSaved + game.savedInMultiball).toBeLessThanOrEqual(saves);
     expect(game.rank).toBe(MAX_RANK);

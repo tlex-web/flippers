@@ -387,14 +387,26 @@ function printTables(byPlayer, { summarizeGames, limitsOf }) {
   };
   const limits = (player, value) => limitsOf({ ...value, games: of[player].games });
   const { idle, bumpers, aiming, saucer } = of;
-  const floor = limits("aiming", aiming.score).floor / limits("idle", idle.score).ceiling;
-  const ceiling =
-    limits("saucer", saucer.perMinute).ceiling / limits("aiming", aiming.perMinute).floor;
+  // The gate judges the means without First Light, so its limits are theirs (12-12).
+  const gate = (player, mean) => limits(player, of[player].withoutFirstLight[mean]);
+  const floor = gate("aiming", "score").floor / gate("idle", "score").ceiling;
+  const ceiling = gate("saucer", "perMinute").ceiling / gate("aiming", "perMinute").floor;
   // "Kept" is about the measured ratio. mission-scores.test.ts asks two of them at the limits too.
   const kept = (holds) => (holds ? "kept" : "missed");
   const least = (a, b, limit) => kept(a.mean / b.mean >= limit);
   console.log(`
-| 11 D-32 | Asked | At the limits of the gate | Measured | Kept |
+| Without First Light | Points per game | Limits | Points per 60 s in play | Limits |
+|---|---|---|---|---|`);
+  for (const { player, r } of rows) {
+    const { score, perMinute } = r.withoutFirstLight;
+    const range = ({ floor, ceiling }) => `${whole(floor)} to ${whole(ceiling)}`;
+    console.log(
+      `| ${player} | ${measured(score)} | ${range(gate(player, "score"))} | ` +
+        `${measured(perMinute)} | ${range(gate(player, "perMinute"))} |`,
+    );
+  }
+  console.log(`
+| 11 D-32 | Asked | At the limits of the gate, without First Light | Measured | Kept |
 |---|---|---|---|---|
 | Aiming against bumpers, per game | at least 1.15 | not asked | ${ratio(aiming.score, bumpers.score)} | ${least(aiming.score, bumpers.score, 1.15)} |
 | Aiming against idle, per game | at least 4 | ${floor.toFixed(2)}: ${kept(floor >= 4)} there | ${ratio(aiming.score, idle.score)} | ${least(aiming.score, idle.score, 4)} |
@@ -405,6 +417,8 @@ Saucer against aiming, per game, not judged: ${ratio(saucer.score, aiming.score)
   for (const { player, r } of rows) {
     const numbers = (m) => `{ mean: ${Math.round(m.mean)}, error: ${Math.round(m.error)} }`;
     console.log(`${player}: score ${numbers(r.score)}, perMinute ${numbers(r.perMinute)}`);
+    const { score, perMinute } = r.withoutFirstLight;
+    console.log(`  without First Light: ${numbers(score)}, perMinute ${numbers(perMinute)}`);
   }
 }
 
