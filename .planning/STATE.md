@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: executing
-stopped_at: Completed 12-17-PLAN.md
-last_updated: "2026-12-31T13:13:51.237Z"
+stopped_at: Completed 12-18-PLAN.md
+last_updated: "2026-12-31T17:03:33.452Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: efcefc2cd163dbea635ea48507a87a6e2f7c54cd
+state_head: a0948107e9223053ab988bbe1c0f434e55d5199f
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 104
-  percent: 98
+  completed_plans: 105
+  percent: 99
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 12 (First Light Finale) — EXECUTING
-Plan: 18 of 19
+Plan: 19 of 19
 Status: In progress
 Last activity: 2026-12-30 — Phase 12 execution started
 
-Progress: [█████████░] 98%
+Progress: [█████████░] 99%
 
 ## Performance Metrics
 
@@ -263,6 +263,7 @@ Progress: [█████████░] 98%
 | Phase 12 P15 | 38min | 2 tasks | 2 files |
 | Phase 12 P16 | 77min | 2 tasks | 10 files |
 | Phase 12 P17 | 78min | 2 tasks | 2 files |
+| Phase 12 P18 | 132min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -514,6 +515,8 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 12]: 12-16: The chord of firstLight and the short MISSIONS PAY DOUBLE stay as they are until the user has spoken in 12-18. Each has a change that is tried and written down in 12-REVIEW-LEDGER.md
 - [Phase 12]: 12-16: What stays open in v1.1 stands by name in the backlog of 12-REVIEW-LEDGER.md. The comment at V11_FULL_TABLE_SPEC belongs to 12-19
 - [Phase 12]: 12-17: The user accepted on 2026-12-31 ("Accept it as it is (Recommended)") that neither 16.7 ms nor 6.9 ms was shown to be kept in the busiest moments. No quiet moment came, so no document may say that a frame limit is kept
+- [Phase 12]: 12-18: The user approved the game at 60 and 144 Hz on 2026-12-31 ("defaults approved, look ok", "No second look needed (Recommended)"). 12-19 may record 655a04c, and src does not change before that
+- [Phase 12]: 12-18: The softer start chord and a MISSIONS PAY DOUBLE that waits for a free line are in ("Both from game 3 (Recommended)"). 75,000 a shot and the self-start plunger stay
 
 ### Pending Todos
 
@@ -565,8 +568,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-31T13:13:08.828Z
-Stopped at: Completed 12-17-PLAN.md
+Last session: 2026-12-31T17:03:21.362Z
+Stopped at: Completed 12-18-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
