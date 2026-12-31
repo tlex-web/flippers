@@ -2061,7 +2061,7 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
     }
   });
 
-  it("UI acceptance 15: the lower one of two comes back for the rest of its time, and for no more", () => {
+  it("UI acceptance 15: the lower one of two comes back for the rest of its time, and for no more. MISSIONS PAY DOUBLE alone has waited and gets all of it", () => {
     const REST = 60;
     let pairs = 0;
     for (const [upper, lower] of PAIRS) {
@@ -2078,15 +2078,16 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
       const m = moment();
       const { read } = watch(m);
       const texts: Record<string, number> = {};
-      for (let t = 0; t < upper.lasts + 2 * REST; t++) {
+      const back = lower.rank === 15 ? lower.lasts : REST;
+      for (let t = 0; t < upper.lasts + back + REST; t++) {
         lower.put(m, Math.max(t - upper.lasts + lower.lasts - REST, -1));
         upper.put(m, t);
         const text = read() ?? "";
-        const right = t < upper.lasts ? upper.text : t < upper.lasts + REST ? lower.text : "";
+        const right = t < upper.lasts ? upper.text : t < upper.lasts + back ? lower.text : "";
         expect(text, `${upper.text} over ${lower.text}, step ${t}`).toBe(right);
         texts[text] = (texts[text] ?? 0) + 1;
       }
-      expect(texts).toEqual({ [upper.text]: upper.lasts, [lower.text]: REST, "": REST });
+      expect(texts).toEqual({ [upper.text]: upper.lasts, [lower.text]: back, "": REST });
       pairs++;
     }
     expect(pairs).toBe(194);
@@ -2443,6 +2444,88 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
       expect(status.writes).toBe(raised ? 3 : 2);
     }
   });
+
+  /**
+   * What the line says from the step of an end on, step by step, each text with its steps.
+   * `change` sets what else happens at that age.
+   */
+  function fromTheEnd(
+    steps: number,
+    change: (m: Moment, age: number) => void,
+    { read, m } = endOf(true),
+  ): [string, number][] {
+    const said: [string, number][] = [];
+    for (let age = 0; age < steps; age++) {
+      m.multiball.firstLight.endAge = age;
+      change(m, age);
+      const text = read() ?? "";
+      const last = said.at(-1);
+      if (last?.[0] === text) last[1]++;
+      else said.push([text, 1]);
+    }
+    return said;
+  }
+
+  /** A view that stays, over a First Light that has just ended. */
+  function endOf(raised: boolean): ReturnType<typeof watch> & { m: Moment } {
+    const m = moment();
+    Object.assign(m.multiball.firstLight, { total: 975_000, raised, endAge: 0 });
+    return { ...watch(m), m };
+  }
+
+  const SUM: [string, number] = ["FIRST LIGHT 975,000", 360];
+  const DOUBLE: [string, number] = ["MISSIONS PAY DOUBLE", 180];
+
+  it.each<[string, number, number, [string, number][]]>([
+    ["from before its turn", 300, 500, [["WARNING", 200], DOUBLE]],
+    ["on its first step", 360, 400, [["WARNING", 40], DOUBLE]],
+    ["in the middle", 460, 500, [["MISSIONS PAY DOUBLE", 100], ["WARNING", 40], DOUBLE]],
+    ["on its last step", 539, 600, [["MISSIONS PAY DOUBLE", 179], ["WARNING", 61], DOUBLE]],
+    ["on the step after its last one", 540, 600, [DOUBLE, ["WARNING", 60]]],
+    ["for ten seconds", 400, 1600, [["MISSIONS PAY DOUBLE", 40], ["WARNING", 1200], DOUBLE]],
+  ])(
+    "MISSIONS PAY DOUBLE that is covered %s stands for its whole time once (12-18, R1-IN-05)",
+    (_, from, to, want) => {
+      const said = fromTheEnd(2000, ({ src }, age) => void (src.warning = age >= from && age < to));
+      const sum: [string, number] = [SUM[0], Math.min(from, 360)];
+      expect(said).toEqual([sum, ...want, ["", expect.any(Number)]]);
+    },
+  );
+
+  it("MISSIONS PAY DOUBLE starts again as often as something covers it, and says nothing in between", () => {
+    const said = fromTheEnd(1200, ({ src }, age) => {
+      src.warning = [450, 600, 770].some((from) => age >= from && age < from + 20);
+    });
+    expect(said).toEqual([
+      SUM,
+      ["MISSIONS PAY DOUBLE", 90],
+      ["WARNING", 20],
+      ["MISSIONS PAY DOUBLE", 130],
+      ["WARNING", 20],
+      ["MISSIONS PAY DOUBLE", 150],
+      ["WARNING", 20],
+      DOUBLE,
+      ["", expect.any(Number)],
+    ]);
+  });
+
+  it.each([
+    ["read", 700],
+    ["on the line", 450],
+    ["not shown yet", 100],
+  ])(
+    "a catch for a second First Light ends it, the first one's text being %s, and the second one has none",
+    (_, caught) => {
+      const view = endOf(true);
+      fromTheEnd(caught, () => {}, view);
+      // What the catch does (`first-light.test.ts`), and the time until its end.
+      const { firstLight } = view.m.multiball;
+      Object.assign(firstLight, { endAge: -1, total: 0, raised: false, on: true });
+      for (let i = 0; i < 600; i++) expect(view.read()).toBe("");
+      Object.assign(firstLight, { total: 975_000, on: false });
+      expect(fromTheEnd(1500, () => {}, view)).toEqual([SUM, ["", 1140]]);
+    },
+  );
 
   it("in First Light the line says nothing of a lit or unlit jackpot, although the rules call it lit (12 D-28)", () => {
     for (const jackpotLit of [true, false]) {
@@ -3587,8 +3670,7 @@ describe("First Light on the HUD of a game that is played (FINAL-01, 12 D-14, D-
    * A game at Dawnwarden with a lock lit by the whole bank, and First Light started: caught,
    * launched, and both balls hang still in play.
    */
-  function started(onCatch: (w: ReturnType<typeof play>) => void = () => {}) {
-    const w = play();
+  function started(onCatch: (w: ReturnType<typeof play>) => void = () => {}, w = play()) {
     const { targets, multiball, ranks } = w.game;
     promoteToTop(ranks);
     w.hitTargets(720, 721, 722);
@@ -3739,6 +3821,110 @@ describe("First Light on the HUD of a game that is played (FINAL-01, 12 D-14, D-
     ]);
   });
 
+  it("both balls lost 191 steps after the end: the tally covers MISSIONS PAY DOUBLE, and the next ball has it for its whole time (12-18, R1-IN-05)", () => {
+    const w = played();
+    const { game, said, steps } = w;
+    said.length = 0;
+    steps(190);
+    w.drain(...inPlay(w));
+    expect(game.multiball.firstLight.getEndAge()).toBe(191);
+    w.until(() => game.session.getBall() === 2, 1200, "the next ball");
+    steps(700);
+    expect(said).toEqual([
+      ["FIRST LIGHT 525,000", 359],
+      [expect.stringMatching(/^BONUS /), expect.any(Number)],
+      ["MISSIONS PAY DOUBLE", 180],
+      ["", expect.any(Number)],
+    ]);
+  });
+
+  /** One of two balls in play goes through an orbit and lights the jackpot, 4 steps at the most. */
+  function relight(w: ReturnType<typeof play>): void {
+    const [ball] = inPlay(w);
+    if (ball === undefined) throw new Error("no ball in play");
+    w.park(ball, { x: 0.35, y: 1.81 });
+    w.steps(1);
+    w.world.hits.push(madeUpHit("flipper", 0, undefined, ball));
+    w.world.releaseBall(ball, 0, -5);
+    w.until(() => w.game.multiball.isJackpotLit(), 5, "the orbit");
+    w.park(ball);
+  }
+
+  /** Behind the end of a First Light: a lit jackpot has the line while MISSIONS PAY DOUBLE is due. */
+  function waiting(w = play()) {
+    const s = started(() => {}, w);
+    const { firstLight } = s.game.multiball;
+    s.until(() => !firstLight.isOn(), 5700, "the end");
+    s.until(() => firstLight.getEndAge() === 340, 340, "the last steps of the sum");
+    relight(s);
+    s.said.length = 0;
+    s.until(() => firstLight.getEndAge() === 400, 60, "the text is due");
+    expect(s.said.at(-1)).toEqual(["JACKPOT LIT 40,000", 41]);
+    return s;
+  }
+
+  it("behind a lit jackpot it waits, and then stands for its whole time", () => {
+    const { game, said, steps } = waiting();
+    const { multiball } = game;
+    // The age of the end when the orbit lit it. Its text stands from there for 180 steps, and the
+    // sum has the line up to 360.
+    const lit = multiball.firstLight.getEndAge() - multiball.getRelitAge();
+    steps(700);
+    expect(said.slice(1)).toEqual([
+      ["JACKPOT LIT 40,000", lit + 180 - 360],
+      ["MISSIONS PAY DOUBLE", 180],
+      ["JACKPOT LIT 40,000", expect.any(Number)],
+    ]);
+  });
+
+  it("a tilt while it waits ends it: neither this ball nor the next one says it", () => {
+    const w = waiting();
+    const { game, hud, said, step, steps } = w;
+    for (let i = 0; game.session.getState() !== "tilted"; i++) {
+      if (i > 200) throw new Error("no tilt");
+      step({ game: { nudgeUp: i % 20 === 0 } });
+    }
+    for (const id of inPlay(w)) w.world.releaseBall(id, 0, 0);
+    w.until(() => hud.cells.ball.textContent === "BALL 2 / 3", 1200, "the next ball");
+    steps(900);
+    expect(said.map(([text]) => text)).not.toContain("MISSIONS PAY DOUBLE");
+    expect(said.map(([text]) => text)).toContain("TILT");
+  });
+
+  it("game over while it waits ends it, a new game right after does not say it, and its own First Light does", () => {
+    const w = play();
+    const { game, hud, said, step, steps, park } = w;
+    const { session, multiball } = game;
+    const { firstLight } = multiball;
+    for (const ball of [2, 3]) {
+      w.drain(session.activeBallId);
+      w.until(() => session.getBall() === ball, 1200, `ball ${ball}`);
+      park(session.activeBallId);
+      steps(2);
+    }
+    const last = waiting({ ...w, first: session.activeBallId });
+    last.drain(...inPlay(last));
+    w.until(() => session.getState() === "game-over", 1200, "game over");
+    expect(firstLight.getEndAge()).toBe(-1);
+
+    step({ game: { start: true } });
+    expect([session.getState(), session.getBall()]).toEqual(["playing", 1]);
+    park(session.activeBallId);
+    steps(900);
+    expect(said.map(([text]) => text)).not.toContain("MISSIONS PAY DOUBLE");
+
+    const next = started(() => {}, { ...w, first: session.activeBallId });
+    next.until(() => !firstLight.isOn(), 5700, "the end");
+    said.length = 0;
+    steps(900);
+    expect(hud.cells.ball.textContent).toBe("BALL 1 / 3");
+    expect(said).toEqual([
+      ["FIRST LIGHT OVER", 359],
+      ["MISSIONS PAY DOUBLE", 180],
+      ["", expect.any(Number)],
+    ]);
+  });
+
   it("without a jackpot it is over with these words, and then the texts of Double Dawn follow", () => {
     const w = started();
     const { game, hud, said, steps } = w;
@@ -3765,14 +3951,7 @@ describe("First Light on the HUD of a game that is played (FINAL-01, 12 D-14, D-
     ]);
     expect([mission.textContent, hud.hint.attrs.size]).toEqual(["SHOOT AN ORBIT", 0]);
     // An orbit lights the jackpot of the Double Dawn, which starts at 40,000 again.
-    const [ball] = inPlay(w);
-    if (ball === undefined) throw new Error("no ball in play");
-    w.park(ball, { x: 0.35, y: 1.81 });
-    steps(1);
-    w.world.hits.push(madeUpHit("flipper", 0, undefined, ball));
-    w.world.releaseBall(ball, 0, -5);
-    w.until(() => game.multiball.isJackpotLit(), 5, "the orbit");
-    w.park(ball);
+    relight(w);
     said.length = 0;
     steps(500);
     expect(said).toEqual([["JACKPOT LIT 40,000", 500]]);

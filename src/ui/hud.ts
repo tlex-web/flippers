@@ -256,7 +256,8 @@ export function ballText(state: GameState, ball: number): string {
  *     again, and for as long after 8;
  * 14. `lock`: lit, or what is missing, `LOCK_STATUS_STEPS` from the target or bank that counted
  *     or until the lock is used. Lit, it does not show while a catch starts First Light (12 D-02);
- * 15. `missionsDouble`, after the first `firstLightEnd` of a game (12 D-17);
+ * 15. `missionsDouble`, after the first `firstLightEnd` of a game (12 D-17). It waits for a free
+ *     line and starts again when something covers it, until it has stood for its whole time;
  * 16. `missionTimeUp`;
  * 17. `bankCleared`, then `sweep`, then `orbit`;
  * 18. `oneBall`, the end of the multiball;
@@ -271,7 +272,7 @@ export function ballText(state: GameState, ball: number): string {
  * or happened (7 to 12), what comes next (13 to 15), the rest. A text about a state (19 to 21)
  * stands below every text about an event, and is there again when the event is over.
  *
- * A covered message shows for what is left of its own time, or not at all: nothing queues. 7,
+ * A covered message shows for what is left of its own time, or not at all: only 15 waits. 7,
  * `firstLightEnd`, 9, 10 and 15 go on when the ball is lost. All others from 3 to 21 but 11 end
  * with it, and a tilt and game over end every one from 3 to 21.
  */
@@ -585,6 +586,10 @@ export class HudView {
   private lastState: GameState = "game-over";
   /** The resolved status the status line was last written from. */
   private lastCode: StatusCode = "none";
+  /** The age of the end when `missionsDouble` came on the line, -1 while it is not there. */
+  private doubleSince = -1;
+  /** Whether the latest end of First Light has had that text for its whole time. */
+  private doubleRead = false;
   private lastValue = 0;
   /** The best-line inputs last written (with `lastState`). */
   private lastBest = 0;
@@ -723,6 +728,10 @@ export class HudView {
       paid?.didJackpotPromote() ? jackpotAge : -1,
     );
     const finaleAge = paid?.firstLight.getEndAge() ?? -1;
+    // The one text that waits for a free line, because nothing else says it (12 D-17).
+    if (finaleAge < FIRST_LIGHT_STATUS_STEPS) this.doubleRead = false;
+    else if (this.doubleSince >= 0 && !isFresh(finaleAge - this.doubleSince))
+      this.doubleRead = true;
     const multiball = state === "playing" ? this.multiball : null;
     const startAge = multiball?.getStartAge() ?? -1;
     // At game over the rank stands, so a lit First Light counts in play alone.
@@ -797,7 +806,11 @@ export class HudView {
         : multiball.isFirstLock()
           ? LOCK_ONE_TARGET
           : LOCK_ONE_BANK;
-    } else if (paid?.firstLight.didRaise() && isFresh(finaleAge - FIRST_LIGHT_STATUS_STEPS)) {
+    } else if (
+      paid?.firstLight.didRaise() &&
+      finaleAge >= FIRST_LIGHT_STATUS_STEPS &&
+      !this.doubleRead
+    ) {
       code = "missionsDouble";
     } else if (timeUpOn) {
       code = "missionTimeUp";
@@ -828,6 +841,8 @@ export class HudView {
     } else {
       code = "none";
     }
+    if (code !== "missionsDouble") this.doubleSince = -1;
+    else if (this.doubleSince < 0) this.doubleSince = finaleAge;
     if (first || code !== this.lastCode || value !== this.lastValue) {
       this.status.textContent = statusText(code, value);
     }

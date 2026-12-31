@@ -324,7 +324,7 @@ New texts are bold.
 | 12 | `BALL SAVED` / `SKILL SHOT n`, the newer one | 180 steps [CODE] |
 | 13 | `JACKPOT LIT n` after a relight or a start | 180 steps [CODE] |
 | 14 | The three texts of the lock. `LOCK LIT AT THE SAUCER` **not while a catch starts First Light** | 360 steps or until used [CODE] |
-| 15 | **`MISSIONS PAY DOUBLE`** | Steps 360 to 539 after the end |
+| 15 | **`MISSIONS PAY DOUBLE`** | 180 steps on end, once. It waits for a free line from step 360 after the end on, and starts again when something covers it |
 | 16 | `TIME UP` | 180 steps [CODE] |
 | 17 | `BANK CLEARED n`, then `SWEEP n`, then `ORBIT n` | 180 steps [CODE] |
 | 18 | `BACK TO ONE BALL` | 180 steps [CODE] |
@@ -335,7 +335,8 @@ New texts are bold.
 | 23 | empty, and then the hint | [CODE] |
 
 - **The rule behind 19 to 21:** a text that stands for a state lies below every text about an event.
-- **`FIRST LIGHT n` for 3 s**, so that 1.5 s are left when a jackpot of the last step covers it. It goes on into the tally and the next ball like `MISSION DONE n`, and so does `MISSIONS PAY DOUBLE` after it. A tilt and game over end both.
+- **`FIRST LIGHT n` for 3 s**, so that 1.5 s are left when a jackpot of the last step covers it. It goes on into the tally and the next ball like `MISSION DONE n`, and so does `MISSIONS PAY DOUBLE` after it. A tilt and game over end both, and so does the next catch for First Light.
+- **`MISSIONS PAY DOUBLE` is the one text that waits.** Every other covered message shows for what is left of its time, or not at all. *Changed on 2026-12-31 (R1-IN-05), it had steps 360 to 539 before: in 13 of 42 played First Lights it was covered for a part of them or for all. The user played both and chose "Both from game 3 (Recommended)".*
 - `ALL JACKPOTS LIT` ends with First Light and at a tilt.
 - After the promotion the player reads `MISSION DONE n`, `RANK UP DAWNWARDEN` and then `FIRST LIGHT AT SAUCER`. The star blinks from the first step.
 - **During First Light, between two jackpots, the line is empty** or says `BALL SAVED`. Nothing has to be done but shoot, and the mission line has the name, the count and the time.
