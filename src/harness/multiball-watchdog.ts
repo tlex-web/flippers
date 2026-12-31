@@ -1,6 +1,6 @@
 /**
- * THE WATCHDOG OF THE MULTIBALL (11 D-29, MBALL-04): whole games with every rule on and nobody at
- * the bats, to find the state from which a game does not go on.
+ * THE WATCHDOG OF THE MULTIBALL (11 D-29, 12 D-34, MBALL-04, FINAL-01): whole games with every rule
+ * on and nobody at the bats, to find the state from which a game does not go on.
  *
  * Only the launcher acts. It waits 20 to 200 steps when a ball lies ready for it, and plunges with
  * any strength, also one that is too weak. After a tilt with two balls it keeps its hands off: that
@@ -8,11 +8,14 @@
  *
  * Without a player no ball would ever be locked, so the watchdog brings about what play does:
  * - it reports hits on standing drop targets, which light the lock;
- * - it drops a ball in play over the cup, full or not;
+ * - it drops a ball in play over the cup, full or not, once the lock or First Light is lit;
  * - now and then it lets both balls of Double Dawn come down to the gap between the bats at the
  *   same moment, where they can wedge each other, and then leaves them alone until one drains;
  * - in every fourth game somebody nudges each ball until it tilts.
  * All of it comes at random steps that the seed decides, so a seed alone brings a game back.
+ *
+ * A game from Dawnwarden (`fromDawnwarden`) is at the top rank from its first step on, so First Light
+ * is lit. The others get there too seldom to say anything about it.
  *
  * Everything reaches the rules as in the game: a hit on the bus, a catch as a ball that falls into
  * the cup, plunges and nudges as key edges. On every step `watchGame()` asks whether
@@ -40,6 +43,7 @@ import {
 } from "./compose-game";
 import { mulberry32 } from "./prng";
 import { madeUpHit, TableWithHits } from "./table-with-hits";
+import { promoteToTop } from "./top-rank";
 import { seedsFrom } from "./two-balls";
 
 /** A game that has not ended after this many steps (500 s) hangs. */
@@ -53,7 +57,7 @@ const WAIT_STEPS = [20, 200] as const;
 const CHARGE_STEPS = [5, 100] as const;
 /** Steps in play between two hits on a drop target while the lock is not lit. */
 const HIT_STEPS = [30, 200] as const;
-/** Steps in play until a ball is dropped over the cup, with the lock lit or in Double Dawn. */
+/** Steps in play until a ball is dropped over the cup, with the lock or First Light lit or on. */
 const DROP_STEPS = [20, 400] as const;
 /** Steps from the first ball in play, or from the lock, to the first nudge. */
 const NUDGE_STEPS = [0, 600] as const;
@@ -63,7 +67,7 @@ const CUP = RESERVED_SPACE.saucer.center;
 /** 1 cm outside the capture radius, right above the cup, and the speed (m/s) of the drop. */
 const ABOVE_CUP = { x: CUP.x, y: CUP.y - SAUCER_RADIUS_M - 0.01 };
 const DROP_SPEED = 2;
-/** Of the drops in Double Dawn, one in this many is one of both balls over the gap of the bats. */
+/** Of the drops in a multiball, one in this many is one of both balls over the gap of the bats. */
 const GAP_EVERY = 6;
 /** Where they start: side by side right above the tips, each up to `GAP_JITTER_M` off. */
 const OVER_GAP = { dx: BALL_RADIUS_M, y: 5.5 } as const;
@@ -77,7 +81,7 @@ export interface WatchedGame {
   readonly steps: number;
   readonly locks: number;
   readonly multiballs: number;
-  /** Balls that came back while one was locked or Double Dawn ran. */
+  /** Balls that came back while one was kept in the cup or a multiball of either kind ran. */
   readonly saved: number;
   /** Balls that started without the launcher. */
   readonly selfStarts: number;
@@ -93,23 +97,39 @@ export interface WatchedGame {
   readonly longestTilt: number;
   /** Games that came to their end: 1. One that does not throws. */
   readonly ends: number;
+  /** Catches that kept a ball for First Light, those of them with a dark lock, and starts. */
+  readonly finaleCatches: number;
+  readonly finaleCatchesUnlocked: number;
+  readonly finales: number;
+  /** First Lights that ended on time, and those lost to a tilt between the catch and the end. */
+  readonly finaleEnds: number;
+  readonly finaleTilts: number;
+  readonly finaleJackpots: number;
+  /** Balls that came back between the catch and the end. They count in `saved` too. */
+  readonly finaleSaved: number;
 }
 
 export interface WatchOptions {
+  /** Start at the top rank, with First Light lit. Default: false. */
+  readonly fromDawnwarden?: boolean;
   /** For controls: changes the rules before the game starts. */
   readonly prepare?: (game: ComposedGame) => void;
   readonly onStep?: (game: ComposedGame, world: TableWithHits, step: number) => void;
 }
 
 /** Play the game of `seed` to its end, and judge it on every step. */
-export function watchGame(seed: number, { prepare, onStep }: WatchOptions = {}): WatchedGame {
+export function watchGame(
+  seed: number,
+  { fromDawnwarden = false, prepare, onStep }: WatchOptions = {},
+): WatchedGame {
   const rng = mulberry32(seed);
   const between = ([least, most]: readonly [number, number]): number =>
     least + Math.floor(rng() * (most - least + 1));
   const world = new TableWithHits();
-  const game = composeGame(world, { lockRules: true });
-  const { session, targets, multiball, plunger } = game;
+  const game = composeGame(world, { lockRules: true, finaleRules: true });
+  const { session, targets, multiball, plunger, ranks } = game;
   prepare?.(game);
+  const { firstLight } = multiball;
 
   /** Steps to the next pull, 0 while no ball lies ready for it, and steps left of the charge. */
   let waits = 0;
@@ -119,13 +139,16 @@ export function watchGame(seed: number, { prepare, onStep }: WatchOptions = {}):
   /** Drains after which the watchdog helps again: one more than at the latest drop over the gap. */
   let helpsFrom = 0;
   const nudges = seed % TILTS_EVERY === 0;
-  /** Of the tilts, two thirds come at some time after a lock. */
+  /** Of the tilts, two thirds come at some time after a ball was kept in the cup. */
   let afterLock = rng() < 2 / 3;
   let nudgeIn = between(NUDGE_STEPS);
 
   let saved = 0;
   let tilts = 0;
   let freed = 0;
+  let finaleCatchesUnlocked = 0;
+  let finaleTilts = 0;
+  let finaleSaved = 0;
   let tiltedAt = -1;
   /** The table tilted with two balls, on it or owed: no hand on the plunger. */
   let handsOff = false;
@@ -149,7 +172,7 @@ export function watchGame(seed: number, { prepare, onStep }: WatchOptions = {}):
       const target = up[Math.floor(rng() * up.length)];
       if (target !== undefined) world.hits.push(madeUpHit("target", target, undefined, id));
     }
-    if ((multiball.isActive() || multiball.isLockLit()) && --dropIn <= 0) {
+    if ((multiball.isActive() || multiball.isLockLit() || firstLight.isLit()) && --dropIn <= 0) {
       dropIn = between(DROP_STEPS);
       if (balls.length === 2 && rng() < 1 / GAP_EVERY) {
         for (const [i, one] of balls.entries()) {
@@ -194,6 +217,7 @@ export function watchGame(seed: number, { prepare, onStep }: WatchOptions = {}):
     } else if (!handsOff && session.isBallOnPlunger()) waits = between(WAIT_STEPS);
     const saves = session.getSaveCount();
     const guarded = multiball.isActive();
+    const shone = firstLight.isOn();
     const ball = session.getBall();
     const balls = session.getBallCount() + session.getOwedBalls();
     const wasTilted = session.getState() === "tilted";
@@ -206,17 +230,24 @@ export function watchGame(seed: number, { prepare, onStep }: WatchOptions = {}):
     });
     if (!wasTilted && session.getState() === "tilted") {
       tilts++;
+      if (shone) finaleTilts++;
       tiltedAt = step;
       handsOff = balls > 1;
       // A pull that has begun is let go.
       if (handsOff) waits = 0;
     }
     if (session.isLive()) freed += session.getBallSearchCount() - kicks;
+    const shines = firstLight.isOn();
+    const catches = firstLight.getCatchCount();
     world.step(FIXED_DT);
     game.afterStep();
+    // Not before: the start sets the rank back to 1.
+    if (step === 1 && fromDawnwarden) promoteToTop(ranks);
     onStep?.(game, world, step);
 
     if (guarded) saved += session.getSaveCount() - saves;
+    if (shines) finaleSaved += session.getSaveCount() - saves;
+    if (firstLight.getCatchCount() > catches && !multiball.isLockLit()) finaleCatchesUnlocked++;
     const state = session.getState();
     const onTable = world.getBalls();
     const owed = session.getOwedBalls();
@@ -254,6 +285,13 @@ export function watchGame(seed: number, { prepare, onStep }: WatchOptions = {}):
       freed,
       longestTilt,
       ends: 1,
+      finaleCatches: firstLight.getCatchCount(),
+      finaleCatchesUnlocked,
+      finales: firstLight.getStartCount(),
+      finaleEnds: firstLight.getEndCount(),
+      finaleTilts,
+      finaleJackpots: firstLight.getJackpotCount(),
+      finaleSaved,
     };
   }
   return fail(GAME_STEP_CAP, "the game has not ended");
@@ -274,6 +312,13 @@ export function sumWatchedGames(games: readonly WatchedGame[]): Record<string, n
     givenUp: sum("givenUp"),
     longestTilt: Math.max(...games.map((game) => game.longestTilt)),
     ends: sum("ends"),
+    finaleCatches: sum("finaleCatches"),
+    finaleCatchesUnlocked: sum("finaleCatchesUnlocked"),
+    finales: sum("finales"),
+    finaleEnds: sum("finaleEnds"),
+    finaleTilts: sum("finaleTilts"),
+    finaleJackpots: sum("finaleJackpots"),
+    finaleSaved: sum("finaleSaved"),
   };
 }
 
@@ -288,17 +333,37 @@ export const REQUIRED = [
   "ends",
 ] as const;
 
-/** Games in each gate file, and the first seed of each. */
-const GATE_GAMES = 60;
-const GATE_SEEDS = { a: 1, b: 1 + GATE_GAMES } as const;
+/**
+ * The same for games from Dawnwarden. Without these a run in which nothing shone would pass. A catch
+ * with a dark lock shows that the watchdog goes for a lit First Light by itself: with a lit lock it
+ * drops a ball over the cup anyway.
+ */
+export const REQUIRED_FINALE = [
+  ...REQUIRED,
+  "finaleCatchesUnlocked",
+  "finales",
+  "finaleEnds",
+  "finaleTilts",
+  "finaleJackpots",
+  "finaleSaved",
+] as const;
 
-/** Define the one test of a gate file: half of the 120 games. */
-export function watchdogGate(part: keyof typeof GATE_SEEDS): void {
-  const seed = GATE_SEEDS[part];
+/** Games in each gate file, the first seed of each, and which of them start at Dawnwarden. */
+const GATE_GAMES = 60;
+const GATE_PARTS = {
+  a: { seed: 1, fromDawnwarden: false },
+  b: { seed: 1 + GATE_GAMES, fromDawnwarden: false },
+  c: { seed: 1 + 2 * GATE_GAMES, fromDawnwarden: true },
+} as const;
+
+/** Define the one test of a gate file: 60 of the 180 games. */
+export function watchdogGate(part: keyof typeof GATE_PARTS): void {
+  const { seed, fromDawnwarden } = GATE_PARTS[part];
   it(`multiball-watchdog/${part}: ${GATE_GAMES} games from seed ${seed} on reach their end`, () => {
-    const games = seedsFrom(seed, GATE_GAMES).map((s) => watchGame(s));
+    const games = seedsFrom(seed, GATE_GAMES).map((s) => watchGame(s, { fromDawnwarden }));
     const counts = sumWatchedGames(games);
-    reportActivity(`multiball-watchdog/${part}`, counts, REQUIRED, {
+    const required = fromDawnwarden ? REQUIRED_FINALE : REQUIRED;
+    reportActivity(`multiball-watchdog/${part}`, counts, required, {
       ballRadius: BALL_RADIUS_M,
       seed,
     });
