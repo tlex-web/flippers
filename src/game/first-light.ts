@@ -58,7 +58,10 @@ export interface FirstLightView {
   getJackpotCount(): number;
   /** Step ends since it started, -1 while none runs. */
   getStartAge(): number;
-  /** Step ends since the last one ended on time, -1 before any, after the turn and in the next one. */
+  /**
+   * Step ends since the last one ended on time. It goes on over a lost ball, into the tally and the
+   * next ball. -1 before any, after a tilt and the game, and from the next catch on.
+   */
   getEndAge(): number;
   /** Catches that kept a ball for it since construction. */
   getCatchCount(): number;
@@ -94,7 +97,9 @@ export class FirstLight implements FirstLightView {
   private total = 0;
   /** Lives for a game, but not past the next catch: whether the latest end raised the values. */
   private raised = false;
-  /** Lives for a turn, but not past the next catch: step ends since the latest end, or -1. */
+  /**
+   * Lives for a game, but not past a tilt or the next catch: step ends since the latest end, or -1.
+   */
   private endAge = -1;
 
   /** Live as long as the page. */
@@ -175,7 +180,7 @@ export class FirstLight implements FirstLightView {
     this.endAges();
   }
 
-  /** The turn or the game is over: nothing of it is shown any more. */
+  /** The table tilted or the game is over: nothing of it is shown any more. */
   endAges(): void {
     this.startAge = -1;
     this.endAge = -1;
