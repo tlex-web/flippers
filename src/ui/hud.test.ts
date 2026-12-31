@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { BONUS_MAX_ROWS, bonusDurationSteps, BonusCounters, BonusTally } from "../game/bonus";
 import type { GameState } from "../game/game-session";
-import { MISSIONS, NO_MISSION } from "../game/missions";
+import { MISSIONS, NO_MISSION, type SaucerUse } from "../game/missions";
 import type { MultiballPhase } from "../game/multiball";
 import { MAX_RANK } from "../game/ranks";
 import {
@@ -14,7 +14,21 @@ import {
   SWEEP_TWO_POINTS,
   WARNING_FLASH_STEPS,
 } from "../game/tuning";
+import {
+  composeGame,
+  NO_FLIPPER_EDGES,
+  NO_GAME_EDGES,
+  NO_PLUNGER_EDGES,
+  type ComposedGame,
+} from "../harness/compose-game";
+import { playMissionGame } from "../harness/mission-players";
+import { madeUpHit, TableWithHits } from "../harness/table-with-hits";
+import { promoteToTop } from "../harness/top-rank";
+import type { GameEdges } from "../input/game-input";
+import type { PlungerEdges } from "../input/plunger-input";
 import { FIXED_DT } from "../physics/constants";
+import type { BallId, Vec2 } from "../physics/types";
+import { RESERVED_SPACE, SAUCER_RADIUS_M } from "../table/spec";
 import {
   ballText,
   bestRankText,
@@ -43,6 +57,7 @@ import {
   type AttrSink,
   type BonusSource,
   type DiagData,
+  type HudFirstLight,
   type HudMissions,
   type HudMultiball,
   type HudSource,
@@ -206,6 +221,34 @@ class FakeMissions implements HudMissions {
   }
 }
 
+/** A settable First Light: not lit, and none before. */
+class FakeFirstLight implements HudFirstLight {
+  lit = false;
+  on = false;
+  startAge = -1;
+  endAge = -1;
+  total = 0;
+  raised = false;
+  isLit(): boolean {
+    return this.lit;
+  }
+  isOn(): boolean {
+    return this.on;
+  }
+  getStartAge(): number {
+    return this.startAge;
+  }
+  getEndAge(): number {
+    return this.endAge;
+  }
+  getTotal(): number {
+    return this.total;
+  }
+  didRaise(): boolean {
+    return this.raised;
+  }
+}
+
 /** A settable lock and multiball: nothing lit, locked or running. */
 class FakeMultiball implements HudMultiball {
   phase: MultiballPhase = "none";
@@ -221,6 +264,11 @@ class FakeMultiball implements HudMultiball {
   lastJackpot = 0;
   jackpotAge = -1;
   promoted = false;
+  saucerUse: SaucerUse = "mission";
+  readonly firstLight = new FakeFirstLight();
+  getSaucerUse(): SaucerUse {
+    return this.saucerUse;
+  }
   getPhase(): MultiballPhase {
     return this.phase;
   }
@@ -336,6 +384,16 @@ describe("statusText (GAME-02/03, 06-UI-SPEC status line)", () => {
     ["shootOrbit", 0, "SHOOT AN ORBIT"],
     ["lastChance", 0, "JACKPOT · LAST CHANCE"],
     ["oneBall", 0, "BACK TO ONE BALL"],
+    // The texts of First Light (12-UI-SPEC, "Copywriting Contract").
+    ["firstLightLit", 1, "FIRST LIGHT AT SAUCER"],
+    ["firstLightLit", 2, "FIRST LIGHT WAITS"],
+    ["firstLightLaunch", 0, "FIRST LIGHT · LAUNCH"],
+    ["firstLightStart", 0, "ALL JACKPOTS LIT"],
+    ["firstLightEnd", 975_000, "FIRST LIGHT 975,000"],
+    ["firstLightEnd", 14_100_000, "FIRST LIGHT 14,100,000"],
+    ["firstLightEnd", 0, "FIRST LIGHT OVER"],
+    ["missionsDouble", 0, "MISSIONS PAY DOUBLE"],
+    ["firstLightLit", 0, ""],
     // A number that is no state of the lock never becomes an "undefined" on the page.
     ["lock", 0, ""],
     ["lock", 4, ""],
@@ -1638,8 +1696,7 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
   };
 
   /**
-   * Every message of the status line, highest first (11-UI-SPEC, "Status line, highest first",
-   * and 12-UI-SPEC for the lasting texts of Double Dawn).
+   * Every message of the status line, highest first (12-UI-SPEC, "Status line, highest first").
    * Two in one rank stand in the order in which they win. BALL SAVED and SKILL SHOT share a rank:
    * the newer one. MISSION DONE and RANK UP are two ages of one completion here; a jackpot that
    * promotes has a test of its own.
@@ -1680,6 +1737,17 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
       put: (m) => {
         playing(m);
         m.multiball.phase = "locked";
+        m.multiball.firstLight.on = false;
+      },
+    },
+    {
+      rank: 4,
+      text: "FIRST LIGHT · LAUNCH",
+      lasts: 0,
+      put: (m) => {
+        playing(m);
+        m.multiball.phase = "locked";
+        m.multiball.firstLight.on = true;
       },
     },
     {
@@ -1718,6 +1786,30 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
         m.multiball.startAge = age;
       },
     },
+    {
+      rank: 8,
+      text: "ALL JACKPOTS LIT",
+      lasts: 360,
+      put: (m, age) => {
+        playing(m);
+        m.multiball.startAge = -1;
+        Object.assign(m.multiball.firstLight, { on: true, startAge: age, endAge: -1 });
+      },
+    },
+    ...[
+      { text: "FIRST LIGHT 14,100,000", total: 14_100_000 },
+      { text: "FIRST LIGHT OVER", total: 0 },
+    ].map(({ text, total }) => ({
+      rank: 8,
+      text,
+      lasts: 360,
+      put: (m: Moment, age: number): void => {
+        notOver(m);
+        m.multiball.startAge = -1;
+        const is = { on: false, startAge: -1, endAge: age, total, raised: false };
+        Object.assign(m.multiball.firstLight, is);
+      },
+    })),
     {
       rank: 9,
       text: "MISSION DONE 125,000",
@@ -1781,11 +1873,22 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
       lasts: 360,
       put: (m: Moment, age: number): void => {
         playing(m);
-        Object.assign(m.multiball, { lockAge: age, ...is });
+        // A catch would do anything but start First Light: else LOCK LIT gives way.
+        Object.assign(m.multiball, { lockAge: age, saucerUse: "lock", ...is });
       },
     })),
     {
       rank: 15,
+      text: "MISSIONS PAY DOUBLE",
+      lasts: 180,
+      put: (m, age) => {
+        playing(m);
+        const endAge = age < 0 ? -1 : age + 360;
+        Object.assign(m.multiball.firstLight, { endAge, total: 975_000, raised: true });
+      },
+    },
+    {
+      rank: 16,
       text: "TIME UP",
       lasts: 180,
       put: (m, age) => {
@@ -1794,7 +1897,7 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
       },
     },
     {
-      rank: 16,
+      rank: 17,
       text: "BANK CLEARED 12,000",
       lasts: 180,
       put: (m, age) => {
@@ -1803,7 +1906,7 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
       },
     },
     {
-      rank: 16,
+      rank: 17,
       text: "SWEEP 5,000",
       lasts: 180,
       put: (m, age) => {
@@ -1812,7 +1915,7 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
       },
     },
     {
-      rank: 16,
+      rank: 17,
       text: "ORBIT 5,000",
       lasts: 180,
       put: (m, age) => {
@@ -1821,7 +1924,7 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
       },
     },
     {
-      rank: 17,
+      rank: 18,
       text: "BACK TO ONE BALL",
       lasts: 180,
       put: (m, age) => {
@@ -1829,18 +1932,19 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
         m.multiball.endAge = age;
       },
     },
-    // A text about a state, below every text about an event (12 D-28). They exclude each other.
+    // A text about a state, below every text about an event (12 D-20, D-28).
     {
-      rank: 18,
+      rank: 19,
       text: "JACKPOT LIT 60,000",
       lasts: 0,
       put: (m) => {
         playing(m);
         Object.assign(m.multiball, { phase: "running", jackpotLit: true, jackpotValue: 60_000 });
+        m.missions.mission = 1;
       },
     },
     {
-      rank: 18,
+      rank: 19,
       text: "SHOOT AN ORBIT",
       lasts: 0,
       put: (m) => {
@@ -1849,19 +1953,41 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
         m.missions.mission = 1;
       },
     },
+    ...[
+      { text: "FIRST LIGHT AT SAUCER", saucerUse: "firstLight" },
+      { text: "FIRST LIGHT WAITS", saucerUse: "jackpot" },
+    ].map(({ text, saucerUse }) => ({
+      rank: 20,
+      text,
+      lasts: 0,
+      put: (m: Moment): void => {
+        playing(m);
+        Object.assign(m.multiball, { saucerUse });
+        m.multiball.firstLight.lit = true;
+      },
+    })),
     {
-      rank: 19,
+      rank: 21,
+      text: "JACKPOT LIT 40,000",
+      lasts: 0,
+      put: (m) => {
+        playing(m);
+        Object.assign(m.multiball, { phase: "running", jackpotLit: true, jackpotValue: 40_000 });
+      },
+    },
+    {
+      rank: 22,
       text: "GAME OVER · PRESS ENTER",
       lasts: 0,
       put: ({ src }) => Object.assign(src, { state: "game-over", played: true }),
     },
     {
-      rank: 19,
+      rank: 22,
       text: "PRESS ENTER TO START",
       lasts: 0,
       put: ({ src }) => Object.assign(src, { state: "game-over", played: false }),
     },
-    { rank: 20, text: "", lasts: 0, put: playing },
+    { rank: 23, text: "", lasts: 0, put: playing },
   ];
 
   /** Every message with every one below it. */
@@ -1869,13 +1995,18 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
     MESSAGES.slice(i + 1).map((lower) => [upper, lower]),
   );
 
-  it("has the 20 ranks of the contract, and no text is longer than 23 characters (11 D-39)", () => {
+  it("UI acceptance 18: has the 23 ranks of the contract, and no text is longer than 23 characters (11 D-39, 12 D-23)", () => {
     expect([...new Set(MESSAGES.map(({ rank }) => rank))]).toEqual(
-      Array.from({ length: 20 }, (_, i) => i + 1),
+      Array.from({ length: 23 }, (_, i) => i + 1),
     );
     for (const { text } of MESSAGES) expect(text.length, text).toBeLessThanOrEqual(23);
     expect(statusText("bankCleared", BANK_CLEAR_POINTS)).toHaveLength(19);
     expect(statusText("sweep", SWEEP_TWO_POINTS)).toHaveLength(11);
+    const texts = MESSAGES.map(({ text }) => text).filter((text) =>
+      /FIRST LIGHT|ALL JACK|PAY/.test(text),
+    );
+    expect(texts).toHaveLength(7);
+    expect(Math.max(...texts.map(({ length }) => length))).toBe(22);
   });
 
   it("each message shows alone, letter for letter, from its first step to its last", () => {
@@ -1895,7 +2026,7 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
   });
 
   it("UI acceptance 14: of every two messages the higher one shows, whichever is newer", () => {
-    expect(PAIRS).toHaveLength(378);
+    expect(PAIRS).toHaveLength(630);
     for (const [upper, lower] of PAIRS) {
       if (!upper || !lower) continue;
       const last = ({ lasts }: Message): number => Math.max(lasts - 1, 0);
@@ -1923,11 +2054,14 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
     for (const [upper, lower] of PAIRS) {
       // Only what a clock ends in play. The tally is one of the states tested below.
       if (!upper?.lasts || !lower?.lasts || upper.rank === 2) continue;
-      // One completion, one clock of the lock, and the newer one of two.
+      // One completion, one First Light (a start ends what the one before left), one clock of the
+      // lock, and the newer one of two.
       if (upper.rank === 9 && lower.rank === 10) continue;
-      if (upper.rank === lower.rank && upper.rank !== 16) continue;
-      // The start of Double Dawn brings JACKPOT LIT up by itself: a test of its own.
-      if (upper.rank === 8 && lower.rank === 13) continue;
+      if (/^FIRST LIGHT|^ALL/.test(upper.text) && lower.rank === 15) continue;
+      if (upper.rank === lower.rank && upper.rank !== 17) continue;
+      // The start of Double Dawn brings JACKPOT LIT up by itself: a test of its own. That of First
+      // Light keeps it away.
+      if (/^DOUBLE|^ALL/.test(upper.text) && lower.rank === 13) continue;
       const m = moment();
       const { read } = watch(m);
       const texts: Record<string, number> = {};
@@ -1942,7 +2076,7 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
       expect(texts).toEqual({ [upper.text]: upper.lasts, [lower.text]: REST, "": REST });
       pairs++;
     }
-    expect(pairs).toBe(130);
+    expect(pairs).toBe(194);
   });
 
   it("a warning covers what no clock ends for its 120 steps only (UI acceptance 15, 16)", () => {
@@ -1960,10 +2094,12 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
     }
   });
 
-  it("a tilt, a tally and game over hide every text of the multiball but a paid jackpot", () => {
-    const ends = [4, 6, 8, 13, 14, 17, 18];
-    const hidden = MESSAGES.filter(({ rank }) => ends.includes(rank));
-    expect(hidden).toHaveLength(10);
+  it("a tilt, a tally and game over hide every text of the multiball but a paid jackpot and what First Light brought", () => {
+    const ends = [4, 6, 8, 13, 14, 15, 18, 19, 20, 21];
+    const hidden = MESSAGES.filter(
+      ({ rank, text }) => ends.includes(rank) && !/^FIRST LIGHT (14|OVER)/.test(text),
+    );
+    expect(hidden).toHaveLength(16);
     const states = [
       [{ state: "tilted" }, "TILT"],
       [{ state: "bonus", bonusForfeit: true }, "TILT · NO BONUS"],
@@ -1983,6 +2119,14 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
       Object.assign(m.multiball, { jackpotAge: 100, lastJackpot: 60_000 });
       Object.assign(m.src, state);
       expect(shown(m)).toBe(text === "BONUS 8,000" ? "JACKPOT 60,000" : text);
+      // And the end of First Light, but not what follows it (rank 15 below 11).
+      for (const total of [975_000, 0]) {
+        const m = moment();
+        Object.assign(m.multiball.firstLight, { endAge: 100, total, raised: true });
+        Object.assign(m.src, state);
+        const end = total > 0 ? "FIRST LIGHT 975,000" : "FIRST LIGHT OVER";
+        expect(shown(m)).toBe(text === "BONUS 8,000" ? end : text);
+      }
     }
   });
 
@@ -2144,8 +2288,9 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
   it("UI acceptance 21: every message with a clock covers the lasting text for its own time, and then it is back", () => {
     const covered: string[] = [];
     for (const { rank, text: over, lasts, put } of MESSAGES) {
-      // Rank 2 belongs to game over. An orbit that lights the jackpot has a test of its own.
-      if (lasts === 0 || rank === 2 || rank === 13) continue;
+      // Rank 2 belongs to game over. An orbit that lights the jackpot has a test of its own. In
+      // First Light none of the two shows.
+      if (lasts === 0 || rank === 2 || rank === 13 || over === "ALL JACKPOTS LIT") continue;
       for (const lit of [true, false]) {
         const m = dawn(lit);
         const { read, status } = watch(m);
@@ -2159,7 +2304,7 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
       }
       covered.push(over);
     }
-    expect(covered).toHaveLength(16);
+    expect(covered).toHaveLength(19);
     expect(covered).toEqual(
       expect.arrayContaining([
         "BANK CLEARED 12,000",
@@ -2206,6 +2351,106 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
         const m = dawn(lit, mission);
         change(m);
         expect(shown(m), `lit ${lit}, mission ${mission}`).toBe(text);
+      }
+    }
+  });
+
+  /** First Light is lit, and a catch would start it, or do what `saucerUse` says. */
+  function lit(saucerUse: SaucerUse = "firstLight", m = moment()): Moment {
+    Object.assign(m.multiball, { saucerUse });
+    m.multiball.firstLight.lit = true;
+    m.missions.rank = MAX_RANK;
+    return m;
+  }
+
+  it("UI acceptance 22: a lit First Light stands for as long as it is lit, and says whether a catch starts it (12 D-20)", () => {
+    for (const [use, text] of [
+      ["firstLight", "FIRST LIGHT AT SAUCER"],
+      ["jackpot", "FIRST LIGHT WAITS"],
+      ["lock", "FIRST LIGHT WAITS"],
+      ["mission", "FIRST LIGHT WAITS"],
+      ["plain", "FIRST LIGHT WAITS"],
+    ] as const) {
+      const m = lit(use);
+      const { read, status } = watch(m);
+      for (let i = 0; i < 1000; i++) {
+        m.src.step++;
+        expect(read(), use).toBe(text);
+      }
+      expect(status.writes).toBe(1);
+      m.multiball.firstLight.lit = false;
+      expect(read()).toBe("");
+    }
+  });
+
+  it("UI acceptance 22: every message with a clock covers it for its own time, and then it is back", () => {
+    let covered = 0;
+    for (const { rank, text: over, lasts, put } of MESSAGES) {
+      // Not after a game, and not in one text with itself: what is on is not lit.
+      if (lasts === 0 || rank === 2 || over === "ALL JACKPOTS LIT") continue;
+      // The put of these says that the catch would lock: LOCK LIT gives way else.
+      const text = rank === 14 ? "FIRST LIGHT WAITS" : "FIRST LIGHT AT SAUCER";
+      const m = lit(rank === 14 ? "lock" : "firstLight");
+      const { read, status } = watch(m);
+      expect(read()).toBe(text);
+      for (let age = 0; age < lasts + 100; age++) {
+        put(m, age);
+        expect(read(), `${over} over ${text}, step ${age}`).toBe(age < lasts ? over : text);
+      }
+      expect(status.writes, over).toBe(3);
+      covered++;
+    }
+    expect(covered).toBe(20);
+  });
+
+  it.each([
+    ["jackpot lit, a mission runs", true, 1, "JACKPOT LIT 60,000"],
+    ["jackpot unlit, a mission runs", false, 1, "SHOOT AN ORBIT"],
+    ["jackpot lit, no mission", true, NO_MISSION, "FIRST LIGHT WAITS"],
+    ["jackpot unlit, no mission", false, NO_MISSION, "FIRST LIGHT WAITS"],
+  ])("Double Dawn with First Light lit: %s (12 D-20, D-28)", (_, jackpotLit, mission, text) => {
+    const m = lit(jackpotLit ? "jackpot" : "plain", dawn(jackpotLit, mission));
+    expect(shown(m)).toBe(text);
+  });
+
+  it("while a catch starts First Light LOCK LIT gives way, and the two about its progress stay (12 D-02)", () => {
+    for (const [lockLit, firstLock, text] of [
+      [true, true, "LOCK LIT AT THE SAUCER"],
+      [true, false, "LOCK LIT AT THE SAUCER"],
+      [false, true, "LOCK: 1 MORE TARGET"],
+      [false, false, "LOCK NEEDS 1 MORE BANK"],
+    ] as const) {
+      const m = lit();
+      const { read } = watch(m);
+      Object.assign(m.multiball, { lockLit, firstLock });
+      const until = lockLit ? 0 : 360;
+      for (let age = 0; age < 400; age++) {
+        Object.assign(m.multiball, { lockAge: age });
+        expect(read(), `${text}, step ${age}`).toBe(age < until ? text : "FIRST LIGHT AT SAUCER");
+        // The bank that lit it shows as ever.
+        m.targets.clearAge = 0;
+        expect(read()).toBe(age < until ? text : "BANK CLEARED 12,000");
+        m.targets.clearAge = -1;
+      }
+      // First Light waits, so the catch would lock: the text is there as before.
+      Object.assign(m.multiball, { lockAge: 0, saucerUse: "lock" });
+      expect(read()).toBe(text);
+    }
+  });
+
+  it("a tilt, the tally, game over and attract say nothing of a lit First Light, although the rank stands", () => {
+    for (const use of ["firstLight", "plain"] as const) {
+      const states = [
+        [{ state: "tilted" }, "TILT"],
+        [{ state: "bonus", bonusForfeit: true }, "TILT · NO BONUS"],
+        [{ state: "bonus", bonusTotal: 8000 }, "BONUS 8,000"],
+        [{ state: "game-over" }, "GAME OVER · PRESS ENTER"],
+        [{ state: "game-over", played: false }, "PRESS ENTER TO START"],
+      ] as const;
+      for (const [state, text] of states) {
+        const m = lit(use);
+        Object.assign(m.src, state);
+        expect(shown(m)).toBe(text);
       }
     }
   });
@@ -2939,4 +3184,299 @@ describe("rank line and mission line (10 D-17, D-19, MISS-03, MISS-06, RANK-02)"
     view.update(src);
     expect([ball.textContent, status.textContent]).toEqual(["BALL 1 / 3", ""]);
   });
+});
+
+/** A HUD with all of its cells over a real game. */
+function hudOf({ session, targets, missions, multiball }: ComposedGame) {
+  const other = new CountingSink();
+  const cells = {
+    ball: new CountingSink(),
+    status: new CountingSink(),
+    rank: new CountingSink(),
+    bestRank: new CountingSink(),
+    mission: new CountingSink(),
+    count: new CountingSink(),
+    time: new CountingSink(),
+  };
+  const { ball, status, rank, bestRank, mission, count, time } = cells;
+  const [timeAttr, hint] = [new FakeAttrSink(), new FakeAttrSink()];
+  const lines = { missions, rank, bestRank, mission, count, time, timeAttr };
+  const view = new HudView(other, ball, status, other, null, hint, targets, lines, multiball);
+  return { cells, timeAttr, hint, update: () => view.update(session) };
+}
+
+/**
+ * First Light on the HUD of the game of main.ts (`composeGame`), with its switch on (12-08, FINAL-01,
+ * 12 D-14, D-20, D-22). The test moves the balls; what a catch, a plunge, a target and a drain
+ * do is up to the rules. Every step is read.
+ */
+describe("First Light on the HUD of a game that is played (FINAL-01, 12 D-14, D-20, D-22)", () => {
+  const CUP = RESERVED_SPACE.saucer.center;
+  /** Places in play where a held ball touches nothing. */
+  const OVER_CUP: Vec2 = { x: CUP.x, y: 3.5 };
+  const ASIDE: Vec2 = { x: 2.3, y: 3.2 };
+  const TARGET_Y = { 720: 2.28, 721: 2.51, 722: 2.74 } as const;
+  const FULL_PLUNGE = 100;
+  const WEAK_PLUNGE = 40;
+
+  interface Keys {
+    readonly game?: Partial<GameEdges>;
+    readonly plunger?: Partial<PlungerEdges>;
+    readonly plungerHeld?: boolean;
+  }
+
+  /** A started game whose first ball hangs still over the cup. */
+  function play() {
+    const world = new TableWithHits();
+    const options = { lockRules: true, finaleRules: true, session: { ballSaveSteps: 0 } };
+    const game = composeGame(world, options);
+    const { session, targets, multiball } = game;
+    const hud = hudOf(game);
+    /** What the status line said, in order, each with the steps it stood for. */
+    const said: [string, number][] = [];
+    /** Called at the end of each step, with what the status line says then. */
+    const watch: { each: (text: string) => void } = { each: () => {} };
+
+    const step = (keys: Keys = {}): void => {
+      game.beforeStep(
+        NO_FLIPPER_EDGES,
+        { ...NO_PLUNGER_EDGES, ...keys.plunger },
+        keys.plungerHeld ?? false,
+        { ...NO_GAME_EDGES, ...keys.game },
+      );
+      world.step(FIXED_DT);
+      game.afterStep();
+      hud.update();
+      const text = hud.cells.status.textContent ?? "";
+      const last = said.at(-1);
+      if (last?.[0] === text) last[1]++;
+      else said.push([text, 1]);
+      watch.each(text);
+    };
+    const steps = (n: number): void => {
+      for (let i = 0; i < n; i++) step();
+    };
+    const until = (done: () => boolean, cap: number, what: string): void => {
+      for (let i = 0; !done(); i++) {
+        if (i >= cap) throw new Error(`${what}: not within ${cap} steps`);
+        step();
+      }
+    };
+    const park = (id: BallId, at: Vec2 = OVER_CUP): void => world.holdBall(id, at.x, at.y);
+    /** Ends with the step of the catch. */
+    const catchBall = (id: BallId): void => {
+      park(id);
+      step();
+      park(id, { x: CUP.x, y: CUP.y - SAUCER_RADIUS_M - 0.01 });
+      step();
+      world.releaseBall(id, 0, 2);
+      step();
+      expect(targets.getHeldBallId()).toBe(id);
+    };
+    const eject = (id: BallId): void => {
+      until(() => !targets.isHolding(), 200, "eject");
+      park(id);
+    };
+    /** One step in which these targets fall. */
+    const hitTargets = (...ids: (keyof typeof TARGET_Y)[]): void => {
+      for (const id of ids) world.hits.push(madeUpHit("target", id, { x: 0.07, y: TARGET_Y[id] }));
+      step();
+    };
+    const drain = (...ids: BallId[]): void => {
+      for (const id of ids) world.hits.push(madeUpHit("drain", 600, undefined, id));
+      step();
+    };
+    /** Charge for `charge` steps and let go. */
+    const plunge = (charge: number): void => {
+      step({ plunger: { press: true }, plungerHeld: true });
+      for (let i = 1; i < charge; i++) step({ plungerHeld: true });
+      step({ plunger: { release: true } });
+    };
+    /** With one ball in the cup: launch the other one. Ends with the step on which two play. */
+    const launch = (): BallId => {
+      const second = session.activeBallId;
+      plunge(FULL_PLUNGE);
+      until(() => multiball.isRunning(), 120, "start");
+      park(second, ASIDE);
+      return second;
+    };
+
+    step({ game: { start: true } });
+    const first = session.activeBallId;
+    park(first);
+    steps(2);
+    return {
+      ...{ game, world, hud, said, watch, first },
+      ...{ step, steps, until, park, catchBall, eject, hitTargets, drain, plunge, launch },
+    };
+  }
+
+  /** The same at Skykeeper, with the ten hits of the first mission still to make. */
+  function beforeTheTop() {
+    const w = play();
+    const { missions, ranks } = w.game;
+    for (let rank = 2; rank < MAX_RANK; rank++) ranks.promote();
+    w.catchBall(w.first);
+    w.eject(w.first);
+    expect([missions.getRank(), missions.getMission()]).toEqual([MAX_RANK - 1, 0]);
+    return w;
+  }
+
+  it("tracer: from the promotion to the start, the page says what to do next (UI acceptance 19, 22)", () => {
+    const w = beforeTheTop();
+    const { game, world, hud, said, watch, first, step, steps } = w;
+    const { session, multiball } = game;
+    const { firstLight } = multiball;
+    const { status, mission } = hud.cells;
+    steps(200);
+
+    // The ten hits of the mission that brings the rank.
+    for (let i = 0; i < 10; i++) {
+      said.length = 0;
+      world.hits.push(madeUpHit("bumper", 200));
+      step();
+    }
+    expect([game.missions.getRank(), firstLight.isLit()]).toEqual([MAX_RANK, true]);
+    steps(499);
+    expect(said).toEqual([
+      ["MISSION DONE 50,000", 180],
+      ["RANK UP DAWNWARDEN", 180],
+      ["FIRST LIGHT AT SAUCER", 140],
+    ]);
+    expect(mission.textContent).toBe("SHOOT THE SAUCER");
+
+    // The whole bank at once lights the lock, which has to wait.
+    said.length = 0;
+    w.hitTargets(720, 721, 722);
+    expect([multiball.isLockLit(), multiball.getSaucerUse()]).toEqual([true, "firstLight"]);
+    steps(499);
+    expect(said).toEqual([
+      ["BANK CLEARED 12,000", 180],
+      ["FIRST LIGHT AT SAUCER", 320],
+    ]);
+
+    // The catch. The second ball waits for more than a minute, and two plunges are too weak.
+    said.length = 0;
+    let waited = 0;
+    let warned = 0;
+    watch.each = (text) => {
+      if (!firstLight.isOn()) return;
+      waited++;
+      const warning = session.isWarning();
+      if (warning) warned++;
+      expect(text, `step ${waited}`).toBe(warning ? "WARNING" : "FIRST LIGHT · LAUNCH");
+      expect(hud.hint.attrs.size, "no hint").toBe(0);
+    };
+    w.catchBall(first);
+    expect(status.textContent).toBe("FIRST LIGHT · LAUNCH");
+    steps(3000);
+    const heightOf = (id: BallId): number => world.getBalls().find((b) => b.id === id)?.y ?? NaN;
+    const [second, rest] = [session.activeBallId, heightOf(session.activeBallId)];
+    for (let i = 0; i < 2; i++) {
+      w.plunge(WEAK_PLUNGE);
+      let highest = rest;
+      for (let n = 0; n < 600; n++) {
+        step();
+        highest = Math.min(highest, heightOf(second));
+      }
+      expect(highest, "the ball went up").toBeLessThan(rest - 0.5);
+      expect(heightOf(second), "and came down again").toBeCloseTo(rest, 2);
+    }
+    for (let i = 0; i < 3; i++) {
+      step({ game: { nudgeUp: true } });
+      steps(60);
+    }
+    steps(7300 - waited);
+    // The step of the third nudge counts already, and its text comes at the end of it.
+    expect([warned, firstLight.isRunning()]).toEqual([WARNING_FLASH_STEPS - 1, false]);
+    watch.each = () => {};
+    w.launch();
+    expect([firstLight.isRunning(), status.textContent]).toEqual([true, "ALL JACKPOTS LIT"]);
+  });
+
+  it("it waits through a Double Dawn and its last chance, and the ball that collects brings no wrong text", () => {
+    const w = play();
+    const { game, hud, said, first, steps } = w;
+    const { multiball, ranks } = game;
+    w.hitTargets(720, 721);
+    w.catchBall(first);
+    // The rank comes while the ball is locked.
+    promoteToTop(ranks);
+    steps(20);
+    expect([multiball.firstLight.isLit(), hud.cells.status.textContent]).toEqual([
+      true,
+      "BALL LOCKED · LAUNCH",
+    ]);
+    const second = w.launch();
+    said.length = 0;
+    w.eject(first);
+    w.until(() => multiball.getStartAge() === 1500, 1500, "end of the save");
+    w.drain(second);
+    steps(399);
+    expect(said).toEqual([
+      ["DOUBLE DAWN MULTIBALL", 179],
+      ["JACKPOT LIT 40,000", 180],
+      ["FIRST LIGHT WAITS", 1141],
+      ["JACKPOT · LAST CHANCE", 360],
+      ["FIRST LIGHT AT SAUCER", 40],
+    ]);
+  });
+
+  it("the jackpot of a last chance that brings the rank: its ball still lies in the cup, and the next catch counts", () => {
+    const w = play();
+    const { game, said, first, steps } = w;
+    const { multiball, ranks, missions, targets } = game;
+    for (let rank = 2; rank < MAX_RANK; rank++) ranks.promote();
+    w.hitTargets(720, 721);
+    w.catchBall(first);
+    const second = w.launch();
+    w.eject(first);
+    w.until(() => multiball.getStartAge() === 1500, 1500, "end of the save");
+    w.drain(second);
+    steps(50);
+    said.length = 0;
+    w.catchBall(first);
+    expect([missions.getRank(), targets.isHolding()]).toEqual([MAX_RANK, true]);
+    expect(multiball.getSaucerUse()).toBe("firstLight");
+    w.eject(first);
+    steps(400);
+    expect(said.slice(0, 3)).toEqual([
+      ["JACKPOT · LAST CHANCE", 2],
+      ["JACKPOT 40,000", 180],
+      ["RANK UP DAWNWARDEN", 180],
+    ]);
+    expect(said.slice(3).map(([text]) => text)).toEqual(["FIRST LIGHT AT SAUCER"]);
+  });
+
+  it("without the rules of the finale every cell says the same on the same steps as before them (12 D-31)", () => {
+    let hud: ReturnType<typeof hudOf> | undefined;
+    let [before, steps, changes, hash] = ["", 0, 0, 0x811c9dc5];
+    const texts = new Set<string>();
+    playMissionGame("aiming", 31, {
+      lockRules: true,
+      finaleRules: false,
+      onStep: (game) => {
+        // At Dawnwarden from the first step on, where First Light would be lit.
+        if (!hud) {
+          promoteToTop(game.ranks);
+          hud = hudOf(game);
+        }
+        hud.update();
+        steps++;
+        const { cells, timeAttr, hint } = hud;
+        const attrs = [...timeAttr.attrs.keys(), "/", ...hint.attrs.keys()];
+        const now = [...Object.values(cells).map((c) => c.textContent), ...attrs].join("|");
+        texts.add(cells.status.textContent ?? "");
+        if (now === before) return;
+        before = now;
+        changes++;
+        // FNV-1a over the step and all texts, taken on d55cc72, before First Light had a text.
+        for (const c of `${steps}:${now}\n`) {
+          hash = Math.imul(hash ^ (c.codePointAt(0) ?? 0), 0x01000193) >>> 0;
+        }
+      },
+    });
+    expect([...texts]).toEqual(expect.arrayContaining(["SHOOT AN ORBIT", "JACKPOT LIT 60,000"]));
+    expect([steps, changes, hash.toString(16)]).toEqual([10_427, 77, "6dfd4b4"]);
+  }, 60_000);
 });

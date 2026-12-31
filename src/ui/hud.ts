@@ -55,6 +55,7 @@
 
 import { BONUS_MAX_ROWS, rowRevealed, rowShownValue, type BonusRowKind } from "../game/bonus";
 import { BALLS_PER_GAME, type GameSession, type GameState } from "../game/game-session";
+import type { FirstLightView } from "../game/first-light";
 import { MISSIONS, NO_MISSION, type MissionKind, type Missions } from "../game/missions";
 import type { Multiball } from "../game/multiball";
 import type { TableTargets } from "../game/table-targets";
@@ -126,9 +127,15 @@ export type HudMissions = Pick<
   | "wasPromoted"
 >;
 
+/** What the HUD reads from First Light (12-08): what it is up to, numbers, and ages as above. */
+export type HudFirstLight = Pick<
+  FirstLightView,
+  "isLit" | "isOn" | "getStartAge" | "getEndAge" | "getTotal" | "didRaise"
+>;
+
 /**
- * What the HUD reads from the lock and Double Dawn (11-13): the phase, what is lit, numbers, and
- * ages as in `HudTargets`.
+ * What the HUD reads from the lock and Double Dawn (11-13): the phase, what is lit and what a catch
+ * would do, numbers, and ages as in `HudTargets`.
  */
 export type HudMultiball = Pick<
   Multiball,
@@ -145,7 +152,8 @@ export type HudMultiball = Pick<
   | "getLastJackpot"
   | "getJackpotAge"
   | "didJackpotPromote"
->;
+  | "getSaucerUse"
+> & { readonly firstLight: HudFirstLight };
 
 /**
  * The missions, and the cells of the rank line and the mission line that show them. The ball
@@ -216,43 +224,46 @@ export function ballText(state: GameState, ball: number): string {
 }
 
 /**
- * What the status line shows, highest first (11-UI-SPEC, "Status line, highest first", and
- * 12-UI-SPEC for 18). Each lasts `STATUS_TRANSIENT_STEPS` where nothing else is said.
+ * What the status line shows, highest first (12-UI-SPEC, "Status line, highest first"). Each
+ * lasts `STATUS_TRANSIENT_STEPS` where nothing else is said.
  *
  *  1. `tilt`, then `tiltNoBonus` for the forfeit hold;
  *  2. `newHighScore`, `NEW_BEST_STATUS_STEPS` after a game over that set a new best;
  *  3. `warning`, for its `WARNING_FLASH_STEPS`: the next nudge may cost the ball (11 D-38);
- *  4. `ballLocked`, from the lock until the second ball has left the chute, however long the
- *     player takes: without it the game looks as if it had stopped (11 D-39);
+ *  4. `ballLocked`, or `firstLightLaunch` for the ball of First Light: from the catch until the
+ *     second ball has left the chute, however long the player takes. Without it the game looks as
+ *     if it had stopped (11 D-39, 12 D-22);
  *  5. `missionStarted`: what to hit, for the whole hold of the ball. It goes with its mission;
  *  6. `lastChance`, as long as the jackpot of a multiball that is over can still be collected;
  *  7. `jackpot`, in play and in the tally, and on into the next ball;
- *  8. `doubleDawn`, the start of the multiball;
+ *  8. `doubleDawn`, the start of the multiball; for `FIRST_LIGHT_STATUS_STEPS` `firstLightStart`,
+ *     while First Light runs, or `firstLightEnd` with what its jackpots paid, as 7;
  *  9. `missionDone`, as 7;
  * 10. `rankUp`, for as long after 7 or 9, whichever promoted last;
- * 11. `bonus`, the whole tally, or what 7, 9 and 10 leave of it: the total also stands in the
- *     panel;
+ * 11. `bonus`, the whole tally, or what 7 to 10 leave of it: the total also stands in the panel;
  * 12. `ballSaved` or `skillShot`, the newer of the two;
  * 13. `jackpotLit` with what the next one pays, while it is lit: after an orbit that lit it
  *     again, and for as long after 8;
  * 14. `lock`: lit, or what is missing, `LOCK_STATUS_STEPS` from the target or bank that counted
- *     or until the lock is used;
- * 15. `missionTimeUp`;
- * 16. `bankCleared`, then `sweep`, then `orbit`;
- * 17. `oneBall`, the end of the multiball;
- * 18. `jackpotLit` again, or `shootOrbit`: what to shoot in Double Dawn, for as long as it is so
- *     (12 D-28). The first with and without a mission, the second only while one runs, because
- *     else the mission line says it already;
- * 19. `attract` and `gameOver`, the prompts;
- * 20. `none`: empty, and the bar hint when the ball is on the plunger.
+ *     or until the lock is used. Lit, it does not show while a catch starts First Light (12 D-02);
+ * 15. `missionsDouble`, after the first `firstLightEnd` of a game (12 D-17);
+ * 16. `missionTimeUp`;
+ * 17. `bankCleared`, then `sweep`, then `orbit`;
+ * 18. `oneBall`, the end of the multiball;
+ * 19. `jackpotLit` again, or `shootOrbit`: what to shoot in Double Dawn while a mission runs, for
+ *     as long as it is so (12 D-28);
+ * 20. `firstLightLit`: at the saucer, or that it waits, for as long as it is lit (12 D-20);
+ * 21. `jackpotLit` as in 19, without a mission. Then the mission line says `SHOOT AN ORBIT`;
+ * 22. `attract` and `gameOver`, the prompts;
+ * 23. `none`: empty, and the bar hint when the ball is on the plunger.
  *
  * The rule behind it: what stops the game, what the player must do now (3 to 6), what just began
- * or happened (7 to 12), what comes next (13 and 14), the rest. A text about a state (18) stands
- * below every text about an event, and is there again when the event is over.
+ * or happened (7 to 12), what comes next (13 to 15), the rest. A text about a state (19 to 21)
+ * stands below every text about an event, and is there again when the event is over.
  *
- * A covered message shows for what is left of its own time, or not at all: nothing queues. 7, 9
- * and 10 go on when the ball is lost. All others from 3 to 18 but 11 end with it, and a tilt and
- * game over end every one from 3 to 18.
+ * A covered message shows for what is left of its own time, or not at all: nothing queues. 7,
+ * `firstLightEnd`, 9, 10 and 15 go on when the ball is lost. All others from 3 to 21 but 11 end
+ * with it, and a tilt and game over end every one from 3 to 21.
  */
 export type StatusCode =
   | "none"
@@ -278,6 +289,11 @@ export type StatusCode =
   | "orbit"
   | "oneBall"
   | "shootOrbit"
+  | "firstLightLaunch"
+  | "firstLightStart"
+  | "firstLightEnd"
+  | "firstLightLit"
+  | "missionsDouble"
   | "attract"
   | "gameOver";
 
@@ -301,6 +317,12 @@ export const NEW_BEST_STATUS_STEPS = 360;
  */
 export const LOCK_STATUS_STEPS = 360;
 
+/**
+ * How long the start and the end of First Light hold: 360 steps, so that half of it is left behind
+ * a jackpot of the last step (12-UI-SPEC).
+ */
+export const FIRST_LIGHT_STATUS_STEPS = 360;
+
 /** The values of the code `lock`: what the lock says about itself. */
 const LOCK_LIT = 1;
 const LOCK_ONE_TARGET = 2;
@@ -312,15 +334,26 @@ const LOCK_TEXTS: Readonly<Record<number, string>> = {
   [LOCK_ONE_BANK]: "LOCK NEEDS 1 MORE BANK",
 };
 
+/** The values of the code `firstLightLit`: a catch starts it now, or does something else first. */
+const FIRST_LIGHT_NOW = 1;
+const FIRST_LIGHT_WAITS = 2;
+
+const FIRST_LIGHT_TEXTS: Readonly<Record<number, string>> = {
+  [FIRST_LIGHT_NOW]: "FIRST LIGHT AT SAUCER",
+  [FIRST_LIGHT_WAITS]: "FIRST LIGHT WAITS",
+};
+
 /**
  * The status line text for a resolved code. `value` is used only by codes that
  * carry a number (`skillShot`: the points just paid, 5,000 to 25,000; `bankCleared`,
  * `sweep`, `orbit` and `missionDone`: what that award paid, without the others; `bonus`: the
  * tally total, known at the drain; `missionStarted`: the number of the mission; `rankUp`: the
  * rank; `jackpot`: what it paid, without the points of the catch; `jackpotLit`: what the next one
- * pays; `lock`: 1 lit, 2 one more target, 3 one more bank); built from fixed strings and
- * `formatScore` only (T-6-06, T-11-30).
- * The longest text is the 23-character game-over prompt; LOCK LIT AT THE SAUCER is 22.
+ * pays; `lock`: 1 lit, 2 one more target, 3 one more bank; `firstLightLit`: 1 a catch starts it,
+ * 2 it waits; `firstLightEnd`: what all its jackpots paid, 0 without one); built from fixed strings
+ * and `formatScore` only (T-6-06, T-11-30, T-12-17).
+ * The longest text is the 23-character game-over prompt; LOCK LIT AT THE SAUCER is 22, and so is
+ * FIRST LIGHT 14,100,000.
  */
 export function statusText(code: StatusCode, value: number): string {
   switch (code) {
@@ -348,6 +381,16 @@ export function statusText(code: StatusCode, value: number): string {
       return "BACK TO ONE BALL";
     case "shootOrbit":
       return NEXT_SHOTS.orbit;
+    case "firstLightLaunch":
+      return "FIRST LIGHT · LAUNCH";
+    case "firstLightStart":
+      return "ALL JACKPOTS LIT";
+    case "firstLightEnd":
+      return value > 0 ? `FIRST LIGHT ${formatScore(value)}` : "FIRST LIGHT OVER";
+    case "firstLightLit":
+      return FIRST_LIGHT_TEXTS[value] ?? "";
+    case "missionsDouble":
+      return "MISSIONS PAY DOUBLE";
     case "missionStarted":
       return MISSION_ORDERS[value] ?? "";
     case "missionDone":
@@ -646,16 +689,24 @@ export class HudView {
       state === "playing" && mission !== NO_MISSION && isFresh(missions?.getStartAge() ?? -1);
     const timeUpOn = state === "playing" && isFresh(missions?.getTimeOutAge() ?? -1);
     const doneAge = missions?.getCompletionAge() ?? -1;
-    // A jackpot is read in the tally as a completed mission is. All else ends with the turn.
+    // A jackpot and the end of First Light are read in the tally as a completed mission is. All else
+    // ends with the turn.
     const paid = state === "playing" || state === "bonus" ? this.multiball : null;
     const jackpotAge = paid?.getJackpotAge() ?? -1;
     const promotionAge = latest(
       missions?.wasPromoted() ? doneAge : -1,
       paid?.didJackpotPromote() ? jackpotAge : -1,
     );
+    const finaleAge = paid?.firstLight.getEndAge() ?? -1;
     const multiball = state === "playing" ? this.multiball : null;
     const startAge = multiball?.getStartAge() ?? -1;
-    const lockOn = multiball !== null && isFresh(multiball.getLockAge(), LOCK_STATUS_STEPS);
+    // At game over the rank stands, so a lit First Light counts in play alone.
+    const finale = multiball?.firstLight ?? null;
+    const startsFinale = multiball?.getSaucerUse() === "firstLight";
+    const lockOn =
+      multiball !== null &&
+      isFresh(multiball.getLockAge(), LOCK_STATUS_STEPS) &&
+      !(startsFinale && multiball.isLockLit());
     // The start of Double Dawn lights the jackpot too, but only an orbit counts as a relight.
     const jackpotLitOn =
       multiball !== null &&
@@ -677,7 +728,7 @@ export class HudView {
     } else if (src.isWarning()) {
       code = "warning";
     } else if (multiball?.getPhase() === "locked") {
-      code = "ballLocked";
+      code = finale?.isOn() ? "firstLightLaunch" : "ballLocked";
     } else if (startOn) {
       code = "missionStarted";
       value = mission;
@@ -688,6 +739,11 @@ export class HudView {
       value = paid.getLastJackpot();
     } else if (isFresh(startAge)) {
       code = "doubleDawn";
+    } else if (isFresh(finale?.getStartAge() ?? -1, FIRST_LIGHT_STATUS_STEPS)) {
+      code = "firstLightStart";
+    } else if (paid !== null && isFresh(finaleAge, FIRST_LIGHT_STATUS_STEPS)) {
+      code = "firstLightEnd";
+      value = paid.firstLight.getTotal();
     } else if (missions !== undefined && isFresh(doneAge)) {
       code = "missionDone";
       value = missions.getLastAward();
@@ -712,6 +768,8 @@ export class HudView {
         : multiball.isFirstLock()
           ? LOCK_ONE_TARGET
           : LOCK_ONE_BANK;
+    } else if (paid?.firstLight.didRaise() && isFresh(finaleAge - FIRST_LIGHT_STATUS_STEPS)) {
+      code = "missionsDouble";
     } else if (timeUpOn) {
       code = "missionTimeUp";
     } else if (bankOn) {
@@ -725,13 +783,17 @@ export class HudView {
       value = ORBIT_POINTS;
     } else if (isFresh(multiball?.getEndAge() ?? -1)) {
       code = "oneBall";
+    } else if (dawn !== null && mission !== NO_MISSION && !dawn.isJackpotLit()) {
+      code = "shootOrbit";
+    } else if (finale?.isLit() && (dawn === null || mission === NO_MISSION)) {
+      // With a mission in Double Dawn the lit jackpot below comes first: what to shoot now.
+      code = "firstLightLit";
+      value = startsFinale ? FIRST_LIGHT_NOW : FIRST_LIGHT_WAITS;
     } else if (dawn?.isJackpotLit()) {
       // The code of the event: when that turns into the lasting text, nothing is written, and a
       // screen reader does not say it twice.
       code = "jackpotLit";
       value = dawn.getJackpotValue();
-    } else if (dawn !== null && mission !== NO_MISSION) {
-      code = "shootOrbit";
     } else if (state === "game-over") {
       code = src.hasPlayed() ? "gameOver" : "attract";
     } else {

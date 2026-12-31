@@ -84,6 +84,12 @@ const WORST: Record<StatusCode, number> = {
   doubleDawn: 0,
   oneBall: 0,
   shootOrbit: 0,
+  firstLightLaunch: 0,
+  firstLightStart: 0,
+  // 188 jackpots, more than any First Light has time for.
+  firstLightEnd: 14_100_000,
+  firstLightLit: 1 + longest([1, 2].map((which) => statusText("firstLightLit", which))),
+  missionsDouble: 0,
   jackpot: 1_000_000,
   jackpotLit: 1_000_000,
   lock: 1 + longest([1, 2, 3].map((which) => statusText("lock", which))),
