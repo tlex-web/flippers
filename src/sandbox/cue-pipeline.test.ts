@@ -27,7 +27,7 @@ import {
   reaches,
   type FakeNode,
 } from "../audio/test/fake-audio-context";
-import { MAX_VOICES, VoicePool, type VoiceHandle } from "../audio/voice-pool";
+import { MAX_VOICES, STEAL_FADE_S, VoicePool, type VoiceHandle } from "../audio/voice-pool";
 import { FlipperController } from "../control/flipper-controller";
 import { ReactiveElements, type ReactiveFeedback, type RulesGate } from "../game/reactive-elements";
 import { MISSIONS } from "../game/missions";
@@ -52,7 +52,7 @@ import type { BallId, CollisionEvent, Vec2 } from "../physics/types";
 import { ContactFlash } from "../render/contact-flash";
 import { EffectsTracker } from "../render/effects";
 import { LAMP_SWEEP_ORDER, LampTracker } from "../render/lamps";
-import { SPARK_BUMPER } from "../render/particles";
+import { RING_JACKPOT, SPARK_BUMPER, SPARK_JACKPOT } from "../render/particles";
 import { FixedStepLoop } from "../sim/loop";
 import { RESERVED_SPACE, SAUCER_RADIUS_M } from "../table/spec";
 import mainSrc from "./main.ts?raw";
@@ -1085,18 +1085,20 @@ function dawnGame(options: ComposeOptions = {}) {
     until(() => multiball.isRunning(), 3, "Double Dawn");
     return second;
   };
-  /** Shoot ball `id` up the left orbit. Returns the cues of the step on which it is paid. */
-  const orbit = (id: BallId): CueKind[] => {
-    park(id, { x: 0.35, y: 1.81 });
+  /**
+   * Shoot ball `id` up an orbit. Returns the cues of the step on which it is paid. `beside` is
+   * called at the start of that step.
+   */
+  const orbit = (id: BallId, lane: 740 | 741 = 740, beside: () => void = () => {}): CueKind[] => {
+    park(id, { x: lane === 740 ? 0.35 : 2.55, y: 1.81 });
     step();
     world.releaseBall(id, 0, -5);
     world.hit("flipper", g.game.leftFlipperId, 1, id);
     const paid = targets.getOrbitCount();
-    let kinds = step();
-    for (let i = 0; targets.getOrbitCount() === paid; i++) {
-      if (i > 5) throw new Error("no orbit");
-      kinds = step();
-    }
+    step();
+    beside();
+    const kinds = step();
+    if (targets.getOrbitCount() === paid) throw new Error("no orbit");
     park(id, OVER_CUP);
     return kinds;
   };
@@ -1115,6 +1117,8 @@ function dawnGame(options: ComposeOptions = {}) {
   };
   return { ...g, first, steps, park, aboveCup, catchBall, takeOut, lightLock, launch, orbit, dawn };
 }
+
+type Dawn = ReturnType<typeof dawnGame>;
 
 /**
  * What the rest of the table does while both balls are in the bumpers: a bumper on every step,
@@ -1150,7 +1154,7 @@ const cutOf = (voice: VoiceHandle) =>
   });
 
 /** From now on both balls are in the bumpers: `NOISE` and a bumper on every step. */
-function makeNoise(g: ReturnType<typeof dawnGame>): void {
+function makeNoise(g: Dawn): void {
   let k = 0;
   g.eachStep.push(() => {
     k++;
@@ -1418,7 +1422,6 @@ describe("lock, start and relight of Double Dawn on the real table (11-15, 11-UI
 });
 
 describe("what a drain sounds and looks like (11-15, D-22, 11-UI-SPEC, When a ball drains, acceptance 23)", () => {
-  type Dawn = ReturnType<typeof dawnGame>;
   const drain = (g: Dawn, ...ids: BallId[]): void => {
     for (const id of ids) g.world.hit("drain", 600, 6, id);
   };
@@ -1772,7 +1775,6 @@ describe("what a drain sounds and looks like (11-15, D-22, 11-UI-SPEC, When a ba
 });
 
 describe("two balls that meet, in the game (11-15, D-30, 11-UI-SPEC acceptance 24)", () => {
-  type Dawn = ReturnType<typeof dawnGame>;
   /** The second ball flies at the first one, which hangs still in the free space below the cup. */
   const throwAtFirst = (g: Dawn, second: BallId): CueKind[] => {
     g.park(second, { x: CUP.x + 0.5, y: 5.1 });
@@ -1843,9 +1845,13 @@ describe("two balls that meet, in the game (11-15, D-30, 11-UI-SPEC acceptance 2
   });
 });
 
-/** The game at Dawnwarden with the rules of the finale: First Light is lit. */
-function finaleGame() {
+/**
+ * The game at Dawnwarden with the rules of the finale: First Light is lit. `before` plays with the
+ * game before that.
+ */
+function finaleGame(before: (g: Dawn) => void = () => {}) {
   const g = dawnGame({ finaleRules: true });
+  before(g);
   promoteToTop(g.game.ranks);
   expect(g.multiball.getSaucerUse()).toBe("firstLight");
   const { firstLight } = g.multiball;
@@ -1857,8 +1863,28 @@ function finaleGame() {
     expect(firstLight.isRunning()).toBe(true);
     return second;
   };
-  return { ...g, firstLight, start };
+  const lights = vi.spyOn(g.effects, "onJackpot");
+  /** What the jackpots of the latest step sounded and lit: the strength of each cue, and each shot. */
+  const paidNow = (): [number[], number[]] => {
+    const strengths = g.latest().flatMap((c) => (c.kind === "jackpot" ? [c.strength] : []));
+    const shots = lights.mock.calls.map(([id]) => id);
+    lights.mockClear();
+    return [strengths, shots];
+  };
+  /** Up to the step on which First Light has ended on time. */
+  const toEnd = (): void => {
+    const ends = firstLight.getEndCount();
+    g.until(() => firstLight.getEndCount() > ends, 6000, "end of First Light");
+  };
+  return { ...g, firstLight, start, paidNow, toEnd };
 }
+type Finale = ReturnType<typeof finaleGame>;
+
+/** One step on which these targets fall. Returns its cues. */
+const hitTargets = (g: Dawn, ...ids: (720 | 721 | 722)[]): CueKind[] => {
+  for (const id of ids) g.world.hit("target", id, { 720: 2.28, 721: 2.51, 722: 2.74 }[id]);
+  return g.step();
+};
 
 describe("the start of First Light, from the catch to its last sample (12-10, FINAL-01, 12 D-24)", () => {
   afterEach(() => {
@@ -1905,6 +1931,203 @@ describe("the start of First Light, from the catch to its last sample (12-10, FI
     if (!voice || more.length > 0) throw new Error("not one voice");
     while (g.fake.currentTime < voice.endsAt) g.step();
     expect(cutOf(voice)).toEqual(uncut("firstLight"));
+  });
+});
+
+describe("the jackpots of First Light, each at its shot (12-10, FINAL-01, 12 D-24, D-29)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Where the jackpot rings of the latest step begin (m), the sparks of a jackpot beside them. */
+  const newRings = (g: Finale): { rings: [number, number][]; sparks: number } => {
+    const { kind, age, x, y, capacity } = g.effects.particles;
+    const rings: [number, number][] = [];
+    let sparks = 0;
+    for (let i = 0; i < capacity; i++) {
+      if ((age[i] ?? 1) > 1.5 * FIXED_DT) continue;
+      if (kind[i] === RING_JACKPOT) rings.push([x[i] ?? NaN, y[i] ?? NaN]);
+      if (kind[i] === SPARK_JACKPOT) sparks++;
+    }
+    return { rings, sparks };
+  };
+  /** The pitch of the first note of the jackpot of the latest step (Hz). */
+  const pitchNow = (g: Finale): number => {
+    const note = g.fake.sources().find(
+      (o): o is FakeOscillator =>
+        o instanceof FakeOscillator &&
+        o.type === "sawtooth" &&
+        // Not the chord of the start, whose sources wait for the rays.
+        Math.abs((o.startTime ?? 0) - g.fake.currentTime) < 0.01,
+    );
+    return note?.frequency.events[0]?.value ?? NaN;
+  };
+
+  it("tracer: a target is one jackpot two semitones up, beside its clack, with one ring at the target", () => {
+    const g = finaleGame();
+    g.start();
+    expect(hitTargets(g, 721).join(" ")).toBe("target jackpot");
+    expect(g.paidNow().join(" ")).toBe("0.4 721");
+    expect(pitchNow(g)).toBeCloseTo(523 * semitoneRatio(2), 6);
+    const { rings, sparks } = newRings(g);
+    expect([rings.length, sparks]).toEqual([1, 12]);
+    const [[x, y] = [NaN, NaN]] = rings;
+    expect([x, y].map((v) => v.toFixed(1))).toEqual(["0.2", "2.5"]);
+  });
+
+  it("acceptance 14 and 28: each of the six main shots has its pitch and its own place, and nothing else sounds beside it", () => {
+    const g = finaleGame();
+    const second = g.start();
+    const places = new Set<string>();
+    const shots: readonly (readonly [number, readonly CueKind[], number, () => CueKind[]])[] = [
+      [720, ["target", "jackpot"], 2, () => hitTargets(g, 720)],
+      [740, ["jackpot"], 4, () => g.orbit(second)],
+      // The second one of a sweep, and the third one clears the bank: neither has a sound here.
+      [721, ["target", "jackpot"], 2, () => hitTargets(g, 721)],
+      [741, ["jackpot"], 5, () => g.orbit(second, 741)],
+      [722, ["target", "jackpot"], 2, () => hitTargets(g, 722)],
+      [750, ["saucerCatch", "jackpot"], 0, () => g.catchBall(g.first)],
+    ];
+    const clears = g.targets.getClearCount();
+    for (const [id, cues, semitones, shoot] of shots) {
+      g.steps(30);
+      const kinds = shoot();
+      expect(kinds, `shot ${id}`).toEqual(cues);
+      expect(g.paidNow()).toEqual([[semitones / 5], [id]]);
+      expect(pitchNow(g)).toBeCloseTo(523 * semitoneRatio(semitones), 6);
+      const at = newRings(g).rings.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`);
+      expect(at).toHaveLength(1);
+      places.add(at.join());
+    }
+    expect(places.size).toBe(6);
+    expect(g.targets.getClearCount()).toBe(clears + 1);
+  });
+
+  it("a target and the right orbit on one step: one jackpot at the higher pitch, and two rings at two places", () => {
+    const g = finaleGame();
+    const second = g.start();
+    const kinds = g.orbit(second, 741, () => g.world.hit("target", 720, 2.28));
+    expect(kinds).toEqual(["target", "jackpot"]);
+    expect(g.paidNow()).toEqual([[1], [720, 741]]);
+    const { rings, sparks } = newRings(g);
+    expect([rings.length, sparks]).toEqual([2, 24]);
+    expect(Math.abs((rings[0]?.[0] ?? 0) - (rings[1]?.[0] ?? 0))).toBeGreaterThan(1);
+    expect(g.firstLight.getTotal()).toBe(150_000);
+  });
+
+  it("no jackpot of it promotes, also not after one of Double Dawn that did, and Double Dawn climbs from 0 before and after it, at the saucer", () => {
+    /** Three jackpots of a Double Dawn at the saucer. */
+    const three = (g: Dawn, second: BallId): [number, CueKind][] =>
+      [0, 1, 2].map((i) => {
+        if (i > 0 || !g.multiball.isJackpotLit()) expect(g.orbit(second)).toEqual(["jackpotLit"]);
+        expect(g.catchBall(g.first)[0]).toBe("saucerCatch");
+        const [, paid] = g.latest();
+        g.takeOut(g.first);
+        return [paid?.strength ?? NaN, paid?.kind ?? "bank"];
+      });
+    const lights = vi.spyOn(EffectsTracker.prototype, "onJackpot");
+    const g = finaleGame((before) => {
+      const second = before.dawn();
+      expect(three(before, second)).toEqual([
+        [0, "jackpotUp"],
+        [0.2, "jackpot"],
+        [0.4, "jackpot"],
+      ]);
+      while (before.multiball.getStartAge() < 1440) before.step();
+      before.world.hit("drain", 600, 6, second);
+      expect(before.step()).toEqual(["multiballEnd"]);
+    });
+    expect(lights.mock.calls).toEqual([[750], [750], [750]]);
+    const from = g.stepCount();
+    const second = g.start();
+    // The two that lit the lock are still down.
+    hitTargets(g, 722);
+    g.orbit(second);
+    g.orbit(second, 741);
+    g.catchBall(g.first);
+    expect(g.firstLight.getJackpots()).toBe(4);
+    g.takeOut(g.first);
+    g.toEnd();
+    const cues = g.heard.flatMap(([at, kind]) => (at > from ? [kind] : []));
+    expect(cues.filter((kind) => kind === "jackpot")).toHaveLength(4);
+    expect(cues.filter((kind) => kind === "jackpotUp" || kind === "rankUp")).toEqual([]);
+
+    lights.mockClear();
+    expect(three(g, second)).toEqual([
+      [0, "jackpot"],
+      [0.2, "jackpot"],
+      [0.4, "jackpot"],
+    ]);
+    expect(lights.mock.calls).toEqual([[750], [750], [750]]);
+  });
+
+  it("beside the jackpots the bank, the sweep, the lock and the orbits are quiet, and what happens to the ball is heard", () => {
+    const g = finaleGame();
+    const second = g.start();
+    const from = g.stepCount();
+    for (const id of [720, 721, 722] as const) {
+      g.world.hit("target", id, { 720: 2.28, 721: 2.51, 722: 2.74 }[id], g.first);
+      g.step();
+    }
+    expect(g.targets.getSweepAge()).toBe(0);
+    g.orbit(second);
+    g.orbit(second, 741);
+    g.world.hit("bumper", 201);
+    g.steps(5);
+    g.catchBall(g.first);
+    g.world.hit("drain", 600, 6, second);
+    g.steps(2);
+    const heard = new Set(g.heard.flatMap(([at, kind]) => (at > from ? [kind] : [])));
+    for (const kind of ["bankClear", "lockLit", "sweep", "orbit", "skillShot"] as const) {
+      expect(heard, kind).not.toContain(kind);
+    }
+    for (const kind of ["target", "bumper", "saucerCatch", "ballSave"] as const) {
+      expect(heard, kind).toContain(kind);
+    }
+  });
+
+  it("the quiet time goes on over the end: an orbit 160 steps after the last jackpot has no hum, one a step later has", () => {
+    for (const age of [160, 161]) {
+      const g = finaleGame();
+      const second = g.start();
+      while (g.firstLight.getStartAge() < 5600) g.step();
+      hitTargets(g, 720);
+      g.toEnd();
+      expect(g.orbit(second)).toEqual(["jackpotLit"]);
+      // It is paid on the third step from here.
+      while (g.multiball.getJackpotAge() < age - 3) g.step();
+      expect(g.orbit(second)).toEqual(age > 160 ? ["orbit"] : []);
+      expect(g.multiball.getJackpotAge()).toBe(age);
+    }
+  });
+
+  it("acceptance 29: of two jackpots 60 steps apart the new one cuts the old one off within 5 ms, and nothing else does", () => {
+    const g = finaleGame();
+    const admitted = vi.spyOn(VoicePool.prototype, "add");
+    g.start();
+    makeNoise(g);
+    g.steps(40);
+    hitTargets(g, 720);
+    g.steps(59);
+    const [first] = voicesOf(admitted, "jackpot");
+    if (!first) throw new Error("no voice");
+    // Up to here it rings on, over both balls in the bumpers.
+    expect(g.audio.activeVoices()).toBe(MAX_VOICES);
+    expect(cutOf(first)).toEqual(uncut("jackpot"));
+
+    hitTargets(g, 721);
+    const nodes = cutOf(first);
+    const later = nodes.slice(3);
+    expect(later).toEqual(later.map(() => ({ early: true, faded: true })));
+    const [, next, ...more] = voicesOf(admitted, "jackpot");
+    if (!next || more.length > 0) throw new Error("not two voices");
+    // Silent 5 ms after the new one begins, and stopped right behind that.
+    for (const source of first.sources) {
+      const { stopTime } = source as FakeSource;
+      expect((stopTime ?? NaN) - next.startedAt).toBeLessThan(STEAL_FADE_S + 0.001);
+    }
+    while (g.fake.currentTime < next.endsAt) g.step();
+    expect(cutOf(next)).toEqual(uncut("jackpot"));
   });
 });
 

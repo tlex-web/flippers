@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { CollisionRouter } from "../app/collision-router";
 import { CueQueue, type CueKind, type FlashSink } from "../app/cue-queue";
+import { RECIPES } from "../audio/recipes";
 import { BonusCounters, BonusTally } from "../game/bonus";
 import { SKILL_SHOT_MAX_POINTS, type NudgeDir } from "../game/tuning";
 import {
@@ -12,7 +13,7 @@ import {
 } from "../game/game-session";
 import { BALL_RADIUS_M } from "../physics/constants";
 import type { BallId, CollisionEvent } from "../physics/types";
-import { PLUNGER_REST } from "../table/spec";
+import { PLUNGER_REST, TABLE_SPEC } from "../table/spec";
 import {
   PresentationObserver,
   type ObserverFirstLight,
@@ -1822,6 +1823,68 @@ describe("PresentationObserver: First Light (12-10, FINAL-01, 12 D-13, D-24)", (
         expect(step(r), `${kind}, a step later`).toEqual([]);
         expect([r.fx.calls, r.flash.records]).toEqual([[], []]);
       }
+    }
+  });
+
+  /** The strength of each main shot: its semitones over the five of the recipe. */
+  const STRENGTH: readonly (readonly [shot: number, strength: number])[] = [
+    [750, 0],
+    [720, 0.4],
+    [721, 0.4],
+    [722, 0.4],
+    [740, 0.8],
+    [741, 1],
+  ];
+
+  it("acceptance 28: a jackpot has the strength of its shot, and an unknown shot has none", () => {
+    const shots = TABLE_SPEC.filter(({ kind }) => ["saucer", "target", "orbit"].includes(kind));
+    expect(shots.map(({ id }) => id).sort()).toEqual(STRENGTH.map(([id]) => id).sort());
+    for (const [shot, strength] of [...STRENGTH, [200, 0], [-1, 0]] as const) {
+      const r = rig("playing", 1);
+      r.multiball.payFinale(shot);
+      expect(step(r), `shot ${shot}`).toEqual(["jackpot"]);
+      expect(r.cues.at(0)).toEqual({ kind: "jackpot", elementId: -1, strength });
+      expect(r.fx.calls).toEqual([`jackpot:${shot}`]);
+      expect(step(r), "a step later").toEqual([]);
+    }
+    // In semitones of the recipe: 0, 2, 4 and 5.
+    const { maxSemitones } = RECIPES.jackpot;
+    const semitones = STRENGTH.map(([, strength]) => strength * maxSemitones);
+    expect(semitones).toEqual([0, 2, 2, 2, 4, 5]);
+  });
+
+  it("one, two and all six on one step are one jackpot at the highest of their pitches, and a light for each", () => {
+    for (const [shots, strength] of [
+      [[741, 720], 1],
+      [[720, 741], 1],
+      [[721, 750], 0.4],
+      [[740, 722, 750], 0.8],
+      [[720, 721, 722, 740, 741, 750], 1],
+    ] as const) {
+      const r = rig("playing", 1);
+      // The pitch of an earlier step has no say.
+      r.multiball.payFinale(741);
+      step(r);
+      r.fx.calls.length = 0;
+      for (const shot of shots) r.multiball.payFinale(shot);
+      expect(step(r)).toEqual(["jackpot"]);
+      expect(r.cues.at(0)?.strength, shots.join()).toBe(strength);
+      expect(r.fx.calls).toEqual(shots.map((shot) => `jackpot:${shot}`));
+    }
+  });
+
+  it("a jackpot of Double Dawn after it goes by its number again", () => {
+    const r = rig("playing", 1);
+    r.multiball.payFinale(741);
+    step(r);
+    for (const [number, strength] of [
+      [1, 0],
+      [2, 0.2],
+      [3, 0.4],
+    ] as const) {
+      r.multiball.pay(number);
+      expect(step(r)).toEqual(["jackpot"]);
+      expect(r.cues.at(0)?.strength).toBe(strength);
     }
   });
 });

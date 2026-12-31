@@ -1113,8 +1113,9 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
 
   /**
    * A jackpot (phase 11, D-18): the brass of the fanfares, quick, 523, 659 and 784 Hz, then
-   * 1047 Hz ringing over 523 Hz with a bell above. The strength says which jackpot of its
-   * multiball it is: each one is a semitone higher, up to five, and none is louder.
+   * 1047 Hz ringing over 523 Hz with a bell above. The strength says which jackpot of its Double
+   * Dawn it is: each one is a semitone higher, up to five, and none is louder. In First Light it
+   * says which shot paid: 0, 2, 4 or 5 semitones (phase 12, D-24).
    */
   jackpot: {
     peak: 0.6,

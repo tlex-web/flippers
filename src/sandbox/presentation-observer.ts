@@ -53,7 +53,8 @@
  *   a `"doubleDawn"`: neither its start nor the Double Dawn after it is counted as one (12 D-15);
  * - `"jackpotUp"` or `"jackpot"` (11-15, 11 D-21, D-37): a jackpot was paid, with or without a
  *   promotion. Never both. Its strength is its place in the multiball, (n - 1) / 5, which the
- *   recipe turns into semitones;
+ *   recipe turns into semitones. In First Light each jackpot is worth the same, so there it says
+ *   which shot paid (`SHOT_SEMITONES`), and of several on one step the highest (12-10, 12 D-24);
  * - the missions (10-07). `"missionStart"`: a catch started one. `"missionFail"`: the grace of
  *   one ran out. Every other failure is silent: a lost ball has its drain, a tilt its buzzer and
  *   a catch in the grace its new mission (10 D-23). `"missionTick"`: the shown second became 5,
@@ -177,7 +178,10 @@ export type ObserverMissions = Pick<
 >;
 
 /** The read-only counters of First Light (12-10). */
-export type ObserverFirstLight = Pick<FirstLightView, "getCatchCount" | "getStartCount">;
+export type ObserverFirstLight = Pick<
+  FirstLightView,
+  "getCatchCount" | "getStartCount" | "getJackpotCount"
+>;
 
 /** The read-only counters of the lock, both multiballs and the jackpots (11-14, 11-15, 12-10). */
 export type ObserverMultiball = Pick<
@@ -203,6 +207,19 @@ const NO_ELEMENT = -1;
 
 /** After so many jackpots of one multiball the next ones sound no higher (11-UI-SPEC). */
 const JACKPOT_PITCH_STEPS = 5;
+
+/**
+ * In First Light each main shot has a pitch of its own, in steps of a scale: semitones by element
+ * id, at most `JACKPOT_PITCH_STEPS` (12-UI-SPEC, "Sound Contract"). An unknown id has 0.
+ */
+const SHOT_SEMITONES: Readonly<Record<number, number>> = Object.freeze({
+  750: 0,
+  720: 2,
+  721: 2,
+  722: 2,
+  740: 4,
+  741: 5,
+});
 
 /** The flash of the drain apron for a drain that ends no turn (11 D-22, 11-UI-SPEC). */
 const LIGHT_DRAIN_FLASH = 0.4;
@@ -258,6 +275,7 @@ export class PresentationObserver {
   private prevJackpots = 0;
   private prevFinaleCatches = 0;
   private prevFinaleStarts = 0;
+  private prevFinaleJackpots = 0;
   /**
    * Bonus tally rows, the rank row included, revealed at the previous observe (0 outside a
    * tickable tally).
@@ -525,12 +543,25 @@ export class PresentationObserver {
     const jackpots = multiball.getJackpotCount();
     if (jackpots > this.prevJackpots) {
       this.withdrawOrbits();
-      const place = (multiball.getJackpotNumber() - 1) / JACKPOT_PITCH_STEPS;
-      this.cues.push(multiball.didJackpotPromote() ? "jackpotUp" : "jackpot", NO_ELEMENT, place);
+      const semitones =
+        firstLight.getJackpotCount() > this.prevFinaleJackpots
+          ? this.highestShot(multiball, jackpots - this.prevJackpots)
+          : multiball.getJackpotNumber() - 1;
+      const kind = multiball.didJackpotPromote() ? "jackpotUp" : "jackpot";
+      this.cues.push(kind, NO_ELEMENT, semitones / JACKPOT_PITCH_STEPS);
     }
     for (let n = this.prevJackpots; n < jackpots; n++) {
       if (this.fx) this.fx.onJackpot(multiball.getJackpotShot(jackpots - 1 - n));
     }
+  }
+
+  /** The highest pitch of the shots that paid the latest `count` jackpots (semitones). */
+  private highestShot(multiball: ObserverMultiball, count: number): number {
+    let highest = 0;
+    for (let back = 0; back < count; back++) {
+      highest = Math.max(highest, SHOT_SEMITONES[multiball.getJackpotShot(back)] ?? 0);
+    }
+    return highest;
   }
 
   /** At the end of a step, because the drains and the fanfare of a mission ask for it too. */
@@ -543,6 +574,7 @@ export class PresentationObserver {
     this.prevJackpots = multiball.getJackpotCount();
     this.prevFinaleCatches = multiball.firstLight.getCatchCount();
     this.prevFinaleStarts = multiball.firstLight.getStartCount();
+    this.prevFinaleJackpots = multiball.firstLight.getJackpotCount();
   }
 
   /** Whether a jackpot of this very step promotes. */
