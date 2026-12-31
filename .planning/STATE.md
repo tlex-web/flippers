@@ -5,17 +5,17 @@ milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
 status: executing
-stopped_at: Completed 12-10-PLAN.md
-last_updated: "2026-12-31T03:47:46.554Z"
+stopped_at: Completed 12-11-PLAN.md
+last_updated: "2026-12-31T04:46:52.983Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: 36a7b936ef669af60759fe8a1aba1d11750c124e
+state_head: c6c015f645a05e8efdb29cf99c8a6b452359b628
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 97
-  percent: 92
+  completed_plans: 98
+  percent: 93
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 12 (First Light Finale) — EXECUTING
-Plan: 11 of 19
+Plan: 12 of 19
 Status: In progress
 Last activity: 2026-12-30 — Phase 12 execution started
 
-Progress: [█████████░] 92%
+Progress: [█████████░] 93%
 
 ## Performance Metrics
 
@@ -256,6 +256,7 @@ Progress: [█████████░] 92%
 | Phase 12 P08 | 23min | 3 tasks | 4 files |
 | Phase 12 P09 | 43min | 3 tasks | 7 files |
 | Phase 12 P10 | 36min | 3 tasks | 7 files |
+| Phase 12 P11 | 52min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -495,6 +496,9 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 12]: 12-09: The end of First Light takes the rays from its own jackpots alone; one paid while it is only lit keeps its 60 steps beside the star
 - [Phase 12]: 12-10: Whether a jackpot is one of First Light is told by First Light's own jackpot counter; its shot then gives the pitch (saucer 0, target 2, left orbit 4, right orbit 5 semitones)
 - [Phase 12]: 12-10: Mission clock and First Light clock share one rule for the tick, each with its own second of the step before
+- [Phase 12]: 12-11: Jackpots and saved balls of First Light are counted apart from those of Double Dawn; the probe in the soak plays 40 games from Dawnwarden and also fails when fewer than three quarters of them come to a First Light
+- [Phase 12]: 12-11: The measuring script resumes by a hash of the source without its tests; 1,600 games take half an hour to two hours with 5 processes
+- [Phase 12]: 12-11: For 12-12 to decide: with the numbers of the research the test 'saucer at most 1.15 times aiming per minute, also at their limits' gives 1.272 at the limits, while the means keep 11 D-32 with 0.983
 
 ### Pending Todos
 
@@ -546,8 +550,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-31T03:47:31.250Z
-Stopped at: Completed 12-10-PLAN.md
+Last session: 2026-12-31T04:46:31.367Z
+Stopped at: Completed 12-11-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
