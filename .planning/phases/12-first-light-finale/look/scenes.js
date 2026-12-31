@@ -12,7 +12,8 @@ import { PlanckWorld } from "/src/physics/planck-world.ts";
 import { EffectsTracker } from "/src/render/effects.ts";
 import { LAMP_COUNT, LAMP_SAUCER, LAMP_SAVE, LampTracker } from "/src/render/lamps.ts";
 import { MovingParts } from "/src/render/moving-parts.ts";
-import { RING_JACKPOT } from "/src/render/particles.ts";
+// As a whole, because 823fa0b has no ring of a jackpot.
+import * as particles from "/src/render/particles.ts";
 import {
   PARTICLE_STREAK_MIN_M,
   PARTICLE_STREAK_S,
@@ -39,6 +40,10 @@ const GOALS = Object.values(GOAL);
 /** The lamps of Phase 11, by number for the same reason. */
 const SUNS = [19, 20];
 const RAYS = 21;
+/** The stars of First Light. */
+const STARS = [22, 23, 24, 25];
+/** The goal lamps at the same four places. */
+const UNDER_STARS = [GOAL["left-orbit"], GOAL["right-orbit"], GOAL.bank, GOAL.saucer];
 /** All lamps of the commit that is drawn. */
 const EVERY_LAMP = Array.from({ length: LAMP_COUNT }, (_, lamp) => lamp);
 
@@ -64,6 +69,9 @@ const PLACES = {
   "sun-right": { x: 1.96, y: 3.98 },
   /** At the right side, where a ball counts as out of the chute. */
   aside: { x: 2.3, y: 3.2 },
+  /** In the middle of the three bumpers, and just below the line across the left orbit. */
+  bumpers: { x: 1.45, y: 2.8 },
+  "below-orbit": { x: 0.35, y: 1.81 },
 };
 
 /**
@@ -411,13 +419,12 @@ const RINGS_DIM = {
 };
 
 /**
- * A real game, step by step as main.ts plays it: the rules, and everything that a frame reads of
- * them (11-19). `fbcd1d5`, the last code before Phase 11, can play it too, but without a lock.
+ * Everything that a frame reads of a game besides its rules, made as main.ts makes it (11-19).
+ * `feedback` goes into the game, `attach` takes the game and gives what moves on with each step.
  * The modules are loaded here and not at the top, because 823fa0b does not have all of them.
  */
-async function realGame(world) {
-  const [compose, cueQueue, observers, flashes, plungers, spec, physics] = await Promise.all([
-    import("/src/harness/compose-game.ts"),
+async function presentation(world) {
+  const [cueQueue, observers, flashes, plungers] = await Promise.all([
     import("/src/app/cue-queue.ts"),
     import("/src/sandbox/presentation-observer.ts"),
     import("/src/render/flash.ts"),
@@ -425,39 +432,84 @@ async function realGame(world) {
     import(/* @vite-ignore */ new URL("/src/render/plunger-motion.ts", location.href).href).catch(
       () => null,
     ),
-    import("/src/table/spec.ts"),
-    import("/src/physics/constants.ts"),
   ]);
   const elements = world.getElements();
   const cues = new cueQueue.CueQueue();
   const flash = new flashes.FlashTracker(flashes.maxElementId(elements));
   const effects = new EffectsTracker(elements);
   const feedback = new cueQueue.CueFeedback(cues, flash, effects);
+  const attach = ({ session, targets, missions, multiball, plunger, reactive, ...game }) => {
+    feedback.attachMissions(missions);
+    feedback.attachMultiball?.(multiball);
+    const observer = new observers.PresentationObserver(
+      cues,
+      flash,
+      session,
+      plunger,
+      elements.find((e) => e.kind === "drain").id,
+      game.controller,
+      [game.leftFlipperId, game.rightFlipperId],
+      effects,
+      targets,
+      missions,
+      multiball,
+    );
+    const lamps = new LampTracker(reactive, session, targets, missions, multiball);
+    const parts = new MovingParts(targets, elements);
+    const motion = plungers && new plungers.PlungerMotion(session, plunger);
+    return {
+      /** What the presentation does at the end of each fixed step. */
+      afterStep() {
+        observer.observe();
+        lamps.update();
+        parts.update();
+        motion?.update();
+        effects.tick();
+        flash.tick();
+        cues.clear();
+      },
+      /** What a frame shows now. */
+      frame() {
+        const charge = plunger.getCharge();
+        return {
+          balls: world.getBalls().map((ball) => ({ ...ball })),
+          flipperAngles: world.getFlippers().map((f) => f.angle),
+          plungerCharge: charge,
+          plungerPull: motion?.pullAt(charge, 1) ?? charge,
+          lamps,
+          flash,
+          effects,
+          targets,
+          movingParts: parts,
+          alpha: 1,
+        };
+      },
+    };
+  };
+  return { elements, feedback, attach };
+}
+
+/**
+ * A real game, step by step as main.ts plays it: the rules, and everything that a frame reads of
+ * them (11-19). `fbcd1d5`, the last code before Phase 11, can play it too, but without a lock.
+ * First Light is switched on by name, because it is on by default only since 64635a9.
+ */
+async function realGame(world) {
+  const [compose, spec, physics, { feedback, attach }] = await Promise.all([
+    import("/src/harness/compose-game.ts"),
+    import("/src/table/spec.ts"),
+    import("/src/physics/constants.ts"),
+    presentation(world),
+  ]);
   // No ball save: a ball that a scene puts somewhere is never sent back.
   const game = compose.composeGame(world, {
     session: { ballSaveSteps: 0 },
+    finaleRules: true,
     feedback,
     targetFeedback: feedback,
   });
-  const { session, targets, missions, multiball, plunger } = game;
-  feedback.attachMissions(missions);
-  feedback.attachMultiball?.(multiball);
-  const observer = new observers.PresentationObserver(
-    cues,
-    flash,
-    session,
-    plunger,
-    elements.find((e) => e.kind === "drain").id,
-    game.controller,
-    [game.leftFlipperId, game.rightFlipperId],
-    effects,
-    targets,
-    missions,
-    multiball,
-  );
-  const lamps = new LampTracker(game.reactive, session, targets, missions, multiball);
-  const parts = new MovingParts(targets, elements);
-  const motion = plungers && new plungers.PlungerMotion(session, plunger);
+  const { session, targets, multiball } = game;
+  const shown = attach(game);
 
   const step = ({ start = false, bats = {} } = {}) => {
     game.beforeStep({ ...compose.NO_FLIPPER_EDGES, ...bats }, compose.NO_PLUNGER_EDGES, false, {
@@ -466,13 +518,7 @@ async function realGame(world) {
     });
     world.step(physics.FIXED_DT);
     game.afterStep();
-    observer.observe();
-    lamps.update();
-    parts.update();
-    motion?.update();
-    effects.tick();
-    flash.tick();
-    cues.clear();
+    shown.afterStep();
   };
   const steps = (n) => {
     for (let i = 0; i < n; i++) step();
@@ -546,21 +592,7 @@ async function realGame(world) {
     park(first, PLACES.sun);
     play.untilAge(200);
   };
-  play.frame = () => {
-    const charge = plunger.getCharge();
-    return {
-      balls: world.getBalls().map((ball) => ({ ...ball })),
-      flipperAngles: world.getFlippers().map((f) => f.angle),
-      plungerCharge: charge,
-      plungerPull: motion?.pullAt(charge, 1) ?? charge,
-      lamps,
-      flash,
-      effects,
-      targets,
-      movingParts: parts,
-      alpha: 1,
-    };
-  };
+  play.frame = shown.frame;
   return play;
 }
 
@@ -603,7 +635,7 @@ const paid = (steps) => (play) => {
 };
 
 /** What `played()` makes of `plot`, with the ring of its jackpot measured in every picture (12-03). */
-const payoff = (plot) => ({ ...played(plot, { sizes: [WIDE, LOW] }), measure: true });
+const payoff = (plot, sizes = [WIDE, LOW]) => ({ ...played(plot, { sizes }), measure: true });
 
 /**
  * A jackpot at the shot `elementId`, 24 steps ago, in a Double Dawn whose balls lie elsewhere
@@ -690,6 +722,119 @@ const MOMENTS = {
     },
     { beside: ["ray"] },
   ),
+};
+
+/**
+ * To the top rank, as a mission or a jackpot does it, which lights First Light. Ends in the lit half
+ * of the blink of its star.
+ */
+function lightFinale(play) {
+  const { ranks, multiball, session } = play.game;
+  // The first switch ends the skill shot, whose chevron blinks until then.
+  if (session.getSkillPhase() !== "off") play.hit("bumper", 200);
+  play.steps(60);
+  while (ranks.promote());
+  play.step();
+  if (!multiball.firstLight.isLit()) throw new Error("First Light is not lit in this commit");
+  play.steps(19);
+}
+
+/** The first ball is caught for First Light, and the second one lies on the plunger. */
+function catchForFinale(play) {
+  lightFinale(play);
+  play.drop(play.first);
+  play.until(() => play.game.session.isBallOnPlunger(), "the second ball");
+  play.second = play.game.session.activeBallId;
+  play.steps(30);
+}
+
+/** `age` steps after the start of First Light, the second ball beside the star of the right orbit. */
+const finaleStarts = (age) => (play) => {
+  const { multiball } = play.game;
+  catchForFinale(play);
+  play.world.holdBall(play.second, PLACES.aside.x, PLACES.aside.y);
+  play.until(() => multiball.firstLight.isRunning(), "First Light");
+  play.world.holdBall(play.second, PLACES["right-orbit"].x, PLACES["right-orbit"].y);
+  play.until(() => multiball.firstLight.getStartAge() >= age, `step ${age} of First Light`);
+};
+
+/** First Light 200 steps after its start: one ball beside the star of the bank, one in the bumpers. */
+function inFinale(play) {
+  finaleStarts(108)(play);
+  play.until(() => !play.game.targets.isHolding(), "the eject");
+  // Straight there: by way of the right side it would cross the cup.
+  play.world.holdBall(play.first, PLACES.bank.x, PLACES.bank.y);
+  play.park(play.second, PLACES.bumpers);
+  play.until(() => play.game.multiball.firstLight.getStartAge() >= 200, "step 200");
+}
+
+/** `age` steps after the end of First Light. */
+const finaleEnds = (age) => (play) => {
+  const { firstLight } = play.game.multiball;
+  inFinale(play);
+  while (firstLight.isRunning()) play.step();
+  play.until(() => firstLight.getEndAge() >= age, `step ${age} after First Light`);
+};
+
+/** A shot of First Light that pays its jackpot by the rules, and `steps` steps after it. */
+const finalePays = (steps, shot) => (play) => {
+  const { firstLight } = play.game.multiball;
+  inFinale(play);
+  play.park(play.first, PLACES.saucer);
+  const before = firstLight.getJackpots();
+  shot(play);
+  if (firstLight.getJackpots() !== before + 1) throw new Error("the shot paid no jackpot");
+  play.steps(steps);
+};
+
+/** The first ball goes up through the left orbit, off a bat, and flies on. Ends on the line. */
+function shootLeftOrbit(play) {
+  play.park(play.first, PLACES["below-orbit"]);
+  play.hit("flipper", 0, play.first);
+  play.world.releaseBall(play.first, 0, -5);
+  play.steps(2);
+}
+
+/** The frames of First Light, each with a ball beside a star (12-14, 12-UI-SPEC acceptance 12). */
+const FINALE = {
+  "first-light-blinks": played((play) => {
+    play.park(play.first, PLACES.saucer);
+    lightFinale(play);
+  }),
+  // A lit lock has to wait too: both suns glow at 0.4.
+  "first-light-blinks-lock-lit": played((play) => {
+    play.hit("target", 720);
+    play.hit("target", 721);
+    play.park(play.first, PLACES.saucer);
+    lightFinale(play);
+  }),
+  "first-light-blinks-one-of-two": played((play) => {
+    play.hit("target", 720);
+    play.park(play.first, PLACES.saucer);
+    lightFinale(play);
+  }),
+  "first-light-waits": played((play) => {
+    play.inDawn();
+    play.park(play.first, PLACES.saucer);
+    lightFinale(play);
+  }),
+  "first-light-held": played(catchForFinale, { beside: ["saucer"] }),
+  ...Object.fromEntries(
+    [28, 60, 92, 108].map((age) => [`first-light-start-${age}`, played(finaleStarts(age))]),
+  ),
+  "first-light-all": played(inFinale),
+  // More balls than a game has, so that each star has one beside it.
+  "first-light-stars": played(inFinale, { beside: ["left-orbit", "right-orbit", "saucer"] }),
+  "first-light-paid-target": payoff(
+    finalePays(1 + 24, (play) => play.hit("target", 721)),
+    [WIDE, LOW, NARROW],
+  ),
+  "first-light-paid-orbit": payoff(finalePays(1 + 24, shootLeftOrbit), [WIDE, LOW, NARROW]),
+  ...Object.fromEntries(
+    [8, 24, 48, 72].map((age) => [`first-light-end-${age}`, played(finaleEnds(age))]),
+  ),
+  // The Double Dawn that follows, in the lit half of the blink of its arrows.
+  "first-light-after": played(finaleEnds(135)),
 };
 
 /** A jackpot at the cup. A commit from before 12-03 ignores the id and pays there anyway. */
@@ -790,8 +935,12 @@ const SCENES = {
   "ui-09-lit-turning": plate({ lit: true, outline: 1 }),
   // From Phase 10 on. No game shows more than two goal lamps at a time, but for the lap.
   "goals-all": lamps(GOALS),
-  "lamps-all": lamps(EVERY_LAMP),
-  "lamps-all-rings-stroked": ringsStroked(lamps(EVERY_LAMP)),
+  // A star stands where a goal lamp does and is never lit beside it. So all lamps are two pictures.
+  "lamps-all": lamps(EVERY_LAMP.filter((lamp) => !STARS.includes(lamp))),
+  "lamps-all-stars": lamps(EVERY_LAMP.filter((lamp) => !UNDER_STARS.includes(lamp))),
+  "lamps-all-rings-stroked": ringsStroked(
+    lamps(EVERY_LAMP.filter((lamp) => !STARS.includes(lamp))),
+  ),
   // The lamps of Phase 11, each with a ball beside it and the ring of the cup, which is always
   // lit while playing. `dawn-all` is no state of the game: suns and rays are never lit together.
   "lock-suns": lamps([...SUNS, LAMP_SAUCER], { balls: ["plunger", "sun"] }),
@@ -804,6 +953,8 @@ const SCENES = {
   ...MOMENTS,
   // The payoff of a jackpot (12-03).
   ...PAYOFFS,
+  // First Light (12-14).
+  ...FINALE,
   "rings-dim": RINGS_DIM,
   "rings-dim-stroked": ringsStroked(RINGS_DIM),
   ...Object.fromEntries(
@@ -910,7 +1061,9 @@ async function photograph(scene, width, height) {
  * brighter than half way between them. Radii that end outside the canvas do not count.
  */
 function measureRing(canvas, ctx, pool, view) {
-  const i = pool.kind.findIndex((kind, n) => kind === RING_JACKPOT && pool.age[n] < pool.life[n]);
+  const i = pool.kind.findIndex(
+    (kind, n) => kind === particles.RING_JACKPOT && pool.age[n] < pool.life[n],
+  );
   if (i < 0) return "no ring of a jackpot is left";
   const { width, height } = canvas;
   const { data } = ctx.getImageData(0, 0, width, height);
@@ -952,9 +1105,7 @@ function measureRing(canvas, ctx, pool, view) {
     });
     if (across.some((p) => Number.isNaN(p.light))) continue;
     const ring = Math.max(...across.filter((p) => Math.abs(p.off) <= 1).map((p) => p.light));
-    const beside = across.filter(
-      (p) => Math.abs(p.off) >= half + 1 && Math.abs(p.off) <= half + 3,
-    );
+    const beside = across.filter((p) => Math.abs(p.off) >= half + 1 && Math.abs(p.off) <= half + 3);
     const table = beside.reduce((sum, p) => sum + p.light, 0) / beside.length;
     const contrast = (ring + 0.05) / (table + 0.05);
     contrasts.push(contrast);
