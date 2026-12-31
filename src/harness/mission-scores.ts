@@ -177,21 +177,25 @@ export interface Limits {
 }
 
 /**
- * Where the mean of `GATE_GAMES` games may lie. Both means are uncertain, the one of the gate
+ * Where the mean of `games` games may lie. Both means are uncertain, the one of the gate
  * and the reference, so their errors are added as squares. With the scatter `sd` of one game:
  *
  *     reference.error = sd / sqrt(reference.games)
- *     error of the difference = sqrt(sd^2 / GATE_GAMES + sd^2 / reference.games)
- *                             = reference.error * sqrt(reference.games / GATE_GAMES + 1)
+ *     error of the difference = sqrt(sd^2 / games + sd^2 / reference.games)
+ *                             = reference.error * sqrt(reference.games / games + 1)
  *
- * The limits lie two of these away. A change that does not touch the score still shuffles the
+ * The limits lie `errors` of these away, for the players two. A change that does not touch the score still shuffles the
  * games, and then falls outside on one side or the other in about 1 of 20 cases for each mean.
  */
-export function limitsOf(reference: Reference): Limits {
-  const error = reference.error * Math.sqrt(reference.games / GATE_GAMES + 1);
+export function limitsOf(
+  reference: Reference,
+  games: number = GATE_GAMES,
+  errors: number = LIMIT_ERRORS,
+): Limits {
+  const error = reference.error * Math.sqrt(reference.games / games + 1);
   return {
-    floor: reference.mean - LIMIT_ERRORS * error,
-    ceiling: reference.mean + LIMIT_ERRORS * error,
+    floor: reference.mean - errors * error,
+    ceiling: reference.mean + errors * error,
   };
 }
 

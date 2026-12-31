@@ -112,6 +112,8 @@ const CHECKS = {
       "multiball-watchdog/a",
       "multiball-watchdog/b",
       "multiball-watchdog/c",
+      "first-light-probe/a",
+      "first-light-probe/b",
       // The players' own lines come from the judge over all their parts (mission-judge.ts).
       "mission-players/idle",
       "mission-players/idle/a",
@@ -193,6 +195,7 @@ const CHECKS = {
       "two-balls/unit",
       "multiball-watchdog/unit",
       "multiball-watchdog/unit-finale",
+      "first-light-probe/unit",
       ...ROOT_SHOT_PARTS,
       "root-shot/down",
       "root-shot-v1",
