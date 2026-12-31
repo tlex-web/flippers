@@ -390,13 +390,17 @@ function printTables(byPlayer, { summarizeGames, limitsOf }) {
   const floor = limits("aiming", aiming.score).floor / limits("idle", idle.score).ceiling;
   const ceiling =
     limits("saucer", saucer.perMinute).ceiling / limits("aiming", aiming.perMinute).floor;
+  // "Kept" is about the measured ratio. mission-scores.test.ts asks two of them at the limits too.
+  const kept = (holds) => (holds ? "kept" : "missed");
+  const least = (a, b, limit) => kept(a.mean / b.mean >= limit);
   console.log(`
-| 11 D-32 | Asked | Measured | At the limits of the gate |
-|---|---|---|---|
-| Aiming against bumpers, per game | at least 1.15 | ${ratio(aiming.score, bumpers.score)} | not asked |
-| Aiming against idle, per game | at least 4 | ${ratio(aiming.score, idle.score)} | ${floor.toFixed(2)}, at least 4 |
-| Saucer against aiming, per minute | at most 1.15 | ${ratio(saucer.perMinute, aiming.perMinute)} | ${ceiling.toFixed(3)}, at most 1.15 |
-| Saucer against aiming, per game | not judged | ${ratio(saucer.score, aiming.score)} | |
+| 11 D-32 | Asked | At the limits of the gate | Measured | Kept |
+|---|---|---|---|---|
+| Aiming against bumpers, per game | at least 1.15 | not asked | ${ratio(aiming.score, bumpers.score)} | ${least(aiming.score, bumpers.score, 1.15)} |
+| Aiming against idle, per game | at least 4 | ${floor.toFixed(2)}: ${kept(floor >= 4)} there | ${ratio(aiming.score, idle.score)} | ${least(aiming.score, idle.score, 4)} |
+| Saucer against aiming, per minute | at most 1.15 | ${ceiling.toFixed(3)}: ${kept(ceiling <= 1.15)} there | ${ratio(saucer.perMinute, aiming.perMinute)} | ${kept(saucer.perMinute.mean / aiming.perMinute.mean <= 1.15)} |
+
+Saucer against aiming, per game, not judged: ${ratio(saucer.score, aiming.score)}
 `);
   for (const { player, r } of rows) {
     const numbers = (m) => `{ mean: ${Math.round(m.mean)}, error: ${Math.round(m.error)} }`;
