@@ -5,10 +5,14 @@ reviewed: 2026-12-31
 depth: deep
 diff_base: 9fde6bc
 reviewed_commit: 8396421
-groups_done: rules, harness
-files_reviewed: 35
+groups_done: rules, harness, presentation
+files_reviewed: 57
 files_reviewed_list:
   - scripts/check.mjs
+  - src/app/cue-queue.test.ts
+  - src/app/cue-queue.ts
+  - src/audio/recipes.test.ts
+  - src/audio/recipes.ts
   - src/game/first-light.test.ts
   - src/game/first-light.ts
   - src/game/missions.table.test.ts
@@ -43,13 +47,31 @@ files_reviewed_list:
   - src/harness/replays.record.ts
   - src/harness/scripted-game.ts
   - src/harness/top-rank.ts
+  - src/render/effects.ts
+  - src/render/lamps.test.ts
+  - src/render/lamps.ts
+  - src/render/palette.test.ts
+  - src/render/palette.ts
+  - src/render/particles.test.ts
+  - src/render/particles.ts
+  - src/render/save-post.test.ts
+  - src/render/table-renderer.test.ts
+  - src/render/table-renderer.ts
+  - src/sandbox/cue-pipeline.test.ts
+  - src/sandbox/game-e2e.test.ts
+  - src/sandbox/presentation-observer.test.ts
+  - src/sandbox/presentation-observer.ts
+  - src/sandbox/presentation.determinism.test.ts
+  - src/ui/hud-layout.test.ts
+  - src/ui/hud.test.ts
+  - src/ui/hud.ts
 findings:
   critical: 0
   warning: 0
-  info: 3
-  total: 3
+  info: 6
+  total: 6
   necessity: 0
-status: in_progress
+status: issues_found
 ---
 
 # Phase 12: Code Review, Round 1
@@ -126,3 +148,113 @@ The four closed sets name `finaleRules: false` in every game they build, and the
 **Severity:** INFO. **Read**, the last one **proven**.
 **Issue:** the comment at `V11_FULL_TABLE_SPEC` says who plays on the table and why it is never edited. It names three sets and three tests, and the game of `v1.1-first-light` plays on it since 12-13. In the next five places a sentence was put in later, and lines of 120 to 152 characters stand in text that ends at 100; Prettier leaves comments alone. The title of the last one prints as "a shift of 20% undefined is found", because `%%` is not a percent sign there.
 **Fix:** name the fourth set, and its test when 12-19 adds it. Wrap the five. Write "20 percent" in the title.
+
+## Presentation
+
+Lamps, effects, renderer, HUD, observer and recipes were compared with their rows of the contract. `index.html`, `src/sandbox/main.ts` and the voice pool have no change in this phase. A light that outlives its reason was looked for at the end, a tilt, the tally, the next ball, game over and a new game: `addFirstLight()` forgets its light as soon as the turn ends, and `sinceAward()` takes the rays from jackpots paid before the end. Nothing is made per step: 200,000 calls each cost 0.14 bytes for `lamps.update()`, 0.29 for `observe()`, 0.10 for `Multiball.tick()`, 3.75 for a step with a paid jackpot, and 16 for `HudView.update()`, which is one number a frame.
+
+### R1-IN-04: The chord of `firstLight` is louder on a device with 44.1 kHz
+
+**File:** `src/audio/recipes.ts:1236-1238`
+**Severity:** INFO. **Proven** in headless Chrome 159 with the game's own `AudioEngine`.
+**Issue:** highest sample alone, and behind master level and compressor:
+
+| Rate | `firstLight` | Average level of the chord (0.9 to 1.2 s) | For comparison, behind the compressor |
+|---|---|---|---|
+| 48 and 96 kHz | 0.53, 0.57 | 0.192 | `tilt` 0.67, `ballSave` 0.65, `orbit` 0.59, `jackpot` 0.50 |
+| 44.1 kHz | 0.86, 0.67 | 0.237 | `tilt` 0.67, `ballSave` 0.65, `orbit` 0.58, `jackpot` 0.58 |
+| Contract | 0.49 | | |
+
+It is the same at each of eight moments of the start, so it is the rate and not chance. The chord is 1.8 dB louder there, and its peak 1.4 dB behind the compressor. It stays below full scale and as loud as `tilt`, so nothing breaks. Other sounds hang on the rate too: `jackpot` in the same way since Phase 11 (0.56 against 0.48 alone), `flipperUp`, `flipperDown` and `nudge` the other way round, but those are quiet behind the compressor at every rate.
+**Answer to the question of 12-10:** no, a cue should not hang on the rate this much, but what is heard is a small step.
+**Fix:** none before the user has heard it. If the chord is too loud at the play session, take 2 dB off its three sawtooths (`:1236-1238` and the contract's row): 0.65 behind the compressor at 44.1 kHz and 0.51 at 48. Four other ways were tried, three with single waves that start up to 1.2 ms later and one with 1049 Hz for 1047: they bring the rates closer only by making 48 kHz louder.
+
+### R1-IN-05: `MISSIONS PAY DOUBLE` is on the page for less than 0.75 s in a quarter of the First Lights
+
+**File:** `src/ui/hud.ts:800-801`, `12-UI-SPEC.md:304`, `:327`, `:338`
+**Severity:** INFO. **Proven.** The code does what the ranking of the contract says.
+**Issue:** the text has its own 180 steps, from 360 to 539 after the end, on rank 15 of 23. In these steps a Double Dawn is played, and every relight, jackpot, saved or lost turn covers it. In 42 games of the aiming player from Dawnwarden (seeds 1 to 42) it was seen for all 180 steps in 29, for 90 to 179 in 2, for 13 to 84 in 10 and never in 1. That one lost both balls 191 steps after the end: the sum stood over the tally, and then `BONUS n` (rank 11) had the line. Line 338 says that the text "goes on into the tally", line 327 puts it below the tally, and 304 calls it the only sign of the higher values before a mission is done. The test for acceptance 24 plays a turn that is lost 30 steps after the end, where the tally is over in time.
+**Fix:** a question for the user at the play session, not a repair: either accept it and let line 338 say "it goes on under the tally", or give the text rank 11 in front of `BONUS n`, whose total stands in the panel as well. That needs one branch moved in `hud.ts`, the table at `StatusCode` and the contract. It changes no rule.
+
+### R1-IN-06: No test plays First Light with the presentation and without it
+
+**File:** `src/sandbox/presentation.determinism.test.ts`
+**Severity:** INFO. The gap is **read**, that nothing is wrong today is **proven**.
+**Issue:** the file shows for missions, lock, Double Dawn and jackpot that a game with lamps, effects, sounds and HUD is the same as one without. Its games never get to First Light. This review played the game to record (seed 370) both ways: 23,507 rows, equal, with 393 cues. The readers have types that only allow getters, so a fault would need a cast.
+**Fix:** one more case with `playFirstLightGame()` and its `onStep`, compared with the plain rows. About 10 s in the suite. Or leave it: 12-19 records the game without a presentation.
+
+## Leads of earlier plans
+
+| From | Lead | End |
+|---|---|---|
+| 12-10 | The chord peaks at 0.53 and 0.86 | R1-IN-04 |
+| 12-08 | `MISSIONS PAY DOUBLE` under `BONUS n` | R1-IN-05 |
+| 12-06, 12-08 | After a First Light lost to a tilt the values double and no text ever says so | Nothing. 12-UI-SPEC line 304 says so in these words. `MISSION DONE 100,000` shows it at the first mission |
+| 12-09 | After a jackpot in the last chance the rays keep their 60 steps beside the blinking star | Nothing. The table says "none" for the state, line 228 says that the 60 steps of a paid jackpot stay, and the more special one holds. They say that something was paid, and the star next to them blinks |
+| 12-12 | Nothing in the soak judges how often a First Light is reached, or what it pays two of the players | Nothing. The user's decision of 2026-12-31, written down in `12-MEASUREMENTS.md`. The full check printed 3, 2 and 11 First Lights for aiming, bumpers and saucer |
+| 12-13 | The comment at `V11_FULL_TABLE_SPEC` | R1-IN-03 |
+| 12-14 | A seed gives another game in Chrome than in Node | Nothing. `first-light-game.ts`, `multiball-game.ts` and `RECORDING_SETS` say that the seeds hold for Node. "Bit-identical" in PROJECT.md and REQUIREMENTS.md is about frame rates. No page or text for players promises a repeated game |
+| 12-14 | The waiting star is weak at 812x375 | For the user in 12-18. Looked at here too: it is a small brown star between bright rays, and as the contract wants it |
+| 12-07 | A ball can still be owed after the end | Nothing. The table of states plays it ("after first light", with a ball owed) against each event, and `multiball.table.test.ts` case (6) lets the second ball start by itself in the Double Dawn. It did not happen once in the 140 games above |
+
+## Acceptance
+
+The 32 lines of `12-UI-SPEC.md`. Tests are those of the full check on `8396421`, all passed. Pictures are those of 12-03 and 12-14; `src` has not changed since.
+
+| Line | Shown by |
+|---|---|
+| 1 | `lamps.test.ts`: "two looks for lit", 9 rows in 16 cases, and "what each of the 26 lamps does", 26 rows with 104 cells |
+| 2 | `lamps.test.ts`: "the star at the saucer while First Light is lit, in a real game" |
+| 3 | `lamps.test.ts`: `bothAtOnePlace()` on each step of every combination, of seeds 12 and 27, and in the 140 games of this review |
+| 4 | `lamps.test.ts`: "lights its 14 lamps in their turns, and all stay on to the end", no sunrise after it |
+| 5 | The same test, with the arrows |
+| 6 | `lamps.test.ts`: a tilt on five steps of a real game, and on every third step from the catch to the end of the way back |
+| 7 | `lamps.test.ts`: "With reduced motion the lamps of First Light come on and go out together" |
+| 8 | `lamps.test.ts`: made-up game of 100,000 steps, seeds 109, 127, 12 and 27, each with its control |
+| 9 | `lamps.test.ts`: "steady from the catch to clock step 5,159", with a ball saved at 5,639 |
+| 10 | `save-post.test.ts`: distances 0.037, 0.072 and 0.108 m. `table-renderer.test.ts`: two draws when lit, none when dark, the static layer equal |
+| 11 | `palette.test.ts`: contrast 8.9, one user |
+| 12 | `LOOK.md`, 17 rows, all yes. Two of the pictures were opened here |
+| 13 | `LOOK.md`, 5 rows, all yes. Not opened again |
+| 14 | `particles.test.ts`: six places. `cue-pipeline.test.ts`: each shot in a game, and two on one step |
+| 15 | `table-renderer.test.ts` "acceptance 15", and "None starts over the cup" in `particles.test.ts` |
+| 16 | `LOOK.md`: 1.3 to 1.5 px, contrast 4.6 to 4.8 at the six places, and 4.2 to 4.3 on the lit table. One picture was opened here: the ball in the cup is free |
+| 17 | `hud-widths.mjs --ref HEAD`, run by this review: 864 pages measured, 0 problems |
+| 18 | `hud.test.ts`: 23 ranks, 630 pairs, 23 characters at most. The comment at `StatusCode` and the table of the contract were compared by reading and agree |
+| 19 | `hud.test.ts`: more than 7,200 steps of waiting, two weak plunges, under one `WARNING` |
+| 20 | `hud.test.ts`: every step of a whole First Light, `45s` to `0s` without a jump |
+| 21 | `game-e2e.test.ts` with the real rules, `hud.test.ts` for each message |
+| 22 | `hud.test.ts`: 20 messages over it, and `LOCK LIT` that gives way |
+| 23 | `hud.test.ts`: `JACKPOT 150,000` and `225,000`, the count from 1 to 3 to 6 |
+| 24 | `hud.test.ts`: sum, 360 steps, then the double pay after the first one alone. How long that is seen: R1-IN-05 |
+| 25 | `hud.test.ts`: no hint on any step from the catch to the two balls after the end |
+| 26 | `recipes.test.ts`: 43, all different, 14 of 16. The hash of the first 41 is unchanged |
+| 27 | `cue-pipeline.test.ts` "acceptance 27 and 30", and the 140 games of this review |
+| 28 | `presentation-observer.test.ts` and `cue-pipeline.test.ts`: 0, 0.4, 0.8 and 1, the highest of several. Double Dawn 0, 0.2, 0.4 |
+| 29 | `cue-pipeline.test.ts`, three tests with a full pool |
+| 30 | `cue-pipeline.test.ts`: ticks 4,800 to 5,280 steps after the start, none at 0, and none while both balls are away |
+| 31 | `table-renderer.test.ts` "acceptance 31". It counts gradients, layers and styles. That nothing is allocated is read in the renderer and measured for lamps, observer and HUD, see above |
+| 32 | Open. Belongs to 12-17 |
+
+## Controls
+
+Each ran once on `8396421` in the scratch copy. "Broken" means that one rule was changed there and set back. "Suite" means a test of its own, which passes when the broken variant fails. The command is `npx --no-install vitest run ...`.
+
+| Plan | Control | Command | Result of this run | Fails for the reason it names |
+|---|---|---|---|---|
+| 12-01, 12-09 | The limit of three taken out | broken; `lamps` | 11 of 264 fail. Arrow at 20, 40, 72, **132** for 140; made-up game 281 fourth rises; seed 109: 2423, 2452, 2487, 2532; seeds 127, 12 and 27 besides | yes |
+| 12-01, 12-09 | The same, beside the lamps with it | suite; `lamps -t "without the limit"` | pass for the made-up game (281 on 10 lamps) and for seeds 109, 127 (both arrows, 13451 to 13553), 12 (bolt, 18827 to 18940) and 27 (arrow 740, 10734 to 10836) | yes |
+| 12-01 | The lap that does not ask for the tilt | broken; `cue-pipeline -t "ends the lap of light"` | 2 of 2 fail: `lamp 6, step 1: 0.75` and 455 more | yes |
+| 12-04 | The switch taken out of a recorded game | broken, four times; `replay-scenarios -t finale` | `nudge` and `ball-search`; `full-table` and `mission-game`; `multiball-game`: `the option finaleRules: expected undefined to be false`. `game`: `expected true to be false`, which 12-04 could not show yet | yes |
+| 12-06 | A handover with an age of -1 | broken; `multiball` `multiball.table -t "First Light"` | 17 of 98 fail: `[ 'running', 0, -1 ]` for 1440, and balls that drain 5,640, 5,641 and 7,640 steps after the start are saved | yes |
+| 12-06 | An old promotion | broken; the same | 1 of 98 fails, the trap: `[ 0, true ]` for `[ 0, false ]` | yes |
+| 12-06 | A tilt that does not reach First Light | broken; `multiball -t "First Light"` | 7 of 29 fail: still on after the tilt | yes |
+| 12-07 | A hold that outlives a tilt, and a First Light that does | suite; `multiball.table -t control` | both pass: the row throws "right after the step" | yes |
+| 12-07 | The old order at the saucer | suite; `multiball-watchdog -t control` | passes: `seed=1001 step=1787: 3 balls while playing` | yes |
+| 12-07 | The watchdog without its case for the cup | suite; the same | passes: `finaleCatchesUnlocked=0`, "so this run proves nothing" | yes |
+| 12-07 | A game that reaches Dawnwarden, switch on and off | suite; `mission-players -t finaleRules` | passes: 84,676 steps of 10 games below it are equal. Seed 379 is at the top on step 7581 and differs on step 10365: 1 ball without, 2 with | yes |
+| 12-09 | Rays that stay after the end | broken; `lamps -t "the rays go out"` | 3 of 3 fail: `step 0 of the end: expected 1 to be close to 0.933` | yes |
+| 12-11 | First Light cut to a third | suite; `first-light-probe -t control` | passes: 5.33 jackpots, below the floor of 9.15 and below three Double Dawns. The five made-up ones pass too | yes |
+| 12-13 | Seeds that lack a part | suite; `first-light-game -t control` | pass: 359 (rank 4), 133 (2 of 4 shots), 662 (no mission after it), 370 with the switch off, a ball too many on step 0 | yes |
+
+The other rules that the summaries of 12-05 to 12-10 list as changed by hand were not broken again.
