@@ -364,9 +364,9 @@ describe("CueFeedback (AUD-01/RND-03)", () => {
     expect(TABLE_SPEC.map((el) => el.id)).not.toContain(LIT_SPIN_CUE_ID);
   });
 
-  it("CUE_KINDS holds 41 distinct kinds, those of the multiball last, and none is wall or chute (D-03)", () => {
-    expect(CUE_KINDS).toHaveLength(41);
-    expect(new Set(CUE_KINDS).size).toBe(41);
+  it("CUE_KINDS holds 43 distinct kinds, those of First Light last, and none is wall or chute (D-03)", () => {
+    expect(CUE_KINDS).toHaveLength(43);
+    expect(new Set(CUE_KINDS).size).toBe(43);
     expect(CUE_KINDS.slice(28)).toEqual([
       "missionStart",
       "missionTick",
@@ -381,6 +381,8 @@ describe("CueFeedback (AUD-01/RND-03)", () => {
       "jackpotLit",
       "multiballEnd",
       "ballClack",
+      "firstLight",
+      "firstLightEnd",
     ]);
     const kinds: readonly string[] = CUE_KINDS;
     expect(kinds).not.toContain("wall");

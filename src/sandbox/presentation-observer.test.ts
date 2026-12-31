@@ -15,6 +15,7 @@ import type { BallId, CollisionEvent } from "../physics/types";
 import { PLUNGER_REST } from "../table/spec";
 import {
   PresentationObserver,
+  type ObserverFirstLight,
   type ObserverFlippers,
   type ObserverFx,
   type ObserverMissions,
@@ -228,8 +229,33 @@ class FakeMissions implements ObserverMissions {
   }
 }
 
+/** Settable counters and the shown second of First Light (12-10). */
+class FakeFirstLight implements ObserverFirstLight {
+  catches = 0;
+  starts = 0;
+  ends = 0;
+  jackpots = 0;
+  seconds = 0;
+  getCatchCount(): number {
+    return this.catches;
+  }
+  getStartCount(): number {
+    return this.starts;
+  }
+  getEndCount(): number {
+    return this.ends;
+  }
+  getJackpotCount(): number {
+    return this.jackpots;
+  }
+  getSecondsLeft(): number {
+    return this.seconds;
+  }
+}
+
 /** Settable counters of the lock, Double Dawn and the jackpots (11-14, 11-15). */
 class FakeMultiball implements ObserverMultiball {
+  readonly firstLight = new FakeFirstLight();
   jackpots = 0;
   jackpotAge = -1;
   jackpotNumber = 0;
@@ -282,6 +308,11 @@ class FakeMultiball implements ObserverMultiball {
     this.jackpotNumber = number;
     this.promoted = promoted;
     this.jackpotAge = 0;
+  }
+  /** Pay a jackpot of First Light at element `shot`: Double Dawn's number does not move. */
+  payFinale(shot: number): void {
+    this.pay(0, false, shot);
+    this.firstLight.jackpots++;
   }
 }
 
@@ -1772,5 +1803,25 @@ describe("PresentationObserver: lock, Double Dawn and its drains (11-15, 11-UI-S
     expect(step(r)).toEqual(["tilt"]);
     expect(r.flash.records).toEqual([{ id: DRAIN, strength: 0.4 }]);
     expect(r.fx.calls).toEqual(["tilt"]);
+  });
+});
+
+describe("PresentationObserver: First Light (12-10, FINAL-01, 12 D-13, D-24)", () => {
+  it("the catch that starts it and its start are one cue each, on no element, also beside a jackpot", () => {
+    for (const [kind, happen] of [
+      ["ballLocked", (r: Rig) => void r.multiball.firstLight.catches++],
+      ["firstLight", (r: Rig) => void r.multiball.firstLight.starts++],
+    ] as const) {
+      for (const age of [-1, 0, 80, 160]) {
+        const r = rig("playing", 1);
+        r.missions.completionAge = age;
+        r.multiball.jackpotAge = age;
+        happen(r);
+        expect(step(r), `${kind}, age ${age}`).toEqual([kind]);
+        expect(r.cues.at(0)).toEqual({ kind, elementId: -1, strength: 1 });
+        expect(step(r), `${kind}, a step later`).toEqual([]);
+        expect([r.fx.calls, r.flash.records]).toEqual([[], []]);
+      }
+    }
   });
 });

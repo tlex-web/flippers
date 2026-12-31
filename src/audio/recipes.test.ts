@@ -67,6 +67,8 @@ const ELEMENT_ID: Readonly<Record<CueKind, number>> = {
   jackpotLit: -1,
   multiballEnd: -1,
   ballClack: -1,
+  firstLight: -1,
+  firstLightEnd: -1,
 };
 
 interface Voiced {
@@ -205,6 +207,8 @@ describe("every cue kind has a rank for a full voice pool (phase 9, D-25; 10 D-2
     "doubleDawn",
     "jackpot",
     "jackpotUp",
+    "firstLight",
+    "firstLightEnd",
   ];
   const LOW: readonly CueKind[] = ["bumper", "slingshot", "spin", "ballClack"];
 
@@ -221,26 +225,36 @@ describe("every cue kind has a rank for a full voice pool (phase 9, D-25; 10 D-2
     expect(caps.reduce((sum, cap) => sum + cap, 0)).toBeLessThan(MAX_VOICES);
   });
 
-  it("11-UI-SPEC acceptance 20: 41 kinds and 41 recipes, no two alike, and the high ones take 12 of 16 voices", () => {
-    expect(CUE_KINDS).toHaveLength(41);
+  it("12-UI-SPEC acceptance 26: 43 kinds and 43 recipes, no two alike, and the high ones take 14 of 16 voices", () => {
+    expect(CUE_KINDS).toHaveLength(43);
     expect(Object.keys(RECIPES).sort()).toEqual([...CUE_KINDS].sort());
     const voices = CUE_KINDS.map((k) =>
       JSON.stringify(RECIPES[k].layers.map((l) => [l.source, l.wave, l.f0, l.f1, l.filter])),
     );
-    expect(new Set(voices).size).toBe(41);
+    expect(new Set(voices).size).toBe(43);
     const caps = HIGH.map((k) => RECIPES[k].cap);
-    expect(caps.reduce((sum, cap) => sum + cap, 0)).toBe(12);
+    expect(caps.reduce((sum, cap) => sum + cap, 0)).toBe(14);
     expect(MAX_VOICES).toBe(16);
   });
 
-  it("the 33 recipes of before Phase 11 have not changed by a number", () => {
-    const old = JSON.stringify(CUE_KINDS.slice(0, 33).map((k) => [k, RECIPES[k]]));
-    // Length and FNV-1a hash of this text, taken on 679a45f.
+  /** Length and FNV-1a hash of the first `count` recipes as text. */
+  const taken = (count: number): [number, string] => {
+    const text = JSON.stringify(CUE_KINDS.slice(0, count).map((k) => [k, RECIPES[k]]));
     let hash = 0x811c9dc5;
-    for (let i = 0; i < old.length; i++) {
-      hash = Math.imul(hash ^ old.charCodeAt(i), 0x01000193) >>> 0;
+    for (let i = 0; i < text.length; i++) {
+      hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
     }
-    expect([old.length, hash.toString(16)]).toEqual([16815, "920a0594"]);
+    return [text.length, hash.toString(16)];
+  };
+
+  it("the 33 recipes of before Phase 11 have not changed by a number", () => {
+    // Taken on 679a45f.
+    expect(taken(33)).toEqual([16815, "920a0594"]);
+  });
+
+  it("the 41 recipes of before First Light have not changed by a number (12-10, 12 D-24)", () => {
+    // Taken on f6b0318, before the two sounds of First Light.
+    expect(taken(41)).toEqual([23508, "c697129c"]);
   });
 });
 
@@ -852,6 +866,113 @@ describe('the sounds of lock, Double Dawn and jackpot (11-15, 11-UI-SPEC "Sound 
       expect(firstFreq(oscillators(v)[0]) / base).toBeCloseTo(semitoneRatio(i + 1), 9);
       expect(levels(v)).toEqual(levels(low as Voiced));
     });
+  });
+});
+
+describe('the two sounds of First Light (12-10, 12 D-24, 12-UI-SPEC "Sound Contract")', () => {
+  /** A layer as the contract writes it: wave, Hz, start, attack, hold, decay, dB. */
+  const row = ({ wave, f0, offset, envelope: e, gainDb }: LayerSpec) => [
+    wave,
+    f0,
+    offset,
+    e.attack,
+    e.hold,
+    e.decay,
+    gainDb,
+  ];
+  /** Its filter: type, from, to, q. */
+  const filterOf = ({ filter }: LayerSpec) =>
+    filter && [filter.type, filter.f0, filter.f1, filter.q];
+  const kinds = ["firstLight", "firstLightEnd"] as const;
+
+  it("the start is a hum that wakes up, four notes that stay, and a wide chord with a bell when the rays light", () => {
+    const { layers } = RECIPES.firstLight;
+    expect(layers.map(row)).toEqual([
+      ["sawtooth", 98, 0, 0.3, 0.55, 0.6, -10],
+      ["sawtooth", 196, 0, 0.3, 0.55, 0.6, -12],
+      ["triangle", 392, 0, 0.004, 0.8, 0.3, -13],
+      ["triangle", 523, 0.2, 0.004, 0.6, 0.3, -13],
+      ["triangle", 659, 0.4, 0.004, 0.4, 0.3, -13],
+      ["triangle", 784, 0.6, 0.004, 0.2, 0.3, -13],
+      ["sawtooth", 523, 0.867, 0.01, 0.35, 0.8, -5],
+      ["sawtooth", 784, 0.867, 0.01, 0.35, 0.8, -7],
+      ["sawtooth", 1047, 0.867, 0.01, 0.35, 0.8, -7],
+      ["sine", 2093, 0.867, 0.002, 0, 0.9, -12],
+    ]);
+    const hum = ["lowpass", 300, 2400, 0.8];
+    const chord = ["lowpass", 2400, undefined, 0.9];
+    expect(layers.map(filterOf)).toEqual([
+      hum,
+      hum,
+      ...[0, 0, 0, 0].map(() => undefined),
+      chord,
+      chord,
+      chord,
+      undefined,
+    ]);
+    // The four notes die away together: each stays until the last one has come on.
+    for (const { offset, envelope: e } of layers.slice(2, 6)) {
+      expect(offset + e.attack + e.hold).toBeCloseTo(0.804, 9);
+    }
+    // The rays light 104 steps after the start (12-09).
+    expect(104 * FIXED_DT).toBeCloseTo(0.867, 3);
+  });
+
+  it("the end is four bells that sink under a swell that closes, without noise", () => {
+    const { layers } = RECIPES.firstLightEnd;
+    expect(layers.map(row)).toEqual([
+      ["sawtooth", 196, 0, 0.03, 0.35, 0.8, -10],
+      ["sawtooth", 294, 0, 0.03, 0.35, 0.8, -12],
+      ["sine", 1568, 0, 0.002, 0, 0.32, -5],
+      ["sine", 1319, 0.16, 0.002, 0, 0.32, -5],
+      ["sine", 1047, 0.32, 0.002, 0, 0.32, -5],
+      ["sine", 784, 0.48, 0.002, 0.1, 0.9, -5],
+    ]);
+    const closing = ["lowpass", 2400, 300, 0.8];
+    expect(layers.map(filterOf)).toEqual([closing, closing, ...[0, 0, 0, 0].map(() => undefined)]);
+  });
+
+  it("both last as long as the contract says, at one pitch and one level, one voice each, of high rank", () => {
+    const lengths = kinds.map((kind) =>
+      Math.max(
+        ...RECIPES[kind].layers.map(
+          ({ offset, envelope: e }) => offset + e.attack + e.hold + e.decay,
+        ),
+      ),
+    );
+    expect(lengths[0]).toBeCloseTo(2.03, 2);
+    expect(lengths[1]).toBeCloseTo(1.48, 2);
+    for (const kind of kinds) {
+      expect({ ...RECIPES[kind], layers: undefined }).toEqual({
+        peak: kind === "firstLight" ? 0.5 : 0.45,
+        layers: undefined,
+        maxSemitones: 0,
+        jitterCents: 0,
+        cap: 1,
+        priority: "high",
+        levelFromStrength: false,
+      });
+      for (const l of RECIPES[kind].layers)
+        expect([l.source, l.f1, l.sweep]).toEqual(["osc", l.f0, 0]);
+      expect(voice(kind, 0.2).fake.log()).toEqual(voice(kind, 1).fake.log());
+    }
+  });
+
+  it("each filter on the graph runs its own way: open for the start, shut for the end", () => {
+    for (const [kind, from, to] of [
+      ["firstLight", 300, 2400],
+      ["firstLightEnd", 2400, 300],
+    ] as const) {
+      const swept = voice(kind, 1).voice.flatMap((n) =>
+        n instanceof FakeBiquad && n.frequency.events.some((e) => e.type === "exp")
+          ? [n.frequency.events.map((e) => e.value)]
+          : [],
+      );
+      expect(swept).toEqual([
+        [from, to],
+        [from, to],
+      ]);
+    }
   });
 });
 

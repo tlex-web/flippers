@@ -48,6 +48,9 @@
  *   the second ball left the chute. `"jackpotLit"`: an orbit lit the jackpot again; it takes the
  *   place of every `"orbit"` of the step. The first of two targets or banks for the lock and the
  *   ends of the save and of the last chance have no sound of their own;
+ * - First Light (12-10). `"ballLocked"`: the catch that keeps its ball, which is no lock.
+ *   `"firstLight"`: the second ball left the chute. Never kept quiet by a fanfare, and never beside
+ *   a `"doubleDawn"`: neither its start nor the Double Dawn after it is counted as one (12 D-15);
  * - `"jackpotUp"` or `"jackpot"` (11-15, 11 D-21, D-37): a jackpot was paid, with or without a
  *   promotion. Never both. Its strength is its place in the multiball, (n - 1) / 5, which the
  *   recipe turns into semitones;
@@ -109,6 +112,7 @@ import { fanfareRings, type CueQueue, type FlashSink, type ObserverFx } from "..
 import type { FlipperController } from "../control/flipper-controller";
 import type { PlungerController } from "../control/plunger-controller";
 import { revealedRowCount } from "../game/bonus";
+import type { FirstLightView } from "../game/first-light";
 import type { GameSession, GameState } from "../game/game-session";
 import type { Missions } from "../game/missions";
 import type { Multiball } from "../game/multiball";
@@ -172,7 +176,10 @@ export type ObserverMissions = Pick<
   | "getSecondsLeft"
 >;
 
-/** The read-only counters of the lock, Double Dawn and the jackpots (11-14, 11-15). */
+/** The read-only counters of First Light (12-10). */
+export type ObserverFirstLight = Pick<FirstLightView, "getCatchCount" | "getStartCount">;
+
+/** The read-only counters of the lock, both multiballs and the jackpots (11-14, 11-15, 12-10). */
 export type ObserverMultiball = Pick<
   Multiball,
   | "isActive"
@@ -186,7 +193,7 @@ export type ObserverMultiball = Pick<
   | "getJackpotNumber"
   | "getJackpotShot"
   | "didJackpotPromote"
->;
+> & { readonly firstLight: ObserverFirstLight };
 
 /** Where the observer's game events reach the effects (defined in app/cue-queue). */
 export type { ObserverFx };
@@ -249,6 +256,8 @@ export class PresentationObserver {
   private prevEnds = 0;
   private prevRelits = 0;
   private prevJackpots = 0;
+  private prevFinaleCatches = 0;
+  private prevFinaleStarts = 0;
   /**
    * Bonus tally rows, the rank row included, revealed at the previous observe (0 outside a
    * tickable tally).
@@ -495,12 +504,19 @@ export class PresentationObserver {
   }
 
   /**
-   * Lock, start and relight, then the fanfare and the light of a paid jackpot, beside the clonk
+   * Lock, start of either multiball and relight, then the fanfare and the light of a paid jackpot, beside the clonk
    * and the ring of its catch. Several on one step have one fanfare, and each its light at its own
    * shot. A lit lock is heard with the bank, the end with the drains.
    */
   private observeMultiball(multiball: ObserverMultiball): void {
-    if (multiball.getLockCount() > this.prevLocks) this.cues.push("ballLocked", NO_ELEMENT, 1);
+    const { firstLight } = multiball;
+    const kept = firstLight.getCatchCount() > this.prevFinaleCatches;
+    if (kept || multiball.getLockCount() > this.prevLocks) {
+      this.cues.push("ballLocked", NO_ELEMENT, 1);
+    }
+    if (firstLight.getStartCount() > this.prevFinaleStarts) {
+      this.cues.push("firstLight", NO_ELEMENT, 1);
+    }
     if (multiball.getStartCount() > this.prevDawns) this.cues.push("doubleDawn", NO_ELEMENT, 1);
     if (multiball.getRelitCount() > this.prevRelits) {
       this.withdrawOrbits();
@@ -525,6 +541,8 @@ export class PresentationObserver {
     this.prevEnds = multiball.getEndCount();
     this.prevRelits = multiball.getRelitCount();
     this.prevJackpots = multiball.getJackpotCount();
+    this.prevFinaleCatches = multiball.firstLight.getCatchCount();
+    this.prevFinaleStarts = multiball.firstLight.getStartCount();
   }
 
   /** Whether a jackpot of this very step promotes. */

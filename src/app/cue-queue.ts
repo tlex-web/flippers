@@ -75,9 +75,11 @@ export type CueKind =
   | "jackpotUp"
   | "jackpotLit"
   | "multiballEnd"
-  | "ballClack";
+  | "ballClack"
+  | "firstLight"
+  | "firstLightEnd";
 
-/** All 41 cue kinds, for exhaustive tests. */
+/** All 43 cue kinds, for exhaustive tests. */
 export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "bumper",
   "slingshot",
@@ -120,6 +122,8 @@ export const CUE_KINDS: readonly CueKind[] = Object.freeze([
   "jackpotLit",
   "multiballEnd",
   "ballClack",
+  "firstLight",
+  "firstLightEnd",
 ]);
 
 /** One recorded cue, as the render frame reads it. */

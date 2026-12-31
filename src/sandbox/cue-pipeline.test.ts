@@ -39,8 +39,10 @@ import {
   NO_PLUNGER_EDGES,
   type ComposeOptions,
 } from "../harness/compose-game";
+import { playMissionGame } from "../harness/mission-players";
 import { mulberry32 } from "../harness/prng";
 import { madeUpHit, TableWithHits } from "../harness/table-with-hits";
+import { promoteToTop } from "../harness/top-rank";
 import type { InputEdges } from "../input/flipper-input";
 import type { GameEdges } from "../input/game-input";
 import type { PlungerEdges } from "../input/plunger-input";
@@ -1042,8 +1044,8 @@ const OVER_CUP: Vec2 = { x: CUP.x, y: 3.5 };
 const ASIDE: Vec2 = { x: 2.3, y: 3.2 };
 
 /** The same game with the rules of the lock. Its ball hangs still over the cup, in play. */
-function dawnGame() {
-  const g = presentedGame();
+function dawnGame(options: ComposeOptions = {}) {
+  const g = presentedGame(options);
   const { world, session, targets, multiball, step, until } = g;
   const steps = (count: number): void => {
     for (let i = 0; i < count; i++) step();
@@ -1114,56 +1116,64 @@ function dawnGame() {
   return { ...g, first, steps, park, aboveCup, catchBall, takeOut, lightLock, launch, orbit, dawn };
 }
 
+/**
+ * What the rest of the table does while both balls are in the bumpers: a bumper on every step,
+ * and beside it so many sounds of middle rank that they alone would fill the pool.
+ */
+const NOISE: readonly (readonly [CueKind, number])[] = [
+  ["flipperUp", 0],
+  ["flipperDown", 1],
+  ["rollover", 401],
+  ["lane", 500],
+  ["target", 722],
+  ["nudge", 0],
+];
+
+/** The voices of the kind so far, in the order they began. */
+const voicesOf = (admitted: { mock: { calls: [VoiceHandle, boolean][] } }, kind: CueKind) =>
+  admitted.mock.calls.flatMap(([voice]) => (voice.kind === kind ? [voice] : []));
+
+/** How much earlier than its own end each node of a voice stops (s), and whether it was faded. */
+const cutOf = (voice: VoiceHandle) =>
+  voice.sources.map((source, i) => {
+    const layer = RECIPES[voice.kind].layers[i];
+    const gain = voice.envs[i]?.gain;
+    if (!layer || !(source instanceof FakeSource) || !(gain instanceof FakeParam)) {
+      throw new Error("a voice of another make");
+    }
+    const { attack, hold, decay } = layer.envelope;
+    const end = voice.startedAt + layer.offset + attack + hold + decay;
+    return {
+      early: Math.max(0, end - (source.stopTime ?? -Infinity)) > 1e-9,
+      faded: gain.events.some((e) => e.type === "cancelAndHold"),
+    };
+  });
+
+/** From now on both balls are in the bumpers: `NOISE` and a bumper on every step. */
+function makeNoise(g: ReturnType<typeof dawnGame>): void {
+  let k = 0;
+  g.eachStep.push(() => {
+    k++;
+    g.world.hit("bumper", 200 + (k % 3));
+    g.cues.push("bumper", 200 + (k % 3), 1);
+    for (const [kind, id] of NOISE) g.cues.push(kind, id, 1);
+  });
+}
+
+/** The cut of a voice of this kind when nothing cuts it. */
+const uncut = (kind: CueKind) => RECIPES[kind].layers.map(() => ({ early: false, faded: false }));
+
 describe("a jackpot, from the catch to its last sample (11-15, D-37, 11-UI-SPEC acceptance 21 and 22)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
-  /**
-   * What the rest of the table does while both balls are in the bumpers: a bumper on every step,
-   * and beside it so many sounds of middle rank that they alone would fill the pool.
-   */
-  const NOISE: readonly (readonly [CueKind, number])[] = [
-    ["flipperUp", 0],
-    ["flipperDown", 1],
-    ["rollover", 401],
-    ["lane", 500],
-    ["target", 722],
-    ["nudge", 0],
-  ];
-
-  /** The voices of the kind so far, in the order they began. */
-  const voicesOf = (admitted: { mock: { calls: [VoiceHandle, boolean][] } }, kind: CueKind) =>
-    admitted.mock.calls.flatMap(([voice]) => (voice.kind === kind ? [voice] : []));
-
-  /** How much earlier than its own end each node of a voice stops (s), and whether it was faded. */
-  const cutOf = (voice: VoiceHandle) =>
-    voice.sources.map((source, i) => {
-      const layer = RECIPES[voice.kind].layers[i];
-      const gain = voice.envs[i]?.gain;
-      if (!layer || !(source instanceof FakeSource) || !(gain instanceof FakeParam)) {
-        throw new Error("a voice of another make");
-      }
-      const { attack, hold, decay } = layer.envelope;
-      const end = voice.startedAt + layer.offset + attack + hold + decay;
-      return {
-        early: Math.max(0, end - (source.stopTime ?? -Infinity)) > 1e-9,
-        faded: gain.events.some((e) => e.type === "cancelAndHold"),
-      };
-    });
 
   /** Two jackpots with an orbit between them, in that noise. Returns the voice of each. */
   function play() {
     const g = dawnGame();
     const admitted = vi.spyOn(VoicePool.prototype, "add");
     const second = g.dawn();
-    let k = 0;
-    g.eachStep.push(() => {
-      k++;
-      g.world.hit("bumper", 200 + (k % 3));
-      g.cues.push("bumper", 200 + (k % 3), 1);
-      for (const [kind, id] of NOISE) g.cues.push(kind, id, 1);
-    });
+    makeNoise(g);
     const out = [];
     for (const kind of ["jackpotUp", "jackpot"] as const) {
       g.steps(40);
@@ -1181,11 +1191,7 @@ describe("a jackpot, from the catch to its last sample (11-15, D-37, 11-UI-SPEC 
   }
 
   it("tracer: with bumpers on every step and a full pool, every node of both fanfares stops at its own end and none earlier", () => {
-    const whole = { early: false, faded: false };
-    expect(play()).toEqual([
-      RECIPES.jackpotUp.layers.map(() => whole),
-      RECIPES.jackpot.layers.map(() => whole),
-    ]);
+    expect(play()).toEqual([uncut("jackpotUp"), uncut("jackpot")]);
   });
 
   it("control: with the rank of a middle sound both are cut off", () => {
@@ -1837,18 +1843,94 @@ describe("two balls that meet, in the game (11-15, D-30, 11-UI-SPEC acceptance 2
   });
 });
 
-describe("a game with one ball sounds as before Phase 11 (11-15, D-33)", () => {
+/** The game at Dawnwarden with the rules of the finale: First Light is lit. */
+function finaleGame() {
+  const g = dawnGame({ finaleRules: true });
+  promoteToTop(g.game.ranks);
+  expect(g.multiball.getSaucerUse()).toBe("firstLight");
+  const { firstLight } = g.multiball;
+  /** First Light runs, and both balls hang still in play. Returns the second one. */
+  const start = (): BallId => {
+    g.catchBall(g.first);
+    const second = g.launch();
+    g.takeOut(g.first);
+    expect(firstLight.isRunning()).toBe(true);
+    return second;
+  };
+  return { ...g, firstLight, start };
+}
+
+describe("the start of First Light, from the catch to its last sample (12-10, FINAL-01, 12 D-24)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("tracer: the catch is saucerCatch and ballLocked, and the step on which the second ball is clear of the chute one firstLight", () => {
+    const g = finaleGame();
+    expect(g.catchBall(g.first).join(" ")).toBe("saucerCatch ballLocked");
+    g.until(() => g.session.isBallOnPlunger(), 60, "second ball");
+    g.step({ plunger: { press: true }, plungerHeld: true });
+    for (let i = 0; i < 100; i++) g.step({ plungerHeld: true });
+    expect(g.step({ plunger: { release: true } })).toEqual(["launch"]);
+    g.until(() => g.firstLight.getStartCount() === 1, 120, "First Light");
+    const started = g.stepCount();
+    expect(g.firstLight.getStartAge()).toBe(0);
+    expect(g.latest()).toContainEqual({ kind: "firstLight", elementId: -1, strength: 1 });
+    // Its lowest wave is a source that sounds: no other recipe has 98 Hz.
+    const [hum, ...more] = g.fake
+      .sources()
+      .filter(
+        (o): o is FakeOscillator =>
+          o instanceof FakeOscillator && o.frequency.events[0]?.value === 98,
+      );
+    if (!hum || more.length > 0) throw new Error("not one hum");
+    expect(g.fake.reachesDestination(hum)).toBe(true);
+    expect((hum.startTime ?? NaN) - g.fake.currentTime).toBeCloseTo(0, 1);
+    g.steps(300);
+    const of = (kind: CueKind) => g.heard.flatMap(([at, k]) => (k === kind ? [at] : []));
+    expect(of("firstLight")).toEqual([started]);
+    expect(of("ballLocked")).toHaveLength(1);
+    expect(of("doubleDawn")).toEqual([]);
+  });
+
+  it("acceptance 29: with bumpers on every step and a full pool, every node of it stops at its own end and none earlier", () => {
+    const g = finaleGame();
+    const admitted = vi.spyOn(VoicePool.prototype, "add");
+    g.catchBall(g.first);
+    makeNoise(g);
+    g.steps(40);
+    g.launch();
+    expect(g.audio.activeVoices()).toBe(MAX_VOICES);
+    const [voice, ...more] = voicesOf(admitted, "firstLight");
+    if (!voice || more.length > 0) throw new Error("not one voice");
+    while (g.fake.currentTime < voice.endsAt) g.step();
+    expect(cutOf(voice)).toEqual(uncut("firstLight"));
+  });
+});
+
+/** FNV-1a hash of these lines as one text. */
+function hashOf(log: readonly string[]): string {
+  let hash = 0x811c9dc5;
+  for (const c of `${log.join("\n")}\n`) {
+    hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  }
+  return hash.toString(16);
+}
+
+describe("a game without First Light sounds as before (11-15, D-33; 12-10, 12 D-31)", () => {
   /**
-   * A whole game with the rules of the lock off: every ball is plunged, the bats go up and down at
-   * random, and now and then the ball in play hits a target or a bumper that it did not. Every cue,
-   * every flash and every shake of a drain, each with its step, as one text.
+   * A whole game, by default with the rules of the lock off: every ball is plunged, the bats go up
+   * and down at random, and now and then the ball in play hits a target or a bumper that it did not.
+   * Every cue, every flash, every shake of a drain and every light of a jackpot, each with its step,
+   * as one text.
    */
-  function wholeGame(seed: number) {
-    const g = presentedGame({ lockRules: false });
+  function wholeGame(seed: number, rules: ComposeOptions = { lockRules: false }) {
+    const g = presentedGame(rules);
     const { session, world, game } = g;
     const log: string[] = [];
     new ContactFlash(game.router, g.flash);
     const shaken = vi.spyOn(g.effects, "onDrain");
+    const lit = vi.spyOn(g.effects, "onJackpot");
     const rng = mulberry32(seed);
     let n = 0;
     let held = 0;
@@ -1896,23 +1978,22 @@ describe("a game with one ball sounds as before Phase 11 (11-15, D-33)", () => {
       }
       if (shaken.mock.calls.length > 0) log.push(`${n} shake`);
       shaken.mockClear();
+      for (const [id] of lit.mock.calls) log.push(`${n} light ${id}`);
+      lit.mockClear();
     };
     do step();
     while (session.getState() !== "game-over" && n < 60_000);
     for (let i = 0; i < 10; i++) step();
-    let hash = 0x811c9dc5;
-    for (const c of `${log.join("\n")}\n`) {
-      hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
-    }
     return {
-      taken: [n, log.length, hash.toString(16)],
+      taken: [n, log.length, hashOf(log)],
       kinds: new Set(g.heard.map(([, kind]) => kind)),
+      rank: g.missions.getRank(),
     };
   }
 
   it("three whole games push the same cues on the same steps as on 679a45f, and nothing of Double Dawn", () => {
     // Steps, lines and FNV-1a hash of the text, taken on 679a45f, before the first sound of 11-15.
-    const games = [9, 45, 61].map(wholeGame);
+    const games = [9, 45, 61].map((seed) => wholeGame(seed));
     expect(games.map(({ taken }) => taken)).toEqual([
       [7174, 805, "10f77362"],
       [5974, 736, "1f0911bd"],
@@ -1922,4 +2003,74 @@ describe("a game with one ball sounds as before Phase 11 (11-15, D-33)", () => {
     expect(heard.length).toBeGreaterThanOrEqual(28);
     expect(heard.filter((kind) => CUE_KINDS.indexOf(kind) >= 33)).toEqual([]);
   });
+
+  /**
+   * What the observer tells of a whole game of the aiming player, from its second step on. Here
+   * missions run out and are completed. The hits of the feedback are not in it.
+   */
+  function aimedGame(seed: number, finaleRules: boolean) {
+    const cues = new CueQueue();
+    const log: string[] = [];
+    const kinds = new Set<CueKind>();
+    let observer: PresentationObserver | null = null;
+    let n = 0;
+    const { rank } = playMissionGame("aiming", seed, {
+      finaleRules,
+      onStep: (game) => {
+        n++;
+        observer ??= new PresentationObserver(
+          cues,
+          { record: (id, strength) => log.push(`${n} flash ${id} ${strength.toFixed(6)}`) },
+          game.session,
+          game.plunger,
+          600,
+          game.controller,
+          [game.leftFlipperId, game.rightFlipperId],
+          null,
+          game.targets,
+          game.missions,
+          game.multiball,
+        );
+        observer.observe();
+        for (let i = 0; i < cues.size; i++) {
+          const c = cues.at(i) as Cue;
+          kinds.add(c.kind);
+          log.push(`${n} ${c.kind} ${c.elementId} ${c.strength.toFixed(6)}`);
+        }
+        cues.clear();
+      },
+    });
+    return { taken: [n, log.length, hashOf(log)], kinds, rank };
+  }
+
+  it.each([false, true])(
+    "with Double Dawn, below Dawnwarden, finaleRules %s: the same cues on the same steps as on f6b0318",
+    (finaleRules) => {
+      // Taken on f6b0318, before the first sound of First Light.
+      const played = wholeGame(138, { finaleRules });
+      expect(played.taken).toEqual([14334, 1785, "845f0196"]);
+      const aimed = aimedGame(27, finaleRules);
+      expect(aimed.taken).toEqual([19177, 236, "e138cb97"]);
+      expect(Math.max(played.rank, aimed.rank)).toBeLessThan(5);
+      // Not vacuous: everything that the finale could have changed is in them.
+      const heard = new Set([...played.kinds, ...aimed.kinds]);
+      for (const kind of [
+        "missionTick",
+        "missionFail",
+        "rankUp",
+        "lockLit",
+        "ballLocked",
+        "doubleDawn",
+        "jackpot",
+        "jackpotUp",
+        "jackpotLit",
+        "multiballEnd",
+        "ballSave",
+        "orbit",
+      ] as const) {
+        expect(heard, kind).toContain(kind);
+      }
+      expect([...heard].filter((kind) => CUE_KINDS.indexOf(kind) >= 41)).toEqual([]);
+    },
+  );
 });

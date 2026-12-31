@@ -192,12 +192,41 @@ const DAWN_FIRST_ENV: EnvelopeSpec = { attack: 0.2, hold: 0.25, decay: 0.5 };
 /** The second sun: 1.3 s, so that both are over after 1.7 s. */
 const DAWN_SECOND_ENV: EnvelopeSpec = { attack: 0.2, hold: 0.45, decay: 0.65 };
 
-/** One wave of a swell of Double Dawn: a sawtooth that wakes up behind its low-pass. */
-function dawnWave(freq: number, offset: number, envelope: EnvelopeSpec, gainDb: number): LayerSpec {
+/** The hum under the start of First Light (phase 12): 1.45 s, awake when the last note comes on. */
+const RELAY_HUM_ENV: EnvelopeSpec = { attack: 0.3, hold: 0.55, decay: 0.6 };
+/** Its chord, with the rays: 1.16 s, so that all is over after 2.03 s. */
+const RELAY_CHORD_ENV: EnvelopeSpec = { attack: 0.01, hold: 0.35, decay: 0.8 };
+/** The bell over the chord. */
+const RELAY_BELL_ENV: EnvelopeSpec = { attack: 0.002, hold: 0, decay: 0.9 };
+/** The swell under the end of First Light: 1.18 s. */
+const RELAY_OUT_ENV: EnvelopeSpec = { attack: 0.03, hold: 0.35, decay: 0.8 };
+/** The last of its four bells: it rings until 1.48 s after the cue. */
+const RELAY_LAST_ENV: EnvelopeSpec = { attack: 0.002, hold: 0.1, decay: 0.9 };
+
+/**
+ * One wave of a swell, a sawtooth behind a low-pass. It wakes up from 300 to 2400 Hz, as in Double
+ * Dawn, or with `"shut"` it goes to sleep the other way round.
+ */
+function dawnWave(
+  freq: number,
+  offset: number,
+  envelope: EnvelopeSpec,
+  gainDb: number,
+  lowPass: "open" | "shut" = "open",
+): LayerSpec {
+  const [f0, f1] = lowPass === "open" ? [300, 2400] : [2400, 300];
   return {
     ...note("sawtooth", freq, offset, envelope, gainDb),
-    filter: { type: "lowpass", f0: 300, f1: 2400, q: 0.8 },
+    filter: { type: "lowpass", f0, f1, q: 0.8 },
   };
+}
+
+/**
+ * A note of the start of First Light: it comes on at `offset` and stays until the last one is
+ * there, at 0.8 s, as the lamps do. Then all of them die away together.
+ */
+function relayNote(freq: number, offset: number, hold: number): LayerSpec {
+  return note("triangle", freq, offset, { attack: 0.004, hold, decay: 0.3 }, -13);
 }
 
 /**
@@ -1187,5 +1216,52 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
     cap: 2,
     priority: "low",
     levelFromStrength: true,
+  },
+
+  /**
+   * First Light begins (phase 12, D-24): the dark station wakes up. A hum of 98 and 196 Hz opens,
+   * four notes, 392, 523, 659 and 784 Hz, come on one after the other and stay, as the lamps do,
+   * and at 0.867 s, when the rays light, a wide chord on 523 Hz with a bell over it.
+   */
+  firstLight: {
+    peak: 0.5,
+    layers: [
+      dawnWave(98, 0, RELAY_HUM_ENV, -10),
+      dawnWave(196, 0, RELAY_HUM_ENV, -12),
+      relayNote(392, 0, 0.8),
+      relayNote(523, 0.2, 0.6),
+      relayNote(659, 0.4, 0.4),
+      relayNote(784, 0.6, 0.2),
+      brassNote(523, 0.867, RELAY_CHORD_ENV, -5),
+      brassNote(784, 0.867, RELAY_CHORD_ENV, -7),
+      brassNote(1047, 0.867, RELAY_CHORD_ENV, -7),
+      note("sine", 2093, 0.867, RELAY_BELL_ENV, -12),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "high",
+    levelFromStrength: false,
+  },
+
+  /**
+   * First Light is over (phase 12, D-24): four bells sink with the lamps, 1568, 1319, 1047 and
+   * 784 Hz, under a swell of 196 and 294 Hz that closes. Nothing is lost, so nothing growls.
+   */
+  firstLightEnd: {
+    peak: 0.45,
+    layers: [
+      dawnWave(196, 0, RELAY_OUT_ENV, -10, "shut"),
+      dawnWave(294, 0, RELAY_OUT_ENV, -12, "shut"),
+      note("sine", 1568, 0, CHIME_ENV, -5),
+      note("sine", 1319, 0.16, CHIME_ENV, -5),
+      note("sine", 1047, 0.32, CHIME_ENV, -5),
+      note("sine", 784, 0.48, RELAY_LAST_ENV, -5),
+    ],
+    maxSemitones: 0,
+    jitterCents: 0,
+    cap: 1,
+    priority: "high",
+    levelFromStrength: false,
   },
 });
