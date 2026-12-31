@@ -217,6 +217,8 @@ const CHECKS = {
       "replay-missions/table",
       "replay-multiball/replays",
       "replay-multiball/table",
+      "replay-first-light/replays",
+      "replay-first-light/table",
       "full-table",
       "multiball-game",
       "first-light-game",

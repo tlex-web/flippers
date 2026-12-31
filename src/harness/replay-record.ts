@@ -59,7 +59,7 @@ export interface RecordingSet {
 /**
  * Every set the recorder knows (09 D-28).
  *
- * The first four are closed in code, so that no later run can write there by mistake (T-09-38).
+ * All of them are closed in code, so that no later run can write there by mistake (T-09-38).
  * A new set is added open, recorded once after the user has approved its table, and closed with
  * the commit that stores it. While it is open, no file of it may be in the repo
  * (`replay-record.test.ts`).
@@ -76,17 +76,13 @@ export interface RecordingSet {
  * repeat `v1.1-targets`. `replay-missions.test.ts` plays it.
  *
  * `v1.1-multiball` is the game with lock, multiball and jackpot the user approved on 2026-12-28
- * (11 D-35): one whole game with two balls that hit each other. Phase 12 will show with it that
+ * (11 D-35): one whole game with two balls that hit each other. Phase 12 shows with it that
  * its finale changes nothing there. It had a frozen table and a frozen seed from the start, so
  * nothing had to be handed on (11 D-34). `replay-multiball.test.ts` plays it.
  *
- * `v1.1-first-light` is OPEN and has no recording yet (12-13). It is for the game with the finale:
- * one whole game that reaches Dawnwarden by its own play, plays First Light to its end on time and
- * goes on with a mission (12 D-37). No older set gets to the top rank. It is recorded once, after
- * the user has approved the phase (12-19), and closed with the commit that stores it. Until then
- * its seed may change, and the recorder is only tried, into a folder outside of the repo:
- *
- *   REPLAY_SET=v1.1-first-light REPLAY_TRIAL_FOLDER=<folder> npm run record:replays
+ * `v1.1-first-light` is the game with the finale the user approved on 2026-12-31 (12 D-37): one
+ * whole game that reaches Dawnwarden by its own play, plays First Light to its end on time and
+ * goes on with a mission. No older set gets to the top rank. `replay-first-light.test.ts` plays it.
  *
  * No set names the table that ships, so a new part cannot change its replays. The four
  * younger sets share one frozen list, because all of them have the same 32 elements (11 D-34).
@@ -148,7 +144,7 @@ export const RECORDING_SETS: readonly RecordingSet[] = [
   {
     name: "v1.1-first-light",
     folder: "src/harness/recordings/v1.1-first-light",
-    closed: false,
+    closed: true,
     table: V11_FULL_TABLE_SPEC,
     scenarios: ["first-light-game"],
   },

@@ -321,13 +321,12 @@ describe("the recording sets", () => {
     ]);
   });
 
-  it("v1.1-first-light is open and holds the game with First Light, on the frozen table (12 D-37)", () => {
+  it("v1.1-first-light is closed and holds the game with First Light, on the frozen table (12 D-37)", () => {
     const { closed, folder, table, scenarios } = set("v1.1-first-light");
-    expect(closed).toBe(false);
-    expect(openRecordingSet("v1.1-first-light")).toBe(set("v1.1-first-light"));
+    expect(closed).toBe(true);
     expect(folder).toBe("src/harness/recordings/v1.1-first-light");
     expect(table).toBe(V11_FULL_TABLE_SPEC);
-    expect(scenarios).toEqual(FIRST_LIGHT_SCENARIOS.map((s) => s.name));
+    expect(scenarios).toEqual(["first-light-game"]);
     expect(recordingSetFiles({ scenarios })).toEqual([
       "first-light-game.txt",
       "approved-table.jsonl",
@@ -354,13 +353,13 @@ describe("the recording sets", () => {
     expect(TABLE_SPEC.map((el) => el.id)).toEqual(V11_FULL_TABLE_SPEC.map((el) => el.id));
   });
 
-  it("the four older ones are refused by name, and v1.1-first-light alone is open", () => {
-    const older = ["v1.1", "v1.1-targets", "v1.1-missions", "v1.1-multiball"];
-    expect(RECORDING_SETS.map((s) => s.name)).toEqual([...older, "v1.1-first-light"]);
-    for (const name of older) {
+  it("all five are refused by name, and none is open", () => {
+    const names = ["v1.1", "v1.1-targets", "v1.1-missions", "v1.1-multiball", "v1.1-first-light"];
+    expect(RECORDING_SETS.map((s) => s.name)).toEqual(names);
+    for (const name of names) {
       expect(() => openRecordingSet(name)).toThrow(
         `recorder: the set "${name}" is closed, nothing is written there any more. ` +
-          "Open sets: v1.1-first-light",
+          "Open sets: none",
       );
     }
   });

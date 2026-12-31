@@ -825,9 +825,10 @@ export const TARGET_ELEMENTS: readonly ElementSpec[] = [
 /**
  * The full table of Phases 9 and 10: the approved one with TARGET_ELEMENTS put in before the
  * two flipper mounts. Never edited, like V11_TABLE_SPEC: the recordings of the sets
- * `v1.1-targets`, `v1.1-missions` and `v1.1-multiball` play on it (11 D-34), and
- * `replay-targets.test.ts`, `replay-missions.test.ts` and `replay-multiball.test.ts` compare its
- * ids with the stored ones. A new part goes into TABLE_SPEC, never in here.
+ * `v1.1-targets`, `v1.1-missions`, `v1.1-multiball` and `v1.1-first-light` play on it (11 D-34),
+ * and `replay-targets.test.ts`, `replay-missions.test.ts`, `replay-multiball.test.ts` and
+ * `replay-first-light.test.ts` compare its ids with the stored ones. A new part goes into
+ * TABLE_SPEC, never in here.
  */
 export const V11_FULL_TABLE_SPEC: TableSpec = [
   ...V11_TABLE_SPEC.filter((el) => el.kind !== "flipper"),
