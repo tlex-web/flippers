@@ -15,6 +15,7 @@ import {
 } from "../harness/compose-game";
 import { mulberry32 } from "../harness/prng";
 import { tableWithCup } from "../harness/saucer-bot";
+import { promoteToTop } from "../harness/top-rank";
 import { FlipperInput, type KeyEventLike } from "../input/flipper-input";
 import { GameInput } from "../input/game-input";
 import { PlungerInput } from "../input/plunger-input";
@@ -32,6 +33,10 @@ import { FlashTracker, maxElementId } from "../render/flash";
 import { interpolateAngles, interpolateBalls, type MutableBall } from "../render/interpolate";
 import {
   LAMP_COUNT,
+  LAMP_FIRST_BANK,
+  LAMP_FIRST_ORBIT_740,
+  LAMP_FIRST_ORBIT_741,
+  LAMP_FIRST_SAUCER,
   LAMP_GOAL_BANK,
   LAMP_GOAL_BUMPERS,
   LAMP_GOAL_ORBIT_740,
@@ -112,8 +117,8 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * overlay, set and cleared the bar hint, dropped no cue and ended muted; the reduced-motion run blitted the
  * static layer only at offset (0, 0).
  *
- * Since 09-20 a run also writes down every step: score, balls and bats (`path`) and the cues
- * of that step (`heard`). So "the same game" means the same on each step, not only at the end.
+ * Since 09-20 a run also writes down every step: score, clock of First Light (12-16), balls and
+ * bats (`path`) and the cues of that step (`heard`). So "the same game" means the same on each step, not only at the end.
  */
 
 const STEP_MS = FIXED_DT * 1000;
@@ -280,6 +285,8 @@ interface Outcome {
   readonly missions: readonly number[];
   /** Balls locked, starts of Double Dawn and jackpots (11-13). */
   readonly multiball: readonly number[];
+  /** Catches for First Light, its starts, jackpots and ends on time (12-16). */
+  readonly firstLight: readonly number[];
   readonly best: number;
   readonly isNewBest: boolean;
   readonly sawTilt: boolean;
@@ -287,7 +294,10 @@ interface Outcome {
   readonly sawSkip: boolean;
   readonly anchorCharge: number;
   readonly trace: readonly number[];
-  /** Per step: the score, the place and speed of every ball, and the angle of both bats. */
+  /**
+   * Per step: the score, the time left of First Light and the age of its end, the place and speed of
+   * every ball, and the angle of both bats.
+   */
   readonly path: readonly number[];
   readonly balls: readonly BallState[];
   readonly flippers: readonly FlipperSample[];
@@ -323,6 +333,8 @@ interface PlaySetup {
   readonly table?: TableSpec;
   /** The switch of Phase 11, in place of the game's default. */
   readonly lockRules?: boolean;
+  /** Start at the top rank, so that First Light is lit from the first step on. */
+  readonly fromDawnwarden?: boolean;
   readonly throws?: readonly Throw[];
   /** Keys beside those of the script. */
   readonly keys?: readonly ScriptedKey[];
@@ -339,6 +351,7 @@ function play(
     spawn,
     table = TABLE_SPEC,
     lockRules,
+    fromDawnwarden = false,
     throws = [],
     keys = [],
     steps: playSteps = EXPECTED_STEPS,
@@ -365,6 +378,7 @@ function play(
     reactive,
     targets,
     missions,
+    ranks,
     multiball,
     leftFlipperId,
     rightFlipperId,
@@ -480,6 +494,8 @@ function play(
   }
   function onPostStep(): void {
     afterStep();
+    // The start of a game sets the rank back.
+    if (fromDawnwarden && stepIndex === 1) promoteToTop(ranks);
     if (observer) observer.observe();
     if (lamps) lamps.update(reducedMotion);
     if (movingParts) movingParts.update();
@@ -496,7 +512,8 @@ function play(
   /** Cues of this frame that are written down already: `flush` empties the queue. */
   let written = 0;
   function writeDown(): void {
-    path.push(session.getScore());
+    const { firstLight } = multiball;
+    path.push(session.getScore(), firstLight.getStepsLeft(), firstLight.getEndAge());
     for (const b of world.getBalls()) path.push(b.id, b.x, b.y, b.vx, b.vy);
     for (const f of world.getFlippers()) path.push(f.angle);
     if (!cues) return;
@@ -782,6 +799,12 @@ function play(
     drainCount: session.getDrainCount(),
     missions: [missions.getStartCount(), missions.getCompletionCount(), missions.getRank()],
     multiball: [multiball.getLockCount(), multiball.getStartCount(), multiball.getJackpotCount()],
+    firstLight: [
+      multiball.firstLight.getCatchCount(),
+      multiball.firstLight.getStartCount(),
+      multiball.firstLight.getJackpotCount(),
+      multiball.firstLight.getEndCount(),
+    ],
     best: session.getBest(),
     isNewBest: session.isNewBest(),
     sawTilt,
@@ -1204,6 +1227,75 @@ describe("a lock, Double Dawn and a jackpot, with their texts, the frozen time a
 });
 
 /** Here a flip drives the ball against the drop bank (09-14, TARG-01). */
+/**
+ * Here the game begins at Dawnwarden, and the first ball falls into the cup, which starts First
+ * Light (12-16, R1-IN-06). It runs to its end on time and into the Double Dawn behind it. Its balls
+ * collect at the cup again and again, and thrown ones at the three targets. Two presented runs are
+ * enough: they differ in the frame rate and in reduced motion.
+ */
+describe("a whole First Light, with its lamps, sounds, texts and payoffs attached", () => {
+  const setup: PlaySetup = {
+    spawn: { x: 1.45, y: 4.3 },
+    fromDawnwarden: true,
+    steps: 6600,
+    throws: [2.28, 2.51].map((y, i) => ({
+      step: 1500 + 300 * i,
+      until: 1560 + 300 * i,
+      ball: { x: 0.4, y, vx: -8 },
+    })),
+  };
+
+  it("changes nothing in the game, at 144 Hz and at 60 Hz under reduced motion", () => {
+    const bare = play(FRAME_144_HZ, false, false, setup);
+    const runs = [play(FRAME_144_HZ, true, false, setup), play(FRAME_60_HZ, true, true, setup)];
+    for (const run of runs) {
+      expect({ ...run, presentation: null }).toEqual(bare);
+      expect(run.presentation?.heard).toEqual(runs[0]?.presentation?.heard);
+    }
+    // Another ball size takes other ways.
+    if (BALL_RADIUS_M !== 0.1) return;
+    const [, , jackpots = NaN] = bare.firstLight;
+    expect(bare.firstLight).toEqual([1, 1, jackpots, 1]);
+    expect(jackpots).toBeGreaterThan(20);
+    for (const { presentation } of runs) {
+      expect(presentation?.dropped).toBe(0);
+      expect(presentation?.cues).toMatchObject({
+        ballLocked: 1,
+        firstLight: 1,
+        jackpot: jackpots,
+        missionTick: 5,
+        firstLightEnd: 1,
+        doubleDawn: 0,
+      });
+      expect([...(presentation?.statusTexts ?? [])]).toEqual(
+        expect.arrayContaining([
+          "FIRST LIGHT AT SAUCER",
+          "FIRST LIGHT · LAUNCH",
+          "ALL JACKPOTS LIT",
+          "JACKPOT 75,000",
+          "MISSIONS PAY DOUBLE",
+        ]),
+      );
+      // Every payoff at its shot: the cup and the three targets.
+      expect([...(presentation?.drawn.jackpotRings ?? [])].sort()).toEqual([
+        "1450,4600",
+        "200,2280",
+        "200,2510",
+        "200,2740",
+      ]);
+      expect([...(presentation?.litLamps ?? [])]).toEqual(
+        expect.arrayContaining([
+          LAMP_FIRST_ORBIT_740,
+          LAMP_FIRST_ORBIT_741,
+          LAMP_FIRST_BANK,
+          LAMP_FIRST_SAUCER,
+          LAMP_JACKPOT,
+        ]),
+      );
+    }
+  });
+});
+
 describe("a target that drops, with its flash, sparks, clack and shake attached", () => {
   const ABOVE_RIGHT_BAT: Vec2 = { x: 1.57, y: 4.9 };
 
