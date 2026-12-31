@@ -1222,7 +1222,9 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
   /**
    * First Light begins (phase 12, D-24): the dark station wakes up. A hum of 98 and 196 Hz opens,
    * four notes, 392, 523, 659 and 784 Hz, come on one after the other and stay, as the lamps do,
-   * and at 0.867 s, when the rays light, a wide chord on 523 Hz with a bell over it.
+   * and at 0.867 s, when the rays light, a wide chord on 523 Hz with a bell over it. Its two lower
+   * notes come 1.65 ms later, which nobody hears: together the peaks of the three waves fell on each
+   * other at 44.1 kHz, and the chord was louder there than at 48 kHz.
    */
   firstLight: {
     peak: 0.5,
@@ -1233,9 +1235,9 @@ export const RECIPES: Readonly<Record<CueKind, CueRecipe>> = Object.freeze({
       relayNote(523, 0.2, 0.6),
       relayNote(659, 0.4, 0.4),
       relayNote(784, 0.6, 0.2),
-      brassNote(523, 0.867, RELAY_CHORD_ENV, -5),
-      brassNote(784, 0.867, RELAY_CHORD_ENV, -7),
-      brassNote(1047, 0.867, RELAY_CHORD_ENV, -7),
+      brassNote(523, 0.86865, RELAY_CHORD_ENV, -7),
+      brassNote(784, 0.86865, RELAY_CHORD_ENV, -9),
+      brassNote(1047, 0.867, RELAY_CHORD_ENV, -9),
       note("sine", 2093, 0.867, RELAY_BELL_ENV, -12),
     ],
     maxSemitones: 0,

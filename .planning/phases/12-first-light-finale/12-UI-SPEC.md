@@ -350,7 +350,7 @@ Two new cues, 43 in all, at the end of `CUE_KINDS` [RES]. Numbers are starting p
 | `firstLightEnd` | The step of the end | Four bells that sink with the lamps, under a swell that closes. Soft, no growl: nothing is lost | 1.48 s | 0.45 (0.39) | 1 | **high** |
 
 Layers (Hz at s; attack, hold, decay in s; dB):
-- `firstLight`: sawtooths 98 and 196 at 0; 0.30, 0.55, 0.60; -10 and -12; low-pass 300 to 2400, q 0.8. Triangles 392 at 0, 523 at 0.20, 659 at 0.40, 784 at 0.60; attack 0.004, hold 0.80, 0.60, 0.40, 0.20, decay 0.30; -13. Chord at 0.867: sawtooths 523, 784, 1047; 0.01, 0.35, 0.80; -5, -7, -7; low-pass 2400, q 0.9; sine 2093; 0.002, 0, 0.90; -12.
+- `firstLight`: sawtooths 98 and 196 at 0; 0.30, 0.55, 0.60; -10 and -12; low-pass 300 to 2400, q 0.8. Triangles 392 at 0, 523 at 0.20, 659 at 0.40, 784 at 0.60; attack 0.004, hold 0.80, 0.60, 0.40, 0.20, decay 0.30; -13. Chord: sawtooths 523 and 784 at 0.86865, 1047 at 0.867; 0.01, 0.35, 0.80; -7, -9, -9; low-pass 2400, q 0.9; sine 2093 at 0.867; 0.002, 0, 0.90; -12. *Changed on 2026-12-31 (R1-IN-04): 2 dB softer and two notes 1.65 ms later, so that the cue peaks at 0.49 at 44.1 and at 48 kHz, where it was 0.86 and 0.53. The user heard both and chose "Both from game 3 (Recommended)".*
 - `firstLightEnd`: sawtooths 196 and 294 at 0; 0.03, 0.35, 0.80; -10 and -12; low-pass 2400 to 300, q 0.8. Sines 1568 at 0, 1319 at 0.16, 1047 at 0.32; 0.002, 0, 0.32; -5. Sine 784 at 0.48; 0.002, 0.10, 0.90; -5.
 
 **Rules**
