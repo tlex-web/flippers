@@ -23,16 +23,16 @@
   **What:** `flipperSweptTunnel` in `containment.ts` counts a pass-through only when the ball is clear of the bat both before and after one step. A very fast ball can stop inside the bat and slide out the other side a few steps later, and no gate sees that.
   **Measured (07 close, by the orchestrator, outside the repo):** open proof box, bat already sweeping when the ball arrives, CCD and sub-stepping on, 30 steps per case. "Sinks through" means the ball's center changes sides of the bat's center line, between pivot and tip.
 
-  | Ball speed | Radius | Cases | Gate's check | Sinks through |
-  |---|---|---|---|---|
-  | 3 to 12 m/s | 0.2 m | 10,000 | 0 | 0 |
-  | 3 to 12 m/s | 0.12, 0.10, 0.09 m | 5,000 each | 0 | 0 |
-  | 12 to 16 m/s | 0.2 m | 5,000 | 0 | 0 |
-  | 12 to 20 m/s | 0.12, 0.10, 0.09 m | 5,000 each | 0 | 0 |
-  | 16 to 20 m/s | 0.2 m | 5,000 | 0 | 2 |
-  | 12 to 40 m/s | 0.2 m | 5,000 | 0 | 52 |
-  | 40 to 105 m/s | 0.2 m | 5,000 | 0 | 629 |
-  | 40 to 105 m/s | 0.09 m | 5,000 | 0 | 10 |
+  | Ball speed | Radius | Cases | Gate's check | Sinks through | Status |
+  |---|---|---|---|---|---|
+  | 3 to 12 m/s | 0.2 m | 10,000 | 0 | 0 | resolved |
+  | 3 to 12 m/s | 0.12, 0.10, 0.09 m | 5,000 each | 0 | 0 | resolved |
+  | 12 to 16 m/s | 0.2 m | 5,000 | 0 | 0 | resolved |
+  | 12 to 20 m/s | 0.12, 0.10, 0.09 m | 5,000 each | 0 | 0 | resolved |
+  | 16 to 20 m/s | 0.2 m | 5,000 | 0 | 2 | resolved |
+  | 12 to 40 m/s | 0.2 m | 5,000 | 0 | 52 | resolved |
+  | 40 to 105 m/s | 0.2 m | 5,000 | 0 | 629 | resolved |
+  | 40 to 105 m/s | 0.09 m | 5,000 | 0 | 10 | resolved |
 
   With CCD and sub-stepping both off, the gate's check does fire: 870 of 6,000 cases at 0.2 m and 2,766 of 6,000 at 0.09 m (40 to 105 m/s).
   **What it means:** a full plunge is 11.9 m/s, so play is covered with a margin at every size. The gate's claim that no ball passes a bat at 105 m/s does not hold. No physics code changed in how a bat meets a 0.2 m ball in this phase (all v1.0 recordings match), so v1.0 behaves the same.
