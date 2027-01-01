@@ -36,7 +36,7 @@ The order follows what depends on what. Every shot, target and mission sits on t
 - [x] **Phase 9: New Targets** - Drop-target bank, spinner, orbit shots, capture saucer and combo shots (completed 2026-12-25)
 - [x] **Phase 10: Missions & Ranks** - Four missions started at the saucer, five ranks and a rank-driven bonus (completed 2026-12-26)
 - [x] **Phase 11: Lock, Multiball & Jackpot** - One lock starts 2-ball multiball with a ball save and a relighting jackpot (completed 2026-12-28)
-- [ ] **Phase 12: First Light Finale** - A two-ball finale for players who reach the top rank (first to cut)
+- [x] **Phase 12: First Light Finale** - A two-ball finale for players who reach the top rank (first to cut) (completed 2027-01-01)
 
 **Phase-close rule (all v1.1 phases).** v1.0 needed six inserted phases, mostly for geometry fixed one spot at a time, HUD layout, and review rows left open. So a phase closes only when:
 
@@ -469,7 +469,7 @@ Plans:
   - First to cut. It has its own phase so that dropping it means removing this phase and moving FINAL-01 to Future Requirements, with no change to any other phase.
   - Handed over from Phase 11: every row "Phase 12" in `11-REVIEW-LEDGER.md`, "Handed on to later phases". If this phase is dropped, the rows that do not belong to the finale need another owner: two lamps, three looks and the frame time.
 
-**Plans**: 19/19 plans executed in 13 waves
+**Plans**: 19/19 plans complete in 13 waves
 
 Wave 1 holds the inherited fixes and stands without the finale: if the phase is cut after it, the game is complete. Where several plans share a wave, they touch no common file, and the next wave with a single plan starts with the full check on the joined tree. The new rules stay switched off until 12-12 has measured the scripted players. The user is needed at the end only: in 12-17 if the frame time is over a limit or no quiet moment comes, and in 12-18 to play and approve. Code review has at most two rounds: 12-15 with its fixes in 12-16, before the user plays, and the automatic one after 12-19.
 
@@ -533,4 +533,4 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 | 9. New Targets | 25/25 | Complete    | 2026-12-25 |
 | 10. Missions & Ranks | 14/14 | Complete    | 2026-12-26 |
 | 11. Lock, Multiball & Jackpot | 22/22 | Complete    | 2026-12-28 |
-| 12. First Light Finale | 19/19 | In Progress | - |
+| 12. First Light Finale | 19/19 | Complete    | 2027-01-01 |

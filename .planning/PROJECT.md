@@ -64,12 +64,13 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
 - ✓ New targets: a bank of three drop targets, a spinner in the right orbit, orbit shots on both sides and a saucer that holds the ball, warns and sends it to the left bat. Combos: an inlane lights the spinner, and two or three targets with one shot pay a sweep. Approved by hand at 60 and 144 Hz, and pinned by a second set of seven recordings. — v1.1 (Phase 9)
 - ✓ Missions and ranks: four missions, started at the lit saucer one at a time (10 bumper hits, 15 spins, 2 drop targets or 3 orbits in 40 s of play), with the needed shots blinking and name, count and time in the HUD. Five ranks set the end-of-ball bonus from 1x to 5x, and the best rank survives a reload. Approved by hand at 60 and 144 Hz, and pinned by a third set of recordings. — v1.1 (Phase 10)
 - ✓ Lock, multiball and jackpot: two fallen targets light the first lock of a game (two cleared banks each later one), the saucer locks the ball, and launching the second one starts "Double Dawn" with a ball save of about 10 s. The jackpot at the saucer is lit from the start (40,000 points), an orbit relights it, and each one pays 20,000 more. Losing one of two balls costs nothing, a running mission waits, and no state with a held or second ball hangs the game. Approved by hand at 60 and 144 Hz, and pinned by a fourth recording. That the busiest moment keeps 60 fps was accepted by the user, not measured on a quiet computer. — v1.1 (Phase 11)
+- ✓ The finale "First Light": whoever reaches Dawnwarden can start it at the saucer. For 45 s two balls play, every lost ball comes back, and each of the four main shots pays a jackpot of 75,000. Afterwards the missions start afresh at double value, and after all four of them First Light can be earned again. It always ends, in time or by a tilt, and a third ball never comes. Played and approved by the user at 60 and 144 Hz, and pinned by a fifth recording. That the busiest moment keeps 60 fps was again accepted, not measured on a quiet computer. — v1.1 (Phase 12)
 
 ### Active
 
 <!-- v1.1 scope. Atomic, testable versions live in REQUIREMENTS.md. -->
 
-- [ ] A two-ball finale for players who reach the top rank
+Nothing open: every feature of v1.1 is built. Small points that stay open stand by name in the backlog of `12-REVIEW-LEDGER.md`.
 
 Carried from v1.0, taken only where v1.1 work touches the same code:
 
@@ -151,7 +152,7 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 | `VITE_BALL_RADIUS_M` picks the ball size at build time; a bad value stops the dev server and the build, and the deployed site never sets it | Sizes can be compared by playing builds, with no silent fallback to 0.2 m | ✓ Good (Phase 7; the shipped size is picked in Phase 8) |
 | Every soak gate and probe reports what it checked and fails at zero; `npm run check` also fails when one is silent or a test is skipped | The FLIP-04 gate passed while its ball hit a wall instead of a bat | ✓ Good (Phase 7) |
 | `composeGame()` in `src/harness/compose-game.ts` is the only place where the rules are wired; `main.ts` and every whole-game test use it | The composition had been copied into seven tests and harness files, so a test could pass on a game that did not ship | ✓ Good (Phase 9) |
-| Each approved table has a frozen element list and a closed set of recordings (`V11_TABLE_SPEC` with `v1.1`; `V11_FULL_TABLE_SPEC` with `v1.1-targets`, `v1.1-missions` and `v1.1-multiball`). A set is recorded once, after the user has approved its table by playing it, and never written over | New parts change what a recorded ball meets. The older table stays provable while the table that ships grows | ✓ Good (Phase 9) |
+| Each approved table has a frozen element list and a closed set of recordings (`V11_TABLE_SPEC` with `v1.1`; `V11_FULL_TABLE_SPEC` with `v1.1-targets`, `v1.1-missions`, `v1.1-multiball` and `v1.1-first-light`). A set is recorded once, after the user has approved its table by playing it, and never written over | New parts change what a recorded ball meets. The older table stays provable while the table that ships grows | ✓ Good (Phase 9) |
 | The saucer stands at (1.45, 4.60) with a capture radius of 0.08 m and ejects to the left bat at 0.85 m/s | The user chose it from measurements and kept it after playing it against y 4.35. None of 121 varied ejects drains without a bat | ✓ Good (Phase 9) |
 | What a phase leaves to later ones stands in its review ledger, one row with an owner per item | Findings without an owner were lost in v1.0 | ✓ Good (Phases 8 and 9: `09-REVIEW-LEDGER.md`, "Handed on to later phases") |
 | Only the goal that is wanted now is drawn on the table; a goal lamp that is not lit is not drawn at all | The user at play session 1: unlit diamonds "crowd the table a bit indeed" | ✓ Good (Phase 10: "table looks cleaner and missions more easy to find") |
@@ -159,6 +160,9 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 | The high score keeps its key `flippers.hiscore.v1` although the points have changed; the best rank has a key of its own | The user: "Keep the key" | ✓ Good (Phase 10) |
 | The first lock of a game takes two fallen targets, each later one two cleared banks | The user chose it, so that multiball is seen early. The scripted player who aims locks in 66% of 400 games | ✓ Good (Phase 11; the user in session 1: "1 out of 3, ok") |
 | Balls that come back start by themselves, and the plunger shows it: it pulls back, snaps, and the ball leaves with the snap | The user at session 1: "the first shoots out first before the sling is released" | ✓ Good (Phase 11) |
+| A main shot in First Light pays 75,000, so that one First Light is worth more than an average whole game | The finale has to be worth reaching: 26 of 400 games of the scripted aiming player got there, and one pays it about 1.17 million. The user: "defaults approved" | ✓ Good (Phase 12) |
+| The checks that compare the scripted players count points and time without First Light, which has a check of its own | The user chose this ("A"). A rare event worth two games would hide a shift in everything else | ✓ Good (Phase 12) |
+| `MISSIONS PAY DOUBLE` waits until its line is free, and the chord of First Light is equally loud at 44.1 and 48 kHz | The review found the text covered in 13 of 42 games. The user compared both versions: "Both from game 3" | ✓ Good (Phase 12) |
 | The frame time of the busiest moments of multiball and First Light is accepted without a measurement on a quiet computer | The computer was never quiet, in Phase 12 not for an hour. The user: "Accept it as it is" (Phases 11 and 12), "No stutter" after playing at 60 and 144 Hz. That is an impression: neither 16.7 nor 6.9 ms was shown to be kept | — Accepted (Phase 12), in the backlog of v1.1 |
 
 ## Evolution
@@ -179,4 +183,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-28 after Phase 11*
+*Last updated: 2027-01-01 after Phase 12*

@@ -1,7 +1,7 @@
 ---
 phase: 12-first-light-finale
 verified: 2027-01-01T14:36:01Z
-status: human_needed
+status: passed
 score: 118/121 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
@@ -116,10 +116,10 @@ human_verification:
 
 **Phase Goal:** Players who reach the top rank get a finale worth playing for: two balls, a full ball save and a jackpot on every main shot.
 **Verified:** 2027-01-01T14:36:01Z
-**Status:** human_needed
+**Status:** passed since the user's answer of 2027-01-01, `human_needed` when this report was written
 **Re-verification:** No, initial verification
 
-The goal is reached in the code. No truth failed, no artifact is missing or a stub, no link is unwired. The status is `human_needed` for one perceptual point that was never put to the user.
+The goal is reached in the code. No truth failed, no artifact is missing or a stub, no link is unwired. The status was `human_needed` for one perceptual point that had not been put to the user. It was answered on 2027-01-01, see "Human Verification Required".
 
 ## Goal Achievement
 
@@ -241,6 +241,8 @@ No `TBD`, `FIXME`, `XXX`, `TODO`, `HACK` or disabled test in any source file tha
 **Test:** Play one First Light to its end and watch the lamps that blink at the same time (star, arrows, goal lamps, save ring), also in the last two seconds and at the end.
 **Expected:** They do not feel restless. If you already know from the session of 2026-12-31, saying so is enough.
 **Why human:** Perceptual. None of the ten questions of the play session asked it, and the approved pictures are stills.
+
+**Answered on 2027-01-01:** the user chose "Calm enough" (`12-UAT.md`). With that the report was set from `human_needed` to `passed`. The score stays as the verifier counted it: the other two points were put to the user and not commented.
 
 ### Gaps Summary
 

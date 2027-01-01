@@ -3,44 +3,43 @@ gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Rescale & Progression
 current_phase: 12
-current_phase_name: First Light Finale
-status: verifying
-stopped_at: Completed 12-19-PLAN.md
-last_updated: "2027-01-01T12:52:43.742Z"
-last_activity: 2026-12-30
-last_activity_desc: Phase 12 execution started
-state_head: 3cd11913ae352f75dba250ca1c94c208a88bcb40
+status: completed
+stopped_at: Phase 12 complete — all phases complete
+last_updated: "2027-01-01T14:40:03.727Z"
+last_activity: 2027-01-01
+last_activity_desc: Phase 12 complete
+state_head: 51aaf83e4dbd7ed889995d9856d9cf7cb3690fb9
 progress:
   total_phases: 6
-  completed_phases: 5
+  completed_phases: 6
   total_plans: 106
   completed_plans: 106
-  percent: 99
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-28)
+See: .planning/PROJECT.md (updated 2027-01-01)
 
 **Core value:** The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpers — feels satisfying, weighty, and true to real pinball.
-**Current focus:** Phase 12 — First Light Finale
+**Current focus:** v1.1 is built, its close is next
 
 ## Current Position
 
-Phase: 12 (First Light Finale) — EXECUTING
+Phase: 12 (First Light Finale) — COMPLETE
 Plan: 19 of 19
-Status: Phase complete — ready for verification
-Last activity: 2026-12-30 — Phase 12 execution started
+Status: All phases complete
+Last activity: 2027-01-01 — Phase 12 complete
 
-Progress: [█████████░] 99%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 172
+- Total plans completed: 191
 - Average duration: — min
 - Total execution time: 0.0 hours
 
@@ -65,6 +64,7 @@ Progress: [█████████░] 99%
 | 9 | 25 | - | - |
 | 10 | 14 | - | - |
 | 11 | 22 | - | - |
+| 12 | 19 | - | - |
 
 **Recent Trend:**
 
@@ -528,7 +528,7 @@ Roadmap choices for v1.1 (2026-12-22):
 
 v1.1 concerns:
 
-- [Phase 12]: Before planning, read `11-REVIEW-LEDGER.md`, section "Handed on to later phases". It holds the limit for the orbit arrows (the user: "Fix in Phase 12"), the measurement of the busiest multiball moment on a quiet computer, three looks from the UI audit, and what First Light can use.
+- [Phase 12]: What stays open stands by name in `12-REVIEW-LEDGER.md`, "Backlog of v1.1". It has no later phase, so the close of v1.1 has to give the rows a home. Two weigh most: the frame time was never measured on a quiet computer, and the names of table, modes, missions and ranks have to be checked against other pinball games before the release.
 
 Resolved v1.0 items were cleared at milestone close. Open items carried into the next milestone (details in `.planning/milestones/v1.0-MILESTONE-AUDIT.md`):
 
@@ -571,9 +571,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2027-01-01T12:52:20.881Z
-Stopped at: Completed 12-19-PLAN.md
+Stopped at: Phase 12 complete — all phases complete
 Resume file: None
 
 ## Operator Next Steps
 
-- Start Phase 12 with /gsd-discuss-phase 12
+- Check the whole milestone with /gsd-audit-milestone, then close v1.1 with /gsd-complete-milestone
+- Nothing of Phase 12 is published: a push to origin deploys the public page
