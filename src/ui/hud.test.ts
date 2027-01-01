@@ -2527,6 +2527,18 @@ describe("HudView status line, highest first (09 D-24, 10 D-18, D-22, 11 D-38, D
     },
   );
 
+  it("read to its end in one game, it comes again after the First Light of the next one", () => {
+    const view = endOf(true);
+    const { firstLight } = view.m.multiball;
+    const want = [SUM, DOUBLE, ["", 60]];
+    expect(fromTheEnd(600, () => {}, view)).toEqual(want);
+    // What game over and the next start do (`first-light.test.ts`), and then its own First Light.
+    Object.assign(firstLight, { endAge: -1, total: 0, raised: false });
+    expect(view.read()).toBe("");
+    Object.assign(firstLight, { total: 975_000, raised: true });
+    expect(fromTheEnd(600, () => {}, view)).toEqual(want);
+  });
+
   it("in First Light the line says nothing of a lit or unlit jackpot, although the rules call it lit (12 D-28)", () => {
     for (const jackpotLit of [true, false]) {
       for (const mission of [NO_MISSION, 1]) {

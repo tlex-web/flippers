@@ -256,8 +256,9 @@ export function ballText(state: GameState, ball: number): string {
  *     again, and for as long after 8;
  * 14. `lock`: lit, or what is missing, `LOCK_STATUS_STEPS` from the target or bank that counted
  *     or until the lock is used. Lit, it does not show while a catch starts First Light (12 D-02);
- * 15. `missionsDouble`, after the first `firstLightEnd` of a game (12 D-17). It waits for a free
- *     line and starts again when something covers it, until it has stood for its whole time;
+ * 15. `missionsDouble`, after a `firstLightEnd` that raised the values of the missions (12 D-17):
+ *     the first of a game, unless a tilt has raised them before. It waits for a free line and
+ *     starts again when something covers it, until it has stood for its whole time;
  * 16. `missionTimeUp`;
  * 17. `bankCleared`, then `sweep`, then `orbit`;
  * 18. `oneBall`, the end of the multiball;

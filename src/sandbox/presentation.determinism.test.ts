@@ -114,11 +114,12 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * ballSave, bonusTick, nudge and highScore cues, started voices, emitted
  * particles, lit a lamp above level 0.5, sampled a nonzero shake offset in some
  * frame, drew the static layer once per frame, wrote the HUD and the bonus
- * overlay, set and cleared the bar hint, dropped no cue and ended muted; the reduced-motion run blitted the
- * static layer only at offset (0, 0).
+ * overlay, set and cleared the bar hint, dropped no cue and ended muted; the
+ * reduced-motion run blitted the static layer only at offset (0, 0).
  *
  * Since 09-20 a run also writes down every step: score, clock of First Light (12-16), balls and
- * bats (`path`) and the cues of that step (`heard`). So "the same game" means the same on each step, not only at the end.
+ * bats (`path`) and the cues of that step (`heard`). So "the same game" means the same on each
+ * step, not only at the end.
  */
 
 const STEP_MS = FIXED_DT * 1000;
@@ -1226,7 +1227,6 @@ describe("a lock, Double Dawn and a jackpot, with their texts, the frozen time a
   });
 });
 
-/** Here a flip drives the ball against the drop bank (09-14, TARG-01). */
 /**
  * Here the game begins at Dawnwarden, and the first ball falls into the cup, which starts First
  * Light (12-16, R1-IN-06). It runs to its end on time and into the Double Dawn behind it. Its balls
@@ -1296,6 +1296,7 @@ describe("a whole First Light, with its lamps, sounds, texts and payoffs attache
   });
 });
 
+/** Here a flip drives the ball against the drop bank (09-14, TARG-01). */
 describe("a target that drops, with its flash, sparks, clack and shake attached", () => {
   const ABOVE_RIGHT_BAT: Vec2 = { x: 1.57, y: 4.9 };
 
