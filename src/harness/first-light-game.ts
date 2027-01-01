@@ -15,7 +15,7 @@
  *
  * It is the game of the recording set `v1.1-first-light`. Hand, seed, parts and columns are frozen
  * with the recording: from then on a new part, column or habit of the hand needs a game of its own.
- * `.planning/phases/12-first-light-finale/search-first-light-seed.mjs` looked for the seed.
+ * `.planning/milestones/v1.1-phases/12-first-light-finale/search-first-light-seed.mjs` looked for the seed.
  *
  * It is longer than all other replays, because four promotions come before First Light and three
  * lost balls behind it. So it asks `drive()` for a limit of its own (`FIRST_LIGHT_STEP_CAP`).

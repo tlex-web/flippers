@@ -181,7 +181,7 @@ export interface Reference extends Measured {
  * too, seeds 1 to 400. Points per game, and points per 60 s in play. The score of a single game
  * scatters by about 737,000 (aiming) and 447,000 (bumpers), because one First Light pays 1.2 million
  * and few games have one. All of it stands in
- * .planning/phases/12-first-light-finale/12-MEASUREMENTS.md, "Scripted players".
+ * .planning/milestones/v1.1-phases/12-first-light-finale/12-MEASUREMENTS.md, "Scripted players".
  *
  * To measure again after a change of the rules: measure-players.mjs beside that file. Never move a
  * number here by hand to let a gate pass.

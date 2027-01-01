@@ -19,7 +19,7 @@
  * The one exception is the line `finaleRules: false` (12-04, 12 D-31). It names a switch that did
  * not exist when the game was recorded, and `replay-multiball.test.ts` proves that nothing else
  * has changed.
- * `.planning/phases/11-lock-multiball-jackpot/search-multiball-seed.mjs` found the seed.
+ * `.planning/milestones/v1.1-phases/11-lock-multiball-jackpot/search-multiball-seed.mjs` found the seed.
  *
  * THE SEED HOLDS FOR NODE. Chrome plays another game from the same seed, and repeats it exactly
  * too (11-16-SUMMARY.md). The recordings are made and compared in Node. Why is at
