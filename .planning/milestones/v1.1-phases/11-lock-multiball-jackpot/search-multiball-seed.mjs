@@ -1,7 +1,7 @@
 // Looks for the seed of the game with two balls (11-18, 11 D-35): V11_MULTIBALL_SEED in
 // src/harness/multiball-game.ts.
 //
-//   node .planning/phases/11-lock-multiball-jackpot/search-multiball-seed.mjs
+//   node .planning/milestones/v1.1-phases/11-lock-multiball-jackpot/search-multiball-seed.mjs
 //
 //   --seeds 2000       play the seeds 1 to this number
 //   --max-steps 14000  give a game up that is not over by then
@@ -36,7 +36,7 @@ import { parseArgs } from "node:util";
 import { createServer } from "vite";
 
 const SELF = fileURLToPath(import.meta.url);
-const REPO = fileURLToPath(new URL("../../../", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 /** Seeds handed to a child at a time: few, so that all children end at about the same time. */
 const PART_SEEDS = 10;
 const FRAME_MS = 1000 / 60;

@@ -1,5 +1,45 @@
 # Milestones
 
+## v1.1 Rescale & Progression (Shipped: 2027-01-01)
+
+**Delivered:** A smaller ball on a refitted table, so shots from the whole bat are usable, and an original game on top of it: drop targets, spinner, orbits and a saucer, four missions, five ranks, 2-ball multiball with a jackpot, and the finale First Light.
+
+**Phases completed:** 6 phases (7–12, none inserted), 106 plans, 253 tasks
+
+**Stats:**
+
+- Timeline: 2026-12-22 → 2027-01-01 (11 days), 760 commits before the close
+- Git range: `feat(quick-261222-tyz)` e788071 → `655a04c` (12-18, the last change to the game); audited at e1b8317
+- Code: about 35,300 lines of non-test TypeScript and HTML in `src/` + `index.html`, about 74,400 lines of tests (173 test files, 5,417 unit tests, and a soak of 12 minutes)
+- Build: 395 kB JS (104 kB gzip), zero image, font or audio assets
+
+**Key accomplishments:**
+
+1. **Groundwork that changed nothing (Phase 7):** Vite 8.4.5 and Planck 1.5.1, and code that no longer assumes a 0.2 m ball, with nine recordings of v1.0 play still equal bit for bit. `npm run check` is one command that fails on any failed check, skipped test or silent gate.
+2. **A 0.10 m ball on a refitted table (Phase 8):** the user picked the size by playing three builds. 83 of 152 flips from the root of the bat clear their own slingshot (10 of 142 in v1.0), and no ball gets stuck.
+3. **New targets (Phase 9):** a bank of three drop targets, a spinner, orbit shots on both sides, a saucer that holds the ball and sends it to the left bat, and two combo shots.
+4. **Missions and ranks (Phase 10):** four missions with blinking goals, count and time in the HUD, and five ranks that multiply the end-of-ball bonus from 1x to 5x. The best rank survives a reload.
+5. **Lock, multiball and jackpot (Phase 11):** "Double Dawn" with a ball save of about 10 s and a jackpot that an orbit relights. A table of states and events found and closed a real hang: two balls that wedge each other between the bats.
+6. **The finale (Phase 12):** "First Light" for whoever reaches Dawnwarden: 45 s with two balls, every ball saved and every main shot a jackpot. Afterwards the missions pay double.
+
+Each approved table is pinned by its own closed set of recordings, five sets from Phase 8 to Phase 12, compared bit for bit in every test run.
+
+**Closeout type:** override_closeout
+
+**Known verification overrides:** 0 newly acknowledged, 2 carried forward from a prior close (see STATE.md Deferred Items)
+
+- 5 phase verifications are stale (7, 8, 9, 10, 11). Each passed when it was verified, and later phases changed files that it covers. The user accepted the v1.1 audit at HEAD e1b8317 in their place on 2027-01-01: integration 26/26, flows 8/8, 34 of 34 requirements working, status `tech_debt`.
+- 8 open deferred items of Phase 7 were false alarms, rows of a measurement table in a resolved item. They are marked resolved, not acknowledged.
+- The 2 items carried forward are the debug sessions of v1.0, whose fixes shipped in Phase 4.
+
+**Known gaps:** none. All 34 requirements were checked off. One carries a limit: the 60 fps of the busiest moments (MBALL-05) were accepted by the user after playing and never shown on a quiet computer. What stays open stands in `ROADMAP.md`, "Backlog".
+
+**Names:** a web search on 2027-01-01 found no pinball game that uses First Light, Double Dawn, or the names of the missions and ranks. That is the same result as on 2026-12-22, and it is absence of evidence, not proof.
+
+**Archives:** `milestones/v1.1-ROADMAP.md`, `milestones/v1.1-REQUIREMENTS.md`, `milestones/v1.1-MILESTONE-AUDIT.md`, `milestones/v1.1-phases/`, `milestones/v1.1-quick/`
+
+---
+
 ## v1.0 MVP (Shipped: 2026-11-25)
 
 **Delivered:** A complete, playable original space-themed pinball table in the browser: tunnel-proof fixed-step physics, weighty keyboard flippers, a procedural Canvas 2D table, runtime-synthesized audio, a full 3-ball ruleset and portfolio-grade juice, with zero art or audio assets.

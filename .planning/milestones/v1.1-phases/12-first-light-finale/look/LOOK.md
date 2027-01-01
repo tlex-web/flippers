@@ -229,8 +229,8 @@ Payoff again, load 28.9 % before, 31.4 % during (15 to 65), 22.0 % after:
 Measured on 2026-12-31 from 12:57 to 14:01 in headless Chrome 159.0.8154.113 on the computer of Phases 9 to 11: Intel Core i7-1260P, Intel Iris Xe Graphics, Windows 11 Pro, power plan "Balanced", plugged in. The window is 1440 x 900, the code that of `e4d9f5b`.
 
 ```
-node .planning/phases/12-first-light-finale/look/shots.mjs --ref HEAD --wait 60 --bench first-light-busiest,multiball-busiest,first-light-played
-node .planning/phases/12-first-light-finale/look/shots.mjs --ref HEAD --bench first-light-busiest,multiball-busiest,first-light-played
+node .planning/milestones/v1.1-phases/12-first-light-finale/look/shots.mjs --ref HEAD --wait 60 --bench first-light-busiest,multiball-busiest,first-light-played
+node .planning/milestones/v1.1-phases/12-first-light-finale/look/shots.mjs --ref HEAD --bench first-light-busiest,multiball-busiest,first-light-played
 ```
 
 First Light, busiest moment, 99th percentile at ratio 1 / 2: 34.70 / 32.71 ms, load 91 %

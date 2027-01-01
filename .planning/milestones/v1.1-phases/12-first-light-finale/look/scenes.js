@@ -1,6 +1,6 @@
 // The scenes that shots.mjs photographs and times. The file runs in the page of a copied
 // commit, so its imports are paths in that copy. Made from
-// .planning/phases/11-lock-multiball-jackpot/look/scenes.js, whose scenes are all still here, so
+// .planning/milestones/v1.1-phases/11-lock-multiball-jackpot/look/scenes.js, whose scenes are all still here, so
 // that the phases can be compared.
 //
 // The scenes of UI-08 and UI-09 use only names that exist at 823fa0b, the last commit with code

@@ -1,8 +1,8 @@
 // The long measurement of the four scripted players, with the finale (12-11, 12 D-35, D-36).
 // Made from the script of Phase 11, 11-lock-multiball-jackpot/measure-players.mjs.
 //
-//   node .planning/phases/12-first-light-finale/measure-players.mjs --jobs 5 --out FILE --resume
-//   node .planning/phases/12-first-light-finale/measure-players.mjs --players aiming --games 100 --from-dawnwarden
+//   node .planning/milestones/v1.1-phases/12-first-light-finale/measure-players.mjs --jobs 5 --out FILE --resume
+//   node .planning/milestones/v1.1-phases/12-first-light-finale/measure-players.mjs --players aiming --games 100 --from-dawnwarden
 //
 //   --players idle,bumpers,aiming,saucer   whom to measure (default: all four)
 //   --games 400                            games of each player, with the seeds 1 to this number
@@ -53,7 +53,7 @@ import { parseArgs } from "node:util";
 import { createServer } from "vite";
 
 const SELF = fileURLToPath(import.meta.url);
-const REPO = fileURLToPath(new URL("../../../", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 const PLAYERS = ["idle", "bumpers", "aiming", "saucer"];
 /** Jackpots of one Double Dawn of the aiming player (11-MEASUREMENTS.md). */
 const DOUBLE_DAWN_JACKPOTS = 1.83;

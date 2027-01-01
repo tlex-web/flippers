@@ -1,7 +1,7 @@
 // Looks for the seed of the game with First Light (12-13, 12 D-37): V11_FIRST_LIGHT_SEED in
 // src/harness/first-light-game.ts. Made from search-multiball-seed.mjs of Phase 11.
 //
-//   node .planning/phases/12-first-light-finale/search-first-light-seed.mjs --minutes 10 --out FILE
+//   node .planning/milestones/v1.1-phases/12-first-light-finale/search-first-light-seed.mjs --minutes 10 --out FILE
 //
 //   --from 401         the first seed. 1 to 400 are known: 12-MEASUREMENTS.md played them with the
 //                      aiming player, whose hand this one is
@@ -44,7 +44,7 @@ import { parseArgs } from "node:util";
 import { createServer } from "vite";
 
 const SELF = fileURLToPath(import.meta.url);
-const REPO = fileURLToPath(new URL("../../../", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 const FRAME_MS = 1000 / 60;
 /** Games shown of each kind, the shortest first. */
 const SHOWN = 8;

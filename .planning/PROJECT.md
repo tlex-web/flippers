@@ -4,41 +4,40 @@
 
 A browser-based pinball game with an original space-themed table, built as an HTML5 game rendered entirely in code — no hand-painted or copied art, with sound synthesized at runtime. Built as a portfolio/demo piece: a polished pinball game anyone can play in their browser with no install.
 
-v1.0 ships one complete table: plunger, two flippers, a three-bumper cluster, slingshots, rollover lanes and inlanes, a 3-ball game with nudge/tilt, a skill shot, a ball save with a center-post kickback, an end-of-ball bonus and a local high score, all on tunnel-proof fixed-step physics.
+It is one complete table. The core from v1.0: plunger, two flippers, a three-bumper cluster, slingshots, rollover lanes and inlanes, a 3-ball game with nudge/tilt, a skill shot, a ball save with a center-post kickback, an end-of-ball bonus and a local high score, all on tunnel-proof fixed-step physics. On top of it since v1.1: a smaller ball on a refitted table, drop targets, a spinner, orbits and a saucer, four missions, five ranks, a 2-ball multiball with a jackpot, and a finale for whoever reaches the top rank.
 
 ## Core Value
 
 The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpers — feels satisfying, weighty, and true to real pinball. If the physics and flipper feel are wrong, nothing else matters.
 
-(Re-checked at v1.0: still the right priority. The open v1.0 limit that matters most, root-strip flips meeting the slingshot, is a feel problem.)
+(Re-checked at v1.1: still the right priority. v1.1 put the feel first, with the smaller ball and the refit before any new rule, and the user approved every phase that changed play by hand at 60 and 144 Hz.)
 
 ## Current State
 
-**Shipped:** v1.0 MVP on 2026-11-25 (12 phases, 84 plans, 195 tasks; 2026-07-15 → 2026-11-25).
+**Shipped:** v1.1 Rescale & Progression on 2027-01-01 (6 phases, 106 plans, 253 tasks; 2026-12-22 → 2027-01-01). Before it: v1.0 MVP on 2026-11-25. Public at https://tlex-web.github.io/flippers/, deployed by every push to `master`.
 
-- **Code:** about 15,750 lines of TypeScript source in `src/` plus about 28,400 lines of tests (69 test files, 1,523 tests, a 630 s seeded soak gate). The production build is about 311 kB (79 kB gzip), with zero image, font or audio assets.
-- **Stack:** Planck.js 1.5.1, Canvas 2D, Web Audio, Vite 8.4.5, TypeScript 5.9.3 (strict), Vitest 4, ESLint 9 + Prettier, jsdom 31.0.1 (dev only, favicon gate).
-- **Audit:** v1.0 audit at e6ab1a5: requirements 28/28, integration 36/36, flows 8/8, status `tech_debt` (no gaps).
-- **Known issues and tech debt:** see `.planning/milestones/v1.0-MILESTONE-AUDIT.md`. The main items:
-  - Root-strip flips (d < 0.25 m) still meet the sling's inlane corner (10/139 clear). Fixing it needs a bat-to-ball rescale (pending todo).
-  - Open info-level review rows in the 06.2, 06.3, 06.4, 06.4.1 and 06.4.1.1 disposition ledgers.
-  - TypeScript is pinned to 5.9.3, not 7.0.2, until typescript-eslint supports TS 7.
-  - Phases 1 and 2 have no VALIDATION.md.
-  - Pre-existing moderate/high `npm audit` advisories in dev tooling (cleared in Phase 7).
-  - 8 phase VERIFICATION reports went stale under later tech-debt phases; the milestone audit at HEAD covers them.
+- **Code:** about 35,300 lines of non-test TypeScript in `src/`, a good part of it the harness that plays and measures the game without a browser, plus about 74,400 lines of tests (173 test files, 5,417 unit tests, and a seeded soak of 12 minutes). `npm run check` runs everything. The production build is 395 kB (104 kB gzip), with zero image, font or audio assets.
+- **Stack:** Planck.js 1.5.1, Canvas 2D, Web Audio, Vite 8.4.5, TypeScript 5.9.3 (strict), Vitest 4, ESLint 9 + Prettier, jsdom 31.0.1 (dev only).
+- **Audit:** v1.1 audit at e1b8317: all 34 requirements working, integration 26/26, flows 8/8, status `tech_debt` (no gaps). The verification reports of Phases 7 to 11 are stale, and the audit stands in for them.
+- **Known issues and tech debt:** `ROADMAP.md`, "Backlog". Two rows weigh most: the frame time of the busiest moments was never measured on a quiet computer, and the project has no README.
 
-## Current Milestone: v1.1 Rescale & Progression
+## Next Milestone Goals
+
+Not planned yet. `/gsd-new-milestone` starts it. Candidates stand under "Active" and in the backlog.
+
+<details>
+<summary>v1.1 Rescale & Progression: goal and scope as planned (shipped 2027-01-01)</summary>
 
 **Goal:** Fix the bat-to-ball proportions so shots from the whole bat are usable, then build an original mission, rank and multiball game on the refitted table.
 
-**Target features (in build order):**
+**Target features (in build order), all shipped:**
 - Smaller ball, with the size picked by playing builds, and the slings, lanes, drain gap and plunger refitted around it
 - New targets, with space reserved during the refit: a drop-target bank, a capture saucer and an orbit spinner
 - Four data-driven missions with lit-shot guidance, and an original five-rank ladder
 - Ball lock, 2-ball multiball and a jackpot
-- Extras: combo shots, a rank-driven bonus multiplier and a finale (built last, first to cut)
+- Extras: combo shots, a rank-driven bonus multiplier and a finale
 
-**Working defaults:** the saucer starts missions and locks balls; rank resets each game and the best rank is saved beside the high score; all names and rules are original; v1.0 cleanup items come in only where this work touches the same code.
+</details>
 
 ## Requirements
 
@@ -68,14 +67,17 @@ The moment-to-moment pinball loop — plunger, flippers, ball physics, and bumpe
 
 ### Active
 
-<!-- v1.1 scope. Atomic, testable versions live in REQUIREMENTS.md. -->
+<!-- Nothing is committed. Candidates for the next milestone. -->
 
-Nothing open: every feature of v1.1 is built. Small points that stay open stand by name in the backlog of `12-REVIEW-LEDGER.md`.
+Every requirement of v1.1 is shipped. Put off, and candidates for the next milestone:
 
-Carried from v1.0, taken only where v1.1 work touches the same code:
-
-- [ ] (candidate) Triage the open v1.0 review rows and gate-robustness gaps (see the milestone audit)
-- [ ] (candidate) A ball-search coil cue through the cue queue (`getBallSearchCount()` has no consumer yet)
+- [ ] (candidate) XBALL-01: an extra ball ("Shoot Again") hooked into the ball-count loop
+- [ ] (candidate) JACK-02: a super jackpot
+- [ ] (candidate) MISS-07: more missions beyond the first four
+- [ ] (candidate) BALL-07: a short speed trail on fast balls, off under reduced motion
+- [ ] (candidate) AUD-02: a ball-search coil cue through the cue queue (`getBallSearchCount()` has no consumer yet)
+- [ ] (candidate) A README for the repository
+- [ ] (candidate) The looks, tests and v1.0 review rows in `ROADMAP.md`, "Backlog"
 
 ### Out of Scope
 
@@ -88,14 +90,22 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 - Multiplayer, online leaderboards, accounts — not core to the feel; a localStorage high score covers v1
 - Level editor / multiple tables — a single original table; each table is a full physics and layout effort
 
-(Mission/rank progression and multiball moved from Out of Scope to Active at v1.0, and are v1.1 scope: the core loop they were waiting on has shipped.)
+- Three or more balls — decided at two in v1.1: more physics risk for little gain
+- Longer bats — the ball shrank instead (Phase 8); longer bats would push the hinges outward and squeeze the inlanes
+- Zoomed or ball-following camera — hides the targets the player needs to see
+- Mission-select menu, several missions at once, story text — stops play, and blinking lamps would stop meaning "shoot this"
+- Naval or military ranks, demotion, permanent unlocks — close to existing space tables, discouraging, and a second save system
+
+(Re-checked at v1.1: all reasons still hold. Missions, ranks and multiball, out of scope until v1.0, shipped in v1.1.)
 
 ## Context
 
 - **Genre:** Original space-themed pinball — a broad, well-established pinball theme; the table layout, names, and rules are our own design.
 - **Rendering approach:** Everything drawn in code (procedural geometry + gradients), so there is no asset pipeline. Sound is synthesized via the Web Audio API rather than shipped as files.
 - **Technical crux (retired in v1.0):** Fast, stable 2D physics with continuous collision detection. Planck.js CCD on the ball, adaptive angular sub-stepping on the flippers, and seeded swept-containment soak gates with proven-red controls keep the ball from tunneling.
-- **Feel themes from UAT:** Flipper response and Windows keyboard quirks drew the most UAT rounds (Phase 4). The slingshot geometry against flipper shots drew the most tech-debt phases (06.1, 06.3, 06.4). Feel checks were approved by eye and by hand on real 60/144 Hz displays.
+- **Feel themes from UAT (v1.0):** Flipper response and Windows keyboard quirks drew the most UAT rounds (Phase 4). The slingshot geometry against flipper shots drew the most tech-debt phases (06.1, 06.3, 06.4). Feel checks were approved by eye and by hand on real 60/144 Hz displays.
+- **Feel themes from play (v1.1):** The user's short remarks in the play sessions changed more than the measurements did: fewer marks on the table ("crowd the table a bit indeed"), 15 spins instead of 20, and a plunger that moves when a ball starts by itself. Many points the user was asked about got no comment. They are defaults, not approvals.
+- **How play is protected:** five closed sets of recordings, one for each approved table, compared bit for bit in every test run. Every rule added later has a switch that the older recorded games turn off by name.
 
 ## Constraints
 
@@ -133,7 +143,7 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 | The dead-flipper hinge-pocket soft-lock is backlogged, not fixed in v1.0 (D-02) | It is reachable only with dead flippers (TILT) and a ball resting in a narrow pocket, and a page reload recovers. A pending todo carries the reproduction | ✗ Superseded in Phase 6.2 by the tilted-only ball search below |
 | Ball search runs only while tilted: 2 s still outside the plunger zone → a silent horizontal nudge toward centre, forfeit after 2 kicks via the tilted drain path; no cue sound in v1.0 | Fixes the hinge-pocket soft-lock without touching live play; `ballSearchSteps: 0` disables it and is the permanent RED control; `getBallSearchCount()` is the hook for a later coil sound | ✓ Good (Phase 6.2; WR-01 give-up cue mismatch open) |
 | Each slingshot names its kick face in `TABLE_SPEC` (`kickFace` segment index → `resolve()` → `deriveKickFace`); `resolve()` throws on a missing or invalid index; the longest-segment rule is removed (D-09) | Trimming the sling shrinks the hypotenuse below the inlane edge, so the longest rule would have moved the kick, rubber, flash and sparks onto the inlane wall | ✓ Good (Phase 6.3) |
-| Slings trimmed to t = 0.28 along the old hypotenuse, corner (0.944, 4.102), mirrored; own-sling contact is classified by the first sling touched (D-13/D-14, ruling A); the root strip stays a reported limit for a later bat-to-ball rescale (D-03) | Clears every mid-bat-to-tip flip off its own sling (61 → 0 of 94) without touching kick speed, direction, rule (1) clearance or the pinch proof; t = 0.30 still grazes once. Under a literal never-touches rule no bracketed corner passes, so the user chose first-contact at D-12 | ⚠️ Revisit (root strip 10/139; needs the bat-to-ball rescale) |
+| Slings trimmed to t = 0.28 along the old hypotenuse, corner (0.944, 4.102), mirrored; own-sling contact is classified by the first sling touched (D-13/D-14, ruling A); the root strip stays a reported limit for a later bat-to-ball rescale (D-03) | Clears every mid-bat-to-tip flip off its own sling (61 → 0 of 94) without touching kick speed, direction, rule (1) clearance or the pinch proof; t = 0.30 still grazes once. Under a literal never-touches rule no bracketed corner passes, so the user chose first-contact at D-12 | ✓ Good (the root strip, 10/139 in v1.0, was solved by the smaller ball and refitted slings in Phase 8: 83 of 152) |
 | The HUD side/bar choice is measured (`sideHudClears` on the fitted canvas vs the side panel's measured right edge, `heightUnderBar` for the fit), never a width media query; bar mode hides the controls list except Mute, the Windows note and the dev readout | A breakpoint guesses where the panel collides; measuring keeps 1024x768 on the side panel and puts 1080x1080 on the bar, and a fixed bar height means M/Enter never move the table | ✓ Good (Phase 6.4) |
 | Slings get a SLING_RIM stroke on every non-kick segment, drawn between the body fill and the amber rubber | Root-strip shots bounce off the lower face, so it must be visible; the kick face stays the brightest sling edge and the change is render-only | ✓ Good (Phase 6.4) |
 | The bar-mode control hint is static markup after `#hud-status`, sharing its grid cell and hidden by `visibility` whenever any status shows; it shows whenever the status is empty (A1 = A), not only before the first launch | CSS-only keeps the change render/DOM-only and the bar height constant; the UI review notes "Hold Space to launch" is stale during play, and a launch-scoped hint needs a JS change | ✗ Superseded in Phase 6.4.1.1 by the ready-only hint below |
@@ -141,11 +151,11 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 | The favicon is one inline SVG data URI in `<head>` drawn from palette.ts colours; the RND-01 gate admits exactly that one link after validating its decoded SVG with jsdom parsers, and keeps the icon-link and data-URI patterns for everything else | No icon file and no `public/` keeps the build asset-free and scanned; a narrow carve-out is safer than loosening the gate | ✓ Good (Phase 6.4.1 + quick 261125-0es) |
 | The bar hint shows only while `GameSession.isBallOnPlunger()` is true and no status shows; HudView writes a constant `data-ready` attribute on change and CSS keys `visibility` on it (D-01..D-05) | Fixes the stale "Hold Space to launch" during play with a read-only getter the sim never reads, so the change stays add-only in game-session.ts and the replays stay bit-identical | ✓ Good (Phase 6.4.1.1) |
 | `isBallOnPlunger()` reports ready only after 12 consecutive resting fixed steps (`PLUNGER_HINT_SETTLE_STEPS`, 100 ms), counted in `tick()` and reset on re-serve (D-10) | A single-step rest test was true for 2–3 steps at every bounce apex, so the hint blinked on each fall-back (CR-01); an apex rests at most ~2.6 steps, well under the window | ✓ Good (Phase 6.4.1.1) |
-| v1.1 rescales before it adds progression | The rescale moves the hinges, funnels and slings, so mission shots or a lock built first would have to be redone | — Pending (decided 2026-12-22) |
+| v1.1 rescales before it adds progression | The rescale moves the hinges, funnels and slings, so mission shots or a lock built first would have to be redone | ✓ Good (v1.1: no later phase moved the refitted lower table, and no phase had to be inserted) |
 | Rescale by shrinking the ball, not lengthening the bats | It frees playfield room for the new targets; longer bats would push the hinges outward and squeeze the inlanes on a 2.9 m playfield. The final size is picked by playing builds | ✓ Good (Phase 8: 0.10 m, picked by playing 0.12, 0.10 and 0.09) |
 | The slings are refitted together with the smaller ball | Measured in v1.1 research: at 0.09 to 0.125 m, 17 to 32% of root flips clear the current slings (7% today), against 63 to 78% with no slings. The ball size alone does not fix root shots | ✓ Good (Phase 8: 55% of root flips clear, 57% would with no slings) |
 | One lock starts multiball: the saucer holds ball 1 until ball 2 leaves the chute | The saucer also starts missions, so a ball held through normal play would block them | ✓ Good (Phase 11: no state hangs, proven by a table of states and events and 120 watchdog games) |
-| Relay-station theme: four missions (Stoke the Coils, Crank the Dynamo, Clear the Shutters, Trace the Cable) and five ranks (Stowaway, Wickhand, Lampwright, Skykeeper, Dawnwarden) | Original names; progress reads as lamps coming on. The originality check was a web search only, so recheck before release | ✓ Good (Phase 10: names and rules are in the game); the recheck before release is still open |
+| Relay-station theme: four missions (Stoke the Coils, Crank the Dynamo, Clear the Shutters, Trace the Cable) and five ranks (Stowaway, Wickhand, Lampwright, Skykeeper, Dawnwarden) | Original names; progress reads as lamps coming on. The originality check was a web search only, so recheck before release | ✓ Good (Phase 10: names and rules are in the game). Rechecked by web search on 2027-01-01, First Light and Double Dawn included: no pinball use found, which is absence of evidence and not proof |
 | Update Vite to 8.4.5 and Planck to 1.5.1 before other v1.1 work | Vite 8.1.4 has a critical dev-server advisory (production dependencies audit clean). Each bump is its own commit behind the full tests, soaks and replays | ✓ Good (Phase 7) |
 | v1.0 play is pinned by nine plain-text recordings compared bit for bit in every test run, and they are never regenerated to make a check pass | A refactor or package bump that must not change play needs proof stronger than tolerances; one double of difference fails | ✓ Good (Phase 7) |
 | Hits are stored as speeds, and each physics world has its own ball radius; the proof box stays at 0.2 m | A smaller ball then launches, nudges and kicks at the same speed, while the physics proofs keep their calibrated ball | ✓ Good (Phase 7) |
@@ -163,7 +173,8 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 | A main shot in First Light pays 75,000, so that one First Light is worth more than an average whole game | The finale has to be worth reaching: 26 of 400 games of the scripted aiming player got there, and one pays it about 1.17 million. The user: "defaults approved" | ✓ Good (Phase 12) |
 | The checks that compare the scripted players count points and time without First Light, which has a check of its own | The user chose this ("A"). A rare event worth two games would hide a shift in everything else | ✓ Good (Phase 12) |
 | `MISSIONS PAY DOUBLE` waits until its line is free, and the chord of First Light is equally loud at 44.1 and 48 kHz | The review found the text covered in 13 of 42 games. The user compared both versions: "Both from game 3" | ✓ Good (Phase 12) |
-| The frame time of the busiest moments of multiball and First Light is accepted without a measurement on a quiet computer | The computer was never quiet, in Phase 12 not for an hour. The user: "Accept it as it is" (Phases 11 and 12), "No stutter" after playing at 60 and 144 Hz. That is an impression: neither 16.7 nor 6.9 ms was shown to be kept | — Accepted (Phase 12), in the backlog of v1.1 |
+| The frame time of the busiest moments of multiball and First Light is accepted without a measurement on a quiet computer | The computer was never quiet, in Phase 12 not for an hour. The user: "Accept it as it is" (Phases 11 and 12), "No stutter" after playing at 60 and 144 Hz. That is an impression: neither 16.7 nor 6.9 ms was shown to be kept | — Accepted (Phase 12), in the backlog of `ROADMAP.md` |
+| v1.1 is closed with an override: the audit at HEAD stands in for five stale verification reports | Each report passed, then later phases changed files that it covers. Phase 7 cannot be verified again as it was written, because its goal, play equal to v1.0, was ended on purpose | — Accepted by the user (2027-01-01), as at v1.0 |
 
 ## Evolution
 
@@ -183,4 +194,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2027-01-01 after Phase 12*
+*Last updated: 2027-01-01 after v1.1 milestone*

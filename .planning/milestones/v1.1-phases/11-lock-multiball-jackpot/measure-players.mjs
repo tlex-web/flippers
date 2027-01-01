@@ -1,7 +1,7 @@
 // The long measurement of the four scripted players (11-12, D-05, D-32).
 //
-//   node .planning/phases/11-lock-multiball-jackpot/measure-players.mjs
-//   node .planning/phases/11-lock-multiball-jackpot/measure-players.mjs --games 100 --lock-rules off
+//   node .planning/milestones/v1.1-phases/11-lock-multiball-jackpot/measure-players.mjs
+//   node .planning/milestones/v1.1-phases/11-lock-multiball-jackpot/measure-players.mjs --games 100 --lock-rules off
 //
 //   --players idle,bumpers,aiming,saucer   whom to measure (default: all four)
 //   --games 400                            games of each player, with the seeds 1 to this number
@@ -31,7 +31,7 @@ import { parseArgs } from "node:util";
 import { createServer } from "vite";
 
 const SELF = fileURLToPath(import.meta.url);
-const REPO = fileURLToPath(new URL("../../../", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 const PLAYERS = ["idle", "bumpers", "aiming", "saucer"];
 /** Games handed to a child at a time: few, so that all children end at about the same time. */
 const PART_GAMES = 5;

@@ -1,8 +1,8 @@
 // Measures the HUD of the real page in headless Chrome (UI acceptance 1 and 2, D-20, D-29, D-30).
 //
-//   node .planning/phases/10-missions-ranks/look/hud-widths.mjs [--ref <commit|WORK>]
+//   node .planning/milestones/v1.1-phases/10-missions-ranks/look/hud-widths.mjs [--ref <commit|WORK>]
 //        [--only <width>x<height>] [--shots <folder>]
-//   node .planning/phases/10-missions-ranks/look/hud-widths.mjs --shots <folder> --tag after
+//   node .planning/milestones/v1.1-phases/10-missions-ranks/look/hud-widths.mjs --shots <folder> --tag after
 //
 // Copies the commit, or with WORK (the default) the working tree, into two temporary folders,
 // one for each font: Consolas and Courier New take the place of --mono in index.html. Vite's
@@ -54,7 +54,7 @@ import { parseArgs } from "node:util";
 
 import { createServer as createViteServer } from "vite";
 
-const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../../../", import.meta.url));
 const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 /** What the page needs from a commit. */
 const PARTS = ["src", "index.html", "vite.config.ts", "tsconfig.json", "package.json"];

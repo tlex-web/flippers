@@ -1,7 +1,7 @@
 // The builds of a play session, side by side, one address each (10 D-40).
 //
-//   node .planning/phases/10-missions-ranks/play-session.mjs 1
-//   node .planning/phases/10-missions-ranks/play-session.mjs 2
+//   node .planning/milestones/v1.1-phases/10-missions-ranks/play-session.mjs 1
+//   node .planning/milestones/v1.1-phases/10-missions-ranks/play-session.mjs 2
 //
 //   http://localhost:5179  start page: links, keys, sound, and whether motion is reduced
 //
@@ -47,7 +47,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPO = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
+const REPO = resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
 const MODULES = join(REPO, "node_modules");
 /** The picture pairs of LOOK.md. */
 const PICTURES = fileURLToPath(new URL("look/", import.meta.url));

@@ -1,7 +1,7 @@
 // Measures the HUD of the real page in headless Chrome, with the texts of the lock, Double Dawn
 // and the jackpot (11-UI-SPEC, acceptance 13 and 17).
 //
-//   node .planning/phases/11-lock-multiball-jackpot/look/hud-widths.mjs [--ref <commit|WORK>]
+//   node .planning/milestones/v1.1-phases/11-lock-multiball-jackpot/look/hud-widths.mjs [--ref <commit|WORK>]
 //        [--only <width>x<height>] [--shots <folder>] [--texts]
 //
 // The script of Phase 10 with more states and without its pictures for LOOK.md. A commit from
@@ -55,7 +55,7 @@ import { parseArgs } from "node:util";
 
 import { createServer as createViteServer } from "vite";
 
-const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../../../", import.meta.url));
 const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 /** What the page needs from a commit. */
 const PARTS = ["src", "index.html", "vite.config.ts", "tsconfig.json", "package.json"];

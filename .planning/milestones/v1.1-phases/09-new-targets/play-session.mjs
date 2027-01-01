@@ -1,31 +1,30 @@
-// The builds of a play session, side by side, one address each (11 D-41).
+// The builds of a play session, side by side, one address each (09 D-13, D-31).
 //
-//   node .planning/phases/11-lock-multiball-jackpot/play-session.mjs 1   (or 2)
+//   node .planning/milestones/v1.1-phases/09-new-targets/play-session.mjs 1
+//        [--c y=<m>,radius=<m>,eject=<m/s>,hold=<steps>,guide=<slope>|none]
+//   node .planning/milestones/v1.1-phases/09-new-targets/play-session.mjs 2
 //
 //   http://localhost:5179  start page: links, keys, sound, and whether motion is reduced
 //
-//   Session 1 (11-16), lock, multiball and jackpot:
-//   http://localhost:5180  "Flippers": HEAD as it is. The build to judge.
-//   http://localhost:5181  "Flippers, quick lock": HEAD with a lock after one fallen target and
-//                          then after each cleared bank, so that multiball comes within a minute
+//   Session 1 (09-21), where the cup goes:
+//   http://localhost:5180  A, cup low: HEAD as it is
+//   http://localhost:5181  B, cup high: HEAD with other saucer numbers
+//   http://localhost:5182  the approved table, commit 3d5e29a
+//   http://localhost:5183  C, only with --c: HEAD with the numbers given, the rest as in A
 //
-//   Session 2 (11-21), the finished phase:
-//   http://localhost:5180            "Flippers": HEAD as the public page is built. The build to judge.
+//   Session 2 (09-25), the finished table:
+//   http://localhost:5180  HEAD as it is, the same script as the deployed page would have
 //   http://localhost:5180/hz.html    how many frames per second the browser draws
-//   http://localhost:5180/look.html  the pictures that look/LOOK.md names for session 2
-//   http://localhost:5181            "Flippers, quick lock": as in session 1
-//   http://localhost:5182            "Flippers before": the last code before this phase, to compare
+//   http://localhost:5180/look.html  the look fixes UI-01 to UI-05, before and after
+//   http://localhost:5181  the approved table, commit 3d5e29a
 //
-// Exports each commit into a new temporary folder, changes the numbers in that copy only,
+// Exports each commit into one new temporary folder, changes the numbers in that copy only,
 // builds it and serves it from this process until Ctrl+C. The repo is not written to, so the
-// quick numbers cannot get into the game (T-11-38). All servers listen on this machine only.
+// game has no switch between the places (T-09-36). All servers listen on this machine only.
 //
 // Ctrl+C or closing the window deletes the folder. If the process is killed the hard way,
 // the servers end with it and only the folder stays; the next start says so and deletes it.
 // This tool never stops a program, it only names the one that is in its way.
-//
-// Made from the tool of Phase 10. Folder names and record are the same, so that each of the two
-// sees a session of the other one that still runs.
 
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -45,27 +44,34 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
-const REPO = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
+const REPO = resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
 const MODULES = join(REPO, "node_modules");
+/** The pictures of the look fixes, taken with look/shots.mjs. */
+const PICTURES = fileURLToPath(new URL("look/", import.meta.url));
 /** What a build needs from a commit. */
 const PARTS = ["src", "index.html", "vite.config.ts", "tsconfig.json", "package.json"];
-/** Where 11-17 and 11-19 left the pictures of session 2. */
-const PICTURES = fileURLToPath(new URL("look/", import.meta.url));
-/** The last code before Phase 11, for "Flippers before". */
-const BEFORE = "2b13376";
+/** The table the user approved at the end of Phase 8. */
+const APPROVED = "3d5e29a";
 const START_PORT = 5179;
 const FOLDER_PREFIX = "flippers-play-";
 /** Written into the folder first of all: proof for a later start whose folder it is. */
 const RECORD = "session.json";
 const TOOL = "flippers play-session";
 
+const SPEC = "src/table/spec.ts";
 const TUNING = "src/game/tuning.ts";
-/** The numbers of "Flippers, quick lock". */
-const QUICK_LOCK = {
-  LOCK_FIRST_TARGETS: 1,
-  LOCK_BANKS: 1,
+/** The numbers that --c may change: where each one stands and how the start page says it. */
+const SETTINGS = {
+  y: { file: SPEC, name: "SAUCER_Y", says: (v) => `cup at y ${v}` },
+  radius: { file: SPEC, name: "SAUCER_RADIUS_M", says: (v) => `capture radius ${v} m` },
+  eject: { file: TUNING, name: "SAUCER_EJECT_SPEED", says: (v) => `eject ${v} m/s` },
+  hold: { file: TUNING, name: "SAUCER_HOLD_STEPS", says: (v) => `hold ${v} steps` },
+  guide: { file: SPEC, name: "GUIDE_SLOPE", says: (v) => `wall slope ${v}` },
 };
+/** Element 160, the guide wall, as it stands in DROP_BANK_ELEMENTS. */
+const GUIDE_ELEMENT = / {2}\{\n {4}id: 160,\n {4}kind: "wall",\n {4}path: \[\n(?: {6}\{.*\},\n)+ {4}\],\n {2}\},\n/g;
 
 /** End with a message for the person at the keyboard, not with a stack. */
 class Stop extends Error {}
@@ -76,6 +82,24 @@ function run(program, args, cwd = REPO) {
   if (r.error) throw r.error;
   if (r.status !== 0) throw new Stop(`${program} ${args.join(" ")}: ${r.stderr.trim()}`);
   return r.stdout.trim();
+}
+
+/** Read `y=4.6,radius=0.1`. A name or number that makes no sense stops the tool. */
+function parseSettings(text) {
+  const settings = {};
+  for (const part of text.split(",")) {
+    const [, key, value] = /^(\w+)=(\d+(?:\.\d+)?|none)$/.exec(part.trim()) ?? [];
+    const number = Number(value);
+    const fits = value === "none" ? key === "guide" : number > 0;
+    if (!Object.hasOwn(SETTINGS, key ?? "") || !fits || key in settings) {
+      throw new Stop(`--c: cannot use "${part}". Known: y, radius, eject, hold, guide, each once.`);
+    }
+    if (key === "hold" && !(Number.isInteger(number) && number > 60)) {
+      throw new Stop("--c: hold is a whole number above 60, because the warning alone takes 60.");
+    }
+    settings[key] = value === "none" ? value : String(number);
+  }
+  return settings;
 }
 
 /** Replace what must stand exactly once in a file of the copy. */
@@ -96,8 +120,10 @@ function exportBuild(build, copy) {
   run("git", ["archive", "--format=tar", "-o", join(copy, "copy.tar"), build.commit, ...PARTS]);
   // A relative name: GNU tar takes "C:" for the name of another computer.
   run("tar", ["-xf", "copy.tar"], copy);
-  for (const [name, value] of Object.entries(build.settings)) {
-    replaceOnce(copy, TUNING, new RegExp(`\\b${name} = \\d+;`, "g"), `${name} = ${value};`, name);
+  for (const [key, value] of Object.entries(build.settings)) {
+    const { file, name } = SETTINGS[key];
+    if (value === "none") replaceOnce(copy, file, GUIDE_ELEMENT, "", "The guide wall 160");
+    else replaceOnce(copy, file, new RegExp(`\\b${name} = [\\d.]+;`, "g"), `${name} = ${value};`, name);
   }
   replaceOnce(copy, "index.html", /<title>.*<\/title>/g, `<title>${build.title}</title>`, "The title");
 }
@@ -273,15 +299,13 @@ const MOTION_SCRIPT = `      const query = matchMedia("(prefers-reduced-motion: 
       function show() {
         box.dataset.reduced = String(query.matches);
         box.innerHTML = query.matches
-          ? "<p><b>This browser reports reduced motion.</b> At the start of Double Dawn no light climbs " +
-            "the table, the two suns only stand lit for a second. The targets jump instead of sliding, " +
-            "and nothing shakes.</p>" +
-            "<p>For this session please switch this on in Windows: Settings, Accessibility, Visual " +
-            "effects, Animation effects. This box and the open games follow at once. You can " +
-            "switch it back afterwards.</p>"
-          : "<p><b>Motion is on: this browser does not report reduced motion.</b> At the start of Double " +
-            "Dawn light climbs the table to the two suns, the targets slide, and the table shakes on " +
-            "hard hits. Nothing to do.</p>";
+          ? "<p><b>This browser reports reduced motion.</b> The spinner plate stays flat, the " +
+            "targets jump instead of sliding, and nothing shakes.</p>" +
+            "<p>To see everything move, switch this on in Windows: Settings, Accessibility, Visual " +
+            "effects, Animation effects. This box and the open tables follow at once. You can " +
+            "switch it back after the session.</p>"
+          : "<p><b>Motion is on: this browser does not report reduced motion.</b> The spinner plate turns, the " +
+            "targets slide, and the table shakes on hard hits. Nothing to do.</p>";
       }
       query.addEventListener("change", show);
       show();
@@ -300,14 +324,14 @@ function linkRows(links) {
 /** The page the user starts from. `text` holds what differs between the sessions. */
 function startPage(session, builds, commit) {
   const { text } = session;
-  const title = `Flippers, Double Dawn: play session ${session.number}`;
-  const games = builds.map((b) => ({ ...b, address: `${b.port}/` }));
+  const title = `Flippers, play session ${session.number}`;
+  const tables = builds.map((b) => ({ ...b, address: `${b.port}/` }));
   const body = `      <h1>${title}</h1>
 
       <h2>First: motion</h2>
       <div id="motion" role="status"></div>
-${text.rate}
-      <h2>Then: sound</h2>
+
+${text.rate}      <h2>Then: sound</h2>
       <p>
         ${text.sound}
         <kbd>M</kbd> mutes.
@@ -319,33 +343,19 @@ ${text.rate}
         hold it until its bar is full for a full plunge. <kbd>Shift</kbd> left and right are the
         bats. On Windows a Shift key can stick, so the arrow keys left and right work as well.
       </p>
-      <p>
-        <kbd>X</kbd>, <kbd>.</kbd> and the arrow key up nudge the table. Too many nudges in a row
-        tilt it.
-      </p>
-
-      <h2>Lock, Double Dawn and jackpot</h2>
-${text.rules}
-
-      <h2>The games</h2>
+${text.keys}
+      <h2>The tables</h2>
       <ul>
-      ${linkRows(games)}
+      ${linkRows(tables)}
       </ul>
-      <p class="note">
-        Your browser may still have a best rank or a high score from an earlier session at these
-        addresses. That is no fault, just leave it.
-      </p>
 ${text.after}
       <footer>Commit ${commit}. The builds run only on this computer, and only until the tool ends.</footer>
 `;
-  const css = `      .plain { list-style: disc; padding-left: 20px; color: #c3cbe6; }
-      .note { margin-top: 12px; font-size: 14px; color: #9aa6d0; }
-      @media (max-width: 560px) { a small { grid-column: 1; grid-row: auto; } }
-`;
+  const css = "      @media (max-width: 560px) { a small { grid-column: 1; grid-row: auto; } }\n";
   return htmlPage(title, body, { css, script: MOTION_SCRIPT });
 }
 
-/** The page that counts frames (D-40): is this browser drawing at 60 or at 144 Hz? */
+/** Counts animation frames and says what the number means (D-31: 60 and 144 Hz). */
 function ratePage() {
   const body = `      <h1>How fast does this browser draw?</h1>
       <div id="meter" data-fits="false">
@@ -396,8 +406,7 @@ function ratePage() {
             "Settings, System, Display, Advanced display."];
         }
         return [false, "<b>Neither 60 nor 144.</b> The screen runs at a rate of its own. You can play like this, " +
-          "but please say the number in your answer. If this is your 240 Hz screen: Windows can set it to 144 under " +
-          "Settings, System, Display, Advanced display."];
+          "but please say the number in your answer."];
       }
 
       function show(now) {
@@ -434,125 +443,97 @@ function ratePage() {
   return htmlPage("Flippers, frame rate", body, { css, script });
 }
 
-/** The cup and the two suns above it, in a picture of a 1440 x 900 window. */
-const CUP = { size: [457, 864], crop: [72, 480, 240, 180] };
-/** What LOOK.md names under "Pictures for session 2": the pictures, what they show, what to look at. */
-const LOOK_ROWS = [
+const LARGE = { size: "1440x900", width: 457, height: 864 };
+const LOW = { size: "812x375", width: 190, height: 360 };
+/**
+ * The look fixes of D-26 as the user reads them. `crop` is the place in question in
+ * pixels of the picture: x, y, width, height. LOOK.md has the findings behind them.
+ */
+const LOOK_FIXES = [
   {
-    ...CUP,
-    name: "Two targets are down",
-    text:
-      "Before, the white diamond said that the cup starts a mission. Now two pink suns say that it locks " +
-      "the ball, and the diamond waits until that is done.",
-    pictures: [
-      ["before-lock-lit-1440x900", "Before"],
-      ["after-lock-lit-1440x900", "Now"],
-    ],
+    scene: "ui-01",
+    picture: LARGE,
+    crop: [97, 688, 192, 96],
+    name: "The save bar while it kicks the ball back",
+    text: "Its middle was as pale as the bats, so it looked like a third bat. Now the middle is dark violet.",
   },
   {
-    ...CUP,
-    name: "Only one target is down",
-    text: "One sun is lit and the other one is only a shadow. Can you tell that from two lit suns?",
-    pictures: [
-      ["after-lock-one-of-two-1440x900", "One is down"],
-      ["after-lock-lit-1440x900", "Two are down"],
-    ],
+    scene: "ui-02",
+    picture: LARGE,
+    crop: [97, 688, 192, 96],
+    name: "The save bar when it is off",
+    text: "Its outline was so dark that you could hardly find it. Now you can follow it all the way round, and it still looks off.",
   },
   {
-    size: [457, 864],
-    crop: [0, 90, 457, 570],
-    name: "The start of Double Dawn",
-    text: "Light climbs the left side first, then the right side, each up to its sun.",
-    pictures: [
-      ["after-sunrise-40-1440x900", "After a third of a second"],
-      ["after-sunrise-88-1440x900", "After three quarters of a second"],
-    ],
+    scene: "ui-03",
+    picture: LARGE,
+    crop: [129, 709, 128, 64],
+    name: "The glow around the lit save bar",
+    text: "The glow reached up to the tips of the bats. Now it ends below them. Look at the dark gap between the bar and the bats.",
   },
   {
-    ...CUP,
-    name: "A ball falls into the cup during Double Dawn",
-    text: "Before, this catch started a mission. Now it pays a jackpot, with six pink rays, one more ring and sparks.",
-    pictures: [
-      ["before-jackpot-paid-8-1440x900", "Before"],
-      ["after-jackpot-paid-8-1440x900", "Now, with a jackpot"],
-    ],
+    scene: "ui-04",
+    picture: LARGE,
+    crop: [145, 731, 72, 36],
+    name: "The edge of the lit save bar",
+    text: "A white streak ran along the left half of the top edge. Now the edge has one color all the way round. This is the same picture as in 3, only closer.",
   },
   {
-    size: [3002, 628],
-    crop: [0, 0, 3002, 628],
-    stacked: true,
-    name: "Two balls on each other in the launch lane",
-    text:
-      "One picture after the other, 60 in a second. The yellow +0 is the picture in which the ball leaves. " +
-      "In the upper row the upper ball starts, in the lower row the one below it.",
-    pictures: [
-      ["before-plunger-two-812x375", "When you last played: the plunger stands still"],
-      ["after-plunger-two-812x375", "Now: it pulls back and snaps forward"],
-    ],
-  },
-  {
-    size: [190, 360],
-    crop: [36, 186, 90, 60],
-    pixels: true,
-    name: "The closest mix-up: a sun beside a ball in a small window",
-    text:
-      "Compare the white ball with the sun right beside it, in the right picture above all: can you tell them " +
-      "apart at once? Click a picture to see it at its real size.",
-    note:
-      "The window is 812 x 375 here. The right picture shows it as people with a green deficiency see it, " +
-      "the most common kind of color blindness.",
-    pictures: [
-      ["after-lock-lit-812x375", "Normal color vision"],
-      ["after-lock-lit-deuteranopia-812x375", "With color blindness"],
-    ],
+    scene: "ui-05",
+    picture: LOW,
+    crop: [0, 104, 174, 164],
+    name: "The stars behind the table",
+    text: "In a small window some stars were as white as the ball and nearly half as wide. Now the stars on the table are small and gray, and the ball is the only white dot there.",
+    note: "The orange targets, the bent green arrows and the blue cup are new parts and not meant here. The ball lies over the upper edge of the cup only because its place in this picture is older than the cup.",
   },
 ];
 
-/** One picture of a row: the crop, enlarged by CSS from the whole picture behind the link. */
-function lookPicture(row, [picture, label]) {
-  const [wide, high] = row.size;
-  const [x, y, width, height] = row.crop;
+/** The name of a picture in the look folder. */
+const pictureName = (fix, tag) => `${tag}-${fix.scene}-${fix.picture.size}.png`;
+
+/** One picture of a pair: the crop, enlarged by CSS from the whole picture behind the link. */
+function lookPicture(fix, tag, label) {
+  const [x, y, width, height] = fix.crop;
   const percent = (part, whole) => `${((part / whole) * 100).toFixed(3)}%`;
   const place =
-    `width: ${percent(wide, width)}; height: ${percent(high, height)}; ` +
+    `width: ${percent(fix.picture.width, width)}; ` +
     `left: ${percent(-x, width)}; top: ${percent(-y, height)}`;
-  const file = `look/${picture}.png`;
+  const file = `look/${pictureName(fix, tag)}`;
   return `<figure>
             <figcaption>${label}</figcaption>
             <a href="${file}" target="_blank" rel="noopener" style="aspect-ratio: ${width} / ${height}">
-              <img src="${file}" alt="${row.name}. ${label}. Opens the whole picture." style="${place}" />
+              <img src="${file}" alt="${label}: ${fix.name}. Opens the whole picture." style="${place}" />
             </a>
           </figure>`;
 }
 
-/** The pictures of session 2, two by two, with one sentence each about what to compare. */
+/** The five look fixes in pairs, so that the user can say which one goes back (D-26). */
 function lookPage() {
-  const rows = LOOK_ROWS.map(
-    (row, i) => `
+  const fixes = LOOK_FIXES.map(
+    (fix, i) => `
       <section>
-        <h2>${i + 1}. ${row.name}</h2>
-        <p>${row.text}</p>
-        <div class="pair${row.stacked ? " stacked" : ""}${row.pixels ? " pixels" : ""}">
-          ${row.pictures.map((picture) => lookPicture(row, picture)).join("\n          ")}
-        </div>${row.note ? `\n        <p class="note">${row.note}</p>` : ""}
+        <h2>${i + 1}. ${fix.name}</h2>
+        <p>${fix.text}</p>
+        <div class="pair">
+          ${lookPicture(fix, "before", "Before")}
+          ${lookPicture(fix, "after", "After")}
+        </div>${fix.note ? `\n        <p class="note">${fix.note}</p>` : ""}
       </section>
 `,
   ).join("");
-  const body = `      <h1>The new looks</h1>
+  const body = `      <h1>Five small corrections of the old look</h1>
       <p>
-        Click a picture to see all of it. In some of them one or two more balls lie beside a sun or a
-        ray, only to compare them. In the game there are never more than two.
+        Each pair shows the same moment, enlarged. Click a picture to see the whole table. The save
+        bar is the flat bar below the bats that kicks an early ball back up.
       </p>
-${rows}
+${fixes}
       <h2>Your answer</h2>
-      <p>If all of them may stay, say "looks ok". If one is wrong, say its number and what is wrong.</p>
+      <p>If all five may stay, say "look ok". If you want one back, say its number, for example "5 back".</p>
 `;
   const css = `      main { max-width: 1040px; }
       main > p, section > p { max-width: 720px; }
       section { margin-top: 40px; }
       .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
-      .pair.stacked { grid-template-columns: 1fr; }
-      .pair.pixels img { image-rendering: pixelated; }
       figure { margin: 0; }
       figcaption { margin-bottom: 4px; font-weight: 600; color: #e8f7ff; }
       figure a { display: block; position: relative; overflow: hidden; padding: 0; background: #03040a; }
@@ -560,87 +541,101 @@ ${rows}
       .note { margin-top: 12px; font-size: 14px; color: #9aa6d0; }
       @media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
 `;
-  return htmlPage("Flippers, the new looks", body, { css });
+  return htmlPage("Flippers, the old look before and after", body, { css });
 }
 
-/** Put the two pages of session 2 beside the built game. The repo's own build never has them. */
+/** Put the pages of session 2 beside the built game. The repo's own build never has them. */
 function addPages(dist) {
   writeFileSync(join(dist, "hz.html"), ratePage());
   writeFileSync(join(dist, "look.html"), lookPage());
   mkdirSync(join(dist, "look"));
-  for (const [picture] of LOOK_ROWS.flatMap((row) => row.pictures)) {
-    copyFileSync(join(PICTURES, `${picture}.png`), join(dist, "look", `${picture}.png`));
+  for (const fix of LOOK_FIXES) {
+    for (const tag of ["before", "after"]) {
+      const name = pictureName(fix, tag);
+      copyFileSync(join(PICTURES, name), join(dist, "look", name));
+    }
   }
 }
 
-/** The builds of session 1 (11-16): the game as it is, and one in which a lock comes at once. */
-function sessionOne(head) {
-  return [
-    {
-      key: "game",
-      port: 5180,
-      title: "Flippers",
-      name: "1. Flippers",
-      look: "Three games. This is the one to judge.",
-      commit: head,
-      settings: {},
-    },
-    {
-      key: "quick",
-      port: 5181,
-      title: "Flippers, quick lock",
-      name: "2. Flippers, quick lock",
-      look:
-        "Then one game here. One fallen target lights the first lock and one cleared bank each later " +
-        "one, so you get to Double Dawn soon. Do not judge here how often it comes.",
-      commit: head,
-      settings: QUICK_LOCK,
-    },
-  ];
-}
+/** What to try in A and in B. The same words for both, so that they favor neither. */
+const LOOK =
+  "Catch balls, watch the hold and the eject, play full plunges, look at the wall above the targets.";
 
-/** The builds of session 2 (11-21): the finished phase, with a quick lock, and the game before it. */
-function sessionTwo(head) {
-  return [
+const approvedCommit = () => run("git", ["rev-parse", "--verify", `${APPROVED}^{commit}`]);
+
+/** The builds of session 1 (09-21). The user decides between A and B (D-31). */
+function sessionOne(head, c) {
+  const builds = [
     {
-      key: "game",
+      key: "a",
       port: 5180,
-      title: "Flippers",
-      name: "1. Flippers, the finished build",
-      look: "Two games at 60 Hz, then a Double Dawn at 144 Hz. This is the one to judge.",
+      title: "Flippers A, cup low",
+      name: "A, cup low",
+      look: `The cup at y 4.6, eject 0.85 m/s. ${LOOK}`,
       commit: head,
       settings: {},
-      pages: true,
     },
     {
-      key: "quick",
+      key: "b",
       port: 5181,
-      title: "Flippers, quick lock",
-      name: "2. Flippers, quick lock",
-      look:
-        "The same game, but one fallen target lights the first lock and one cleared bank each later " +
-        "one, so you get to Double Dawn soon.",
+      title: "Flippers B, cup high",
+      name: "B, cup high",
+      look: `The cup at y 4.35, eject 0.7 m/s. ${LOOK}`,
       commit: head,
-      settings: QUICK_LOCK,
+      // Each place has the eject speed measured for it (09-18). The radius is the same.
+      settings: { y: "4.35", eject: "0.7" },
     },
     {
       key: "before",
       port: 5182,
       title: "Flippers before",
-      name: "3. Flippers before the lock",
-      look: "Only to compare: bats, plunger and a single ball should feel the same.",
-      commit: run("git", ["rev-parse", "--verify", `${BEFORE}^{commit}`]),
+      name: "Before, the table you approved",
+      look: "No cup, targets or spinner. Play full plunges here and in A.",
+      commit: approvedCommit(),
+      settings: {},
+    },
+  ];
+  if (c) {
+    const changes = Object.entries(c).map(([key, value]) =>
+      value === "none" ? "no wall above the targets" : SETTINGS[key].says(value),
+    );
+    builds.push({
+      key: "c",
+      port: 5183,
+      title: "Flippers C",
+      name: "C",
+      look: `As A, but: ${changes.join(", ")}.`,
+      commit: head,
+      settings: c,
+    });
+  }
+  return builds;
+}
+
+/** The builds of session 2 (09-25): the table that closes the phase, and the one before it. */
+function sessionTwo(head) {
+  return [
+    {
+      key: "finished",
+      port: 5180,
+      title: "Flippers",
+      name: "The finished table",
+      look: "This is the one to judge. Orange targets, spinner, two lanes and the blue cup.",
+      commit: head,
+      settings: {},
+      pages: true,
+    },
+    {
+      key: "before",
+      port: 5181,
+      title: "Flippers before",
+      name: "Before, the table you approved",
+      look: "To compare: bats, plunger and drains should feel the same.",
+      commit: approvedCommit(),
       settings: {},
     },
   ];
 }
-
-/** What a player has to know to get to Double Dawn. Whether the rest is clear is a question to the user. */
-const LOCK_RULES = `      <p>
-        Two fallen targets light the first lock of a game, two cleared banks each later one. Shoot
-        the blue cup when the two suns above it blink: the ball stays there, and you launch a second
-        one.
-      </p>`;
 
 const SESSIONS = {
   1: {
@@ -648,10 +643,10 @@ const SESSIONS = {
     builds: sessionOne,
     text: {
       rate: "",
-      sound: `Turn the sound on, at a moderate volume first. Nobody has listened to the eight new
-        sounds yet: lock lit, ball locked, the start of Double Dawn, the jackpot, the first jackpot
-        of a game, jackpot lit again, back to one ball, and the click of two balls that meet.`,
-      rules: LOCK_RULES,
+      sound: `Turn the sound on, at a moderate volume first. Nobody has listened to these sounds yet:
+        the cup's catch, its rising warning and its eject, and the fanfare when all three orange
+        targets are down. By its numbers the fanfare is one of the loudest sounds of the game.`,
+      keys: "",
       after: "",
     },
   },
@@ -659,8 +654,7 @@ const SESSIONS = {
     number: 2,
     builds: sessionTwo,
     text: {
-      rate: `
-      <h2>Then: frame rate</h2>
+      rate: `      <h2>Then: frame rate</h2>
       <ul>
       ${linkRows([
         {
@@ -670,30 +664,25 @@ const SESSIONS = {
         },
       ])}
       </ul>
-`,
-      sound: `Turn the sound on, at a moderate volume first. You said that the click of two balls is ok.
-        Please listen to the other seven sounds this time: lock lit, ball locked, the start of Double
-        Dawn, the jackpot, the first jackpot of a game, jackpot lit again, and back to one ball.`,
-      rules: LOCK_RULES,
-      after: `
-      <h2>What changed since you last played</h2>
-      <ul class="plain">
-        <li>A ball that starts by itself shows the plunger: it pulls back, snaps forward, and the ball
-          leaves with the snap. With two balls on each other it does that once for each.</li>
-        <li>If you hold Space meanwhile, the plunger snaps too and then shows your pull again.</li>
-        <li>A tilt that ends the turn at once now has its buzzer and its shake.</li>
-        <li>When a tilt takes both balls at once, each ring is where that ball lay.</li>
-        <li>The green arrows at the two orbits flash at most three times in a second. After a jackpot
-          during a mission they may begin to blink up to half a second later.</li>
-      </ul>
 
-      <h2>After playing: the pictures</h2>
+`,
+      sound: `Turn the sound on, at a moderate volume first. You have not said yet how the new sounds
+        are, so please listen this time: the spinner's ticks, the cup's catch, its rising warning
+        and its eject, and the fanfare when all three orange targets are down. By its numbers the
+        fanfare is one of the loudest sounds of the game.`,
+      keys: `      <p>
+        <kbd>X</kbd>, <kbd>.</kbd> and the arrow key up nudge the table. Too many nudges in a row
+        tilt it.
+      </p>
+`,
+      after: `
+      <h2>After playing: the old look</h2>
       <ul>
       ${linkRows([
         {
           address: "5180/look.html",
-          name: "The new looks",
-          look: "Six rows of pictures. Say whether they may stay, or which one is wrong.",
+          name: "Five small corrections, before and after",
+          look: "Say whether they may stay, or which one you want back.",
         },
       ])}
       </ul>
@@ -719,16 +708,28 @@ function cleanUp() {
 
 async function main() {
   const began = Date.now();
-  const wanted = process.argv.slice(2).join(" ");
-  if (!Object.hasOwn(SESSIONS, wanted)) throw new Stop("usage: play-session.mjs 1 or play-session.mjs 2");
+  let args;
+  try {
+    args = parseArgs({ options: { c: { type: "string" } }, allowPositionals: true });
+  } catch (error) {
+    throw new Stop(error.message);
+  }
+  const wanted = args.positionals.join(" ");
+  if (!Object.hasOwn(SESSIONS, wanted) || (wanted !== "1" && args.values.c !== undefined)) {
+    throw new Stop(
+      "usage: play-session.mjs 1 [--c y=4.5,radius=0.08,eject=0.8,hold=120,guide=0.32|none]\n" +
+        "       play-session.mjs 2",
+    );
+  }
   const session = SESSIONS[wanted];
+  const c = args.values.c === undefined ? null : parseSettings(args.values.c);
   if (!existsSync(MODULES)) throw new Stop(`no node_modules in ${REPO}`);
 
   lookForEarlierSessions();
   const changed = run("git", ["status", "--porcelain", "--", "src", "index.html", "vite.config.ts"]);
   if (changed) throw new Stop(`commit these first, a session is played on a commit:\n${changed}`);
   const head = run("git", ["rev-parse", "HEAD"]);
-  const builds = session.builds(head);
+  const builds = session.builds(head, c);
   for (const port of [START_PORT, ...builds.map((b) => b.port)]) {
     if (await isTaken(port)) {
       throw new Stop(`port ${port} is taken by ${listener(port)}\nNothing was stopped. End that program yourself, then start again.`);
@@ -747,7 +748,7 @@ async function main() {
   const link = join(folder, "node_modules");
   symlinkSync(MODULES, link, "junction");
 
-  console.log(`Building ${builds.length} games, HEAD is ${head} ...`);
+  console.log(`Building ${builds.length} tables from commit ${head} ...`);
   for (const build of builds) exportBuild(build, join(folder, build.key));
   const scripts = await Promise.all(builds.map((b) => viteBuild(b, join(folder, b.key))));
   // Only the builds need it. Without it a folder left behind holds nothing but copies.
@@ -760,7 +761,7 @@ async function main() {
       root: join(folder, build.key),
       configFile: false,
       logLevel: "error",
-      // No host: Vite then listens on this machine only (T-11-39). No store, because the
+      // No host: Vite then listens on this machine only (T-09-34). No store, because the
       // next session may serve another build at the same address.
       preview: { port: build.port, strictPort: true, headers: { "Cache-Control": "no-store" } },
     });

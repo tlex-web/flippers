@@ -1,6 +1,6 @@
 // The builds of the play session of Phase 12, side by side, one address each (12 D-40).
 //
-//   node .planning/phases/12-first-light-finale/play-session.mjs
+//   node .planning/milestones/v1.1-phases/12-first-light-finale/play-session.mjs
 //
 //   http://localhost:5179            start page: links, keys, sound, and whether motion is reduced
 //   http://localhost:5180            "Flippers": HEAD as the public page is built. The build to judge.
@@ -42,7 +42,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPO = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
+const REPO = resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
 const MODULES = join(REPO, "node_modules");
 /** What a build needs from a commit. */
 const PARTS = ["src", "index.html", "vite.config.ts", "tsconfig.json", "package.json"];

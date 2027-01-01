@@ -1,10 +1,10 @@
 // Measures the HUD of the real page in headless Chrome, with the texts of the lock, Double Dawn,
 // the jackpot and First Light (11-UI-SPEC, acceptance 13 and 17; 12-UI-SPEC, 17).
 //
-//   node .planning/phases/12-first-light-finale/look/hud-widths.mjs [--ref <commit|WORK>]
+//   node .planning/milestones/v1.1-phases/12-first-light-finale/look/hud-widths.mjs [--ref <commit|WORK>]
 //        [--only <width>x<height>] [--shots <folder>] [--texts]
 //
-// Copied from .planning/phases/11-lock-multiball-jackpot/look/hud-widths.mjs, with the two states
+// Copied from .planning/milestones/v1.1-phases/11-lock-multiball-jackpot/look/hud-widths.mjs, with the two states
 // of 12-02 (what to shoot in Double Dawn while a mission runs) and those of 12-08 (First Light). A
 // commit from before 12-08 has not all of these texts and fails.
 //
@@ -57,7 +57,7 @@ import { parseArgs } from "node:util";
 
 import { createServer as createViteServer } from "vite";
 
-const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../../../", import.meta.url));
 const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 /** What the page needs from a commit. */
 const PARTS = ["src", "index.html", "vite.config.ts", "tsconfig.json", "package.json"];

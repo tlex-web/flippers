@@ -1,14 +1,14 @@
 // Pictures of the table from any commit, through the real renderer (12-UI-SPEC, Acceptance), and
-// what a frame costs (11 D-36). Made from .planning/phases/11-lock-multiball-jackpot/look/shots.mjs,
+// what a frame costs (11 D-36). Made from .planning/milestones/v1.1-phases/11-lock-multiball-jackpot/look/shots.mjs,
 // which still draws the pictures of that phase.
 //
-//   node .planning/phases/12-first-light-finale/look/shots.mjs --ref <commit|WORK> --out <folder>
+//   node .planning/milestones/v1.1-phases/12-first-light-finale/look/shots.mjs --ref <commit|WORK> --out <folder>
 //        [--scenes lamps-all,goals-all] [--tag before] [--vision protanopia,tritanopia]
-//   node .planning/phases/12-first-light-finale/look/shots.mjs --ref <commit|WORK> --bench together
+//   node .planning/milestones/v1.1-phases/12-first-light-finale/look/shots.mjs --ref <commit|WORK> --bench together
 //        [--wait 60]
-//   node .planning/phases/12-first-light-finale/look/shots.mjs --ref HEAD --wait 60
+//   node .planning/milestones/v1.1-phases/12-first-light-finale/look/shots.mjs --ref HEAD --wait 60
 //        --bench first-light-busiest,multiball-busiest,first-light-played
-//   node .planning/phases/12-first-light-finale/look/shots.mjs --ref WORK --pairs together-rings-stroked,together
+//   node .planning/milestones/v1.1-phases/12-first-light-finale/look/shots.mjs --ref WORK --pairs together-rings-stroked,together
 //
 // Copies the commit (or, with WORK, the working tree) into a new temporary folder,
 // serves that copy with Vite's dev server, and lets headless Chrome draw the scenes of
@@ -67,7 +67,7 @@ import { parseArgs } from "node:util";
 
 import { createServer as createViteServer } from "vite";
 
-const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../../../", import.meta.url));
 const SCENES = fileURLToPath(new URL("scenes.js", import.meta.url));
 const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 /** What a picture needs from a commit. */

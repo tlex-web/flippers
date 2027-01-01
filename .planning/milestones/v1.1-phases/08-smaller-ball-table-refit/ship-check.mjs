@@ -1,7 +1,7 @@
 // May a ball size ship? Reads the user's decisions in 08-MEASUREMENTS.md, beside
 // this file, and the missed goals on record in src/harness/target-records.ts.
 //
-//   node .planning/phases/08-smaller-ball-table-refit/ship-check.mjs
+//   node .planning/milestones/v1.1-phases/08-smaller-ball-table-refit/ship-check.mjs
 //
 // Prints the ship verdict and exits 0, or prints one line per problem, each
 // starting with `ship-check:`, and exits 1. Of each kind of decision line (listed
@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { TARGET_RECORDS, recordsProblem } from "../../../src/harness/target-records.ts";
+import { TARGET_RECORDS, recordsProblem } from "../../../../src/harness/target-records.ts";
 
 const MEASUREMENTS = fileURLToPath(new URL("08-MEASUREMENTS.md", import.meta.url));
 
