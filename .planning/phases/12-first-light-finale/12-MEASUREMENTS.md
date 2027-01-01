@@ -226,3 +226,11 @@ Final verdict: approved at 60 and 144 Hz, "defaults approved, look ok"
 Approved build: 655a04c, "No second look needed (Recommended)"
 
 The words behind the verdict are the reply and the picked options "60 and 144 Hz", "No stutter", "Both from game 3 (Recommended)" and "No second look needed (Recommended)". The game may be recorded once (12-19).
+
+### Recorded
+
+2026-12-31, plan 12-19, `1b7367f`. The recorder ran on `7d881a8`. Between `655a04c` and that commit only documents changed. The set `v1.1-first-light` is closed, like the four older ones, and `replay-first-light.test.ts` compares the game bit for bit at 60, 120 and 144 Hz.
+
+- Seed 370, 23,507 rows, Node v26.15.1, final score 2,958,000.
+- One First Light: 16 jackpots (left orbit 1, right orbit 2, targets 3, saucer 10), 1,200,000 points for them, two saved balls that started by themselves, the end on time, and one mission started after it.
+- It has no two jackpots on one step, no mission completed at its raised value, no lock lit during First Light, no last chance, no tilt and no second First Light.

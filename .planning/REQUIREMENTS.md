@@ -63,7 +63,7 @@ Points, timers and counts marked "about" are starting values to tune by playing.
 
 - [x] **COMBO-01**: Player can light the spinner for higher points by rolling through an inlane, for a short time
 - [x] **COMBO-02**: Player earns a sweep bonus for dropping two or more targets with one shot
-- [ ] **FINAL-01**: Player who reaches Dawnwarden can start the finale, First Light, at the saucer: about 45 s with two balls and a full ball save, where every main shot scores a jackpot. Afterwards missions reset with higher values. Built last; first to cut
+- [x] **FINAL-01**: Player who reaches Dawnwarden can start the finale, First Light, at the saucer: about 45 s with two balls and a full ball save, where every main shot scores a jackpot. Afterwards missions reset with higher values. Built last; first to cut
 
 ## Future Requirements
 
@@ -138,7 +138,7 @@ Each requirement maps to exactly one phase of `ROADMAP.md`.
 | JACK-01 | Phase 11 | Complete |
 | COMBO-01 | Phase 9 | Complete |
 | COMBO-02 | Phase 9 | Complete |
-| FINAL-01 | Phase 12 | Pending |
+| FINAL-01 | Phase 12 | Complete |
 
 RANK-01 maps to Phase 10, where the ladder is built. Its promotion for the first jackpot of a game can only be connected in Phase 11, so RANK-01 is checked again there.
 
