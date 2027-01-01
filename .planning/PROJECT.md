@@ -159,7 +159,7 @@ Carried from v1.0, taken only where v1.1 work touches the same code:
 | The high score keeps its key `flippers.hiscore.v1` although the points have changed; the best rank has a key of its own | The user: "Keep the key" | ✓ Good (Phase 10) |
 | The first lock of a game takes two fallen targets, each later one two cleared banks | The user chose it, so that multiball is seen early. The scripted player who aims locks in 66% of 400 games | ✓ Good (Phase 11; the user in session 1: "1 out of 3, ok") |
 | Balls that come back start by themselves, and the plunger shows it: it pulls back, snaps, and the ball leaves with the snap | The user at session 1: "the first shoots out first before the sling is released" | ✓ Good (Phase 11) |
-| The frame time of the busiest multiball moment is accepted without a measurement on a quiet computer | The computer was never quiet. The user: "Accept it as it is" (144 Hz), "No stutter, accept it" (60 Hz) | — Open: Phase 12 measures it |
+| The frame time of the busiest moments of multiball and First Light is accepted without a measurement on a quiet computer | The computer was never quiet, in Phase 12 not for an hour. The user: "Accept it as it is" (Phases 11 and 12), "No stutter" after playing at 60 and 144 Hz. That is an impression: neither 16.7 nor 6.9 ms was shown to be kept | — Accepted (Phase 12), in the backlog of v1.1 |
 
 ## Evolution
 

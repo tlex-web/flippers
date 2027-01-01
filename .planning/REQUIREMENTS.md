@@ -56,7 +56,7 @@ Points, timers and counts marked "about" are starting values to tune by playing.
 - [x] **MBALL-02**: Draining one of two balls costs nothing; multiball ends at one ball, and the turn ends only when the last ball drains
 - [x] **MBALL-03**: Player gets a ball save of about 10 s at the start of multiball, and saved balls relaunch by themselves
 - [x] **MBALL-04**: A running mission continues through multiball with its timer frozen and none can start; tilt, drain, game over and restart with a held or second ball never hang the game
-- [x] **MBALL-05**: Two balls collide believably and never escape, at a stable 60 fps, and a replay containing a lock, a ball-to-ball hit and a jackpot is bit-identical at 60, 120 and 144 Hz
+- [x] **MBALL-05**: Two balls collide believably and never escape, at a stable 60 fps, and a replay containing a lock, a ball-to-ball hit and a jackpot is bit-identical at 60, 120 and 144 Hz. _The 60 fps of the busiest moment were never shown on a quiet computer; the user played it without a stutter and accepted that (2026-12-28, 2026-12-31)_
 - [x] **JACK-01**: Player can score a jackpot at the saucer as soon as multiball starts, relight it with an orbit shot, and earn more for each one
 
 ### Extras
