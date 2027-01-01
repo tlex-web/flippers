@@ -469,7 +469,7 @@ Plans:
   - First to cut. It has its own phase so that dropping it means removing this phase and moving FINAL-01 to Future Requirements, with no change to any other phase.
   - Handed over from Phase 11: every row "Phase 12" in `11-REVIEW-LEDGER.md`, "Handed on to later phases". If this phase is dropped, the rows that do not belong to the finale need another owner: two lamps, three looks and the frame time.
 
-**Plans**: 18/19 plans executed in 13 waves
+**Plans**: 19/19 plans executed in 13 waves
 
 Wave 1 holds the inherited fixes and stands without the finale: if the phase is cut after it, the game is complete. Where several plans share a wave, they touch no common file, and the next wave with a single plan starts with the full check on the joined tree. The new rules stay switched off until 12-12 has measured the scripted players. The user is needed at the end only: in 12-17 if the frame time is over a limit or no quiet moment comes, and in 12-18 to play and approve. Code review has at most two rounds: 12-15 with its fixes in 12-16, before the user plays, and the automatic one after 12-19.
 
@@ -517,7 +517,7 @@ Plans:
 - [x] 12-18-PLAN.md — Play session at 60 and 144 Hz with a build that starts at Dawnwarden (the user approves) [wave 12]
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 12-19-PLAN.md — The approved game recorded once, and the phase closed [wave 13]
+- [x] 12-19-PLAN.md — The approved game recorded once, and the phase closed [wave 13]
 
 **UI hint**: yes
 
@@ -533,4 +533,4 @@ Phases execute in numeric order: 7 → 8 → 9 → 10 → 11 → 12
 | 9. New Targets | 25/25 | Complete    | 2026-12-25 |
 | 10. Missions & Ranks | 14/14 | Complete    | 2026-12-26 |
 | 11. Lock, Multiball & Jackpot | 22/22 | Complete    | 2026-12-28 |
-| 12. First Light Finale | 18/19 | In Progress | - |
+| 12. First Light Finale | 19/19 | In Progress | - |

@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: Rescale & Progression
 current_phase: 12
 current_phase_name: First Light Finale
-status: executing
-stopped_at: Completed 12-18-PLAN.md
-last_updated: "2026-12-31T17:03:33.452Z"
+status: verifying
+stopped_at: Completed 12-19-PLAN.md
+last_updated: "2027-01-01T12:52:43.742Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 12 execution started
-state_head: a0948107e9223053ab988bbe1c0f434e55d5199f
+state_head: 3cd11913ae352f75dba250ca1c94c208a88bcb40
 progress:
   total_phases: 6
   completed_phases: 5
   total_plans: 106
-  completed_plans: 105
+  completed_plans: 106
   percent: 99
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 
 Phase: 12 (First Light Finale) — EXECUTING
 Plan: 19 of 19
-Status: In progress
+Status: Phase complete — ready for verification
 Last activity: 2026-12-30 — Phase 12 execution started
 
 Progress: [█████████░] 99%
@@ -264,6 +264,7 @@ Progress: [█████████░] 99%
 | Phase 12 P16 | 77min | 2 tasks | 10 files |
 | Phase 12 P17 | 78min | 2 tasks | 2 files |
 | Phase 12 P18 | 132min | 2 tasks | 8 files |
+| Phase 12 P19 | 150min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -517,6 +518,7 @@ Roadmap choices for v1.1 (2026-12-22):
 - [Phase 12]: 12-17: The user accepted on 2026-12-31 ("Accept it as it is (Recommended)") that neither 16.7 ms nor 6.9 ms was shown to be kept in the busiest moments. No quiet moment came, so no document may say that a frame limit is kept
 - [Phase 12]: 12-18: The user approved the game at 60 and 144 Hz on 2026-12-31 ("defaults approved, look ok", "No second look needed (Recommended)"). 12-19 may record 655a04c, and src does not change before that
 - [Phase 12]: 12-18: The softer start chord and a MISSIONS PAY DOUBLE that waits for a free line are in ("Both from game 3 (Recommended)"). 75,000 a shot and the self-start plunger stay
+- [Phase 12]: 12-19: the set v1.1-first-light is recorded once on 7d881a8 (code of the approved 655a04c) and closed; no recording set is open any more
 
 ### Pending Todos
 
@@ -568,8 +570,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-31T17:03:21.362Z
-Stopped at: Completed 12-18-PLAN.md
+Last session: 2027-01-01T12:52:20.881Z
+Stopped at: Completed 12-19-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
